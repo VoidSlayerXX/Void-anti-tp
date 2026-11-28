@@ -6435,6 +6435,65 @@ end
         .. _historical .. string.sub(_body, _e + #_end)
 end
 
+
+-- COUNTER TP V21: FAST SINGLE CLASSROOM SELF-RETURN
+-- Counter TP only. Do not deliberately teleport the LOCAL avatar into
+-- Classroom: recognize an actual server-driven snap and restore its most
+-- recent safe pre-handoff position quickly, once, after StopCarry.
+-- Maintain incoming-hit tracking, serialized remote ownership, whitelist,
+-- 9-stud range, CounterTP 2s queue, Forcefield and AntiGrab unchanged.
+do
+    local _start = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local _stop = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local _a = string.find(_body, _start, 1, true)
+    local _b = _a and string.find(_body, _stop, _a + #_start, true)
+    if not _a or not _b then error("[VOID HUB Counter TP V21] module missing") end
+    local _ct = string.sub(_body, _a, _b - 1)
+    local edits = {
+        { [==[            if returnNow < earliestReturnAt
+                or returnNow - classroomFirstSeenAt < 0.10
+                or targetStillLinked() then return end]==],
+          [==[            -- One short observed frame plus completed StopCarry,
+            -- not the previous ~0.24-second minimum after the handoff.
+            -- Never override a live carry link: that can fling us.
+            if returnNow < earliestReturnAt
+                or returnNow - classroomFirstSeenAt < 0.015
+                or targetStillLinked() then return end]==] },
+        { [==[        handoffReleased = true
+        earliestReturnAt = os.clock() + 0.14
+        task.delay(0.16, returnSelfAfterRelease)]==],
+          [==[        handoffReleased = true
+        earliestReturnAt = os.clock() + 0.025
+        -- Heartbeat handles late classroom arrivals; this early check
+        -- handles a snap already replicated before StopCarry.
+        task.delay(0.030, returnSelfAfterRelease)]==] },
+        { [==[                selfMovedToClassroom = true
+            end
+            -- Heartbeat observes delayed server echoes, but never retries a]==],
+          [==[                selfMovedToClassroom = true
+                -- Remember when the classroom snap FIRST appeared,
+                -- including when it arrives before StopCarry completes.
+                classroomFirstSeenAt = classroomFirstSeenAt or now
+            end
+            -- Heartbeat observes delayed server echoes, but never retries a]==] },
+        { [==[                f9HitTracker("V16_SELF_RETURNED", target,
+                    "safe classroom return " .. tostring(selfReturnCount))]==],
+          [==[                f9HitTracker("V21_FAST_SELF_RETURNED", target,
+                    "post-StopCarry classroom return " .. tostring(selfReturnCount))]==] }
+    }
+    for _, pair in ipairs(edits) do
+        local i, j = string.find(_ct, pair[1], 1, true)
+        if not i or string.find(_ct, pair[1], j + 1, true) then
+            error("[VOID HUB Counter TP V21] incompatible marker: "
+                .. string.sub(pair[1], 1, 94))
+        end
+        _ct = string.sub(_ct, 1, i - 1)
+            .. pair[2] .. string.sub(_ct, j + 1)
+    end
+    _body = string.sub(_body, 1, _a - 1)
+        .. _ct .. string.sub(_body, _b)
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
