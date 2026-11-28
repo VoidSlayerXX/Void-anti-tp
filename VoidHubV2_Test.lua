@@ -6648,6 +6648,151 @@ do
     end
 end
 
+
+-- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
+-- Only Bring ALL: a bounded second serial pass revisits players who
+-- failed, respawned, joined during the first pass, or are not replicated
+-- near the saved destination. The server may refuse Carry/Event requests;
+-- never claim all arrived just because a remote was sent.
+-- Preserve Whitelist, single Bring, GYMBAN, Freeze, Counter TP, Forcefield,
+-- AntiGrab and the original TP Walk. No parallel Carry/Teleport/Stop.
+do
+    local _start = [==[    local card = makeFeatureCard(page, "Bring / Carry", 0)]==]
+    local _stop = [==[    -- Anti Grab V181:]==]
+    local _a = string.find(_body, _start, 1, true)
+    local _b = _a and string.find(_body, _stop, _a + #_start, true)
+    if _a and _b then
+        local _part = string.sub(_body, _a, _b - 1)
+        local _old = [==[                end
+                if rev == activeRevision then
+                    sendingAll = false
+                    Gui:SetAttribute("BringAllAntiGrabYieldUntil",]==]
+        local _new = [==[                end
+
+                -- A request being SENT is not proof of the other avatar
+                -- arriving. Recheck the LIVE roster once, including players
+                -- who respawned or joined while the initial queue ran.
+                local retrySent, retryFailed, observedNear = 0, 0, 0
+                local liveTargets = {}
+                for _, other in ipairs(Players:GetPlayers()) do
+                    if #liveTargets >= BRING_ALL_MAX_PLAYERS then break end
+                    if other ~= Player and other.Parent == Players
+                        and not isBringProtected(other) then
+                        liveTargets[#liveTargets + 1] = other
+                    end
+                end
+                table.sort(liveTargets, function(a, b)
+                    return a.UserId < b.UserId
+                end)
+                for _, other in ipairs(liveTargets) do
+                    if rev ~= activeRevision or not sendingAll
+                        or not Gui.Parent then break end
+                    local theirChar = other.Character
+                    local theirRoot = theirChar
+                        and theirChar:FindFirstChild("HumanoidRootPart")
+                    local nearAnchor = theirRoot
+                        and (theirRoot.Position - fixedOrigin.Position).Magnitude <= 18
+                    if not nearAnchor then
+                        -- A short respawn grace avoids permanently losing
+                        -- players whose character was missing on first pass.
+                        local spawnUntil = os.clock() + 0.70
+                        while rev == activeRevision and sendingAll
+                            and other.Parent == Players and not isBringProtected(other)
+                            and not shouldBringAllTarget(other)
+                            and os.clock() < spawnUntil do
+                            task.wait(0.04)
+                        end
+                        if shouldBringAllTarget(other) then
+                            local deadline = os.clock() + 3.0
+                            local ready = false
+                            while rev == activeRevision and sendingAll
+                                and Gui.Parent and os.clock() < deadline do
+                                local now = os.clock()
+                                if not bringBusy and SharedTeleportOwner == nil
+                                    and now >= SharedTeleportCooldownUntil
+                                    and now >= bringAllPauseUntil
+                                    and not isManualGrabWindow()
+                                    and not DeathTPIsEscaping
+                                    and Gui:GetAttribute("AntiGrabClassroomPending")
+                                        ~= true then
+                                    ready = true
+                                    break
+                                end
+                                task.wait(0.025)
+                            end
+                            if ready and shouldBringAllTarget(other)
+                                and Player.Character == ownCharacter then
+                                local ownLiveRoot = ownCharacter
+                                    and ownCharacter:FindFirstChild("HumanoidRootPart")
+                                if ownLiveRoot and ownLiveRoot.Parent then
+                                    -- ONE additional handoff maximum per
+                                    -- still-missing player, never in parallel.
+                                    local ok, detail = tryBringSequence(
+                                        other, false, nil, fixedOrigin.Position)
+                                    if ok then
+                                        retrySent += 1
+                                    else
+                                        retryFailed += 1
+                                    end
+                                    print(("[VOID HUB BRING ALL V4] retry %s sent=%s %s")
+                                        :format(other.Name, tostring(ok),
+                                            tostring(detail or "")))
+                                end
+                            else
+                                retryFailed += 1
+                            end
+                        end
+                    end
+                end
+
+                -- Allow a brief replication window, then report what was
+                -- actually visible near the anchor, not just remote count.
+                if rev == activeRevision and sendingAll and retrySent > 0 then
+                    task.wait(0.20)
+                end
+                if rev == activeRevision and sendingAll then
+                    for _, other in ipairs(liveTargets) do
+                        local liveChar = other.Character
+                        local liveRoot = liveChar
+                            and liveChar:FindFirstChild("HumanoidRootPart")
+                        if liveRoot and liveRoot.Parent
+                            and (liveRoot.Position - fixedOrigin.Position).Magnitude <= 18 then
+                            observedNear += 1
+                        end
+                    end
+                    print(("[VOID HUB BRING ALL V4] firstSent=%d retrySent=%d "
+                        .. "retryFailed=%d observedNear=%d roster=%d")
+                        :format(completed, retrySent, retryFailed,
+                            observedNear, #liveTargets))
+                end
+                if rev == activeRevision then
+                    sendingAll = false
+                    Gui:SetAttribute("BringAllAntiGrabYieldUntil",]==]
+        local i, j = string.find(_part, _old, 1, true)
+        if i and not string.find(_part, _old, j + 1, true) then
+            _part = string.sub(_part, 1, i - 1)
+                .. _new .. string.sub(_part, j + 1)
+            local _statusOld = [==[                        status.Text = ("ALL finished: %d sent, %d failed, %d unavailable | returning to start; late-TP guard ON.")
+                            :format(completed, failed, unavailable)]==]
+            local _statusNew = [==[                        status.Text = ("ALL: first-pass sent %d, retry sent %d | %d/%d observed near start | failed %d, unavailable %d.")
+                            :format(completed, retrySent, observedNear,
+                                #liveTargets, failed + retryFailed, unavailable)]==]
+            local si, sj = string.find(_part, _statusOld, 1, true)
+            if si and not string.find(_part, _statusOld, sj + 1, true) then
+                _part = string.sub(_part, 1, si - 1)
+                    .. _statusNew .. string.sub(_part, sj + 1)
+            end
+            _body = string.sub(_body, 1, _a - 1)
+                .. _part .. string.sub(_body, _b)
+        else
+            -- Never disable the whole GUI for an optional Bring revision.
+            warn("[VOID HUB Bring ALL V4] skipped: queue shape changed.")
+        end
+    else
+        warn("[VOID HUB Bring ALL V4] skipped: module boundaries changed.")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
