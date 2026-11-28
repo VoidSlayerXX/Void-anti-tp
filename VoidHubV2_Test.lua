@@ -6494,6 +6494,85 @@ do
         .. _ct .. string.sub(_body, _b)
 end
 
+
+-- COUNTER TP V23: SAFE TEN-HIT QUEUE AND FAST RETURN
+-- Only Counter TP. The incompatible V22 patch has been removed. This
+-- small validated follow-up keeps serial Carry/Event/Stop handoffs, all
+-- hit-attribution safety, AntiGrab/Forcefield ownership, and one return
+-- from a confirmed classroom snap per hit. A mismatched optional patch
+-- must never prevent VoidHub from starting.
+do
+    local _start = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local _stop = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local _a = string.find(_body, _start, 1, true)
+    local _b = _a and string.find(_body, _stop, _a + #_start, true)
+    if _a and _b then
+        local _ct = string.sub(_body, _a, _b - 1)
+        local _edits = {
+            { [==[    local MAX_HIT_QUEUE = 12 -- bounded multi-attacker queue]==],
+              [==[    local MAX_HIT_QUEUE = 24 -- bounded support for ten consecutive hits]==] },
+            { [==[                    local queueTTL = item.multiHit and 2.0 or 2.0]==],
+              [==[                    local queueTTL = 3.0 -- brief bounded time for ten serial hits]==] },
+            { [==[                        if os.clock() >= timeoutAt then break end
+                        task.wait(0.025)
+                    end]==],
+              [==[                        if os.clock() >= timeoutAt then break end
+                        task.wait(0.010) -- responsive queue arbitration, not a teleport timer
+                    end]==] },
+            { [==[            -- Faster, still serial: permit the target Carry to register.
+            task.wait(0.060)]==],
+              [==[            -- Single CarryRequest: retain server registration time.
+            task.wait(0.050)]==] },
+            { [==[            -- Fast release, then permit a SINGLE local self-return only
+            -- after the carry has been stopped (never while still welded).
+            task.wait(0.035)]==],
+              [==[            -- Send StopCarry after a short event settle; remain serial.
+            task.wait(0.030)]==] },
+            { [==[            if returnNow < earliestReturnAt
+                or returnNow - classroomFirstSeenAt < 0.015
+                or targetStillLinked() then return end]==],
+              [==[            -- Return only after a real classroom snap and link release.
+            if returnNow < earliestReturnAt
+                or returnNow - classroomFirstSeenAt < 0.012
+                or targetStillLinked() then return end]==] },
+            { [==[        handoffReleased = true
+        earliestReturnAt = os.clock() + 0.025
+        -- Heartbeat handles late classroom arrivals; this early check
+        -- handles a snap already replicated before StopCarry.
+        task.delay(0.030, returnSelfAfterRelease)]==],
+              [==[        handoffReleased = true
+        earliestReturnAt = os.clock() + 0.018
+        -- Heartbeat handles late snaps. One early post-release check;
+        -- no repeated positional pinning while normal walking.
+        task.delay(0.022, returnSelfAfterRelease)]==] },
+        }
+        -- Transactional preflight: if a future change alters one anchor,
+        -- skip the WHOLE optional speed patch instead of crashing the GUI.
+        local _valid = true
+        for _, edit in ipairs(_edits) do
+            local i, j = string.find(_ct, edit[1], 1, true)
+            if not i or string.find(_ct, edit[1], j + 1, true) then
+                warn("[VOID HUB Counter TP V23] Safe fallback: "
+                    .. "unexpected module revision; speed patch skipped.")
+                _valid = false
+                break
+            end
+        end
+        if _valid then
+            for _, edit in ipairs(_edits) do
+                local i, j = string.find(_ct, edit[1], 1, true)
+                _ct = string.sub(_ct, 1, i - 1)
+                    .. edit[2] .. string.sub(_ct, j + 1)
+            end
+            _body = string.sub(_body, 1, _a - 1)
+                .. _ct .. string.sub(_body, _b)
+        end
+    else
+        warn("[VOID HUB Counter TP V23] Safe fallback: "
+            .. "Counter TP section not found; base build preserved.")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
