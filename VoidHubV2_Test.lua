@@ -6130,6 +6130,41 @@ do
         }, "AutoDeclineRequests")
 end
 
+
+-- FORCEFIELD V20: 0.01S NEXT-PLAYER SCHEDULING
+-- Only Forcefield's minimum interval for DIFFERENT queued players.
+-- Shared carry/event/stop stays serial; actual requests cannot complete
+-- every 0.01 seconds if the handoff, network or Heartbeat takes longer.
+-- Keep same-target 0.10s rearm, AntiGrab/CounterTP precedence,
+-- whitelist, classroom-return guard and all other systems unchanged.
+do
+    local _start = [==[-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return.]==]
+    local _stop = [==[-- V2 only: Counter TP uses the working Anti-Grab targeted classroom]==]
+    local _a = string.find(_body, _start, 1, true)
+    local _b = _a and string.find(_body, _stop, _a + #_start, true)
+    if not _a or not _b then error("[VOID HUB Forcefield V20] missing module") end
+    local _ff = string.sub(_body, _a, _b - 1)
+    local edits = {
+        { [==[        local SCAN_INTERVAL = 0.016 -- check near each 60Hz frame]==],
+          [==[        local SCAN_INTERVAL = 0.010 -- requested 10ms scan target; Heartbeat-limited]==] },
+        { [==[            return 0.038 -- quicker next-player start; remotes stay strictly serial]==],
+          [==[            return 0.010 -- next DIFFERENT player as soon as previous serial handoff releases]==] },
+        { [==[        local RELEASE_SETTLE_SECONDS = 0.020 -- bounded StopCarry settle; no overlapping owners]==],
+          [==[        local RELEASE_SETTLE_SECONDS = 0.010 -- requested minimum 10ms settle, plus serial handshake]==] }
+    }
+    for _, e in ipairs(edits) do
+        local i, j = string.find(_ff, e[1], 1, true)
+        if not i or string.find(_ff, e[1], j + 1, true) then
+            error("[VOID HUB Forcefield V20] incompatible marker: "
+                .. string.sub(e[1], 1, 90))
+        end
+        _ff = string.sub(_ff, 1, i - 1)
+            .. e[2] .. string.sub(_ff, j + 1)
+    end
+    _body = string.sub(_body, 1, _a - 1)
+        .. _ff .. string.sub(_body, _b)
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
