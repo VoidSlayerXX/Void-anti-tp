@@ -6275,12 +6275,12 @@ do
 end
 
 
--- TP WALK RESTORE V6: FIRST CONFIRMED WORKING PROMPT FIX
--- Source: historic GitHub revision 9e3e1d6 (Nov 26).
--- Restore ONLY the TP Walk feature's GUI/logic block, including the
--- working PromptShown/PromptHidden workaround and Heartbeat CFrame boost.
--- Historical implementation replaces latest V2/V3/V4/V5 TP Walk rewrites;
--- all other currently updated modules and settings remain unchanged.
+-- TP WALK RESTORE V7: ORIGINAL NOV 7 WORKING FREE-TURN VERSION
+-- Source: original Library file VOID_HUB_V2_TPWALK_FREE_TURN_FIXED.lua
+-- This predates the Nov 26 E/Morph prompt fixes. Only replace TP Walk;
+-- keep saved toggle wiring to prevent later GUI setting indices shifting.
+-- Grounded movement: original Heartbeat + root.CFrame step; 0-300 extra
+-- speed, real WASD direction, natural turning. No wall pass or velocity drive.
 do
     local _start = [==[-- TP WALK V118 - ground + air boost, including manual G carries.]==]
     local _end = [==[
@@ -6291,15 +6291,14 @@ end
     local _e = _a and string.find(_body, _end, _a + #_start, true)
     if not _a or not _e
         or string.find(_body, _start, _a + #_start, true) then
-        error("[VOID HUB TP Walk RESTORE] unexpected feature boundaries")
+        error("[VOID HUB TP Walk ORIGINAL RESTORE] unexpected feature boundaries")
     end
-    -- Confirm the block closes just before the existing No Slow section.
     local _after = string.sub(_body, _e + #_end, _e + #_end + 220)
     if not string.find(_after, "local syncNoSlowSpeedBaseline", 1, true) then
-        error("[VOID HUB TP Walk RESTORE] No Slow boundary shifted")
+        error("[VOID HUB TP Walk ORIGINAL RESTORE] No Slow boundary shifted")
     end
     local _historical = [====[
--- TP WALK: RESTORED WORKING NOV 26 PROMPT-FIX VERSION
+-- TP WALK — grounded movement boost without locking the character yaw.
 -- Movement direction comes from the player's Humanoid, not camera input.
 -- Doesn't edit WalkSpeed, Grab or Anti-Void modules.
 -- =====================================================================
@@ -6309,109 +6308,8 @@ do
     card.Size = UDim2.fromOffset(520, 238)
 
     local enabled = false
-    local extraSpeed = 120 -- requested extra studs/sec
+    local extraSpeed = 32 -- additional studs/second above normal walking
     local alive = true
-    -- Match the 120-500 input range; old 88 studs/sec and 1.35
-    -- studs/frame caps made every high speed setting feel identical.
-    -- A per-frame step cap and obstacle raycast still limit huge jumps.
-    local BOOST_SPEED_CAP, MAX_STEP_STUDS = 500, 12
-    -- Smoothly attenuate genuinely rejected movement, but never stop
-    -- moving for a fixed cooldown after a server correction.
-    local boostScale = 1
-    local lastBoostPosition, lastBoostDirection, lastBoostCharacter = nil, nil, nil
-    local lastRollbackNoticeAt = -math.huge
-    -- Prompt SHOW/HIDE tells us exactly which E button is on screen.
-    -- Never disable a game prompt or change its key/interaction.
-    local shownPrompts = {}
-    local PromptService = game:GetService("ProximityPromptService")
-    bindGlobal(PromptService.PromptShown, function(prompt)
-        if prompt and prompt.Enabled then shownPrompts[prompt] = true end
-    end)
-    bindGlobal(PromptService.PromptHidden, function(prompt)
-        shownPrompts[prompt] = nil
-    end)
-
-    -- Prevent our local TP Walk physics from pushing nearby players/NPCs.
-    -- Constraints never touch map floors or walls and are cleaned up on OFF.
-    local ghost = {character = nil, folder = nil, links = {}, nextScan = 0}
-    local function clearGhost()
-        if ghost.folder then pcall(function() ghost.folder:Destroy() end) end
-        ghost.character, ghost.folder = nil, nil
-        table.clear(ghost.links)
-        ghost.nextScan = 0
-    end
-    local function refreshGhost(character, root, now)
-        if ghost.character ~= character then
-            clearGhost()
-            ghost.character = character
-            ghost.folder = Instance.new("Folder")
-            ghost.folder.Name = "VoidHub_TPWalk_LocalCollisionPairs"
-            ghost.folder.Parent = character
-        end
-        if now < ghost.nextScan then return end
-        ghost.nextScan = now + 0.20
-        local wanted = {}
-        -- Players: direct lookup avoids losing avatars among shop walls.
-        for _, other in ipairs(Players:GetPlayers()) do
-            local otherChar = other ~= Player and other.Character or nil
-            local otherRoot = otherChar
-                and otherChar:FindFirstChild("HumanoidRootPart")
-            if otherRoot and (otherRoot.Position - root.Position).Magnitude <= 14 then
-                for _, part in ipairs(otherChar:GetChildren()) do
-                    if part:IsA("BasePart") and part.CanCollide then
-                        wanted[part] = true
-                    end
-                end
-            end
-        end
-        -- A visible E prompt may belong to an Attachment, small shop
-        -- item or a player. Resolve only that shown prompt's host, instead
-        -- of repeatedly scanning unrelated shop objects and NPCs.
-        for prompt in pairs(shownPrompts) do
-            if prompt.Parent and prompt.Enabled then
-                local host = prompt.Parent
-                if host:IsA("Attachment") then host = host.Parent end
-                if host and host:IsA("BasePart") and host.CanCollide
-                    and host.Size.Magnitude <= 14
-                    and (host.Position - root.Position).Magnitude <= 9 then
-                    wanted[host] = true
-                end
-            else
-                shownPrompts[prompt] = nil
-            end
-        end
-        -- Bound constraint count during crowded moments; reuse links.
-        local kept = 0
-        for targetPart, links in pairs(ghost.links) do
-            if wanted[targetPart] and targetPart.Parent and kept < 32 then
-                kept += 1
-                wanted[targetPart] = nil
-            else
-                for _, constraint in ipairs(links) do
-                    constraint:Destroy()
-                end
-                ghost.links[targetPart] = nil
-            end
-        end
-        for targetPart in pairs(wanted) do
-            if kept >= 32 then break end
-            if targetPart.Parent then
-                local links = {}
-                for _, ownPart in ipairs(character:GetChildren()) do
-                    if ownPart:IsA("BasePart") then
-                        local constraint = Instance.new("NoCollisionConstraint")
-                        constraint.Name = "TPWalkGhost"
-                        constraint.Part0 = ownPart
-                        constraint.Part1 = targetPart
-                        constraint.Parent = ghost.folder
-                        links[#links+1] = constraint
-                    end
-                end
-                ghost.links[targetPart] = links
-                kept += 1
-            end
-        end
-    end
 
     local toggle = Instance.new("TextButton")
     toggle.Name = "TPWalkToggle"
@@ -6473,38 +6371,28 @@ do
     local function render(note)
         toggle.Text = enabled and "TP WALK: ON" or "TP WALK: OFF"
         animateToggle(toggle, enabled)
-        info.Text = "Extra TP Walk speed: " .. extraSpeed
-            .. " studs/sec (actual speed depends on FPS/server). "
-            .. "WASD controls direction; stops when you stop.\n"
-            .. "WalkSpeed unchanged; smooth boost without rollback pauses."
-            .. (note and ("\n" .. note) or "")
+        info.Text = "Adds " .. extraSpeed .. " studs/sec while walking on solid ground. " ..
+            "Press WASD / move normally; stops when you stop or jump.\n" ..
+            "Doesn't modify normal WalkSpeed. Server movement rules may override it." ..
+            (note and ("\n" .. note) or "")
     end
 
     local function setSpeed()
         local value = tonumber(speedBox.Text)
-        if not value or value ~= value
-            or value == math.huge or value == -math.huge then
+        if not value then
             speedBox.Text = tostring(extraSpeed)
-            render("Enter a finite number from 120 to 500.")
+            render("Enter a number from 0 to 300.")
             return
         end
-        extraSpeed = math.clamp(math.floor(value + 0.5), 120, 500)
+        extraSpeed = math.clamp(math.floor(value + 0.5), 0, 300)
         speedBox.Text = tostring(extraSpeed)
-        -- A newly requested speed must take effect immediately. The old
-        -- rollback throttle can otherwise leave the new setting feeling
-        -- unchanged even when the slider updates correctly.
-        boostScale = 1
-        lastBoostPosition, lastBoostDirection = nil, nil
-        render("New TP Walk speed applied.")
-        print("[VOID HUB TP WALK] Requested boost now", extraSpeed)
+        render("Speed applied.")
         print("[VOID HUB TP WALK] Extra speed:", extraSpeed)
     end
 
+    -- Preserve V2's saved-toggle ordinal without changing historic movement.
     persistentToggle(toggle, function()
         enabled = not enabled
-        boostScale = 1
-        lastBoostPosition, lastBoostDirection, lastBoostCharacter = nil, nil, nil
-        if not enabled then clearGhost() end
         render()
         print("[VOID HUB TP WALK] " .. (enabled and "ON" or "OFF"))
     end)
@@ -6512,156 +6400,33 @@ do
     speedBox.FocusLost:Connect(setSpeed)
     savedApply[#savedApply + 1] = setSpeed
 
-    -- Bounded, continuous TP Walk; no rollback-induced freeze window.
+    -- Heartbeat runs after physics. Short delta-based moves avoid frame-rate
+    -- dependent teleport jumps; character checks avoid ragdoll/grab conflicts.
     bindGlobal(RunService.Heartbeat, function(dt)
         if not alive or not enabled or not Gui.Parent then return end
         local character = Player.Character
-        if character ~= lastBoostCharacter then
-            clearGhost()
-            lastBoostCharacter = character
-            lastBoostPosition, lastBoostDirection = nil, nil
-            boostScale = 1
-        end
         if not character then return end
         local humanoid = character:FindFirstChildOfClass("Humanoid")
         local root = character:FindFirstChild("HumanoidRootPart")
-        if not humanoid or not root or humanoid.Health <= 0 then return end
-        refreshGhost(character, root, os.clock())
-        local state = humanoid:GetState()
-        if MovementOrbitActive or DeathTPIsEscaping or isManualGrabWindow()
-            or SharedTeleportOwner ~= nil or root.Anchored
-            or humanoid.PlatformStand or humanoid.Sit
-            or state == Enum.HumanoidStateType.Physics
-            or state == Enum.HumanoidStateType.Ragdoll
-            or state == Enum.HumanoidStateType.FallingDown
-            or state == Enum.HumanoidStateType.Dead
-            or Gui:GetAttribute("BringSelfLockActive") == true
-            or Gui:GetAttribute("OutgoingBringActive") == true
-            or Gui:GetAttribute("AntiGrabRecovering") == true then
-            lastBoostPosition, lastBoostDirection = nil, nil
-            return
-        end
-        local now = os.clock()
+        if not humanoid or not root or humanoid.Health <= 0 or root.Anchored then return end
+        if humanoid.PlatformStand or humanoid.Sit then return end
+        if humanoid.FloorMaterial == Enum.Material.Air then return end
+
         local direction = humanoid.MoveDirection
         local horizontal = Vector3.new(direction.X, 0, direction.Z)
-        -- Some custom Morph/Buy prompt controllers consume movement input
-        -- while E is shown. Keep movement responsive only if the player is
-        -- STILL physically holding WASD; never auto-move from old input.
-        if horizontal.Magnitude < 0.05 and next(shownPrompts)
-            and UIS:GetFocusedTextBox() == nil then
-            local x, z = 0, 0
-            if UIS:IsKeyDown(Enum.KeyCode.W) then z += 1 end
-            if UIS:IsKeyDown(Enum.KeyCode.S) then z -= 1 end
-            if UIS:IsKeyDown(Enum.KeyCode.D) then x += 1 end
-            if UIS:IsKeyDown(Enum.KeyCode.A) then x -= 1 end
-            if x ~= 0 or z ~= 0 then
-                local cam = workspace.CurrentCamera
-                if cam then
-                    local f = Vector3.new(cam.CFrame.LookVector.X,
-                        0, cam.CFrame.LookVector.Z)
-                    local right = Vector3.new(cam.CFrame.RightVector.X,
-                        0, cam.CFrame.RightVector.Z)
-                    if f.Magnitude > 0.01 and right.Magnitude > 0.01 then
-                        horizontal = (f.Unit * z + right.Unit * x)
-                    end
-                end
-            end
-        end
-        if horizontal.Magnitude < 0.05 then
-            lastBoostPosition, lastBoostDirection = nil, nil
-            return
-        end
-        local unitDirection = horizontal.Unit
-        if lastBoostPosition and lastBoostDirection
-            and unitDirection:Dot(lastBoostDirection) > 0.72 then
-            -- Never enter the old 0.14-second freeze/pause loop. A server
-            -- correction only gently reduces the next step; normal walking
-            -- and the boost continue immediately on the very same frame.
-            local rollback = (root.Position - lastBoostPosition)
-                :Dot(lastBoostDirection)
-            if rollback < -4.0 then
-                -- Busy shops/player collision replication can briefly rewind
-                -- CFrame movement. Avoid stacking harsh speed penalties.
-                boostScale = math.max(0.88, boostScale * 0.97)
-                if now - lastRollbackNoticeAt > 4 then
-                    lastRollbackNoticeAt = now
-                    print("[VOID HUB TP WALK] Server position correction; smooth boost continues.")
-                end
-            end
-        end
-        local delta = math.clamp(tonumber(dt) or 0, 0, 0.05)
-        if delta <= 0 then return end
-        boostScale = math.min(1, boostScale + delta * 6.0)
-        -- The actual requested speed drives movement now, not 88.
-        -- Clamp individual frame steps to avoid dangerous long teleports.
-        local boostSpeed = math.min(extraSpeed, BOOST_SPEED_CAP) * boostScale
-        local distance = math.min(boostSpeed * delta, MAX_STEP_STUDS)
-        if distance < 0.01 then return end
-        local step = unitDirection * distance
-        -- Players and interactive shop displays aren't static walls.
-        -- Don't stop TP Walk just because their body/item intersects the
-        -- forward ray. Recast with a tiny exclusion list (max 7 iterations).
-        local cast = RaycastParams.new()
-        cast.FilterType = Enum.RaycastFilterType.Exclude
-        cast.RespectCanCollide = true
-        local ignored = {character}
-        -- Ignore only the host of each *visible* prompt in the forward
-        -- obstruction test. E remains fully usable for buying/morphing.
-        for prompt in pairs(shownPrompts) do
-            if prompt.Parent and prompt.Enabled then
-                local host = prompt.Parent
-                if host:IsA("Attachment") then host = host.Parent end
-                if host and host:IsA("BasePart") then
-                    ignored[#ignored+1] = host
-                end
-            end
-        end
-        local obstacle = nil
-        for _ = 1, 7 do
-            cast.FilterDescendantsInstances = ignored
-            obstacle = workspace:Raycast(
-                root.Position + Vector3.new(0, 0.5, 0),
-                unitDirection * (distance + 0.75), cast)
-            if not obstacle then break end
-            local hit = obstacle.Instance
-            local model = hit:FindFirstAncestorOfClass("Model")
-            -- Dynamic characters are not static walls. Prompts are already
-            -- cached from PromptShown, so never traverse model hierarchies.
-            local movingCharacter = model and model:FindFirstChildOfClass("Humanoid")
-            if movingCharacter then
-                ignored[#ignored+1] = model or hit
-            else
-                break
-            end
-        end
-        -- Slide along actual walls instead of cancelling ALL movement on
-        -- the first wall ray. Normal wall component is blocked; tangential
-        -- movement remains smooth. Gravity and character yaw are unchanged.
-        if obstacle and obstacle.Distance < distance + 0.65
-            and obstacle.Normal.Y < 0.45 then
-            local wallNormal = obstacle.Normal
-            local towardWall = unitDirection:Dot(wallNormal)
-            if towardWall < 0 then
-                local slide = unitDirection - wallNormal * towardWall
-                local clearance = math.max(0, obstacle.Distance - 0.60)
-                step = unitDirection * math.min(distance, clearance)
-                    + slide * math.max(0, distance - clearance)
-            end
-        end
-        if step.Magnitude < 0.01 then
-            lastBoostPosition, lastBoostDirection = root.Position, unitDirection
-            return
-        end
-        -- Preserve rotation, gravity and velocity; never anchor the avatar.
+        if horizontal.Magnitude < 0.05 then return end
+        local step = horizontal.Unit * (extraSpeed * math.min(math.max(dt, 0), 0.06))
+        if step.Magnitude <= 0 then return end
+        -- Move the root in the current direction without repeatedly pivoting
+        -- the entire rig. The current CFrame rotation (yaw) stays unchanged,
+        -- so Humanoid.AutoRotate and the game's camera/turn controls can work.
+        -- This is still a client-side request; game-zone rules may override it.
         root.CFrame = root.CFrame + step
-        lastBoostPosition, lastBoostDirection = root.Position, unitDirection
     end)
 
     Gui.Destroying:Connect(function()
         alive = false
         enabled = false
-        clearGhost()
-        table.clear(shownPrompts)
     end)
     render()
 end
