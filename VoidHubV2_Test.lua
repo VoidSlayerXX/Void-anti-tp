@@ -6494,6 +6494,99 @@ do
         .. _ct .. string.sub(_body, _b)
 end
 
+
+-- COUNTER TP V22: QUICK TEN-HIT QUEUE AND RETURN
+-- Only the V2 Counter TP module is changed. Each independently evidenced
+-- HP loss can enter a bounded queue, including a ten-hit combo. Reduce the
+-- idle polling and serial carry/event handoff waits; do NOT parallel-fire
+-- carry remotes, skip genuine shared-teleport owners, remove protections,
+-- or relocate the local player merely because someone attacked.
+-- On a real server classroom snap, return to the latest SAFE checkpoint
+-- once after StopCarry, preserving walking momentum. Stale aftercare
+-- from earlier hits must not pull the avatar to an obsolete location.
+do
+    local _start = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local _stop = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local _a = string.find(_body, _start, 1, true)
+    local _b = _a and string.find(_body, _stop, _a + #_start, true)
+    if not _a or not _b then error("[VOID HUB Counter TP V22] module missing") end
+    local _ct = string.sub(_body, _a, _b - 1)
+    local edits = {
+        { [==[    local MAX_HIT_QUEUE = 12 -- bounded multi-attacker queue]==],
+          [==[    local MAX_HIT_QUEUE = 24 -- bounded queue for 10 confirmed consecutive hits]==] },
+        { [==[    local hitQueue = {}
+    local queueWorkerRunning = false]==],
+          [==[    local hitQueue = {}
+    local queueWorkerRunning = false
+    -- Invalidate old classroom-return callbacks on each new handoff.
+    local counterHandoffGeneration = 0]==] },
+        { [==[    local function sendCounter(target, ownChar, revision)
+        local function finish()]==],
+          [==[    local function sendCounter(target, ownChar, revision)
+        counterHandoffGeneration += 1
+        local thisHandoffGeneration = counterHandoffGeneration
+        local function finish()]==] },
+        { [==[        local function returnSelfAfterRelease()
+            -- One completed return per individual hit, never eight]==],
+          [==[        local function returnSelfAfterRelease()
+            if thisHandoffGeneration ~= counterHandoffGeneration then return end
+            -- One completed return per individual hit, never eight]==] },
+        { [==[            -- Faster, still serial: permit the target Carry to register.
+            task.wait(0.060)]==],
+          [==[            -- Keep one carried target at a time; allow registration.
+            task.wait(0.045)]==] },
+        { [==[            -- Fast release, then permit a SINGLE local self-return only
+            -- after the carry has been stopped (never while still welded).
+            task.wait(0.035)]==],
+          [==[            -- Release after the event has had a bounded handoff.
+            -- No overlap with the next player's CarryRequest.
+            task.wait(0.025)]==] },
+        { [==[            if returnNow < earliestReturnAt
+                or returnNow - classroomFirstSeenAt < 0.015
+                or targetStillLinked() then return end]==],
+          [==[            if returnNow < earliestReturnAt
+                or returnNow - classroomFirstSeenAt < 0.010
+                or targetStillLinked() then return end]==] },
+        { [==[        handoffReleased = true
+        earliestReturnAt = os.clock() + 0.025
+        -- Heartbeat handles late classroom arrivals; this early check
+        -- handles a snap already replicated before StopCarry.
+        task.delay(0.030, returnSelfAfterRelease)]==],
+          [==[        handoffReleased = true
+        earliestReturnAt = os.clock() + 0.012
+        -- These are bounded CHECKS, not three teleports. Only one
+        -- verified wrong-room correction is ever permitted per handoff.
+        -- Late server replies can arrive after the next Heartbeat frame.
+        task.delay(0.015, returnSelfAfterRelease)
+        task.delay(0.045, returnSelfAfterRelease)
+        task.delay(0.090, returnSelfAfterRelease)]==] },
+        { [==[                    local queueTTL = item.multiHit and 2.0 or 2.0]==],
+          [==[                    local queueTTL = 3.2 -- let ten verified serial hits finish; still expires]==] },
+        { [==[                        if os.clock() >= timeoutAt then break end
+                        task.wait(0.025)
+                    end]==],
+          [==[                        if os.clock() >= timeoutAt then break end
+                        task.wait(0.010) -- check for released owner next frame
+                    end]==] },
+        { [==[    local function detach()
+        table.clear(hitQueue)]==],
+          [==[    local function detach()
+        counterHandoffGeneration += 1
+        table.clear(hitQueue)]==] },
+    }
+    for _, edit in ipairs(edits) do
+        local i, j = string.find(_ct, edit[1], 1, true)
+        if not i or string.find(_ct, edit[1], j + 1, true) then
+            error("[VOID HUB Counter TP V22] incompatible marker: "
+                .. string.sub(edit[1], 1, 94))
+        end
+        _ct = string.sub(_ct, 1, i - 1)
+            .. edit[2] .. string.sub(_ct, j + 1)
+    end
+    _body = string.sub(_body, 1, _a - 1)
+        .. _ct .. string.sub(_body, _b)
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
