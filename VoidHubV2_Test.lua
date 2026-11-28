@@ -6573,6 +6573,81 @@ do
     end
 end
 
+
+-- COUNTER TP V24: NO SECOND ECHO OR STALE RETURN
+-- Counter TP only. The old V8 second Carry/Event handshake was already
+-- removed by V13; preserve that single send. Stop duplicate non-damage
+-- animation/state echoes while our own outgoing CounterTP is in flight,
+-- but keep REAL later HealthChanged hits and all per-impact 0.01s retries.
+-- A late return callback from an OLDER hit must never teleport the player
+-- backward during the next hit or while normally walking. No change to
+-- Forcefield, AutoDecline, AntiGrab, or the original TP Walk.
+do
+    local _start = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local _stop = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local _a = string.find(_body, _start, 1, true)
+    local _b = _a and string.find(_body, _stop, _a + #_start, true)
+    if _a and _b then
+        local _ct = string.sub(_body, _a, _b - 1)
+        local _edits = {
+            { [==[    local hitQueue = {}
+    local queueWorkerRunning = false]==],
+              [==[    local hitQueue = {}
+    local queueWorkerRunning = false
+    -- Changed only on a genuine, serialized outgoing CounterTP request.
+    local counterReturnRevision = 0]==] },
+            { [==[    local function sendCounter(target, ownChar, revision)
+        local function finish()]==],
+              [==[    local function sendCounter(target, ownChar, revision)
+        counterReturnRevision += 1
+        local thisReturnRevision = counterReturnRevision
+        local function finish()]==] },
+            { [==[        local function returnSelfAfterRelease()]==],
+              [==[        local function returnSelfAfterRelease()
+            -- Delayed work from the prior hit cannot trigger a 2nd
+            -- return after a new hit has started.
+            if thisReturnRevision ~= counterReturnRevision then return end]==] },
+            { [==[    local function detach()
+        table.clear(hitQueue)]==],
+              [==[    local function detach()
+        counterReturnRevision += 1
+        table.clear(hitQueue)]==] },
+            { [==[            -- A follow-up scan is only scheduled AFTER genuine HealthChanged.
+            -- Do not discard this second hit just because our previous
+            -- outgoing Counter TP is still finishing its handoff.
+            -- Non-damage animation echoes remain rejected above.]==],
+              [==[            -- Do not let an outgoing carry's late stagger/punch
+            -- animations create a second classroom handoff. Actual HP
+            -- drops and per-impact 10ms retries remain independent.
+            if not actualDamage and not retry
+                and isOwnCounterTPWindow() then return end]==] },
+        }
+        -- Apply all-or-none. Never crash the GUI if a future base revision
+        -- changes a marker; keep the known working CounterTP unchanged.
+        local _valid = true
+        for _, edit in ipairs(_edits) do
+            local i, j = string.find(_ct, edit[1], 1, true)
+            if not i or string.find(_ct, edit[1], j + 1, true) then
+                warn("[VOID HUB Counter TP V24] safe fallback: "
+                    .. "a source marker changed; skipping optional patch.")
+                _valid = false
+                break
+            end
+        end
+        if _valid then
+            for _, edit in ipairs(_edits) do
+                local i, j = string.find(_ct, edit[1], 1, true)
+                _ct = string.sub(_ct, 1, i - 1)
+                    .. edit[2] .. string.sub(_ct, j + 1)
+            end
+            _body = string.sub(_body, 1, _a - 1)
+                .. _ct .. string.sub(_body, _b)
+        end
+    else
+        warn("[VOID HUB Counter TP V24] safe fallback: module missing.")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
