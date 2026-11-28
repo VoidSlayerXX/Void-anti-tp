@@ -6165,6 +6165,115 @@ do
         .. _ff .. string.sub(_body, _b)
 end
 
+
+-- COUNTER TP V18: BOUNDED MULTI-ATTACKER EVIDENCE
+-- Counter TP ONLY: one real HP-drop accompanied by independent known-style
+-- punch animations from two to four nearby non-whitelisted players can
+-- queue each evidenced player once. These are probable attackers, not
+-- server-confirmed damage attribution; never target by proximity alone.
+-- All existing 10ms detection retries, 200ms validity, 2s queues, 9-stud
+-- hit range, serial carry handoff, AntiGrab and Forcefield priority stay.
+do
+    local _start = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local _stop = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local _a = string.find(_body, _start, 1, true)
+    local _b = _a and string.find(_body, _stop, _a + #_start, true)
+    if not _a or not _b then
+        error("[VOID HUB Counter TP V18] missing module")
+    end
+    local _ct = string.sub(_body, _a, _b - 1)
+    local edits = {
+        { [==[                elseif #matched > 1 then
+                    table.sort(matched, function(a, b)
+                        return a.timingDelta < b.timingDelta
+                    end)
+                    local best, second = matched[1], matched[2]
+                    if best.timingDelta <= 0.18
+                        and second.timingDelta - best.timingDelta >= 0.11 then
+                        target = best.player
+                        reason = "one uniquely closest animation-to-damage"
+                        f9HitTracker("V15_TIMING_MATCH", target,
+                            ("delta=%.3fs gap=%.3fs"):format(best.timingDelta,
+                                second.timingDelta - best.timingDelta))
+                    else
+                        target = nil
+                        reason = "multiple attackers' animations are indistinguishable"
+                        if not retry then
+                            f9HitTracker("V15_AMBIGUOUS", nil,
+                                tostring(#matched) .. " candidate animations")
+                        end
+                    end
+                end]==],
+          [==[                elseif #matched > 1 then
+                    table.sort(matched, function(a, b)
+                        return a.timingDelta < b.timingDelta
+                    end)
+                    -- Multi-hit is accepted only for a real health-loss
+                    -- impact with closely synchronized, individually
+                    -- observed known-style animations. A nearby idle player
+                    -- does not qualify. Limit each impact to four identities.
+                    local strong = {}
+                    if impactContext then
+                        for _, candidate in ipairs(matched) do
+                            if candidate.timingDelta <= 0.11
+                                and candidate.player ~= Player
+                                and candidate.player.Parent == Players
+                                and candidate.character == candidate.player.Character
+                                and not inPlayerList(State.Whitelist, candidate.player) then
+                                strong[#strong + 1] = candidate
+                                if #strong >= 4 then break end
+                            end
+                        end
+                    end
+                    if #strong >= 2 then
+                        simultaneousTargets = strong
+                        target = strong[1].player
+                        reason = "V18 multiple close attack animations + real HP loss"
+                        if not retry then
+                            f9HitTracker("V18_MULTI_EVIDENCE", target,
+                                tostring(#strong) .. " individually animated candidates;"
+                                .. " attribution probable, not confirmed")
+                        end
+                    else
+                        local best, second = matched[1], matched[2]
+                        if best.timingDelta <= 0.18
+                            and second.timingDelta - best.timingDelta >= 0.11 then
+                            target = best.player
+                            reason = "one uniquely closest animation-to-damage"
+                            f9HitTracker("V15_TIMING_MATCH", target,
+                                ("delta=%.3fs gap=%.3fs"):format(best.timingDelta,
+                                    second.timingDelta - best.timingDelta))
+                        else
+                            target = nil
+                            reason = "multiple attackers' animations are indistinguishable"
+                            if not retry then
+                                f9HitTracker("V18_AMBIGUOUS", nil,
+                                    tostring(#matched) .. " candidates; no blind targeting")
+                            end
+                        end
+                    end
+                end]==] },
+        { [==[            local enqueueEntries = {{player = target, character = target.Character}}
+            local queuedForThisImpact = impactContext
+                and impactContext.queued or queuedThisImpact]==],
+          [==[            local enqueueEntries = simultaneousTargets
+                or {{player = target, character = target.Character}}
+            local queuedForThisImpact = impactContext
+                and impactContext.queued or queuedThisImpact]==] },
+    }
+    for _, edit in ipairs(edits) do
+        local i, j = string.find(_ct, edit[1], 1, true)
+        if not i or string.find(_ct, edit[1], j + 1, true) then
+            error("[VOID HUB Counter TP V18] incompatible marker: "
+                .. string.sub(edit[1], 1, 90))
+        end
+        _ct = string.sub(_ct, 1, i - 1) ..
+            edit[2] .. string.sub(_ct, j + 1)
+    end
+    _body = string.sub(_body, 1, _a - 1)
+        .. _ct .. string.sub(_body, _b)
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
