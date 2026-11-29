@@ -11824,9 +11824,12 @@ do
 end
 
 
+-- V74: USE M TO CLOSE OVERHEAD PLAYER MENU
+-- Existing keyboard E opens, K Freeze, B Gymban, V VOID.
+-- Close with M when menu is visible; no click required, no combat changes.
 -- V73: PC KEYBOARD SHORTCUTS ON SELECTED OVERHEAD PLAYER
 -- Mouse aim + E opens/toggles selection; K toggles Freeze, B toggles
--- Gymban and V invokes the existing one-shot VOID action. Esc closes.
+-- Gymban and V invokes the existing one-shot VOID action. M closes.
 -- Only while a valid target menu is open, and never while typing in chat.
 -- V72 visible buttons remain usable on mobile; no action requires a click.
 -- No changes to V66/V67/V69 combat or V70 distance scaling.
@@ -12545,7 +12548,7 @@ end]====]
 
     local feedback = text(card, "Feedback", "Choose an action", 18, 286, 316, 18, 11)
     feedback.TextColor3 = muted
-    local footer = text(card, "Hint", "K FREEZE  •  B GYMBAN  •  V VOID  •  ESC CLOSE", 18, 307, 315, 13, 9, true)
+    local footer = text(card, "Hint", "K FREEZE  •  B GYMBAN  •  V VOID  •  M CLOSE", 18, 307, 315, 13, 9, true)
     footer.TextColor3 = Color3.fromRGB(155, 165, 179)
 
     -- V68: no visible interact prompt; aim at the player and press E.
@@ -12761,7 +12764,7 @@ end]====]
         if not Gui.Parent or shuttingDown
             or input:GetFocusedTextBox()
             or key.UserInputType ~= Enum.UserInputType.Keyboard then return end
-        if key.KeyCode == Enum.KeyCode.Escape and menu.Enabled then
+        if key.KeyCode == Enum.KeyCode.M and menu.Enabled then
             hide()
             return
         end
@@ -12831,7 +12834,7 @@ end]====]
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V73] PC: aim+E, K=Freeze, B=Gymban, V=VOID, Esc=close; mobile tap")
+    print("[VOID HUB V74] PC: aim+E, K=Freeze, B=Gymban, V=VOID, M=close; mobile tap")
 end)()
 
 ]========]
@@ -12952,7 +12955,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V73 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V74 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -12990,5 +12993,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V73] Current GitHub build started successfully.")
+print("[VOID HUB V74] Current GitHub build started successfully.")
 return _runtimeResult
