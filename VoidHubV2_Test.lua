@@ -11867,8 +11867,9 @@ end]====]
     menu.MaxDistance = 175
     menu.AlwaysOnTop = true
     menu.ResetOnSpawn = false
-    menu.DisplayOrder = 100002
-    pcall(function() menu.Active = true end)
+    -- BillboardGui has no DisplayOrder (ScreenGui-only property).
+    -- Active must be true for its TextButtons to receive input.
+    menu.Active = true
     menu.Parent = PlayerGui
 
     local function make(kind, name, parent, x, y, w, h)
