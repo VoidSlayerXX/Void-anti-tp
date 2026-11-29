@@ -12667,6 +12667,279 @@ do
 end
 
 
+-- V80: AUTOMATIC INCOMING REQUEST SPAM ANTI-LAG (V2, NO BUTTON)
+-- This is client-side mitigation, not a server remote/network firewall.
+-- Coalesce spammed *request GUI* processing when not physically held;
+-- never suppress confirmed CarryStarted, AntiGrab, AutoDecline's live-lock
+-- protection, CounterTP or our outgoing Freeze V6 requests.
+-- A flood temporarily mutes only cosmetic emitters in the identified
+-- spammer's avatar, and restores the original enabled state afterwards.
+do
+    local first = [==[local function StartAutoDeclineRequests()]==]
+    local last = [==[local function StopAutoDeclineRequests()]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local part = string.sub(_body, a, b-1)
+        local old = [====[    local function noteIncoming(source, ...)
+        if not Get("AutoDeclineRequests", false)]====]
+        local new = [====[    local v80LastProcessedInvite = -math.huge
+    local function noteIncoming(source, ...)
+        -- V80: coalesce ONLY unverified repeated request popups during a
+        -- measured flood. CarryStarted and real restraint always pass.
+        if source == "SendRequestGui" then
+            local now = os.clock()
+            if now < (tonumber(Gui:GetAttribute(
+                "V80AntiLagBurstUntil")) or -math.huge) then
+                local char = player.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                local actualLock = hum and root and hum.Health > 0
+                    and (hum.PlatformStand or root.Anchored
+                        or (hum.Sit and not hum.SeatPart)
+                        or hum:GetState() == Enum.HumanoidStateType.Physics
+                        or hum:GetState() == Enum.HumanoidStateType.Ragdoll)
+                if not actualLock and now - v80LastProcessedInvite < 0.06 then
+                    return
+                end
+            end
+            v80LastProcessedInvite = now
+        end
+        if not Get("AutoDeclineRequests", false)]====]
+        local i,j = string.find(part, old, 1, true)
+        if i and not string.find(part, old, j+1, true) then
+            local amended = string.sub(part, 1, i-1)
+                .. new .. string.sub(part, j+1)
+            local candidate = string.sub(_body, 1, a-1)
+                .. amended .. string.sub(_body, b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB AntiLag V80] Flood-only request-GUI "
+                    .. "coalescing enabled; actual carries unchanged")
+            else
+                warn("[VOID HUB AntiLag V80] Request preflight failed; "
+                    .. "original processing retained")
+            end
+        else
+            warn("[VOID HUB AntiLag V80] Request callback signature "
+                .. "changed; original processing retained")
+        end
+    else
+        warn("[VOID HUB AntiLag V80] Request module not found")
+    end
+end
+
+do
+    local anchor = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    local at = string.find(_body, anchor, 1, true)
+    if not at or string.find(_body, anchor, at + #anchor, true) then
+        warn("[VOID HUB AntiLag V80] Runtime insertion boundary unavailable")
+    else
+        local module = [====[
+-- V80: silent, automatic incoming spam monitor (V2 only).
+task.defer(function()
+    local rs = game:GetService("ReplicatedStorage")
+    local localPlayer = game:GetService("Players").LocalPlayer
+    local playerService = game:GetService("Players")
+    local runService = game:GetService("RunService")
+    local seen = {}
+    local cosmeticMuted = setmetatable({}, {__mode = "k"})
+    local recentlyScanned = {}
+    local overallSince, overallCount = os.clock(), 0
+    local burstUntil, lastAttributeUpdate, nextRestore = 0, 0, 0
+    local alive = true
+    local MAX_MUTED = 180
+    local mutedCount = 0
+
+    local function fromValue(value)
+        if typeof(value) == "Instance" then
+            if value:IsA("Player") then return value end
+            if value:IsA("BasePart") then
+                local model = value:FindFirstAncestorOfClass("Model")
+                return model and playerService:GetPlayerFromCharacter(model)
+            end
+            if value:IsA("Model") then
+                return playerService:GetPlayerFromCharacter(value)
+            end
+        elseif type(value) == "number"
+            and value >= 1 and value % 1 == 0 then
+            return playerService:GetPlayerByUserId(value)
+        elseif type(value) == "string" and #value < 60 then
+            return playerService:FindFirstChild(value)
+        end
+        return nil
+    end
+
+    local function findSender(...)
+        for i = 1, math.min(select("#", ...), 5) do
+            local p = fromValue(select(i, ...))
+            if p and p ~= localPlayer then return p end
+        end
+        return nil
+    end
+
+    local function ownOutgoing(target, now)
+        if not target then return false end
+        local id = target.UserId
+        if now < (tonumber(Gui:GetAttribute(
+            "FreezeOutboundUntil_" .. tostring(id))) or -math.huge) then
+            return true
+        end
+        if Gui:GetAttribute("OutgoingCounterTPActive") == true
+            and Gui:GetAttribute("CounterTPOutgoingTargetUserId") == id
+            then return true end
+        if Gui:GetAttribute("OutgoingBringActive") == true
+            and Gui:GetAttribute("OutgoingBringTargetUserId") == id
+            then return true end
+        for _, prefix in ipairs({
+            "FFOutboundUntil_", "InstaOutboundUntil_",
+            "ManualGOutboundUntil_"
+        }) do
+            if now < (tonumber(Gui:GetAttribute(
+                prefix .. tostring(id))) or -math.huge) then return true end
+        end
+        return false
+    end
+
+    local function restore()
+        for effect, originallyEnabled in pairs(cosmeticMuted) do
+            if effect and effect.Parent then
+                pcall(function()
+                    if not effect.Enabled then
+                        effect.Enabled = originallyEnabled
+                    end
+                end)
+            end
+            cosmeticMuted[effect] = nil
+        end
+        mutedCount = 0
+        table.clear(recentlyScanned)
+    end
+
+    local function muteCosmeticBurst(player, now)
+        if not player or player == localPlayer then return end
+        if now - (recentlyScanned[player.UserId] or -math.huge) < 0.9
+            then return end
+        recentlyScanned[player.UserId] = now
+        if mutedCount >= MAX_MUTED then return end
+        local character = player.Character
+        if not character then return end
+        -- Only optional cosmetics. Never touch BodyMovers, physics, GUI,
+        -- animations, humanoids, collision, camera, or own avatar.
+        local scanned, muted = 0, 0
+        for _, desc in ipairs(character:GetDescendants()) do
+            scanned += 1
+            if scanned > 350 or mutedCount >= MAX_MUTED
+                or muted >= 60 then break end
+            local cosmetic = desc:IsA("ParticleEmitter")
+                or desc:IsA("Trail") or desc:IsA("Beam")
+                or desc:IsA("Smoke") or desc:IsA("Fire")
+                or desc:IsA("Sparkles")
+            if cosmetic and cosmeticMuted[desc] == nil
+                and desc.Enabled then
+                cosmeticMuted[desc] = true
+                desc.Enabled = false
+                muted += 1
+                mutedCount += 1
+            end
+        end
+    end
+
+    local function markBurst(now, player)
+        burstUntil = math.max(burstUntil, now + 2.5)
+        if now - lastAttributeUpdate >= 0.30 then
+            lastAttributeUpdate = now
+            Gui:SetAttribute("V80AntiLagBurstUntil", burstUntil)
+        end
+        if player then
+            task.defer(function()
+                if alive and Gui.Parent then
+                    muteCosmeticBurst(player, os.clock())
+                end
+            end)
+        end
+    end
+
+    local function observe(kind, ...)
+        if not alive or not Gui.Parent then return end
+        local now = os.clock()
+        local sender = findSender(...)
+        -- Exact outbound markers distinguish our own Freeze/Bring/FF
+        -- echoes from unrelated players' incoming spam.
+        if sender and ownOutgoing(sender, now) then return end
+        if not sender and kind ~= "invite" then return end
+        if now - overallSince >= 1 then
+            overallSince, overallCount = now, 0
+        end
+        overallCount += 1
+        if sender then
+            local id = sender.UserId
+            local bucket = seen[id]
+            if not bucket or now - bucket.since >= 1 then
+                bucket = {since = now, count = 0}
+                seen[id] = bucket
+            end
+            bucket.count += 1
+            if bucket.count >= 14 then
+                markBurst(now, sender)
+                return
+            end
+        end
+        if kind == "invite" and overallCount >= 32 then
+            markBurst(now, sender)
+        end
+    end
+
+    local carry = rs:FindFirstChild("CarryStarted")
+    local invite = rs:FindFirstChild("SendRequestGui")
+    if carry and carry:IsA("RemoteEvent") then
+        bindGlobal(carry.OnClientEvent, function(...)
+            observe("carry", ...)
+        end)
+    end
+    if invite and invite:IsA("RemoteEvent") then
+        bindGlobal(invite.OnClientEvent, function(...)
+            observe("invite", ...)
+        end)
+    end
+    bindGlobal(runService.Heartbeat, function()
+        local now = os.clock()
+        if now < nextRestore then return end
+        nextRestore = now + 0.3
+        if burstUntil > 0 and now >= burstUntil then
+            burstUntil = 0
+            restore()
+            Gui:SetAttribute("V80AntiLagBurstUntil", nil)
+        end
+        for id, bucket in pairs(seen) do
+            if now - bucket.since > 4 then seen[id] = nil end
+        end
+    end)
+    Gui.Destroying:Connect(function()
+        alive = false
+        restore()
+    end)
+    print("[VOID HUB AntiLag V80] Automatic spam guard ready "
+        .. "(no button; outgoing Freeze unchanged)")
+end)
+
+]====]
+        local candidate = string.sub(_body, 1, at-1)
+            .. module .. string.sub(_body, at)
+        local ok, compiled = pcall(loadstring, candidate)
+        if ok and type(compiled) == "function" then
+            _body = candidate
+            print("[VOID HUB AntiLag V80] Incoming flood monitor "
+                .. "installed; no GUI controls added")
+        else
+            warn("[VOID HUB AntiLag V80] Runtime preflight failed; "
+                .. "monitor not installed: " .. tostring(compiled))
+        end
+    end
+end
+
+
 -- V74: USE M TO CLOSE OVERHEAD PLAYER MENU
 -- Existing keyboard E opens, K Freeze, B Gymban, V VOID.
 -- Close with M when menu is visible; no click required, no combat changes.
@@ -13798,7 +14071,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V79 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V80 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -13836,5 +14109,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V79] Current GitHub build started successfully.")
+print("[VOID HUB V80] Current GitHub build started successfully.")
 return _runtimeResult
