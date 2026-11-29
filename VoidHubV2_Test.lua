@@ -8244,6 +8244,165 @@ do
     end
 end
 
+-- MOVEMENT: GO TO PLAYER V1 (VISIBLE NAME BOX + GO BUTTON)
+-- Add a separate card immediately before the restored TP Walk module.
+-- This does not change any existing Movement/Defense code or saved toggles.
+do
+    local marker = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local position = string.find(_body, marker, 1, true)
+    if position and not string.find(_body, marker, position + #marker, true)
+        and not string.find(_body, [==[-- GO TO PLAYER V1: NAME INPUT AND SINGLE TELEPORT]==], 1, true) then
+        local module = [====[
+-- GO TO PLAYER V1: NAME INPUT AND SINGLE TELEPORT
+-- Separate Movement feature: no new remotes, global loops, or saved toggles.
+do
+    local page = pages["Movement"]
+    if page then
+        local card = makeFeatureCard(page, "Go To Player", 0)
+        card.Name = "MovementGoToPlayer"
+        card.Size = UDim2.fromOffset(520, 147)
+
+        local nameBox = Instance.new("TextBox")
+        nameBox.Name = "GoToPlayerName"
+        nameBox.Position = UDim2.fromOffset(16, 45)
+        nameBox.Size = UDim2.fromOffset(305, 36)
+        nameBox.BackgroundColor3 = Color3.fromRGB(237, 239, 246)
+        nameBox.TextColor3 = Color3.fromRGB(35, 38, 47)
+        nameBox.PlaceholderText = "Player username or display name"
+        nameBox.Text = ""
+        nameBox.Font = Enum.Font.Gotham
+        nameBox.TextSize = 12
+        nameBox.ClearTextOnFocus = false
+        nameBox.Parent = card
+        corner(nameBox, 8)
+
+        local goButton = Instance.new("TextButton")
+        goButton.Name = "GoToPlayerButton"
+        goButton.Position = UDim2.fromOffset(336, 45)
+        goButton.Size = UDim2.fromOffset(169, 36)
+        goButton.Font = Enum.Font.GothamBold
+        goButton.TextSize = 12
+        goButton.Text = "GO TO PLAYER"
+        goButton.AutoButtonColor = false
+        goButton.Parent = card
+        corner(goButton, 8)
+        animateToggle(goButton, false)
+
+        local status = Instance.new("TextLabel")
+        status.Name = "GoToPlayerStatus"
+        status.Position = UDim2.fromOffset(16, 94)
+        status.Size = UDim2.fromOffset(489, 43)
+        status.BackgroundTransparency = 1
+        status.TextColor3 = Color3.fromRGB(40, 42, 55)
+        status.Font = Enum.Font.Gotham
+        status.TextSize = 12
+        status.TextWrapped = true
+        status.TextXAlignment = Enum.TextXAlignment.Left
+        status.TextYAlignment = Enum.TextYAlignment.Top
+        status.Text = "Type a name, then click GO. Works once per click."
+        status.Parent = card
+
+        local function resolvePlayer(query)
+            query = string.lower(tostring(query or "")
+                :gsub("^%s+", ""):gsub("%s+$", ""):gsub("^@", ""))
+            if query == "" then return nil, "Enter a player name first." end
+            local exactUser, exactDisplays, prefixes = nil, {}, {}
+            for _, other in ipairs(Players:GetPlayers()) do
+                if other ~= Player then
+                    local username = string.lower(other.Name)
+                    local display = string.lower(other.DisplayName)
+                    if username == query then
+                        exactUser = other
+                    elseif display == query then
+                        table.insert(exactDisplays, other)
+                    elseif string.sub(username, 1, #query) == query
+                        or string.sub(display, 1, #query) == query then
+                        table.insert(prefixes, other)
+                    end
+                end
+            end
+            if exactUser then return exactUser end
+            if #exactDisplays == 1 then return exactDisplays[1] end
+            if #exactDisplays > 1 then
+                return nil, "Several players share that display name. Use username."
+            end
+            if #prefixes == 1 then return prefixes[1] end
+            if #prefixes > 1 then
+                return nil, "Multiple names match. Type more letters."
+            end
+            return nil, "No player found in this server."
+        end
+
+        local function goToPlayer()
+            if not card.Parent or not Gui.Parent then return end
+            local target, errorText = resolvePlayer(nameBox.Text)
+            if not target then
+                status.Text = errorText
+                return
+            end
+            if SharedTeleportOwner ~= nil then
+                status.Text = "A carry / teleport is active. Try again after it finishes."
+                return
+            end
+            local ownCharacter = Player.Character
+            local ownHumanoid = ownCharacter
+                and ownCharacter:FindFirstChildOfClass("Humanoid")
+            local ownRoot = ownCharacter
+                and ownCharacter:FindFirstChild("HumanoidRootPart")
+            local targetCharacter = target.Character
+            local targetHumanoid = targetCharacter
+                and targetCharacter:FindFirstChildOfClass("Humanoid")
+            local targetRoot = targetCharacter
+                and targetCharacter:FindFirstChild("HumanoidRootPart")
+            if not ownRoot or not ownHumanoid or ownHumanoid.Health <= 0 then
+                status.Text = "Your character is not ready."
+                return
+            end
+            if not targetRoot or not targetHumanoid or targetHumanoid.Health <= 0 then
+                status.Text = target.Name .. " has not spawned yet."
+                return
+            end
+            if targetRoot.Position.Y <= workspace.FallenPartsDestroyHeight + 16 then
+                status.Text = "Destination is too close to the void."
+                return
+            end
+
+            -- One intentional local teleport; keep Anti TP / Anti Void from
+            -- mistaking it for a hostile classroom or forced teleport.
+            local now = os.clock()
+            AntiTPIntentionalTeleportUntil = math.max(
+                tonumber(AntiTPIntentionalTeleportUntil) or 0, now + 1.8)
+            local destination = targetRoot.CFrame * CFrame.new(0, 2, 4)
+            local succeeded, errorMessage = pcall(function()
+                ownCharacter:PivotTo(destination)
+                ownRoot.AssemblyLinearVelocity = Vector3.zero
+                ownRoot.AssemblyAngularVelocity = Vector3.zero
+            end)
+            if succeeded then
+                status.Text = "Teleported near " .. target.Name .. "."
+                print("[VOID HUB GoToPlayer] Teleported to", target.Name)
+            else
+                status.Text = "Teleport failed: " .. tostring(errorMessage)
+                warn("[VOID HUB GoToPlayer] " .. tostring(errorMessage))
+            end
+        end
+
+        goButton.Activated:Connect(goToPlayer)
+        nameBox.FocusLost:Connect(function(enterPressed)
+            if enterPressed then goToPlayer() end
+        end)
+    end
+end
+
+]====]
+        _body = string.sub(_body, 1, position - 1)
+            .. module .. string.sub(_body, position)
+        print("[VOID HUB GoToPlayer V1] Movement card installed")
+    else
+        warn("[VOID HUB GoToPlayer V1] TP Walk anchor unavailable; existing build preserved")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
