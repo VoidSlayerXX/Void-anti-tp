@@ -4243,6 +4243,117 @@ do
 end
 
 
+
+-- ANTI GRAB V192: RECOVER REAL GRABBER ID BEFORE LOCAL RELEASE
+-- Anti-Grab module only. A real held victim may lose the carrier joint
+-- before the targeted classroom worker runs. V181 already sampled the sole
+-- nearby player but never consumed that sample. Never guess in a crowd.
+do
+    local markerA = [==[    -- Anti Grab V181:]==]
+    local markerB = [==[-- DEFENSE: ANTI TP]==]
+    local a = string.find(_body, markerA, 1, true)
+    local b = a and string.find(_body, markerB, a + #markerA, true)
+    if not a or not b then error("[VOID HUB AntiGrab V192] module missing") end
+    local block = string.sub(_body, a, b - 1)
+    local edits = {
+        -- CarryStarted sometimes supplies a user ID, exact username, object
+        -- value or nested body part rather than a Player instance.
+        { [==[                elseif arg:IsA("BasePart") and arg.Parent then
+                    candidate = Players:GetPlayerFromCharacter(arg.Parent)
+                end
+            end]==],
+          [==[                elseif arg:IsA("BasePart") then
+                    local model = arg:FindFirstAncestorOfClass("Model")
+                    candidate = model and Players:GetPlayerFromCharacter(model)
+                elseif arg:IsA("ObjectValue") then
+                    local value = arg.Value
+                    if value and value:IsA("Player") then
+                        candidate = value
+                    elseif value and value:IsA("Model") then
+                        candidate = Players:GetPlayerFromCharacter(value)
+                    end
+                end
+            elseif typeof(arg) == "number" and arg % 1 == 0 then
+                candidate = Players:GetPlayerByUserId(arg)
+            elseif typeof(arg) == "string" then
+                candidate = Players:FindFirstChild(arg)
+            end]==] },
+        -- The old live proximity sample is used only when one sole
+        -- attacker was nearby immediately BEFORE an independently observed
+        -- incoming carry/lock. This avoids selecting a random spectator.
+        { [==[        -- A nearby stranger is not proof of a carrier. Guessing from
+        -- proximity caused unsolicited classroom counters when players
+        -- walked out of the Gym. Only use an explicit remote identity
+        -- or a physical attachment to the incoming carrier.
+        return linkedIncomingCarrier(root)]==],
+          [==[        local linked = linkedIncomingCarrier(root)
+        if linked then return linked end
+        -- Fallback: one uniquely sampled close player, at most 0.18s old,
+        -- AND a verified local victim state or a fresh incoming carry event.
+        -- Never infer a carrier from proximity alone.
+        local recent = classroomRecentSoloPlayer
+        local now = os.clock()
+        if recent and now - classroomRecentSoloAt <= 0.18
+            and isValidCounterVictim(recent)
+            and not isOwnOutgoingBringWindow()
+            and not isOwnCounterTPWindow()
+            and not isManualGrabWindow()
+            and Gui:GetAttribute("BringSelfLockActive") ~= true then
+            local ownChar = Player.Character
+            local ownHum = ownChar and ownChar:FindFirstChildOfClass("Humanoid")
+            local held = ownHum and (ownHum.PlatformStand
+                or (ownHum.Sit and ownHum.SeatPart == nil)
+                or root.Anchored
+                or (now - lastIncomingCarryAt <= 0.18
+                    and now < movingCarryEvidenceUntil))
+            if held then return recent end
+        end
+        return nil]==] },
+        -- A completed Forcefield contact leaves a short outbound marker.
+        -- That old marker alone cannot veto a NEW confirmed incoming grab;
+        -- however, an actual outgoing physical joint remains protected.
+        { [==[        if not target or isForcefieldOutgoingTarget(target) then return end]==],
+          [==[        if not target then
+            if incidentSource == "platform"
+                and os.clock() - lastNoticeAt >= 0.65 then
+                lastNoticeAt = os.clock()
+                log("Grab detected, but carrier not identified; no random TP.")
+            end
+            return
+        end
+        if isForcefieldOutgoingTarget(target)
+            and onlyOwnForcefieldJoint(root) then return end]==] },
+        -- The target was already validated when the incident was enqueued.
+        -- A stale FF marker must not make the worker drop that request.
+        { [==[        if classroomCounterTemporarilyUnsafe()
+            or isForcefieldOutgoingTarget(target)
+            or os.clock() < (tonumber(Gui:GetAttribute(]==],
+          [==[        if classroomCounterTemporarilyUnsafe()
+            or os.clock() < (tonumber(Gui:GetAttribute(]==] },
+        -- Late own outgoing CarryStarted is not a new incoming grab.
+        -- A real PlatformStand victim is allowed through after that
+        -- outbound ownership ends.
+        { [==[        if echoedPlayer and isForcefieldOutgoingTarget(echoedPlayer) then return end]==],
+          [==[        if echoedPlayer and isForcefieldOutgoingTarget(echoedPlayer)
+            and not (h.PlatformStand
+                and not onlyOwnForcefieldJoint(r)
+                and SharedTeleportOwner ~= "Forcefield"
+                and SharedTeleportOwner ~= "Bring"
+                and SharedTeleportOwner ~= "Freeze") then return end]==] },
+    }
+    for _, edit in ipairs(edits) do
+        local i, j = string.find(block, edit[1], 1, true)
+        if not i or string.find(block, edit[1], j + 1, true) then
+            error("[VOID HUB AntiGrab V192] changed marker: "
+                .. string.sub(edit[1], 1, 90))
+        end
+        block = string.sub(block, 1, i - 1)
+            .. edit[2] .. string.sub(block, j + 1)
+    end
+    _body = string.sub(_body, 1, a - 1) .. block
+        .. string.sub(_body, b)
+end
+
 -- COUNTER TP V12: NO SLOW COMPATIBILITY + PRESERVE WALK MOMENTUM
 -- Only Counter TP: preserve normal horizontal velocity if server wrongly
 -- moves SELF to classroom. Restore No Slow baseline after StopCarry release
