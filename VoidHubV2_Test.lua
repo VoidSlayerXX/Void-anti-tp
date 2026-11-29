@@ -7091,6 +7091,125 @@ do
     end
 end
 
+
+-- DEFENSE V194: USER-REQUESTED ANTI TP / AUTO DECLINE TIMINGS
+-- Set the exact requested configured intervals. Roblox Heartbeat and task
+-- scheduling are frame limited, so 0.001 seconds is not guaranteed in game.
+-- Keep actual server actions bounded to verified events / live lock states.
+do
+    local function patchSection(startMark, endMark, edits, name)
+        local a = string.find(_body, startMark, 1, true)
+        local b = a and string.find(_body, endMark, a + #startMark, true)
+        if not a or not b then
+            error("[VOID HUB DEFENSE V194] Missing " .. name)
+        end
+        local section = string.sub(_body, a, b - 1)
+        for _, edit in ipairs(edits) do
+            local i, j = string.find(section, edit[1], 1, true)
+            if not i or string.find(section, edit[1], j + 1, true) then
+                error("[VOID HUB DEFENSE V194] Mismatch " .. name .. ": "
+                    .. string.sub(edit[1], 1, 86))
+            end
+            section = string.sub(section, 1, i - 1)
+                .. edit[2] .. string.sub(section, j + 1)
+        end
+        _body = string.sub(_body, 1, a - 1)
+            .. section .. string.sub(_body, b)
+    end
+
+    patchSection(
+        [==[-- DEFENSE: ANTI TP (SELF ONLY) - V112 STRENGTHENED CLASSROOM RECOVERY]==],
+        [==[-- Anti Void supplied by the user, integrated as a private module with panel lifecycle cleanup.]==],
+        {
+            { [==[    local RETURN_GAP = 0.12]==],
+              [==[    local RETURN_GAP = 0.001 -- configured minimum between triggers]==] },
+            { [==[    local SAFE_SAMPLE_INTERVAL = 0.020]==],
+              [==[    local SAFE_SAMPLE_INTERVAL = 0.005 -- Heartbeat-limited]==] },
+            { [==[        rescueUntil = lastRescue + 2.90]==],
+              [==[        rescueUntil = lastRescue + 0.50]==] },
+            { [==[        for _, delaySeconds in ipairs({0.015, 0.038, 0.075, 0.14, 0.23, 0.38, 0.58, 0.85, 1.18, 1.55, 2.05, 2.72}) do
+            task.delay(delaySeconds, function()
+                tryReturn(c, destination, rev)
+                if delaySeconds == 2.72 and alive and enabled
+                    and rescueRevision == rev then
+                    rescueUntil = 0
+                    note = "Return attempted. A server teleport may still override it."
+                    render()
+                end
+            end)
+        end]==],
+              [==[        -- First return is immediate above; first scheduled retry at
+        -- 0.001s, last at 0.300s. No stale return after recovery ends.
+        for _, delaySeconds in ipairs({
+            0.001, 0.005, 0.012, 0.025, 0.050,
+            0.090, 0.150, 0.220, 0.300
+        }) do
+            task.delay(delaySeconds, function()
+                if alive and enabled and rescueRevision == rev
+                    and os.clock() < rescueUntil then
+                    tryReturn(c, destination, rev)
+                end
+            end)
+        end
+        task.delay(0.50, function()
+            if alive and enabled and rescueRevision == rev then
+                rescueUntil = 0
+                note = "Return attempted. A server teleport may still override it."
+                render()
+            end
+        end)]==] }
+        }, "AntiTP")
+
+    patchSection(
+        [==[local function StartAutoDecline()]==],
+        [==[local function StopAutoDecline()]==],
+        {
+            { [==[    local RECOVER_WINDOW = 3.85]==],
+              [==[    local RECOVER_WINDOW = 0.50]==] },
+            { [==[    local MAX_RECOVERY_CHAIN_SECONDS = 6.80]==],
+              [==[    local MAX_RECOVERY_CHAIN_SECONDS = 0.80]==] },
+            { [==[    local GET_UP_COOLDOWN = 0.040]==],
+              [==[    local GET_UP_COOLDOWN = 0.005]==] },
+            { [==[    local MIN_REJECT_INTERVAL = 0.030]==],
+              [==[    local MIN_REJECT_INTERVAL = 0.001]==] },
+            { [==[    local CLASSIC_GRACE = 0.06]==],
+              [==[    local CLASSIC_GRACE = 0.010]==] },
+            { [==[                and now - lastRecoveryCorrection >= 0.055 then]==],
+              [==[                and now - lastRecoveryCorrection >= 0.005 then]==] },
+            { [==[        local rejectGap = isReallyFrozen() and 0.020
+            or MIN_REJECT_INTERVAL]==],
+              [==[        local rejectGap = isReallyFrozen() and 0.001
+            or MIN_REJECT_INTERVAL]==] },
+            { [==[        for _, delaySeconds in ipairs({0.012, 0.03, 0.06, 0.11, 0.20, 0.36, 0.62, 1.00, 1.65, 2.55, 3.50}) do]==],
+              [==[        for _, delaySeconds in ipairs({
+            0.001, 0.005, 0.012, 0.025, 0.050,
+            0.10, 0.18, 0.30, 0.45
+        }) do]==] },
+            { [==[            for _, delaySeconds in ipairs({0.03, 0.09, 0.20, 0.38, 0.62}) do]==],
+              [==[            for _, delaySeconds in ipairs({
+                0.001, 0.010, 0.040, 0.10, 0.20, 0.40
+            }) do]==] }
+        }, "AutoDecline")
+
+    patchSection(
+        [==[local function StartAutoDeclineRequests()]==],
+        [==[local function StopAutoDeclineRequests()]==],
+        {
+            { [==[    local CHECK_INTERVAL = 0.010]==],
+              [==[    local CHECK_INTERVAL = 0.001 -- Heartbeat-limited]==] },
+            { [==[    local RETRY_INTERVAL = 0.030]==],
+              [==[    local RETRY_INTERVAL = 0.001]==] },
+            { [==[    local INCOMING_WINDOW = 3.85]==],
+              [==[    local INCOMING_WINDOW = 0.50]==] },
+            { [==[    local ACTIVE_REACTION_SECONDS = 3.85]==],
+              [==[    local ACTIVE_REACTION_SECONDS = 0.50]==] },
+            { [==[    local CLASSIC_GRACE = 0.06]==],
+              [==[    local CLASSIC_GRACE = 0.010]==] },
+            { [==[            if hard and now - lastGetUpAt >= 0.055 then]==],
+              [==[            if hard and now - lastGetUpAt >= 0.005 then]==] }
+        }, "AutoDeclineRequests")
+end
+
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
