@@ -11824,6 +11824,126 @@ do
 end
 
 
+-- V69: ANTI-GRAB LOCAL FAST CHECKS / EVENT-BOUNDED SERVER RELEASE
+-- Requested 0.0001s nominal AntiGrab checks. All local callbacks are
+-- Heartbeat-/event-limited, so 100 microseconds are not guaranteed.
+-- Keep a 0.050s bound on server StopCarry/DeclineRequest, only when the
+-- independent observer has verified an incoming carrier and no active
+-- shared outgoing owner. No new loops, no global remote spam.
+-- V66 AntiRagdoll/AntiGrab priority, V67 recovery, V68 input and V65 UI kept.
+do
+    local function editOnce(source, oldText, newText)
+        local i, j = string.find(source, oldText, 1, true)
+        if not i or string.find(source, oldText, j+1, true) then
+            return nil
+        end
+        return string.sub(source, 1, i-1) .. newText
+            .. string.sub(source, j+1)
+    end
+
+    -- V44/V58 independent verified-carrier observer is the critical hot path.
+    local first = [==[-- V44: independently confirm real incoming carries without confusing hits.]==]
+    local last = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a+#first, true)
+    if not a or not b then
+        warn("[VOID HUB AntiGrab V69] Observer unavailable; V68 retained")
+    else
+        local part = string.sub(_body, a, b-1)
+        local changes = {
+            {
+                [====[            if now - st.lastLocal >= 0.075 then]====],
+                [====[            if now - st.lastLocal >= 0.0001 then
+                -- Frame-limited local release; no extra network send.]====]
+            },
+            {
+                [====[        if st.tick < 0.025 then return end]====],
+                [====[        if st.tick < 0.0001 then return end -- each available Heartbeat]====]
+            },
+            {
+                [====[            and now - st.lastServer >= 0.10 then]====],
+                [====[            and now - st.lastServer >= 0.050 then
+            -- Network release remains bounded to a verified grab.]====]
+            }
+        }
+        local valid = true
+        for index, entry in ipairs(changes) do
+            local candidatePart = editOnce(part, entry[1], entry[2])
+            if not candidatePart then
+                valid = false
+                warn("[VOID HUB AntiGrab V69] Observer timing mismatch "
+                    .. tostring(index) .. "; keeping V68 observer")
+                break
+            end
+            part = candidatePart
+        end
+        if valid then
+            local candidate = string.sub(_body, 1, a-1)
+                .. part .. string.sub(_body, b)
+            local ok, fn = pcall(loadstring, candidate)
+            if ok and type(fn) == "function" then
+                _body = candidate
+                print("[VOID HUB AntiGrab V69] Verified observer checks "
+                    .. "and local release at nominal 0.0001s; "
+                    .. "server release at >=0.050s")
+            else
+                warn("[VOID HUB AntiGrab V69] Observer compile failed; "
+                    .. "V68 kept: " .. tostring(fn))
+            end
+        end
+    end
+
+    -- The V197 incoming-carrier path can also react while CounterTP owns
+    -- another outbound target. Reduce its LOCAL rearm, not its remote owner
+    -- or same-incident classroom dedup / self-return safeguards.
+    local moduleStart = [==[    -- Anti Grab V181:]==]
+    local moduleEnd = [==[-- DEFENSE: ANTI TP]==]
+    local x = string.find(_body, moduleStart, 1, true)
+    local y = x and string.find(_body, moduleEnd, x+#moduleStart, true)
+    if not x or not y then
+        warn("[VOID HUB AntiGrab V69] Main AntiGrab module unavailable")
+    else
+        local part = string.sub(_body, x, y-1)
+        local original = part
+        local localEdits = {
+            {
+                [====[if carrier and now - lastLinkedReaction >= 0.12 then]====],
+                [====[if carrier and now - lastLinkedReaction >= 0.0001 then]====]
+            },
+            {
+                [====[if now - lastLinkedCheck >= 0.010 then]====],
+                [====[if now - lastLinkedCheck >= 0.0001 then]====]
+            }
+        }
+        local applied = 0
+        for _, edit in ipairs(localEdits) do
+            local changed = editOnce(part, edit[1], edit[2])
+            if changed then
+                part = changed
+                applied += 1
+            end
+        end
+        if applied > 0 then
+            local candidate = string.sub(_body, 1, x-1)
+                .. part .. string.sub(_body, y)
+            local ok, fn = pcall(loadstring, candidate)
+            if ok and type(fn) == "function" then
+                _body = candidate
+                print("[VOID HUB AntiGrab V69] Main carrier local rearm "
+                    .. "now 0.0001s nominal; updated "
+                    .. tostring(applied) .. " gates")
+            else
+                warn("[VOID HUB AntiGrab V69] Main module compile failed; "
+                    .. "previous behavior retained: " .. tostring(fn))
+            end
+        else
+            warn("[VOID HUB AntiGrab V69] No matching main-module "
+                .. "local gate; independent observer upgrade still active")
+        end
+    end
+end
+
+
 -- V68: INVISIBLE E-KEY ACCESS ON PC / DIRECT TAP ON MOBILE
 -- No idle BillboardGui prompt and no screen-space opener. Open luxury menu
 -- only after pointing at another player's character and pressing E, or
@@ -12709,7 +12829,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V68 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V69 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -12747,5 +12867,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V68] Current GitHub build started successfully.")
+print("[VOID HUB V69] Current GitHub build started successfully.")
 return _runtimeResult
