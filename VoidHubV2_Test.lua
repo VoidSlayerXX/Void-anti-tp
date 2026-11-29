@@ -10904,6 +10904,121 @@ do
     end
 end
 
+
+-- V52: CLOSE-CONTACT SELF-CLASSROOM SAFETY (V2 ONLY)
+-- Reported reproduction: melee hit at 1-2 studs sometimes sends SELF to
+-- Classroom, whereas 5-13 studs does not. Two possible mechanisms:
+-- AntiRagdoll's intentional self-only Classroom trip following real knockdown,
+-- or CounterTP's targetless EventTeleportEvent while attached close to target.
+-- Never start AntiRagdoll self-trip at <=3.5 studs while CounterTP is ON;
+-- still run existing local GettingUp. Never issue untargeted CounterTP
+-- Classroom event at contact distance or without a replicated target root.
+-- Keep the full 13-stud hit-detection radius. Server-owned targeting is
+-- not guaranteed: CLOSE hits may not teleport the opponent, but should not
+-- knowingly trigger an unsafe event on our own avatar.
+-- No changes to GUI, whitelist, AntiGrab, V1 or other features.
+do
+    local ragStart = [==[-- ANTI RAGDOLL V22 - self-only saved-position teleport and return.]==]
+    local ragEnd = [==[-- DEATH TP (SELF ONLY) V4]==]
+    local ctStart = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local ctEnd = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local ra = string.find(_body, ragStart, 1, true)
+    local rb = ra and string.find(_body, ragEnd, ra + #ragStart, true)
+    local ca = string.find(_body, ctStart, 1, true)
+    local cb = ca and string.find(_body, ctEnd, ca + #ctStart, true)
+    if not ra or not rb or not ca or not cb or not (ra < rb and rb < ca and ca < cb) then
+        warn("[VOID HUB V52] Module markers missing; existing V51 preserved")
+    else
+        local rag = string.sub(_body, ra, rb - 1)
+        local ct = string.sub(_body, ca, cb - 1)
+        local ragOld = [====[    local function requestClassroomRecovery(c, h, r, rev, reason)
+        if defensePriorityActive() then]====]
+        local ragNew = [====[    local function requestClassroomRecovery(c, h, r, rev, reason)
+        -- Real contact-range punches can cause a knockdown before CounterTP
+        -- owns the remote. Never interpret this as permission to send OUR
+        -- character to Classroom. The caller still invokes local recover().
+        if Gui:GetAttribute("CounterTPEnabled") == true and r then
+            for _, other in ipairs(Players:GetPlayers()) do
+                if other ~= Player and other.Parent == Players
+                    and not inPlayerList(State.Whitelist, other) then
+                    local theirChar = other.Character
+                    local theirRoot = theirChar
+                        and theirChar:FindFirstChild("HumanoidRootPart")
+                    if theirRoot
+                        and (theirRoot.Position - r.Position).Magnitude <= 3.5 then
+                        pendingTrip = nil
+                        local now = os.clock()
+                        if now - (tonumber(Gui:GetAttribute(
+                            "AntiRagdollV52ContactReportAt")) or -math.huge) > 1 then
+                            Gui:SetAttribute("AntiRagdollV52ContactReportAt", now)
+                            warn("[VOID HUB AntiRagdoll V52] Close-range punch: "
+                                .. "self-Classroom trip suppressed; local get-up active")
+                        end
+                        return false
+                    end
+                end
+            end
+        end
+        if defensePriorityActive() then]====]
+        local ctOld = [====[                if safeToSend and linked then
+                    ev:FireServer()
+                    didEvent = true
+                else
+                    warn("[VOID HUB CounterTP V49] Unverified or unsafe "
+                        .. "outbound carry; Classroom event skipped")
+                end]====]
+        local ctNew = [====[                -- V52: EventTeleportEvent takes no target parameter.
+                -- An actual outbound link is not enough to establish that
+                -- the caller will NOT be teleported by the game server.
+                -- Contact-distance handoffs are especially hazardous.
+                local otherRoot = target.Character and target.Character
+                    :FindFirstChild("HumanoidRootPart")
+                local range = otherRoot
+                    and (otherRoot.Position - root.Position).Magnitude
+                    or math.huge
+                local contactUnsafe = not otherRoot or range <= 3.5
+                if safeToSend and linked and not contactUnsafe then
+                    ev:FireServer()
+                    didEvent = true
+                elseif contactUnsafe then
+                    warn("[VOID HUB CounterTP V52] 1-3.5-stud contact "
+                        .. "or target root missing: no untargeted Classroom "
+                        .. "event; keeping YOU safe (hit radius still 13)")
+                else
+                    warn("[VOID HUB CounterTP V49] Unverified or unsafe "
+                        .. "outbound carry; Classroom event skipped")
+                end]====]
+        local function uniqueReplace(section, old, new)
+            local i, j = string.find(section, old, 1, true)
+            if not i or string.find(section, old, j + 1, true) then
+                return nil
+            end
+            return string.sub(section, 1, i - 1)
+                .. new .. string.sub(section, j + 1)
+        end
+        local newRag = uniqueReplace(rag, ragOld, ragNew)
+        local newCt = uniqueReplace(ct, ctOld, ctNew)
+        if not newRag or not newCt then
+            warn("[VOID HUB V52] V49/V51 signature mismatch; "
+                .. "neither defense modified")
+        else
+            local candidate = string.sub(_body, 1, ca - 1)
+                .. newCt .. string.sub(_body, cb)
+            candidate = string.sub(candidate, 1, ra - 1)
+                .. newRag .. string.sub(candidate, rb)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB V52] Close-range self-Classroom safety "
+                    .. "enabled; 13-stud hit detection unchanged")
+            else
+                warn("[VOID HUB V52] Compile preflight failed, old code kept: "
+                    .. tostring(compiled))
+            end
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
