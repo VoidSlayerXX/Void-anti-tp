@@ -11824,6 +11824,153 @@ do
 end
 
 
+-- V75: TP WALK SINGLE PHYSICS PATH, NORMAL JUMP AND PROMPT CONTACT
+-- V9 alternated Heartbeat CFrame offsets and horizontal velocity based on
+-- PromptShown, causing stop / go jitter when prompt visibility fluctuates,
+-- and conflicting with normal jumping or contacts.
+-- Use one local pre-physics horizontal velocity controller everywhere:
+-- no root.CFrame teleports, no anchored parts, no Y velocity override.
+-- Keep WASD/MoveDirection, existing nearby-player/prompt collision guards,
+-- saved toggle ordinal, WalkSpeed setting and prompt interaction intact.
+-- Do not modify CounterTP, AntiGrab, Forcefield, AntiRagdoll or V74 hotkeys.
+do
+    local startMark = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local endMark = [==[-- MOVEMENT: NO SLOW (V68)]==]
+    local a = string.find(_body, startMark, 1, true)
+    local b = a and string.find(_body, endMark, a + #startMark, true)
+
+    local function replaceUnique(src, oldText, newText)
+        local i, j = string.find(src, oldText, 1, true)
+        if not i or string.find(src, oldText, j + 1, true) then
+            return nil
+        end
+        return string.sub(src, 1, i - 1) .. newText .. string.sub(src, j + 1)
+    end
+
+    if not a or not b then
+        warn("[VOID HUB TP Walk V75] TP Walk module unavailable; V9 preserved")
+    else
+        local part = string.sub(_body, a, b - 1)
+        local original = _body
+        local edits = {
+            {
+                [====[    -- Heartbeat runs after physics. Let normal jump/gravity handle Y,
+    -- while the original horizontal movement works on ground AND in air.
+    bindGlobal(RunService.Heartbeat, function(dt)]====],
+                [====[    -- V75: update horizontal movement BEFORE the physics step.
+    -- Do not move the rig by CFrame after simulation: that caused jitter
+    -- against prompts/obstacles and interfered with natural jumps.
+    bindGlobal(RunService.PreSimulation, function(dt)]====]
+            },
+            {
+                [====[        if horizontal.Magnitude < 0.05 then return end
+        refreshNearbyPlayerPass(root)
+        local step = horizontal.Unit * (extraSpeed * math.min(math.max(dt, 0), 0.06))
+        if step.Magnitude <= 0 then return end
+        local now = os.clock()
+        if refreshPromptPass(character, root) then
+            -- Keep a short grace so PromptShown/Hidden flicker does not
+            -- switch movement modes on consecutive frames.
+            promptMotionUntil = now + 0.25
+        end
+        if now < promptMotionUntil then
+            -- Position writes against interactive props can fight the
+            -- physics solver (stop / go / stop). While a prompt is shown,
+            -- use horizontal velocity instead, preserving jump and gravity.
+            -- No new remote requests and no permanent WalkSpeed change.
+            local current = root.AssemblyLinearVelocity
+            local desired = horizontal.Unit * math.clamp(
+                humanoid.WalkSpeed + extraSpeed, 0, 260)
+            local alpha = math.clamp((tonumber(dt) or 0) * 16, 0, 1)
+            local flat = Vector3.new(current.X, 0, current.Z):Lerp(
+                desired, alpha)
+            root.AssemblyLinearVelocity = Vector3.new(
+                flat.X, current.Y, flat.Z)
+        else
+            -- Original working free-turn TP Walk everywhere else.
+            root.CFrame = root.CFrame + step
+        end]====],
+                [====[        -- V75: maintain prompt no-collision links even if idle;
+        -- don't wait until movement resumes to clean up hidden prompts.
+        refreshPromptPass(character, root)
+        if horizontal.Magnitude < 0.05 then return end
+        refreshNearbyPlayerPass(root)
+
+        -- Single, responsive horizontal velocity path on ground/in air.
+        -- Never write root.CFrame, WalkSpeed, Y velocity, Humanoid state,
+        -- orientation, CanCollide of map surfaces, or global gravity.
+        -- Roblox still resolves actual walls/floors in physics.
+        local desiredSpeed = math.clamp(
+            math.max(tonumber(humanoid.WalkSpeed) or 0, 0)
+                + extraSpeed, 0, 260)
+        if desiredSpeed <= 0 then return end
+        local currentVelocity = root.AssemblyLinearVelocity
+        local desiredFlat = horizontal.Unit * desiredSpeed
+        -- Smooth on high FPS, responsive on low FPS. No sudden movement
+        -- implementation change when ProximityPrompt shows/hides.
+        local alpha = math.clamp((tonumber(dt) or 0) * 70, 0, 1)
+        local currentFlat = Vector3.new(
+            currentVelocity.X, 0, currentVelocity.Z)
+        local newFlat = currentFlat:Lerp(desiredFlat, alpha)
+        root.AssemblyLinearVelocity = Vector3.new(
+            newFlat.X, currentVelocity.Y, newFlat.Z)]====]
+            },
+            {
+                [====[        info.Text = "Adds " .. extraSpeed .. " studs/sec while walking or jumping. " ..
+            "WASD keeps moving in the air; prompt contact uses smooth physics.\n" ..
+            "Normal gravity and WalkSpeed stay unchanged; server rules may limit speed." ..]====],
+                [====[        info.Text = "Adds " .. extraSpeed .. " studs/sec while walking or jumping. " ..
+            "V75: one physics movement mode, including near prompts/players.\n" ..
+            "Natural jump/gravity/turn preserved; server rules may limit speed." ..]====]
+            }
+        }
+        local valid = true
+        for i, edit in ipairs(edits) do
+            local modified = replaceUnique(part, edit[1], edit[2])
+            if not modified then
+                warn("[VOID HUB TP Walk V75] Changed source at item "
+                    .. tostring(i) .. "; keeping V9 behavior")
+                valid = false
+                break
+            end
+            part = modified
+        end
+
+        if valid then
+            -- Keep the V9 non-collision prompt cleanup and collision
+            -- restore hooks. Only the movement update implementation changes.
+            local guardOK =
+                string.find(part, "refreshNearbyPlayerPass(root)", 1, true)
+                and string.find(part, "refreshPromptPass(character, root)", 1, true)
+                and string.find(part, "restorePlayerCollisions()", 1, true)
+                and string.find(part, "clearPromptPass()", 1, true)
+                and string.find(part, "heldWASDDirection()", 1, true)
+                and string.find(part, "RunService.PreSimulation", 1, true)
+                and not string.find(part, "root.CFrame = root.CFrame + step", 1, true)
+            if not guardOK then
+                warn("[VOID HUB TP Walk V75] Missing movement safety guard; V9 kept")
+                valid = false
+            end
+        end
+
+        if valid then
+            local candidate = string.sub(_body, 1, a - 1)
+                .. part .. string.sub(_body, b)
+            local ok, fn = pcall(loadstring, candidate)
+            if ok and type(fn) == "function" then
+                _body = candidate
+                print("[VOID HUB TP Walk V75] Unified pre-simulation "
+                    .. "velocity; normal jumping and prompt-safe movement")
+            else
+                warn("[VOID HUB TP Walk V75] Compile preflight failed, "
+                    .. "V9 preserved: " .. tostring(fn))
+                _body = original
+            end
+        end
+    end
+end
+
+
 -- V74: USE M TO CLOSE OVERHEAD PLAYER MENU
 -- Existing keyboard E opens, K Freeze, B Gymban, V VOID.
 -- Close with M when menu is visible; no click required, no combat changes.
@@ -12955,7 +13102,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V74 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V75 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -12993,5 +13140,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V74] Current GitHub build started successfully.")
+print("[VOID HUB V75] Current GitHub build started successfully.")
 return _runtimeResult
