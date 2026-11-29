@@ -10337,6 +10337,66 @@ do
     end
 end
 
+-- COUNTER TP V40: SWITCH TELEPORT REMOTE TO CLASSTELEPORTEVENT
+-- Requested experiment: use ReplicatedStorage.ClassTeleportEvent rather
+-- than EventInviteSystem.EventTeleportEvent in CounterTP ONLY. The old
+-- source explicitly warns that ClassTeleportEvent previously moved the
+-- caller. No promise that it teleports the attacker: server decides.
+-- Preserve existing CarryRequest(target), StopCarry, hit detection,
+-- queue, 13-stud settings, whitelist, AntiGrab and all V1 scripts.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ct = string.sub(_body, a, b - 1)
+        local edits = {
+            { [====[        -- Same target-carry handshake used by the working Anti-Grab counter.
+        -- ClassTeleportEvent is intentionally NOT used: it moved our main.
+        local system = RS:FindFirstChild("EventInviteSystem")
+        local ev = (system and system:FindFirstChild("EventTeleportEvent"))
+            or RS:FindFirstChild("EventTeleportEvent")]====],
+              [====[        -- V40 test: select only the user's specified event.
+        -- Earlier builds observed caller-only teleports, so do not claim
+        -- the game has registered the attacker until verified in Roblox.
+        local ev = RS:FindFirstChild("ClassTeleportEvent")]====] },
+            { [====[                ev:FireServer()
+                didEvent = true]====],
+              [====[                -- User-requested direct ClassTeleportEvent call.
+                -- remotes() already checked that it is a RemoteEvent.
+                game:GetService("ReplicatedStorage").ClassTeleportEvent:FireServer()
+                didEvent = true]====] },
+            { [====[    local note = "OFF. Targeted classroom handshake (CarryRequest/EventTeleportEvent)."]====],
+              [====[    local note = "OFF. Classroom handshake (CarryRequest/ClassTeleportEvent test)."]====] }
+        }
+        local ready = true
+        for _, edit in ipairs(edits) do
+            local i, j = string.find(ct, edit[1], 1, true)
+            if not i or string.find(ct, edit[1], j + 1, true) then
+                ready = false
+                warn("[VOID HUB CounterTP V40] Source mismatch; unchanged: "
+                    .. string.sub(edit[1], 1, 95))
+                break
+            end
+        end
+        if ready then
+            for _, edit in ipairs(edits) do
+                local i, j = string.find(ct, edit[1], 1, true)
+                ct = string.sub(ct, 1, i - 1)
+                    .. edit[2] .. string.sub(ct, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ct .. string.sub(_body, b)
+            warn("[VOID HUB CounterTP V40] Experiment ACTIVE: "
+                .. "ClassTeleportEvent instead of EventTeleportEvent; "
+                .. "this remote may teleport the caller!")
+        end
+    else
+        warn("[VOID HUB CounterTP V40] CounterTP module unavailable")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
