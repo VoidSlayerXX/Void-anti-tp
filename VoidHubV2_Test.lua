@@ -11019,6 +11019,118 @@ do
     end
 end
 
+
+-- V53: ORIGINAL-DISTANCE CONTACT SAFETY + TRUE ANTI-RAGDOLL GET-UP
+-- The target's position AFTER CarryRequest is not reliable evidence of the
+-- proximity at the original punch. A successful carry can move the avatar
+-- beyond the V52 3.5-stud gate, allowing EventTeleportEvent to target SELF.
+-- Capture proximity once before ANY outgoing CounterTP carry, and use both
+-- original and live distance to refuse the untargeted event at contact.
+-- AntiRagdoll remains enabled for local GettingUp, but should not start a
+-- self-Classroom trip during the same contact-range CounterTP incident.
+-- ClassTeleportEvent is deliberately NOT substituted: in previous tests
+-- it teleported the caller, and AntiRagdoll has no EventTeleportEvent call
+-- to replace (the existing self-trip is a local PivotTo).
+do
+    local ragStart = [==[-- ANTI RAGDOLL V22 - self-only saved-position teleport and return.]==]
+    local ragEnd = [==[-- DEATH TP (SELF ONLY) V4]==]
+    local ctStart = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local ctEnd = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local ra = string.find(_body, ragStart, 1, true)
+    local rb = ra and string.find(_body, ragEnd, ra + #ragStart, true)
+    local ca = string.find(_body, ctStart, 1, true)
+    local cb = ca and string.find(_body, ctEnd, ca + #ctStart, true)
+    local function patchUnique(part, old, new)
+        local a, b = string.find(part, old, 1, true)
+        if not a or string.find(part, old, b + 1, true) then
+            return nil
+        end
+        return string.sub(part, 1, a - 1) .. new
+            .. string.sub(part, b + 1)
+    end
+    if not ra or not rb or not ca or not cb
+        or not (ra < rb and rb < ca and ca < cb) then
+        warn("[VOID HUB V53] Module boundary mismatch; V52 retained")
+    else
+        local rag = string.sub(_body, ra, rb - 1)
+        local ct = string.sub(_body, ca, cb - 1)
+        local ragOld = [====[    local function startClassroomTrip(c, h, r, currentRevision)
+        if defensePriorityActive() then return false end]====]
+        local ragNew = [====[    local function startClassroomTrip(c, h, r, currentRevision)
+        -- A close-range combat knockdown is not a reason to send OUR avatar
+        -- to Classroom. Continue with local get-up via recover() instead.
+        if Gui:GetAttribute("CounterTPEnabled") == true then
+            local now = os.clock()
+            if now < (tonumber(Gui:GetAttribute(
+                "CounterTPV53ContactUntil")) or 0) then
+                return false
+            end
+            if r then
+                for _, other in ipairs(Players:GetPlayers()) do
+                    if other ~= Player and other.Parent == Players
+                        and not inPlayerList(State.Whitelist, other) then
+                        local otherChar = other.Character
+                        local otherRoot = otherChar
+                            and otherChar:FindFirstChild("HumanoidRootPart")
+                        if otherRoot
+                            and (otherRoot.Position - r.Position).Magnitude <= 4 then
+                            return false
+                        end
+                    end
+                end
+            end
+        end
+        if defensePriorityActive() then return false end]====]
+        local ctStartOld = [====[    local function sendCounter(target, ownChar, revision)
+]====]
+        local ctStartNew = [====[    local function sendCounter(target, ownChar, revision)
+        -- Capture BEFORE CarryRequest changes the target's position.
+        -- Never infer original melee range from the post-carry target root.
+        local originalCounterDistance = nil
+        local ownStartRoot = ownChar
+            and ownChar:FindFirstChild("HumanoidRootPart")
+        local targetStartChar = target and target.Character
+        local targetStartRoot = targetStartChar
+            and targetStartChar:FindFirstChild("HumanoidRootPart")
+        if ownStartRoot and targetStartRoot then
+            originalCounterDistance =
+                (targetStartRoot.Position - ownStartRoot.Position).Magnitude
+        end
+        if not originalCounterDistance or originalCounterDistance <= 4 then
+            Gui:SetAttribute("CounterTPV53ContactUntil", os.clock() + 0.85)
+        end
+]====]
+        local ctGateOld = [====[                local contactUnsafe = not otherRoot or range <= 3.5]====]
+        local ctGateNew = [====[                -- Compare the hit-time distance and post-carry distance.
+                -- If original distance is unknown, never risk this targetless
+                -- server event; Keep full 13-stud hit detection unchanged.
+                local contactUnsafe = not otherRoot
+                    or not originalCounterDistance
+                    or originalCounterDistance <= 4 or range <= 4]====]
+        local candidateRag = patchUnique(rag, ragOld, ragNew)
+        local candidateCt = patchUnique(ct, ctStartOld, ctStartNew)
+        candidateCt = candidateCt
+            and patchUnique(candidateCt, ctGateOld, ctGateNew)
+        if not candidateRag or not candidateCt then
+            warn("[VOID HUB V53] Unexpected V52 module signature; no changes")
+        else
+            local candidate = string.sub(_body, 1, ca - 1)
+                .. candidateCt .. string.sub(_body, cb)
+            candidate = string.sub(candidate, 1, ra - 1)
+                .. candidateRag .. string.sub(candidate, rb)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB V53] Original contact distance protected; "
+                    .. "local anti-ragdoll get-up retained")
+            else
+                warn("[VOID HUB V53] Compile preflight failed; V52 retained: "
+                    .. tostring(compiled))
+            end
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
