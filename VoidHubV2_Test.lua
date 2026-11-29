@@ -8562,6 +8562,184 @@ do
     end
 end
 
+-- TP WALK V9: PROXIMITY PROMPT SMOOTH PASS
+-- Fix the historically restored V8 TP Walk's prompt contact jitter.
+-- Only visible prompts: use one local physics velocity boost instead of
+-- per-frame CFrame moves, with bounded host NoCollisionConstraints.
+-- Maintain E prompt interaction, floor and wall collision, natural Y jump,
+-- persistent toggle position, all GUI, Counter TP and other modules.
+do
+    local first = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local last = [==[-- MOVEMENT: NO SLOW (V68)]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local walk = string.sub(_body, a, b - 1)
+        local edits = {
+        { [====[    local lastPassScan = -math.huge]====], [====[    local lastPassScan = -math.huge
+    -- V9: Restrict interaction fixes to visible Roblox ProximityPrompts.
+    -- Keep prompt E interaction enabled and preserve the map floor/walls.
+    local promptService = game:GetService("ProximityPromptService")
+    local shownPrompts = setmetatable({}, {__mode = "k"})
+    local promptLinks = {}
+    local promptPassCharacter = nil
+    local promptMotionUntil = -math.huge
+
+    local function clearPromptPass()
+        for _, links in pairs(promptLinks) do
+            for _, constraint in ipairs(links) do
+                pcall(function() constraint:Destroy() end)
+            end
+        end
+        table.clear(promptLinks)
+        promptPassCharacter = nil
+        promptMotionUntil = -math.huge
+    end
+
+    local function getPromptHost(prompt)
+        if not prompt or not prompt.Parent then return nil end
+        local host = prompt.Parent
+        if host:IsA("Attachment") then host = host.Parent end
+        if host and host:IsA("BasePart")
+            and host:IsDescendantOf(workspace) then return host end
+        return nil
+    end
+
+    local function refreshPromptPass(character, root)
+        if promptPassCharacter ~= character then
+            clearPromptPass()
+            promptPassCharacter = character
+        end
+        local nearPrompt = false
+        local retain = {}
+        for prompt in pairs(shownPrompts) do
+            local host = getPromptHost(prompt)
+            if host and prompt.Enabled
+                and (host.Position - root.Position).Magnitude
+                    <= math.max(7, prompt.MaxActivationDistance + 2) then
+                nearPrompt = true
+                -- A small button, stand or prop can physically obstruct the
+                -- character. Use LOCAL NoCollisionConstraints only for that
+                -- host, never change CanCollide globally or ghost the floor.
+                if host.CanCollide
+                    and host.Size.X <= 14 and host.Size.Z <= 14
+                    and host.Size.Y <= 14
+                    and host.Position.Y + host.Size.Y * 0.5
+                        > root.Position.Y - 1.5
+                    and not host:IsDescendantOf(character) then
+                    retain[host] = true
+                    if not promptLinks[host] then
+                        local links = {}
+                        for _, ownPart in ipairs(character:GetDescendants()) do
+                            if ownPart:IsA("BasePart")
+                                and (ownPart.CanCollide
+                                    or ownPart == root) then
+                                local constraint = Instance.new("NoCollisionConstraint")
+                                constraint.Name = "TPWalkPromptPass"
+                                constraint.Part0 = ownPart
+                                constraint.Part1 = host
+                                constraint.Parent = character
+                                links[#links + 1] = constraint
+                            end
+                        end
+                        promptLinks[host] = links
+                    end
+                end
+            end
+        end
+        for host, links in pairs(promptLinks) do
+            if not host.Parent or not retain[host] then
+                for _, constraint in ipairs(links) do
+                    pcall(function() constraint:Destroy() end)
+                end
+                promptLinks[host] = nil
+            end
+        end
+        return nearPrompt
+    end
+
+    bindGlobal(promptService.PromptShown, function(prompt)
+        if prompt and prompt:IsA("ProximityPrompt") then
+            shownPrompts[prompt] = true
+        end
+    end)
+    bindGlobal(promptService.PromptHidden, function(prompt)
+        shownPrompts[prompt] = nil
+        -- Clear any no-longer-needed links on the next frame.
+        if not next(shownPrompts) then clearPromptPass() end
+    end)]====] },
+        { [====[        if not enabled then restorePlayerCollisions() end]====], [====[        if not enabled then
+            restorePlayerCollisions()
+            clearPromptPass()
+        end]====] },
+        { [====[        refreshNearbyPlayerPass(root)
+        local step = horizontal.Unit * (extraSpeed * math.min(math.max(dt, 0), 0.06))
+        if step.Magnitude <= 0 then return end
+        -- Move the root in the current direction without repeatedly pivoting
+        -- the entire rig. The current CFrame rotation (yaw) stays unchanged,
+        -- so Humanoid.AutoRotate and the game's camera/turn controls can work.
+        -- This is still a client-side request; game-zone rules may override it.
+        root.CFrame = root.CFrame + step]====], [====[        refreshNearbyPlayerPass(root)
+        local step = horizontal.Unit * (extraSpeed * math.min(math.max(dt, 0), 0.06))
+        if step.Magnitude <= 0 then return end
+        local now = os.clock()
+        if refreshPromptPass(character, root) then
+            -- Keep a short grace so PromptShown/Hidden flicker does not
+            -- switch movement modes on consecutive frames.
+            promptMotionUntil = now + 0.25
+        end
+        if now < promptMotionUntil then
+            -- Position writes against interactive props can fight the
+            -- physics solver (stop / go / stop). While a prompt is shown,
+            -- use horizontal velocity instead, preserving jump and gravity.
+            -- No new remote requests and no permanent WalkSpeed change.
+            local current = root.AssemblyLinearVelocity
+            local desired = horizontal.Unit * math.clamp(
+                humanoid.WalkSpeed + extraSpeed, 0, 260)
+            local alpha = math.clamp((tonumber(dt) or 0) * 16, 0, 1)
+            local flat = Vector3.new(current.X, 0, current.Z):Lerp(
+                desired, alpha)
+            root.AssemblyLinearVelocity = Vector3.new(
+                flat.X, current.Y, flat.Z)
+        else
+            -- Original working free-turn TP Walk everywhere else.
+            root.CFrame = root.CFrame + step
+        end]====] },
+        { [====[        enabled = false
+        restorePlayerCollisions()
+    end)]====], [====[        enabled = false
+        clearPromptPass()
+        restorePlayerCollisions()
+    end)]====] },
+        { [====["WASD keeps moving in the air; nearby player collisions won't block you.\n" ..]====], [====["WASD keeps moving in the air; prompt contact uses smooth physics.\n" ..]====] }
+        }
+        local valid = true
+        for _, edit in ipairs(edits) do
+            local x, y = string.find(walk, edit[1], 1, true)
+            if not x or string.find(walk, edit[1], y + 1, true) then
+                valid = false
+                warn("[VOID HUB TP Walk V9] Changed V8 source: "
+                    .. string.sub(edit[1], 1, 70))
+                break
+            end
+        end
+        if valid then
+            for _, edit in ipairs(edits) do
+                local x, y = string.find(walk, edit[1], 1, true)
+                walk = string.sub(walk, 1, x - 1)
+                    .. edit[2] .. string.sub(walk, y + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. walk .. string.sub(_body, b)
+            print("[VOID HUB TP Walk V9] Prompt-safe physics movement enabled")
+        else
+            warn("[VOID HUB TP Walk V9] Original working TP Walk preserved")
+        end
+    else
+        warn("[VOID HUB TP Walk V9] TP Walk section unavailable; current version preserved")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
