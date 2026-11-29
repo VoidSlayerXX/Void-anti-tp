@@ -7607,6 +7607,71 @@ do
     end
 end
 
+-- COUNTER TP V27: PERMANENT FIXED 13-STUD HIT RANGE
+-- Counter TP only. Both the runtime radius and read-only UI say 13.
+-- savedApply also runs this setter after saved UI values load, so older
+-- saved 9-stud settings cannot override the requested 13 on startup.
+-- Preserve attacker evidence, queue, remotes, whitelist and self-return.
+-- Optional patch: if anything changed, keep previous script running.
+do
+    local startMark = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local endMark = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, startMark, 1, true)
+    local b = a and string.find(_body, endMark, a + #startMark, true)
+    if a and b then
+        local ct = string.sub(_body, a, b - 1)
+        local edits = {
+            { [==[    local radius, attempts = 9, 0]==],
+              [==[    local radius, attempts = 13, 0]==] },
+            { [==[    radiusBox.Text = "9"
+    radiusBox.PlaceholderText = "9"]==],
+              [==[    radiusBox.Text = "13"
+    radiusBox.PlaceholderText = "13"]==] },
+            { [==[    apply.Text = "9 STUDS"]==],
+              [==[    apply.Text = "13 STUDS"]==] },
+            { [==[    -- Saved UI input values can override the default TextBox on startup.
+    -- This function is also called by savedApply after settings load, so
+    -- the Counter TP range ALWAYS returns to 9 without pressing APPLY.
+    local function changeRadius()
+        radius = 9
+        if radiusBox.Text ~= "9" then radiusBox.Text = "9" end
+        render(enabled and "ON. Fixed 9-stud hit range."
+            or "Fixed 9-stud range ready; toggle ON to use.")
+    end]==],
+              [==[    -- Always 13 even when older saved inputs are loaded.
+    -- Existing savedApply invokes this setter at startup.
+    local function changeRadius()
+        radius = 13
+        if radiusBox.Text ~= "13" then radiusBox.Text = "13" end
+        render(enabled and "ON. Fixed 13-stud hit range."
+            or "Fixed 13-stud range ready; toggle ON to use.")
+    end]==] }
+        }
+        local valid = true
+        for _, entry in ipairs(edits) do
+            local i, j = string.find(ct, entry[1], 1, true)
+            if not i or string.find(ct, entry[1], j + 1, true) then
+                valid = false
+                break
+            end
+        end
+        if valid then
+            for _, entry in ipairs(edits) do
+                local i, j = string.find(ct, entry[1], 1, true)
+                ct = string.sub(ct, 1, i - 1)
+                    .. entry[2] .. string.sub(ct, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ct .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V27] Fixed range = 13 studs")
+        else
+            warn("[VOID HUB Counter TP V27] Changed source; previous Counter TP retained")
+        end
+    else
+        warn("[VOID HUB Counter TP V27] Module missing; previous Counter TP retained")
+    end
+end
+
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
