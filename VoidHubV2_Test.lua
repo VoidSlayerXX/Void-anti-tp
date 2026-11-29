@@ -7545,6 +7545,68 @@ do
     end
 end
 
+-- FORCEFIELD V26: FASTER ONE-TIME SELF CLASSROOM RETURN
+-- Only the existing V19 delayed self-return; no change to Carry/Event/Stop,
+-- whitelist, radius, existing contacts, recovery cap or other defenses.
+-- Return only after verified classroom displacement and released player joint.
+do
+    local startMark = [==[-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return.]==]
+    local endMark = [==[-- V2 only: Counter TP uses the working Anti-Grab targeted classroom]==]
+    local a = string.find(_body, startMark, 1, true)
+    local b = a and string.find(_body, endMark, a + #startMark, true)
+    if a and b then
+        local ff = string.sub(_body, a, b - 1)
+        local edits = {
+            { [==[                    and corrections < 1
+                    and selfHandoffComplete
+                    and now - guardLastPushStartedAt >= 0.20
+                    and now - lastCorrectionAt >= 0.18 then]==], [==[                    -- Shorter confirmed snap recovery; still one correction.
+                    and corrections < 1
+                    and selfHandoffComplete
+                    and now - guardLastPushStartedAt >= 0.020
+                    and now - lastCorrectionAt >= 0.020 then]==] },
+            { [==[                    local seenNow = os.clock()
+                    classroomFirstSeenAt = classroomFirstSeenAt or seenNow
+                    if seenNow - classroomFirstSeenAt < 0.08 then return end]==], [==[                    local seenNow = os.clock()
+                    classroomFirstSeenAt = classroomFirstSeenAt or seenNow
+                    -- Tenfold shorter hold after detecting a real classroom snap.
+                    if seenNow - classroomFirstSeenAt < 0.008 then return end]==] },
+            { [==[                task.delay(0.16, fastSelfReturn)
+                task.delay(0.28, fastSelfReturn)
+                task.delay(0.40, fastSelfReturn)]==], [==[                -- Safe check immediately AFTER StopCarry, then bounded
+                -- late-replication checks; fastReturnDone blocks duplicates.
+                fastSelfReturn()
+                for _, delaySeconds in ipairs({
+                    0.008, 0.018, 0.040, 0.080, 0.160, 0.280, 0.400
+                }) do
+                    task.delay(delaySeconds, fastSelfReturn)
+                end]==] },
+        }
+        local compatible = true
+        for _, e in ipairs(edits) do
+            local i, j = string.find(ff, e[1], 1, true)
+            if not i or string.find(ff, e[1], j + 1, true) then
+                compatible = false
+                break
+            end
+        end
+        if compatible then
+            for _, e in ipairs(edits) do
+                local i, j = string.find(ff, e[1], 1, true)
+                ff = string.sub(ff, 1, i - 1)
+                    .. e[2] .. string.sub(ff, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ff .. string.sub(_body, b)
+            print("[VOID HUB Forcefield V26] Faster safe classroom return active")
+        else
+            warn("[VOID HUB Forcefield V26] Source changed; keeping previous return")
+        end
+    else
+        warn("[VOID HUB Forcefield V26] Module missing; keeping previous return")
+    end
+end
+
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
