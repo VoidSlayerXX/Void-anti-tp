@@ -12206,6 +12206,243 @@ do
 end
 
 
+-- V77: TP WALK NATIVE CONTROLS + STALL RECOVERY
+-- Avoid fighting the game's own WalkSpeed controller at 60+ writes/sec.
+-- Ramp toward the requested 120-500 gradually, ONLY when native walking
+-- makes measurable progress. If a live held movement input repeatedly
+-- stalls (without a wall), back off toward the original walk speed;
+-- if another system keeps resetting WalkSpeed, stop fighting it.
+-- This favors walking/jumping over forced sliding/rubberband. It cannot
+-- override the server's maximum speed. No CFrame or velocity movement.
+-- No changes to AntiGrab/CounterTP/AntiRagdoll/UI/keyboard shortcuts.
+do
+    local first = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local last = [==[-- MOVEMENT: NO SLOW (V68)]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    local function editOne(haystack, old, replacement)
+        local x, y = string.find(haystack, old, 1, true)
+        if not x or string.find(haystack, old, y + 1, true) then return nil end
+        return string.sub(haystack, 1, x-1)
+            .. replacement .. string.sub(haystack, y+1)
+    end
+    if not a or not b then
+        warn("[VOID HUB TP Walk V77] Module boundary changed; V76 retained")
+    else
+        local part = string.sub(_body, a, b - 1)
+        local edits = {
+            {
+                [====[    local managedHumanoid, baseWalkSpeed, appliedWalkSpeed = nil, nil, nil]====],
+                [====[    local managedHumanoid, baseWalkSpeed, appliedWalkSpeed = nil, nil, nil
+    local walkV77 = {
+        desired = nil, effective = nil,
+        lastPosition = nil, sampleAt = 0,
+        stalled = 0, speedResets = 0, fallback = false,
+        nextRamp = 0, nextWrite = 0, lastWrite = -math.huge,
+        nextPromptScan = 0, lastReport = -math.huge
+    }]====]
+            },
+            {
+                [====[        managedHumanoid, baseWalkSpeed, appliedWalkSpeed = nil, nil, nil
+    end
+
+    -- The original version treated every airborne frame as a hard stop.]====],
+                [====[        managedHumanoid, baseWalkSpeed, appliedWalkSpeed = nil, nil, nil
+        walkV77.desired, walkV77.effective = nil, nil
+        walkV77.lastPosition = nil
+        walkV77.stalled, walkV77.speedResets = 0, 0
+        walkV77.fallback = false
+        walkV77.nextRamp, walkV77.nextWrite = 0, 0
+        walkV77.lastWrite = -math.huge
+    end
+
+    -- The original version treated every airborne frame as a hard stop.]====]
+            },
+            {
+                [====[        if managedHumanoid ~= humanoid then
+            releaseManagedWalkSpeed()
+            managedHumanoid = humanoid
+            baseWalkSpeed = math.max(tonumber(humanoid.WalkSpeed) or 16, 0)
+        end
+        local targetSpeed = math.clamp(
+            math.max(baseWalkSpeed or 16, extraSpeed), 0, 500)
+        local currentSpeed = tonumber(humanoid.WalkSpeed) or 0
+        -- Never lower a faster speed deliberately set by another feature.
+        if currentSpeed < targetSpeed - 0.1 then
+            humanoid.WalkSpeed = targetSpeed
+            appliedWalkSpeed = targetSpeed
+        elseif appliedWalkSpeed and currentSpeed > targetSpeed + 0.1 then
+            -- Another feature took control; don't reset its value on OFF.
+            appliedWalkSpeed = nil
+        end]====],
+                [====[        local now = os.clock()
+        if managedHumanoid ~= humanoid then
+            releaseManagedWalkSpeed()
+            managedHumanoid = humanoid
+            baseWalkSpeed = math.max(tonumber(humanoid.WalkSpeed) or 16, 0)
+        end
+        local requested = math.clamp(
+            math.max(baseWalkSpeed or 16, extraSpeed), 0, 500)
+        if walkV77.desired ~= requested then
+            walkV77.desired = requested
+            -- Start at a walkable speed, not an immediate 120-500 spike.
+            walkV77.effective = math.min(requested,
+                math.max(baseWalkSpeed or 16, 24))
+            walkV77.lastPosition = root.Position
+            walkV77.sampleAt = now
+            walkV77.stalled, walkV77.speedResets = 0, 0
+            walkV77.fallback = false
+            walkV77.nextRamp = now + 0.32
+            walkV77.nextWrite = now
+        end
+
+        -- Observe the actual character displacement instead of assuming a
+        -- WalkSpeed property means the game/server accepted movement.
+        local direction = humanoid.MoveDirection
+        local flatDirection = Vector3.new(direction.X, 0, direction.Z)
+        if flatDirection.Magnitude < 0.05 then
+            flatDirection = heldWASDDirection()
+        end
+        local attemptingMove = flatDirection.Magnitude >= 0.08
+        if now - walkV77.sampleAt >= 0.26 then
+            local lastPos = walkV77.lastPosition or root.Position
+            local offset = root.Position - lastPos
+            local traveled = Vector3.new(offset.X, 0, offset.Z).Magnitude
+            walkV77.lastPosition = root.Position
+            walkV77.sampleAt = now
+
+            -- Do not treat walking into a real wall as evidence of a speed
+            -- controller conflict, and do not compete with grab recoveries.
+            local facingWall = false
+            if attemptingMove then
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+                params.FilterDescendantsInstances = {character}
+                params.IgnoreWater = true
+                local rayHit = workspace:Raycast(
+                    root.Position + Vector3.new(0, 1, 0),
+                    flatDirection.Unit * 2.8, params)
+                facingWall = rayHit ~= nil
+                    and rayHit.Instance ~= nil
+                    and rayHit.Instance.CanCollide
+                    and math.abs(rayHit.Normal.Y) < 0.55
+            end
+            local otherRecovery = DeathTPIsEscaping
+                or SharedTeleportOwner ~= nil
+                or Gui:GetAttribute("AntiGrabRecovering") == true
+                or Gui:GetAttribute("AntiRagdollRecoveryActive") == true
+            if attemptingMove and not facingWall and not otherRecovery then
+                if traveled < 0.55 then
+                    walkV77.stalled += 1
+                    if walkV77.stalled >= 2 and not walkV77.fallback then
+                        walkV77.effective = math.max(baseWalkSpeed or 16,
+                            (walkV77.effective or requested) * 0.55)
+                        walkV77.nextWrite = now
+                        if walkV77.effective <= (baseWalkSpeed or 16) + 2
+                            or walkV77.stalled >= 4 then
+                            walkV77.fallback = true
+                        end
+                    end
+                else
+                    walkV77.stalled = 0
+                    if not walkV77.fallback and now >= walkV77.nextRamp then
+                        walkV77.effective = math.min(requested,
+                            math.max((walkV77.effective or 24) + 16,
+                                (walkV77.effective or 24) * 1.40))
+                        walkV77.nextRamp = now + 0.32
+                    end
+                end
+            else
+                walkV77.stalled = 0
+            end
+        end
+
+        local currentSpeed = tonumber(humanoid.WalkSpeed) or 0
+        -- Detect a second movement system resetting our value: avoid
+        -- changing the property back and forth every physics frame.
+        if not walkV77.fallback and appliedWalkSpeed
+            and currentSpeed < appliedWalkSpeed - 2
+            and now - walkV77.lastWrite >= 0.04 then
+            walkV77.speedResets += 1
+            if walkV77.speedResets >= 3 then
+                walkV77.fallback = true
+            end
+        end
+        if walkV77.fallback then
+            -- Yield to the game's/native controller or restore baseline.
+            if appliedWalkSpeed
+                and math.abs(currentSpeed - appliedWalkSpeed) < 0.2 then
+                humanoid.WalkSpeed = baseWalkSpeed or 16
+            end
+            appliedWalkSpeed = nil
+            if now - walkV77.lastReport >= 2 then
+                walkV77.lastReport = now
+                render("V77: high speed blocked; restored native walking. "
+                    .. "Switch TP Walk OFF/ON to retry.")
+                warn("[VOID HUB TP Walk V77] Speed/controller conflict; "
+                    .. "native movement restored")
+            end
+        elseif currentSpeed > (walkV77.effective or requested) + 2 then
+            -- A higher-priority speed feature is already active.
+            appliedWalkSpeed = nil
+        elseif now >= walkV77.nextWrite
+            and math.abs(currentSpeed - (walkV77.effective or requested)) > 0.5 then
+            local target = walkV77.effective or requested
+            humanoid.WalkSpeed = target
+            appliedWalkSpeed = target
+            walkV77.lastWrite = now
+            walkV77.nextWrite = now + 0.18
+        end]====]
+            },
+            {
+                [====[        refreshPromptPass(character, root)
+        local move = humanoid.MoveDirection]====],
+                [====[        if now >= walkV77.nextPromptScan then
+            walkV77.nextPromptScan = now + 0.12
+            refreshPromptPass(character, root)
+        end
+        local move = humanoid.MoveDirection]====]
+            }
+        }
+        local valid = true
+        for n, item in ipairs(edits) do
+            local nextPart = editOne(part, item[1], item[2])
+            if not nextPart then
+                warn("[VOID HUB TP Walk V77] Unexpected module source at "
+                    .. tostring(n) .. "; preserving V76")
+                valid = false
+                break
+            end
+            part = nextPart
+        end
+        if valid then
+            valid = string.find(part, "walkV77.fallback", 1, true)
+                and string.find(part, "humanoid.WalkSpeed = target", 1, true)
+                and string.find(part, "humanoid:Move(liveKeys, false)", 1, true)
+                and string.find(part, "refreshPromptPass(character, root)", 1, true)
+                and not string.find(part, "root.CFrame = root.CFrame + step", 1, true)
+                and not string.find(part, "root.AssemblyLinearVelocity =", 1, true)
+                and not string.find(part, "Instance.new(\"LinearVelocity\")", 1, true)
+        end
+        if valid then
+            local candidate = string.sub(_body, 1, a - 1)
+                .. part .. string.sub(_body, b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB TP Walk V77] Progressive walking speed "
+                    .. "with automatic stall recovery and controller yield")
+            else
+                warn("[VOID HUB TP Walk V77] Compile preflight failed; "
+                    .. "V76 kept: " .. tostring(compiled))
+            end
+        else
+            warn("[VOID HUB TP Walk V77] Safety check failed; V76 kept")
+        end
+    end
+end
+
+
 -- V74: USE M TO CLOSE OVERHEAD PLAYER MENU
 -- Existing keyboard E opens, K Freeze, B Gymban, V VOID.
 -- Close with M when menu is visible; no click required, no combat changes.
@@ -13337,7 +13574,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V76 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V77 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -13375,5 +13612,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V76] Current GitHub build started successfully.")
+print("[VOID HUB V77] Current GitHub build started successfully.")
 return _runtimeResult
