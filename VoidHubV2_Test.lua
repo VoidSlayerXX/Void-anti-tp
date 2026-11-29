@@ -11600,6 +11600,63 @@ do
     end
 end
 
+
+-- V58: ANTI-GRAB VERIFIED-RELEASE LATENCY (V2 ONLY)
+-- The V44 independent carrier observer already has *verified* incoming grab
+-- evidence before it schedules its StopCarry/DeclineRequest. Unfortunately it
+-- suppressed that server release while AntiGrabRecovering or
+-- AntiGrabClassroomPending was true -- those flags are often set precisely
+-- because the incoming grab is being handled. This created a self-blocking
+-- release even while CounterTP/AntiRagdoll were behaving correctly.
+-- Let only an ACTUAL outgoing shared remote handoff delay the independent
+-- verified release, and reduce the repeated-release throttle from .23 to .10s.
+-- Never interrupt CounterTP or AntiGrabCounter's active Carry/Event/Stop:
+-- their SharedTeleportOwner remains authoritative. Do not change hit signal
+-- attribution, outgoing classroom requests, AntiRagdoll, V1, GUI, whitelist.
+do
+    local first = [==[-- V44: independently confirm real incoming carries without confusing hits.]==]
+    local last = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    local old = [====[        if st.pendingPlayer and now < st.pendingUntil
+            and SharedTeleportOwner == nil
+            and Gui:GetAttribute("OutgoingCounterTPActive") ~= true
+            and Gui:GetAttribute("AntiGrabRecovering") ~= true
+            and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+            and now - st.lastServer >= 0.23 then]====]
+    local new = [====[        -- Only a truly active outgoing remote owner blocks a VERIFIED
+        -- incoming-grab release. The local recovery/classroom-pending flags
+        -- must not deadlock the very server release this grab requires.
+        if st.pendingPlayer and now < st.pendingUntil
+            and SharedTeleportOwner == nil
+            and Gui:GetAttribute("OutgoingCounterTPActive") ~= true
+            and now - st.lastServer >= 0.10 then]====]
+    if not a or not b then
+        warn("[VOID HUB AntiGrab V58] Observer not found; V57 preserved")
+    else
+        local part = string.sub(_body, a, b-1)
+        local x, y = string.find(part, old, 1, true)
+        if not x or string.find(part, old, y + 1, true) then
+            warn("[VOID HUB AntiGrab V58] Observer signature mismatch; V57 preserved")
+        else
+            local updated = string.sub(part, 1, x-1)
+                .. new .. string.sub(part, y+1)
+            local candidate = string.sub(_body, 1, a-1)
+                .. updated .. string.sub(_body, b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB AntiGrab V58] Verified incoming grab "
+                    .. "release no longer blocked by local recovery flags; "
+                    .. "0.10s repeat throttle; outgoing CounterTP protected")
+            else
+                warn("[VOID HUB AntiGrab V58] Compile preflight failed; V57 preserved: "
+                    .. tostring(compiled))
+            end
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
