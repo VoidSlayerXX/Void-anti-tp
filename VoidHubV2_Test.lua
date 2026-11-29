@@ -11265,6 +11265,143 @@ do
     end
 end
 
+
+-- V56: COEXISTING ANTI-RAGDOLL GRAB AND HIT PRIORITY (V2 ONLY)
+-- A knockdown can reach AntiRagdoll first. Its immediate local GettingUp
+-- may clear the very PlatformStand / Physics evidence AntiGrab needs.
+-- And a self-Classroom trip owning SharedTeleportOwner blocks CounterTP's
+-- queue until the hit expires. A toggle is NEVER proof of an incident:
+-- defer to a verified grab or an actual queued CounterTP hit, and provide
+-- a short discovery grace for new possible carries/knockdowns.
+-- Keep AntiRagdoll independently working, V55 CounterTP unchanged,
+-- V53 contact self-teleport safety unchanged, and V1/GUI untouched.
+do
+    local first = [==[-- ANTI RAGDOLL V22 - self-only saved-position teleport and return.]==]
+    local last = [==[-- DEATH TP (SELF ONLY) V4]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    local function editOnce(src, old, new)
+        local i, j = string.find(src, old, 1, true)
+        if not i or string.find(src, old, j + 1, true) then
+            return nil
+        end
+        return string.sub(src, 1, i - 1)
+            .. new .. string.sub(src, j + 1)
+    end
+    if not a or not b then
+        warn("[VOID HUB AntiRagdoll V56] Module not found; V55 kept")
+    else
+        local part = string.sub(_body, a, b - 1)
+        local edits = {
+            {
+                [====[        return verifiedHold
+            or Gui:GetAttribute("OutgoingCounterTPActive") == true
+            or freshCounterHit
+            or (SharedTeleportOwner ~= nil
+                and SharedTeleportOwner ~= "AntiRagdoll")]====],
+                [====[        local grabOn = Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+        local confirmedGrab = grabOn and (
+            Gui:GetAttribute("AntiGrabRecovering") == true
+            or Gui:GetAttribute("AntiGrabClassroomPending") == true
+            or now < (tonumber(Gui:GetAttribute(
+                "AntiGrabRecentlyHeldUntil")) or 0))
+        local queuedHit = Gui:GetAttribute("CounterTPEnabled") == true
+            and Gui:GetAttribute("CounterTPHitPending") == true
+        return verifiedHold or confirmedGrab or queuedHit
+            or Gui:GetAttribute("OutgoingCounterTPActive") == true
+            or freshCounterHit
+            or (SharedTeleportOwner ~= nil
+                and SharedTeleportOwner ~= "AntiRagdoll")]====]
+            },
+            {
+                [====[    local function recover(c, h, r, currentRevision)
+        if classroomTrip ~= nil then return end
+        if not c or not h or not r or not r.Parent then return end
+        -- Restore the original independent local GettingUp check.]====],
+                [====[    -- Small discovery window only on a NEW uncertain knockdown.
+    -- It lets AntiGrab verify an incoming carry and CounterTP queue its
+    -- independently observed hit before local GettingUp clears evidence.
+    local incidentStart, incidentCharacter = -math.huge, nil
+    local function recover(c, h, r, currentRevision)
+        if classroomTrip ~= nil then return end
+        if not c or not h or not r or not r.Parent then return end
+        local now = os.clock()
+        if defensePriorityActive() then
+            if inRecovery then stopReturn() end
+            return
+        end
+        local state = h:GetState()
+        local possibleGrab = Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and (h.PlatformStand or (h.Sit and not h.SeatPart)
+                or r.Anchored or state == Enum.HumanoidStateType.Physics)
+        local possibleHit = Gui:GetAttribute("CounterTPEnabled") == true
+            and (knockdown[state] == true or h.PlatformStand)
+        if possibleGrab or possibleHit then
+            if incidentCharacter ~= c or incidentStart < 0 then
+                incidentCharacter, incidentStart = c, now
+            end
+            if now - incidentStart < 0.12 then
+                return
+            end
+        else
+            incidentStart, incidentCharacter = -math.huge, nil
+        end
+        -- Restore the original independent local GettingUp check.]====]
+            },
+            {
+                [====[        if attachedToAnotherPlayer then
+            if now >= trip.expires then
+                endClassroomTrip("Incoming carry took priority; trip ended.")
+            end
+            return
+        end]====],
+                [====[        if attachedToAnotherPlayer then
+            -- With AntiGrab enabled, never let a two-second self-trip
+            -- hold the shared teleport while a real inter-player joint
+            -- is visible. Return only if already at Classroom, then yield.
+            if Gui:GetAttribute("ClassicAntiGrabEnabled") == true then
+                if c and c.Parent and trip.saved and r and r.Parent
+                    and (r.Position - CLASSROOM_POS).Magnitude < 45
+                    and (trip.saved.Position - CLASSROOM_POS).Magnitude > 55 then
+                    pcall(function() c:PivotTo(trip.saved) end)
+                end
+                endClassroomTrip("Incoming carrier linked: AntiGrab takes priority.")
+                return
+            end
+            if now >= trip.expires then
+                endClassroomTrip("Incoming carry took priority; trip ended.")
+            end
+            return
+        end]====]
+            }
+        }
+        local valid = true
+        for _, pair in ipairs(edits) do
+            local changed = editOnce(part, pair[1], pair[2])
+            if not changed then
+                valid = false
+                warn("[VOID HUB AntiRagdoll V56] Source mismatch; "
+                    .. "previous V55 behavior retained")
+                break
+            end
+            part = changed
+        end
+        if valid then
+            local candidate = string.sub(_body, 1, a - 1)
+                .. part .. string.sub(_body, b)
+            local compiledOK, fn = pcall(loadstring, candidate)
+            if compiledOK and type(fn) == "function" then
+                _body = candidate
+                print("[VOID HUB AntiRagdoll V56] AntiGrab and CounterTP "
+                    .. "take incident priority; independent get-up remains ON")
+            else
+                warn("[VOID HUB AntiRagdoll V56] Compile preflight failed; "
+                    .. "V55 preserved: " .. tostring(fn))
+            end
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
