@@ -12746,6 +12746,229 @@ do
 end
 
 
+-- V84: RESTORE TRUE TELEPORT WALK - NOT VELOCITY SPEED (V2 ONLY)
+-- TP Walk means camera-relative horizontal CFrame movement at the speed
+-- chosen in the existing 120..500 studs/second box, not Humanoid fast run.
+-- V83 accidentally switched >120 to AssemblyLinearVelocity and V77/V78
+-- alternated WalkSpeed and CFrame fallback. Replace that entire ONE
+-- movement callback with a Heartbeat TP step, leaving native WalkSpeed,
+-- jumping, gravity, facing, other modules and the GUI untouched.
+-- Corrections from server authority can still limit the resulting speed.
+do
+    local first = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local last = [==[-- MOVEMENT: NO SLOW (V68)]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    local function replaceUnique(txt, from, to)
+        local i, j = string.find(txt, from, 1, true)
+        if not i or string.find(txt, from, j+1, true) then return nil end
+        return string.sub(txt, 1, i-1) .. to .. string.sub(txt, j+1)
+    end
+    if not a or not b then
+        warn("[VOID HUB TP Walk V84] Module boundary missing; V83 preserved")
+    else
+        local walk = string.sub(_body, a, b-1)
+        local valid = true
+        local changes = {
+            {
+                [====[    speedTitle.Text = "Walk speed:"]====],
+                [====[    speedTitle.Text = "TP speed:"]====]
+            },
+            {
+                [====[        info.Text = "Normal walking at " .. extraSpeed .. " studs/sec (120-500). " ..
+            "No sliding velocity or CFrame teleport boost.\n" ..
+            "WASD, jump and turn work normally; server rules still apply." ..]====],
+                [====[        info.Text = "TP Walk: " .. extraSpeed .. " studs/sec (120-500). " ..
+            "Moves by small position steps, not a WalkSpeed increase.\n" ..
+            "WASD, jumps and turning kept; server corrections can limit speed." ..]====]
+            }
+        }
+        for i, edit in ipairs(changes) do
+            local nextWalk = replaceUnique(walk, edit[1], edit[2])
+            if not nextWalk then
+                warn("[VOID HUB TP Walk V84] UI source mismatch " .. tostring(i))
+                valid = false
+                break
+            end
+            walk = nextWalk
+        end
+        local callbackStart =
+            [==[    -- V83: controller state follows the live character. No extra]==]
+        local callbackEnd =
+            [==[    Gui.Destroying:Connect(function()]==]
+        local x = valid and string.find(walk, callbackStart, 1, true)
+        local y = x and string.find(walk, callbackEnd, x + #callbackStart, true)
+        if not x or not y
+            or string.find(walk, callbackStart, x + #callbackStart, true)
+            or string.find(walk, callbackEnd, y + #callbackEnd, true) then
+            valid = false
+            warn("[VOID HUB TP Walk V84] Callback marker mismatch; V83 preserved")
+        end
+
+        if valid then
+            local callback = [====[    -- V84: A SINGLE true TP Walk writer, no native speed ramp,
+    -- velocity override or competing CFrame fallbacks.
+    local walkV84 = {
+        character = nil, expected = nil, lastDirection = nil,
+        penalty = 1, lastCorrectionAt = -math.huge,
+        lastLog = -math.huge, nextPromptScan = 0
+    }
+    bindGlobal(RunService.Heartbeat, function(dt)
+        if not alive or not enabled or not Gui.Parent then
+            walkV84.expected = nil
+            walkV84.lastDirection = nil
+            releaseManagedWalkSpeed()
+            restorePlayerCollisions()
+            clearPromptPass()
+            return
+        end
+        local character = Player.Character
+        local humanoid = character
+            and character:FindFirstChildOfClass("Humanoid")
+        local root = character
+            and character:FindFirstChild("HumanoidRootPart")
+        if not humanoid or not root or humanoid.Health <= 0 then
+            walkV84.character = nil
+            walkV84.expected = nil
+            restorePlayerCollisions()
+            clearPromptPass()
+            return
+        end
+        if walkV84.character ~= character then
+            walkV84.character = character
+            walkV84.expected = nil
+            walkV84.lastDirection = nil
+            walkV84.penalty = 1
+            walkV84.nextPromptScan = 0
+        end
+
+        -- Pause only for actual self immobilization or a self-teleport.
+        -- Outgoing Forcefield and CounterTP ownership alone must not
+        -- create stop/go while walking or fighting.
+        local owner = SharedTeleportOwner
+        local busy = MovementOrbitActive or DeathTPIsEscaping
+            or (owner ~= nil and owner ~= "Forcefield"
+                and owner ~= "CounterTP")
+            or Gui:GetAttribute("BringSelfLockActive") == true
+            or Gui:GetAttribute("AntiGrabRecovering") == true
+            or Gui:GetAttribute("AntiRagdollRecoveryActive") == true
+        if busy or root.Anchored or humanoid.PlatformStand or humanoid.Sit then
+            walkV84.expected = nil
+            walkV84.lastDirection = nil
+            restorePlayerCollisions()
+            return
+        end
+
+        local now = os.clock()
+        if now >= walkV84.nextPromptScan then
+            walkV84.nextPromptScan = now + 0.10
+            refreshPromptPass(character, root)
+        end
+        local move = humanoid.MoveDirection
+        local direction = Vector3.new(move.X, 0, move.Z)
+        if direction.Magnitude < 0.05 then
+            local held = heldWASDDirection()
+            if held.Magnitude >= 0.05 then
+                -- Recover a genuinely held key consumed by a prompt.
+                humanoid:Move(held, false)
+                direction = held
+            end
+        end
+        if direction.Magnitude < 0.05
+            or UIS:GetFocusedTextBox() ~= nil then
+            walkV84.expected = nil
+            walkV84.lastDirection = nil
+            restorePlayerCollisions()
+            return
+        end
+        direction = direction.Unit
+        refreshNearbyPlayerPass(root)
+
+        -- Never repeatedly undo camera turns or normal input changes.
+        -- A substantial backwards snap against a stable direction is a
+        -- likely server correction, so gently ease down instead of
+        -- stuttering between competing movement systems.
+        if walkV84.expected and walkV84.lastDirection
+            and direction:Dot(walkV84.lastDirection) > 0.85 then
+            local difference = root.Position - walkV84.expected
+            local backwards = Vector3.new(
+                difference.X, 0, difference.Z):Dot(direction)
+            if backwards < -3 then
+                walkV84.penalty = math.max(
+                    0.70, walkV84.penalty * 0.88)
+                walkV84.lastCorrectionAt = now
+            end
+        end
+        if now - walkV84.lastCorrectionAt > 2 then
+            walkV84.penalty = math.min(1,
+                walkV84.penalty + math.clamp(tonumber(dt) or 0, 0, 0.05)*0.06)
+        end
+
+        -- Total requested speed includes the game's native movement.
+        -- Offset the observed horizontal movement so 120 means roughly
+        -- 120 studs per second, not 120 on top of native walking.
+        local wanted = math.clamp(tonumber(extraSpeed) or 120, 120, 500)
+        local frameDt = math.clamp(tonumber(dt) or 0, 0, 0.045)
+        local native = root.AssemblyLinearVelocity
+        local nativeAlong = math.clamp(
+            Vector3.new(native.X, 0, native.Z):Dot(direction),
+            0, wanted)
+        local extra = math.max(0,
+            wanted * walkV84.penalty - nativeAlong)
+        -- Bound each individual position change. High settings still
+        -- request larger steps; server corrections may cap the result.
+        local step = math.min(extra * frameDt, 12)
+        if step > 0 then
+            local intended = root.Position + direction * step
+            root.CFrame = root.CFrame + direction * step
+            walkV84.expected = intended
+        else
+            walkV84.expected = nil
+        end
+        walkV84.lastDirection = direction
+        if walkV84.penalty < 0.95 and now - walkV84.lastLog > 5 then
+            walkV84.lastLog = now
+            print("[VOID HUB TP Walk V84] Server corrections detected; "
+                .. "temporarily smoothing movement")
+        end
+    end)
+
+]====]
+            walk = string.sub(walk, 1, x-1) .. callback
+                .. string.sub(walk, y)
+        end
+        if valid then
+            valid = string.find(walk, "bindGlobal(RunService.Heartbeat", 1, true)
+                and string.find(walk, "walkV84.expected", 1, true)
+                and string.find(walk, "root.CFrame = root.CFrame + direction * step", 1, true)
+                and string.find(walk, "refreshPromptPass(character, root)", 1, true)
+                and string.find(walk, "refreshNearbyPlayerPass(root)", 1, true)
+                and string.find(walk, "releaseManagedWalkSpeed()", 1, true)
+                and not string.find(walk, "bindGlobal(RunService.PreSimulation", 1, true)
+                and not string.find(walk, "root.AssemblyLinearVelocity =", 1, true)
+                and not string.find(walk, "WalkSpeed = target", 1, true)
+                and not string.find(walk, "walkV77.fallback", 1, true)
+        end
+        if valid then
+            local candidate = string.sub(_body, 1, a-1)
+                .. walk .. string.sub(_body, b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB TP Walk V84] True TP step movement "
+                    .. "120-500 studs/s configured; native WalkSpeed untouched")
+            else
+                warn("[VOID HUB TP Walk V84] Compile failed; V83 preserved: "
+                    .. tostring(compiled))
+            end
+        else
+            warn("[VOID HUB TP Walk V84] Source verification failed; "
+                .. "V83 preserved")
+        end
+    end
+end
+
+
 -- V79: ANTI-GRAB FASTER VERIFIED REACTIONS (V2 ONLY)
 -- V69 already runs its independent carrier observer every Heartbeat, so
 -- reducing a nominal timer further cannot beat the engine's frame rate.
@@ -14474,7 +14697,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V83 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V84 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -14512,5 +14735,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V83] Current GitHub build started successfully.")
+print("[VOID HUB V84] Current GitHub build started successfully.")
 return _runtimeResult
