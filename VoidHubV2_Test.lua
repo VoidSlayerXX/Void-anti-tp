@@ -11131,6 +11131,140 @@ do
     end
 end
 
+
+-- V55: CONFIRMED HITS WIN OVER PASSIVE ANTI-GRAB (V2 ONLY)
+-- CounterTP worked in V53 with AntiGrab OFF, but with both ON V44's
+-- AntiGrabVerifiedHoldUntil overrides even proven on-hit signals.
+-- Give a verified Damage/Nearby attack/Hit reaction priority for the
+-- SAME validated target only. Keep true inbound grabs on AntiGrab when
+-- no real combat proof exists. Preserve the V53 self-teleport safety,
+-- 13-stud radius, AntiRagdoll, all UI, whitelist, and V1.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    local function once(src, old, new)
+        local i, j = string.find(src, old, 1, true)
+        if not i or string.find(src, old, j + 1, true) then return nil end
+        return string.sub(src, 1, i - 1) .. new .. string.sub(src, j + 1)
+    end
+    if not a or not b then
+        warn("[VOID HUB V55] CounterTP module missing; V53 kept")
+    else
+        local original = string.sub(_body, a, b - 1)
+        local changes = {
+            {
+                [====[            if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                and os.clock() < (tonumber(Gui:GetAttribute(
+                    "AntiGrabVerifiedHoldUntil")) or -math.huge) then
+                render("Incoming grab verified: AntiGrab has priority.")
+                return
+            end]====],
+                [====[            -- Do not misroute independently confirmed punches as
+            -- grabs merely because an old carry evidence flag remains.
+            local confirmedCombat = signal == "Damage"
+                or signal == "Nearby attack"
+                or signal == "Hit reaction"
+            if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                and os.clock() < (tonumber(Gui:GetAttribute(
+                    "AntiGrabVerifiedHoldUntil")) or -math.huge)
+                and not confirmedCombat then
+                render("Incoming grab verified: AntiGrab has priority.")
+                return
+            end]====]
+            },
+            {
+                [====[            if retry then unresolvedHitId += 1 end
+            -- No target cooldown or global hit cooldown.]====],
+                [====[            if retry then unresolvedHitId += 1 end
+            -- Store only the validated target of a genuine combat signal.
+            -- A ragdoll/PlatformStand edge alone never grants this override.
+            if signal == "Damage" or signal == "Nearby attack"
+                or signal == "Hit reaction" then
+                Gui:SetAttribute("CounterTPV55CombatTargetId", target.UserId)
+                Gui:SetAttribute("CounterTPV55CombatUntil", now + 1.45)
+            end
+            -- No target cooldown or global hit cooldown.]====]
+            },
+            {
+                [====[        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and os.clock() < (tonumber(Gui:GetAttribute(
+                "AntiGrabVerifiedHoldUntil")) or -math.huge) then
+            render("Verified grab: cancelled this CounterTP hit handoff.")
+            finish()
+            return
+        end]====],
+                [====[        -- A validated punch with a known attacker can still
+        -- complete CounterTP when AntiGrab is enabled. Genuine local
+        -- holds remain blocked by V49's PlatformStand/Sit safety checks.
+        local combatTarget = tonumber(Gui:GetAttribute(
+            "CounterTPV55CombatTargetId"))
+        local freshCombat = combatTarget == target.UserId
+            and os.clock() < (tonumber(Gui:GetAttribute(
+                "CounterTPV55CombatUntil")) or 0)
+        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and os.clock() < (tonumber(Gui:GetAttribute(
+                "AntiGrabVerifiedHoldUntil")) or -math.huge)
+            and not freshCombat then
+            render("Verified grab: cancelled this CounterTP hit handoff.")
+            finish()
+            return
+        end]====]
+            },
+            {
+                [====[                local safeToSend =
+                    Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+                    and os.clock() >= (tonumber(Gui:GetAttribute(
+                        "AntiGrabVerifiedHoldUntil")) or 0)
+                    and not hum.PlatformStand and not hum.Sit]====],
+                [====[                -- AntiGrab's stale queued/verified flag may
+                -- coexist with an independently validated punch. Only
+                -- that hit's exact target may bypass the passive marker.
+                -- Still require an actual outbound joint, a safe local
+                -- Humanoid and V53's pre-carry distance safety below.
+                local combatTarget = tonumber(Gui:GetAttribute(
+                    "CounterTPV55CombatTargetId"))
+                local freshCombat = combatTarget == target.UserId
+                    and os.clock() < (tonumber(Gui:GetAttribute(
+                        "CounterTPV55CombatUntil")) or 0)
+                local safeToSend =
+                    (freshCombat
+                        or Gui:GetAttribute("AntiGrabClassroomPending") ~= true)
+                    and (freshCombat
+                        or os.clock() >= (tonumber(Gui:GetAttribute(
+                            "AntiGrabVerifiedHoldUntil")) or 0))
+                    and not hum.PlatformStand and not hum.Sit]====]
+            }
+        }
+        local part = original
+        local ok = true
+        for _, edit in ipairs(changes) do
+            local changed = once(part, edit[1], edit[2])
+            if not changed then
+                warn("[VOID HUB V55] Previous V44/V49 markers differ; "
+                    .. "keeping complete V53 behavior")
+                ok = false
+                break
+            end
+            part = changed
+        end
+        if ok then
+            local candidate = string.sub(_body, 1, a - 1)
+                .. part .. string.sub(_body, b)
+            local compileOK, fn = pcall(loadstring, candidate)
+            if compileOK and type(fn) == "function" then
+                _body = candidate
+                print("[VOID HUB V55] Verified combat target can CounterTP "
+                    .. "with AntiGrab ON; close-range V53 safety retained")
+            else
+                warn("[VOID HUB V55] Compile preflight failed; V53 kept: "
+                    .. tostring(fn))
+            end
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
