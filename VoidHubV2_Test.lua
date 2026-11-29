@@ -10213,6 +10213,190 @@ do
     end
 end
 
+-- ANTI GRAB V202: INDEPENDENT REAL-INCOMING CARRY RESCUE
+-- V2 only. CounterTP's outgoing echo suppresses AntiGrab's original
+-- PlatformStand / CarryStarted handler, and even cancelIncomingGrab().
+-- A genuine DIFFERENT player may grab us during the outgoing handoff.
+-- Detect only an actually-held local victim and a separate carrier
+-- (or an actual held-state after outgoing CounterTP has finished).
+-- Never StopCarry while CounterTP owns the shared remote; finish local
+-- recovery, then release a still-existing incoming hold after handoff.
+-- No classroom event, new TP spam, movement pin or changes to hit detection.
+do
+    local first = [==[    -- Anti Grab V181:]==]
+    local last = [==[-- DEFENSE: ANTI TP]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ag = string.sub(_body, a, b - 1)
+        local needle = [====[    Gui.Destroying:Connect(function()
+        alive = false
+        enabled = false
+        Gui:SetAttribute("ClassicAntiGrabEnabled", false)]====]
+        local x, y = string.find(ag, needle, 1, true)
+        if x and not string.find(ag, needle, y + 1, true)
+            and string.find(ag, "local function linkedIncomingCarrier(", 1, true)
+            and string.find(ag, "local function releaseMovement(", 1, true) then
+            local module = [====[
+    -- V202: This independent detector is deliberately AFTER AntiGrab's
+    -- original callbacks. It can inspect the real local hold even when
+    -- isOwnCounterTPWindow() masks the original event and Heartbeat paths.
+    local v202EvidenceCarrier, v202EvidenceUntil = nil, -math.huge
+    local v202PendingUntil = -math.huge
+    local v202LastReleaseAt = -math.huge
+    local v202LastLocalAt = -math.huge
+    local v202LastTraceAt = -math.huge
+
+    local function v202LocalHeld(h, r)
+        if not h or not r or h.Health <= 0 then return false end
+        local state = h:GetState()
+        return h.PlatformStand
+            or (h.Sit and h.SeatPart == nil)
+            or (r.Anchored
+                and Gui:GetAttribute("BringSelfLockActive") ~= true)
+            or (state == Enum.HumanoidStateType.Physics
+                and h.WalkSpeed < 0.5)
+    end
+
+    local function v202CarrierNotOurOutgoing(root, candidate)
+        local outgoing = tonumber(
+            Gui:GetAttribute("CounterTPOutgoingTargetUserId"))
+        local linked = linkedIncomingCarrier(root)
+        if linked and linked.Parent == Players
+            and linked.UserId ~= outgoing
+            and not isForcefieldOutgoingTarget(linked) then
+            return linked
+        end
+        local now = os.clock()
+        local other = candidate or (
+            now < v202EvidenceUntil and v202EvidenceCarrier or nil)
+        if other and other ~= Player and other.Parent == Players
+            and other.UserId ~= outgoing
+            and not isForcefieldOutgoingTarget(other) then
+            return other
+        end
+        return nil
+    end
+
+    local function v202AssistIncomingGrab(source)
+        if not alive or not enabled or not Gui.Parent
+            or Gui:GetAttribute("ClassicAntiGrabEnabled") ~= true
+            or DeathTPIsEscaping or isManualGrabWindow()
+            or isOwnOutgoingBringWindow()
+            or Gui:GetAttribute("BringAllQueueActive") == true
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true then
+            return
+        end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter or not h or not r then return end
+        local now = os.clock()
+        local owner = SharedTeleportOwner
+        local outboundActive =
+            Gui:GetAttribute("OutgoingCounterTPActive") == true
+        local physicalCarrier = v202CarrierNotOurOutgoing(r)
+        local held = v202LocalHeld(h, r)
+        -- During CounterTP's own outgoing carry, PlatformStand alone may
+        -- be OUR outgoing animation. Require an independent other carrier.
+        local incomingEvidence = held
+            and (physicalCarrier ~= nil
+                or (owner ~= "CounterTP" and not outboundActive
+                    and not isOwnBriefBring(h)
+                    and not onlyOwnForcefieldJoint(r)))
+        if not incomingEvidence then
+            -- Keep a short pending follow-up, but never release remotes
+            -- without a still-observed real victim state later.
+            return
+        end
+        v202PendingUntil = now + 0.85
+        Gui:SetAttribute("AntiGrabRecentlyHeldUntil", now + 0.30)
+        Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.22)
+        if now - v202LastLocalAt >= 0.085 then
+            v202LastLocalAt = now
+            -- Local humanoid get-up does not interfere with CounterTP's
+            -- target CarryRequest / event / StopCarry serialization.
+            pcall(function() releaseMovement(h, r) end)
+            if now - v202LastTraceAt >= 0.75 then
+                v202LastTraceAt = now
+                print("[VOID HUB AntiGrab V202] Incoming carry detected ("
+                    .. tostring(source) .. "); counterOwner="
+                    .. tostring(owner) .. "; local get-up")
+            end
+        end
+        -- Absolutely never send StopCarry while a CounterTP or other
+        -- module is using the shared carry remote; this would steal target.
+        if owner ~= nil or outboundActive then return end
+        if now - v202LastReleaseAt < 0.14 then return end
+        -- At this stage the CounterTP outgoing remote has FINISHED. Its
+        -- short echo marker might still be true, so the existing
+        -- cancelIncomingGrab() would return false; safely send directly
+        -- for this verified physical victim state only.
+        v202LastReleaseAt = now
+        local didRelease = false
+        local stop = findIncomingRemote("StopCarry")
+        local decline = findIncomingRemote("DeclineRequest")
+        if stop then
+            didRelease = pcall(function() stop:FireServer() end)
+        end
+        if decline then
+            didRelease = pcall(function() decline:FireServer() end)
+                or didRelease
+        end
+        if didRelease then
+            releaseSignals += 1
+            if now - v202LastTraceAt >= 0.25 then
+                v202LastTraceAt = now
+                print("[VOID HUB AntiGrab V202] Confirmed incoming hold "
+                    .. "released AFTER CounterTP handoff")
+            end
+        end
+        -- Existing AntiGrab checkpoint observer handles actual displacement.
+        -- Do not PivotTo here merely because somebody was nearby.
+    end
+
+    local v202CarryRemote = findIncomingRemote("CarryStarted")
+    if v202CarryRemote then
+        bindGlobal(v202CarryRemote.OnClientEvent, function(...)
+            if not alive or not enabled then return end
+            local c, h, r = getParts()
+            if not c or c ~= currentCharacter or not h or not r then return end
+            local candidate = findIncomingGrabber(r, ...)
+            if candidate and v202CarrierNotOurOutgoing(r, candidate)
+                and not isOwnOutgoingBringWindow() then
+                v202EvidenceCarrier = candidate
+                v202EvidenceUntil = os.clock() + 0.55
+                v202PendingUntil = os.clock() + 0.85
+            end
+            v202AssistIncomingGrab("CarryStarted")
+        end)
+    end
+
+    -- Existing per-frame AntiGrab callback may skip itself completely
+    -- on isOwnCounterTPWindow(). This observer does not skip that window,
+    -- but validates the incoming victim state before doing anything.
+    local v202Elapsed = 0
+    bindGlobal(RunService.Heartbeat, function(dt)
+        if not alive or not enabled then return end
+        v202Elapsed += math.min(tonumber(dt) or 0, 0.1)
+        if v202Elapsed < 0.020 then return end
+        v202Elapsed = 0
+        v202AssistIncomingGrab("Heartbeat")
+    end)
+
+]====]
+            ag = string.sub(ag, 1, x - 1) .. module
+                .. string.sub(ag, x)
+            _body = string.sub(_body, 1, a - 1) .. ag
+                .. string.sub(_body, b)
+            print("[VOID HUB AntiGrab V202] Independently confirmed "
+                .. "incoming grabs survive CounterTP outgoing window")
+        else
+            warn("[VOID HUB AntiGrab V202] Source changed; V201 preserved")
+        end
+    else
+        warn("[VOID HUB AntiGrab V202] Module missing; V201 preserved")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
