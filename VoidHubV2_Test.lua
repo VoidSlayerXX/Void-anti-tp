@@ -7672,6 +7672,172 @@ do
     end
 end
 
+-- COMBAT V196: REAL-TIME DEFENSE COEXISTENCE WHILE FIGHTING
+-- Keep Counter TP fixed 13 studs and single-return safety, Forcefield V26,
+-- AntiGrab V195 and AntiRagdoll event-driven state recovery.
+-- Shared Carry/Event/Stop ownership stays serial. No extra loop.
+-- All four sections preflight together; skip without crashing on mismatch.
+do
+    local modules = {
+        {
+            name = "ct",
+            first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==],
+            last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==],
+            edits = {
+                { [==[            lastQueuedAnyAt = now
+            Gui:SetAttribute("CounterTPHitPending", true)]==], [==[            lastQueuedAnyAt = now
+            -- Short priority for an ACTUAL newly queued damage event;
+            -- long backlogs do not permanently disable Forcefield.
+            Gui:SetAttribute("CounterTPHitQueuedAt", now)
+            Gui:SetAttribute("CounterTPHitPending", true)]==] },
+                { [==[    local function sendCounter(target, ownChar, revision)
+        counterReturnRevision += 1
+        local thisReturnRevision = counterReturnRevision
+        local function finish()]==], [==[    local function sendCounter(target, ownChar, revision)
+        counterReturnRevision += 1
+        local thisReturnRevision = counterReturnRevision
+        -- Suppress only the outgoing carried target; during combat a
+        -- DIFFERENT physically linked carrier can still hold our avatar.
+        Gui:SetAttribute("CounterTPOutgoingTargetUserId", target.UserId)
+        local function finish()
+            if Gui:GetAttribute("CounterTPOutgoingTargetUserId")
+                == target.UserId then
+                Gui:SetAttribute("CounterTPOutgoingTargetUserId", nil)
+            end]==] },
+            }
+        },
+        {
+            name = "ff",
+            first = [==[-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return.]==],
+            last = [==[-- V2 only: Counter TP uses the working Anti-Grab targeted classroom]==],
+            edits = {
+                { [==[                and Gui:GetAttribute("CounterTPHitPending") ~= true
+                and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+                and now - lastRequestAt >= pushInterval()]==], [==[                -- A fresh real hit gets a short chance to claim the owner;
+                -- an old passive queue cannot indefinitely starve Forcefield.
+                and not (Gui:GetAttribute("CounterTPHitPending") == true
+                    and now - (tonumber(Gui:GetAttribute(
+                        "CounterTPHitQueuedAt")) or -math.huge) < 0.100)
+                and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+                and now - lastRequestAt >= pushInterval()]==] },
+                { [==[                    and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+                    and Gui:GetAttribute("CounterTPHitPending") ~= true then]==], [==[                    and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+                    and not (Gui:GetAttribute("CounterTPHitPending") == true
+                        and os.clock() - (tonumber(Gui:GetAttribute(
+                            "CounterTPHitQueuedAt")) or -math.huge) < 0.100) then]==] },
+                { [==[            if Gui:GetAttribute("AntiGrabClassroomPending") == true
+                or Gui:GetAttribute("CounterTPHitPending") == true then]==], [==[            if Gui:GetAttribute("AntiGrabClassroomPending") == true
+                or (Gui:GetAttribute("CounterTPHitPending") == true
+                    and now - (tonumber(Gui:GetAttribute(
+                        "CounterTPHitQueuedAt")) or -math.huge) < 0.100) then]==] },
+            }
+        },
+        {
+            name = "ag",
+            first = [==[    -- Anti Grab V181:]==],
+            last = [==[-- DEFENSE: ANTI TP]==],
+            edits = {
+                { [==[        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end]==], [==[        if isOwnOutgoingBringWindow() then return end
+        if isOwnCounterTPWindow() then
+            -- Do not send a competing remote during our outgoing Counter TP.
+            -- A different physically linked carrier can still grab us while
+            -- we fight: locally release only an independently confirmed hold.
+            local c, h, r = getParts()
+            if c == currentCharacter and h and r
+                and (h.PlatformStand or (h.Sit and not h.SeatPart)
+                    or r.Anchored
+                    or h:GetState() == Enum.HumanoidStateType.Physics) then
+                local now = os.clock()
+                if now - lastLinkedCheck >= 0.010 then
+                    lastLinkedCheck = now
+                    local carrier = linkedIncomingCarrier(r)
+                    if carrier
+                        and carrier.UserId ~= (tonumber(Gui:GetAttribute(
+                            "CounterTPOutgoingTargetUserId")) or -1)
+                        and not isForcefieldOutgoingTarget(carrier) then
+                        Gui:SetAttribute("AntiGrabRecentlyHeldUntil", now + 0.25)
+                        pcall(function() releaseMovement(h, r) end)
+                    end
+                end
+            end
+            return
+        end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end]==] },
+            }
+        },
+        {
+            name = "rag",
+            first = [==[-- ANTI RAGDOLL V22 - self-only saved-position teleport and return.]==],
+            last = [==[-- DEATH TP (SELF ONLY) V4]==],
+            edits = {
+                { [==[            if knockdown[newState] and not ragdollIncidentActive then
+                -- A carry may report Physics before Anti-Grab receives
+                -- PlatformStand or CarryStarted. Wait briefly to identify
+                -- a real grab instead of TPing our own avatar to class.
+                ragdollIncidentActive = true
+                ragdollTripAttempted = false
+                lastRagdollIncidentAt = os.clock()
+            end
+        end))]==], [==[            if knockdown[newState] and not ragdollIncidentActive then
+                -- Still allow the existing carry confirmation before any
+                -- classroom trip. Local get-up can be checked immediately.
+                ragdollIncidentActive = true
+                ragdollTripAttempted = false
+                lastRagdollIncidentAt = os.clock()
+            end
+            if knockdown[newState] then
+                task.defer(function()
+                    if mine ~= revision or not alive or not enabled
+                        or c ~= Player.Character or h.Health <= 0
+                        or not knockdown[h:GetState()] then return end
+                    -- A true knockdown during fighting, not an ordinary
+                    -- attacking animation. activeGrab() still protects
+                    -- another player's confirmed carry.
+                    recover(c, h, r, mine)
+                end)
+            end
+        end))]==] },
+            }
+        },
+    }
+    local compatible = true
+    for _, module in ipairs(modules) do
+        module.a = string.find(_body, module.first, 1, true)
+        module.b = module.a and string.find(_body, module.last,
+            module.a + #module.first, true)
+        if not module.a or not module.b then compatible = false break end
+        module.source = string.sub(_body, module.a, module.b - 1)
+        for _, pair in ipairs(module.edits) do
+            local a, b = string.find(module.source, pair[1], 1, true)
+            if not a or string.find(module.source, pair[1], b + 1, true) then
+                compatible = false
+                break
+            end
+        end
+        if not compatible then break end
+    end
+    if compatible then
+        -- End-to-start replacement keeps earlier module positions correct.
+        table.sort(modules, function(a, b) return a.a > b.a end)
+        for _, module in ipairs(modules) do
+            local code = module.source
+            for _, pair in ipairs(module.edits) do
+                local a, b = string.find(code, pair[1], 1, true)
+                code = string.sub(code, 1, a - 1)
+                    .. pair[2] .. string.sub(code, b + 1)
+            end
+            _body = string.sub(_body, 1, module.a - 1)
+                .. code .. string.sub(_body, module.b)
+        end
+        print("[VOID HUB Combat V196] Four defenses coordinated")
+    else
+        warn("[VOID HUB Combat V196] Source mismatch; previous working defenses kept")
+    end
+end
+
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
