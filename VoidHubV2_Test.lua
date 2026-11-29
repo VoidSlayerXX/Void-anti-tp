@@ -11131,6 +11131,105 @@ do
     end
 end
 
+
+-- V54: ANTI-GRAB PRIORITY DURING COUNTER TP (KEEP V53/V51)
+-- Two-ON regression: an incoming grab from the same player chosen for
+-- CounterTP can be hidden by CounterTP's OutgoingTarget marker, causing the
+-- V44 verified-grab observer to treat an existing incoming carry as ours.
+-- Preserve a CarryStarted witness captured BEFORE the outgoing handoff.
+-- Also, within 4 studs V53 correctly skips the targetless classroom EVENT,
+-- but the preliminary CounterTP CarryRequest/StopCarry still conflicts with
+-- genuine AntiGrab. When AntiGrab is enabled, skip that whole close-range
+-- outgoing handshake and let AntiGrab's incoming release handle the carry.
+-- Normal 5-13 stud CounterTP and local AntiRagdoll recovery are unchanged.
+do
+    local ctStart = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local ctEnd = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local obStart = [==[-- V44: independently confirm real incoming carries without confusing hits.]==]
+    local obEnd = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    local ca = string.find(_body, ctStart, 1, true)
+    local cb = ca and string.find(_body, ctEnd, ca + #ctStart, true)
+    local oa = string.find(_body, obStart, 1, true)
+    local ob = oa and string.find(_body, obEnd, oa + #obStart, true)
+    local function replaceOnce(str, old, new)
+        local a, b = string.find(str, old, 1, true)
+        if not a or string.find(str, old, b + 1, true) then return nil end
+        return string.sub(str, 1, a - 1) .. new .. string.sub(str, b + 1)
+    end
+    if not ca or not cb or not oa or not ob or not (oa < ca and ca < cb) then
+        warn("[VOID HUB V54] Module boundaries not found; V53 preserved")
+    else
+        local ct = string.sub(_body, ca, cb - 1)
+        local obs = string.sub(_body, oa, ob - 1)
+        local ctOld = [====[        local ev, carry, stop = remotes()
+        local root = ownChar and ownChar:FindFirstChild("HumanoidRootPart")]====]
+        local ctNew = [====[        -- V54: At contact range, V53 never sends a Classroom EVENT.
+        -- Do not send its preceding CarryRequest either while AntiGrab is ON:
+        -- that outbound joint/StopCarry can hide or cancel a real incoming
+        -- carry from exactly the same attacker.
+        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and (not originalCounterDistance
+                or originalCounterDistance <= 4) then
+            render("Close contact: AntiGrab owns incoming carry; "
+                .. "CounterTP skips unsafe outgoing handshake.")
+            finish()
+            return
+        end
+        local ev, carry, stop = remotes()
+        local root = ownChar and ownChar:FindFirstChild("HumanoidRootPart")]====]
+        local obsOld = [====[        if Gui:GetAttribute("OutgoingCounterTPActive") == true
+            and tonumber(Gui:GetAttribute(
+                "CounterTPOutgoingTargetUserId")) == id then
+            return true
+        end]====]
+        local obsNew = [====[        if Gui:GetAttribute("OutgoingCounterTPActive") == true
+            and tonumber(Gui:GetAttribute(
+                "CounterTPOutgoingTargetUserId")) == id then
+            local ctStarted = tonumber(Gui:GetAttribute(
+                "OutgoingCounterTPStartedAt")) or -math.huge
+            local witnessedBeforeCounter = st.hint == p
+                and st.hintSeenAt ~= nil
+                and st.hintSeenAt <= ctStarted
+                and ctStarted - st.hintSeenAt <= 0.25
+                and now <= st.hintUntil
+            if not witnessedBeforeCounter then
+                return true -- CounterTP's OWN carry echo, not an incoming grab
+            end
+            -- A genuine incoming CarryStarted preceded the outbound counter:
+            -- preserve the original carrier witness for AntiGrab.
+        end]====]
+        local obsHintOld = [====[            if chosen and not ownOutgoing(chosen, now) then
+                st.hint = chosen
+                st.hintUntil = now + 0.22
+            end]====]
+        local obsHintNew = [====[            if chosen and not ownOutgoing(chosen, now) then
+                st.hint = chosen
+                st.hintSeenAt = now
+                st.hintUntil = now + 0.28
+            end]====]
+        local newCt = replaceOnce(ct, ctOld, ctNew)
+        local newObs = replaceOnce(obs, obsOld, obsNew)
+        newObs = newObs and replaceOnce(newObs, obsHintOld, obsHintNew)
+        if not newCt or not newObs then
+            warn("[VOID HUB V54] V44/V53 source mismatch; no partial patch")
+        else
+            local candidate = string.sub(_body, 1, ca - 1)
+                .. newCt .. string.sub(_body, cb)
+            candidate = string.sub(candidate, 1, oa - 1)
+                .. newObs .. string.sub(candidate, ob)
+            local ok, fn = pcall(loadstring, candidate)
+            if ok and type(fn) == "function" then
+                _body = candidate
+                print("[VOID HUB V54] Incoming carry witness preserved "
+                    .. "across CounterTP; close-range handshake yields")
+            else
+                warn("[VOID HUB V54] Compile preflight failed; V53 kept: "
+                    .. tostring(fn))
+            end
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
