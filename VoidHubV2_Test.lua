@@ -9756,6 +9756,75 @@ do
     end
 end
 
+-- ANTI GRAB V198: SELF-TELEPORT SAFE LOCAL RELEASE MODE
+-- In the game, EventTeleportEvent has no target parameter. The old
+-- AntiGrab CarryRequest -> EventTeleportEvent -> StopCarry counter could
+-- teleport the CALLER when server carry ownership was not established.
+-- Turn OFF only AntiGrab's outgoing classroom counter. Keep all physical
+-- incoming-carry detection, StopCarry/DeclineRequest, checkpoint recovery,
+-- CounterTP/Forcefield shared-owner logic, whitelist, and AntiRagdoll.
+-- Do not silently redirect this unsafe event into a local self TP.
+do
+    local first = [==[    -- Anti Grab V181:]==]
+    local last = [==[-- DEFENSE: ANTI TP]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ag = string.sub(_body, a, b - 1)
+        local edits = {
+            { [====[    local classroomCounterQueue = {}]====],
+              [====[    local classroomCounterQueue = {}
+    -- V198: Local grab RELEASE & RETURN remains enabled.
+    -- Unsafe targetless AntiGrab Classroom remote is disabled.
+    local SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY = true]====] },
+            { [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then]====],
+              [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        -- Defense in depth: no outgoing AntiGrab Classroom event can fire.
+        -- An AntiGrab "counter" is not reliably target-addressed by server.
+        if SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY then return false end
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then]====] },
+            { [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]====],
+              [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- Do not enqueue repeated remote counter attempts from grabs/hits.
+        -- The independent AntiGrab release-and-return path still runs.
+        if SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY then return end
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]====] },
+            { [====[            .. " | Event: " .. (eventReady and "FOUND" or "MISSING")]====],
+              [====[            .. " | Classroom counter: "
+            .. (SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY and "SAFE OFF"
+                or (eventReady and "READY" or "MISSING"))]====] },
+            { [====[            log("Anti-Grab enabled. Grab listeners active.")]====],
+              [====[            log("Anti-Grab SAFE MODE: release + return ON; "
+                .. "untargeted classroom counter OFF.")]====] }
+        }
+        local compatible = true
+        for _, item in ipairs(edits) do
+            local i, j = string.find(ag, item[1], 1, true)
+            if not i or string.find(ag, item[1], j + 1, true) then
+                warn("[VOID HUB AntiGrab V198] Source mismatch; V197 retained: "
+                    .. string.sub(item[1], 1, 85))
+                compatible = false
+                break
+            end
+        end
+        if compatible then
+            for _, item in ipairs(edits) do
+                local i, j = string.find(ag, item[1], 1, true)
+                ag = string.sub(ag, 1, i - 1)
+                    .. item[2] .. string.sub(ag, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1) .. ag .. string.sub(_body, b)
+            print("[VOID HUB AntiGrab V198] Safe release-and-return; no outgoing self-Classroom risk from AntiGrab")
+        else
+            warn("[VOID HUB AntiGrab V198] Earlier AntiGrab retained unchanged")
+        end
+    else
+        warn("[VOID HUB AntiGrab V198] AntiGrab boundaries missing; no changes made")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
