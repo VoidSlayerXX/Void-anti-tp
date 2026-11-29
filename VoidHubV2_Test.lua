@@ -11971,6 +11971,241 @@ do
 end
 
 
+-- V76: TP WALK NATURAL HUMANOID CONTROL, 120..500 STUDS/SEC
+-- V75 wrote horizontal AssemblyLinearVelocity each PreSimulation frame,
+-- causing sliding, contact corrections and "stopping" at high speeds.
+-- Use Roblox Humanoid.WalkSpeed for the active TP Walk setting instead:
+-- natural WASD steering, friction, turning, jumping and gravity.
+-- Keep existing V9 local prompt/player collision helpers, and only call
+-- Humanoid:Move when live held WASD exists but MoveDirection is consumed.
+-- Save/restore the normal speed on toggle-off, respawn and unload.
+-- The client cannot override game/server movement or physics restrictions.
+-- AntiGrab, AntiRagdoll, CounterTP, Forcefield and keyboard GUI untouched.
+do
+    local startTag = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local endTag = [==[-- MOVEMENT: NO SLOW (V68)]==]
+    local a = string.find(_body, startTag, 1, true)
+    local b = a and string.find(_body, endTag, a + #startTag, true)
+
+    local function uniqueReplace(text, old, new)
+        local i, j = string.find(text, old, 1, true)
+        if not i or string.find(text, old, j + 1, true) then return nil end
+        return string.sub(text, 1, i-1) .. new .. string.sub(text, j+1)
+    end
+
+    if not a or not b then
+        warn("[VOID HUB TP Walk V76] Module boundary missing; V75 kept")
+    else
+        local part = string.sub(_body, a, b-1)
+        local edits = {
+            {
+                [====[    local enabled = false
+    local extraSpeed = 32 -- additional studs/second above normal walking
+    local alive = true]====],
+                [====[    local enabled = false
+    -- V76: direct target Humanoid speed, not extra positional velocity.
+    local extraSpeed = 120
+    local alive = true
+    local managedHumanoid, baseWalkSpeed, appliedWalkSpeed = nil, nil, nil
+
+    local function releaseManagedWalkSpeed()
+        if managedHumanoid and managedHumanoid.Parent
+            and baseWalkSpeed and appliedWalkSpeed
+            and math.abs(managedHumanoid.WalkSpeed - appliedWalkSpeed) < 0.15 then
+            pcall(function()
+                managedHumanoid.WalkSpeed = baseWalkSpeed
+            end)
+        end
+        managedHumanoid, baseWalkSpeed, appliedWalkSpeed = nil, nil, nil
+    end]====]
+            },
+            {
+                [====[    speedTitle.Text = "Extra speed:"]====],
+                [====[    speedTitle.Text = "Walk speed:"]====]
+            },
+            {
+                [====[            render("Enter a number from 0 to 300.") ]====],
+                [====[            render("Enter a number from 120 to 500.") ]====]
+            },
+            {
+                [====[        extraSpeed = math.clamp(math.floor(value + 0.5), 0, 300)]====],
+                [====[        extraSpeed = math.clamp(math.floor(value + 0.5), 120, 500)]====]
+            },
+            {
+                [====[        info.Text = "Adds " .. extraSpeed .. " studs/sec while walking or jumping. " ..
+            "V75: one physics movement mode, including near prompts/players.\n" ..
+            "Natural jump/gravity/turn preserved; server rules may limit speed." ..]====],
+                [====[        info.Text = "Normal walking at " .. extraSpeed .. " studs/sec (120-500). " ..
+            "No sliding velocity or CFrame teleport boost.\n" ..
+            "WASD, jump and turn work normally; server rules still apply." ..]====]
+            },
+            {
+                [====[    persistentToggle(toggle, function()
+        enabled = not enabled
+        if not enabled then
+            restorePlayerCollisions()
+            clearPromptPass()
+        end
+        render()
+        print("[VOID HUB TP WALK] " .. (enabled and "ON" or "OFF"))
+    end)]====],
+                [====[    persistentToggle(toggle, function()
+        enabled = not enabled
+        if not enabled then
+            releaseManagedWalkSpeed()
+            restorePlayerCollisions()
+            clearPromptPass()
+        end
+        render()
+        print("[VOID HUB TP WALK V76] " .. (enabled and "ON" or "OFF"))
+    end)]====]
+            },
+            {
+                [====[    Gui.Destroying:Connect(function()
+        alive = false
+        enabled = false
+        clearPromptPass()
+        restorePlayerCollisions()
+    end)]====],
+                [====[    Gui.Destroying:Connect(function()
+        alive = false
+        enabled = false
+        releaseManagedWalkSpeed()
+        clearPromptPass()
+        restorePlayerCollisions()
+    end)]====]
+            }
+        }
+        local valid = true
+        for i, pair in ipairs(edits) do
+            local changed = uniqueReplace(part, pair[1], pair[2])
+            if not changed then
+                warn("[VOID HUB TP Walk V76] Speed UI/toggle mismatch at "
+                    .. tostring(i) .. "; retaining V75")
+                valid = false
+                break
+            end
+            part = changed
+        end
+
+        -- V75's entire movement callback is replaced, not layered with a
+        -- second movement writer. This avoids a sliding/slowing tug of war.
+        if valid then
+            local loopStart = [==[    -- V75: update horizontal movement BEFORE the physics step.]==]
+            local loopEnd = [==[    Gui.Destroying:Connect(function()]==]
+            local x = string.find(part, loopStart, 1, true)
+            local y = x and string.find(part, loopEnd, x + #loopStart, true)
+            if not x or not y or string.find(part, loopStart, x + #loopStart, true)
+                or y-x > 8000 then
+                warn("[VOID HUB TP Walk V76] Movement callback mismatch; V75 kept")
+                valid = false
+            else
+                local newLoop = [====[    -- V76: use the standard Humanoid motor, not continuous velocity
+    -- writes. A normal Humanoid decelerates on release and keeps true jump.
+    bindGlobal(RunService.PreSimulation, function(dt)
+        if not alive or not enabled or not Gui.Parent then
+            releaseManagedWalkSpeed()
+            restorePlayerCollisions()
+            clearPromptPass()
+            return
+        end
+        local character = Player.Character
+        if not character then
+            releaseManagedWalkSpeed()
+            restorePlayerCollisions()
+            clearPromptPass()
+            return
+        end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        local root = character:FindFirstChild("HumanoidRootPart")
+        if not humanoid or not root or humanoid.Health <= 0 then
+            releaseManagedWalkSpeed()
+            restorePlayerCollisions()
+            clearPromptPass()
+            return
+        end
+        -- Respect genuine carries, ragdolls, and server-owned movement.
+        if root.Anchored or humanoid.PlatformStand or humanoid.Sit then
+            restorePlayerCollisions()
+            clearPromptPass()
+            return
+        end
+
+        if managedHumanoid ~= humanoid then
+            releaseManagedWalkSpeed()
+            managedHumanoid = humanoid
+            baseWalkSpeed = math.max(tonumber(humanoid.WalkSpeed) or 16, 0)
+        end
+        local targetSpeed = math.clamp(
+            math.max(baseWalkSpeed or 16, extraSpeed), 0, 500)
+        local currentSpeed = tonumber(humanoid.WalkSpeed) or 0
+        -- Never lower a faster speed deliberately set by another feature.
+        if currentSpeed < targetSpeed - 0.1 then
+            humanoid.WalkSpeed = targetSpeed
+            appliedWalkSpeed = targetSpeed
+        elseif appliedWalkSpeed and currentSpeed > targetSpeed + 0.1 then
+            -- Another feature took control; don't reset its value on OFF.
+            appliedWalkSpeed = nil
+        end
+
+        -- Keep the existing prompt/player collision handling; do not
+        -- change the map's floors or force any root position/velocity.
+        refreshPromptPass(character, root)
+        local move = humanoid.MoveDirection
+        local horizontal = Vector3.new(move.X, 0, move.Z)
+        if horizontal.Magnitude < 0.05 then
+            local liveKeys = heldWASDDirection()
+            if liveKeys.Magnitude >= 0.05 then
+                -- Recover a live key only when a prompt consumes direction.
+                humanoid:Move(liveKeys, false)
+                horizontal = liveKeys
+            end
+        end
+        if horizontal.Magnitude >= 0.05 then
+            refreshNearbyPlayerPass(root)
+        else
+            restorePlayerCollisions()
+        end
+    end)
+
+]====]
+                part = string.sub(part, 1, x-1)
+                    .. newLoop .. string.sub(part, y)
+            end
+        end
+
+        if valid then
+            local safe = string.find(part, "releaseManagedWalkSpeed()", 1, true)
+                and string.find(part, "WalkSpeed = targetSpeed", 1, true)
+                and string.find(part, "humanoid:Move(liveKeys, false)", 1, true)
+                and string.find(part, "refreshPromptPass(character, root)", 1, true)
+                and string.find(part, "refreshNearbyPlayerPass(root)", 1, true)
+                and string.find(part, "RunService.PreSimulation", 1, true)
+                and not string.find(part, "root.AssemblyLinearVelocity =", 1, true)
+                and not string.find(part, "root.CFrame = root.CFrame + step", 1, true)
+                and not string.find(part, "Instance.new(\"LinearVelocity\")", 1, true)
+            if not safe then
+                warn("[VOID HUB TP Walk V76] Safety check failed; V75 kept")
+                valid = false
+            end
+        end
+        if valid then
+            local candidate = string.sub(_body, 1, a-1)
+                .. part .. string.sub(_body, b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB TP Walk V76] Natural Humanoid WalkSpeed "
+                    .. "120-500; normal jump, no velocity sliding")
+            else
+                warn("[VOID HUB TP Walk V76] Compile failure; "
+                    .. "V75 retained: " .. tostring(compiled))
+            end
+        end
+    end
+end
+
+
 -- V74: USE M TO CLOSE OVERHEAD PLAYER MENU
 -- Existing keyboard E opens, K Freeze, B Gymban, V VOID.
 -- Close with M when menu is visible; no click required, no combat changes.
@@ -13102,7 +13337,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V75 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V76 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -13140,5 +13375,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V75] Current GitHub build started successfully.")
+print("[VOID HUB V76] Current GitHub build started successfully.")
 return _runtimeResult
