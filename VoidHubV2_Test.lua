@@ -10807,6 +10807,28 @@ do
             end
             st.v48LastCarrier = carrier
             Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)]====]
+            },
+            {
+                [====[    local function isOwnAvatarStillHeld()
+        local _, hum, root = getParts()
+        if not hum or not root then return true end
+        -- A real carry joint may stay connected for multiple seconds,
+        -- even after our StopCarry request. Waiting until it disappears
+        -- deadlocks the classroom counter; the 2-second queue then expires.
+        -- Give an incoming carry only a short handoff/release grace.
+        local linked = linkedIncomingCarrier(root)
+        if not linked then return false end
+        return os.clock() - lastIncomingCarryAt < 0.09
+    end]====],
+                [====[    local function isOwnAvatarStillHeld()
+        -- V48: do not dequeue an incoming grab while the game still
+        -- attaches us as VICTIM. Wait for the release observer to detach.
+        -- Otherwise our own CarryRequest cannot safely own the target.
+        local _, hum, root = getParts()
+        if not hum or not root then return true end
+        if hum.PlatformStand or hum.Sit or root.Anchored then return true end
+        return linkedIncomingCarrier(root) ~= nil
+    end]====]
         }
         local ctEdits = {
             {
