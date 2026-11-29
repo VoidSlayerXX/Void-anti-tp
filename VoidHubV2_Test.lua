@@ -9328,6 +9328,99 @@ do
     end
 end
 
+-- COUNTER TP V34: SAFER FASTER ONE-SHOT HANDOFF
+-- V30 accepted ANY nearby target as a "carry" after a failed weld scan.
+-- But EventTeleportEvent has no target argument: if the server did not
+-- register CarryRequest(target), it can teleport the CALLER instead.
+-- Never run the classroom event on distance-only evidence. On a confirmed
+-- target joint, reduce the two bounded carry settle checks to 30ms + 20ms
+-- and shorten the single post-StopCarry self-return check to 25ms.
+-- Do not overlap server remotes, remove AntiGrab priority, send repeat TP,
+-- bypass whitelist, or change the fixed 13-stud hit selection.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ct = string.sub(_body, a, b - 1)
+        local edits = {
+        { [====[            if not verifiedCarry then
+                -- Client-side connected parts can lag or omit the
+                -- server's temporary carry joint entirely. Do not make
+                -- that a permanent false negative for genuine hits.
+                -- Accept one fallback ONLY when the identified attacker
+                -- is still within our fixed hit radius and all guards hold.
+                local liveTarget = target.Character == targetChar
+                    and targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+                local liveTargetHum = targetChar
+                    and targetChar:FindFirstChildOfClass("Humanoid")
+                local safeNear = liveTarget
+                    and liveTargetHum and liveTargetHum.Health > 0
+                    and root and root.Parent
+                    and (liveTarget.Position - root.Position).Magnitude <= radius + 1
+                verifiedCarry = safeNear and true or false
+                if verifiedCarry then
+                    f9HitTracker("V30_CARRY_FALLBACK", target,
+                        "target nearby; server link unobservable, one request")
+                else
+                    f9HitTracker("V30_CARRY_ABORT", target,
+                        "target lost / too far; classroom event blocked")
+                end
+            end
+            if verifiedCarry
+                and alive and enabled and revision == generation]====], [====[            -- V34: Distance is NOT evidence that the server is carrying
+            -- this target. V30's near-player fallback fired an untargeted
+            -- EventTeleportEvent and could teleport OUR avatar to class.
+            -- Only send when the temporary target attachment is actually
+            -- visible. A missed hit is safer than moving the wrong player.
+            if not verifiedCarry then
+                f9HitTracker("V34_UNVERIFIED_CARRY", target,
+                    "classroom event SKIPPED: no confirmed target carry link")
+            end
+            if verifiedCarry
+                and root and root.Parent
+                and (root.Position - CLASSROOM_POSITION).Magnitude >= 30
+                and alive and enabled and revision == generation]====] },
+        { [====[            task.wait(0.050)
+            local function confirmedTargetCarry()]====], [====[            task.wait(0.030) -- first short server registration window
+            local function confirmedTargetCarry()]====] },
+        { [====[            if not verifiedCarry then
+                task.wait(0.035)
+                verifiedCarry = confirmedTargetCarry()
+            end]====], [====[            if not verifiedCarry then
+                task.wait(0.020) -- one bounded replication retry
+                verifiedCarry = confirmedTargetCarry()
+            end]====] },
+        { [====[            task.wait(0.075)
+            returnSelfAfterRelease()]====], [====[            task.wait(0.025) -- single early self-return check
+            returnSelfAfterRelease()]====] }
+        }
+        local ready = true
+        for _, entry in ipairs(edits) do
+            local x, y = string.find(ct, entry[1], 1, true)
+            if not x or string.find(ct, entry[1], y + 1, true) then
+                warn("[VOID HUB Counter TP V34] source mismatch, previous build preserved: "
+                    .. string.sub(entry[1], 1, 72))
+                ready = false
+                break
+            end
+        end
+        if ready then
+            for _, entry in ipairs(edits) do
+                local x, y = string.find(ct, entry[1], 1, true)
+                ct = string.sub(ct, 1, x - 1)
+                    .. entry[2] .. string.sub(ct, y + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ct .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V34] Safe confirmed-target faster handoff")
+        end
+    else
+        warn("[VOID HUB Counter TP V34] Counter module missing")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
