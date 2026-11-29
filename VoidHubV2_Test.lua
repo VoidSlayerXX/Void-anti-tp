@@ -9949,6 +9949,73 @@ do
     end
 end
 
+-- ANTI GRAB V43: VERIFIED LOCAL RELEASE BRIDGE DURING COUNTER TP
+-- The previous startGrabTeleportReturn always returned false while CounterTP
+-- was doing a targeted carry. A genuinely new incoming PlatformStand grab,
+-- already filtered by AntiGrab's V197 source/linked-carrier logic, needs
+-- local release even during that handoff. Do NOT StopCarry or send any
+-- Classroom remote here; that would cancel the active CounterTP target.
+-- When CounterTP is idle, the existing full AntiGrab logic is unchanged.
+do
+    local first = [==[    -- Anti Grab V181:]==]
+    local last = [==[-- DEFENSE: ANTI TP]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local block = string.sub(_body, a, b - 1)
+        local old = [====[    local function startGrabTeleportReturn(c, h, r, now, reason, freshGrab)
+        -- A local outgoing Bring is not an incoming grab. Any persistent
+        -- real grab is checked again immediately after that handoff.
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow()
+            or onlyOwnForcefieldJoint(r) then
+            return false
+        end]====]
+        local new = [====[    local function startGrabTeleportReturn(c, h, r, now, reason, freshGrab)
+        -- V43: a real inbound grab must not be ignored merely because the
+        -- other defense is currently sending one outbound hit counter.
+        -- V197's reactToPlatformStand verifies independent incoming-carrier
+        -- evidence before calling here during CounterTP's outgoing window.
+        if isOwnOutgoingBringWindow() or onlyOwnForcefieldJoint(r) then
+            return false
+        end
+        if isOwnCounterTPWindow() then
+            if freshGrab and reason == "IncomingCarry"
+                and (h.PlatformStand
+                    or (h.Sit and not h.SeatPart)
+                    or r.Anchored) then
+                Gui:SetAttribute("AntiGrabRecentlyHeldUntil",
+                    now + 0.75)
+                Gui:SetAttribute("AntiGrabPriorityUntil",
+                    now + 0.42)
+                -- Local movement release only: never interrupt the
+                -- active CounterTP Carry/Event/Stop server handshake.
+                pcall(function() releaseMovement(h, r) end)
+                print("[VOID HUB AntiGrab V43] Independent incoming "
+                    .. "grab locally released during CounterTP; "
+                    .. "outgoing server handoff kept intact")
+                return true
+            end
+            return false
+        end]====]
+        local x, y = string.find(block, old, 1, true)
+        if x and not string.find(block, old, y + 1, true) then
+            block = string.sub(block, 1, x - 1)
+                .. new .. string.sub(block, y + 1)
+            _body = string.sub(_body, 1, a - 1)
+                .. block .. string.sub(_body, b)
+            print("[VOID HUB AntiGrab V43] Verified local release "
+                .. "enabled during active CounterTP; no duplicate "
+                .. "outgoing Classroom requests")
+        else
+            warn("[VOID HUB AntiGrab V43] Unexpected AntiGrab source; "
+                .. "preserving current behavior")
+        end
+    else
+        warn("[VOID HUB AntiGrab V43] Module boundary missing; "
+            .. "preserving current behavior")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
