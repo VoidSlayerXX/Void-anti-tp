@@ -7210,6 +7210,113 @@ do
         }, "AutoDeclineRequests")
 end
 
+-- FORCEFIELD V23: SMALL RESPAWN CLEANUP; NO NEW MODULE LOCALS
+-- Reuse Forcefield V4's existing handoffToken and character checkpoint.
+-- Never leave the bubble at a dead body's location. Existing ON state,
+-- push timing, radius, whitelist and serial Carry/Event/Stop stay untouched.
+-- Optional all-or-nothing patch: skip cleanly if the module has changed.
+do
+    local startTag = [==[-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return.]==]
+    local endTag = [==[-- V2 only: Counter TP uses the working Anti-Grab targeted classroom]==]
+    local a = string.find(_body, startTag, 1, true)
+    local b = a and string.find(_body, endTag, a + #startTag, true)
+    if a and b then
+        local section = string.sub(_body, a, b - 1)
+        local edits = {
+            -- 1. On death/despawn remove the visual immediately. Clean the
+            -- old-life queue ONCE (while the old bubble still exists).
+            { [==[            if not root or not hum or hum.Health <= 0 then
+                Gui:SetAttribute("ForcefieldContactPending", false)
+                if bubble then bubble.Transparency = 1 end
+                return
+            end]==],
+              [==[            if not root or not hum or hum.Health <= 0 then
+                Gui:SetAttribute("ForcefieldContactPending", false)
+                if bubble then
+                    removeBubble()
+                    stopSelfGuard()
+                    handoffToken += 1
+                    handoffStartedAt = -math.huge
+                    if SharedTeleportOwner == "Forcefield" then
+                        SharedTeleportOwner = nil
+                    end
+                    busy = false
+                    table.clear(pendingTargets)
+                    table.clear(contactStates)
+                    table.clear(lastTargetRequest)
+                    nearbyCount = 0
+                    recovery.character = nil
+                    recovery.checkpoint = nil
+                    recovery.previous = nil
+                    recovery.pending = false
+                    recovery.tries = 0
+                    recovery.contactAt = -math.huge
+                    recovery.cooldownUntil = -math.huge
+                end
+                return
+            end]==] },
+            -- 2. The original checkpoint check already recognizes a NEW
+            -- avatar. Drop old contacts BEFORE the first new-life scan.
+            { [==[            if recovery.character ~= ownChar then
+                recovery.character = ownChar]==],
+              [==[            if recovery.character ~= ownChar then
+                handoffToken += 1
+                handoffStartedAt = -math.huge
+                if SharedTeleportOwner == "Forcefield" then
+                    SharedTeleportOwner = nil
+                end
+                busy = false
+                stopSelfGuard()
+                table.clear(pendingTargets)
+                table.clear(contactStates)
+                table.clear(lastTargetRequest)
+                nearbyCount = 0
+                recovery.character = ownChar]==] },
+            -- 3. After a yield, an old-life worker must NOT modify the
+            -- new-life queue or return state. V4 already checks this token
+            -- before Event/Stop and inside finish().
+            { [==[            Gui:SetAttribute("OutgoingBringSuppressUntil",
+                math.max(tonumber(Gui:GetAttribute("OutgoingBringSuppressUntil")) or 0,
+                    os.clock() + 0.10))]==],
+              [==[            if token ~= handoffToken or Player.Character ~= ownChar then
+                return
+            end
+            Gui:SetAttribute("OutgoingBringSuppressUntil",
+                math.max(tonumber(Gui:GetAttribute("OutgoingBringSuppressUntil")) or 0,
+                    os.clock() + 0.10))]==] },
+            -- 4. If Roblox replaces CurrentCamera on respawn, recreate
+            -- the sphere under that camera rather than the old camera.
+            { [==[            if not bubble or not bubble.Parent then makeBubble() end]==],
+              [==[            if not bubble or bubble.Parent ~= (workspace.CurrentCamera or workspace) then
+                makeBubble()
+            end]==] },
+        }
+        local valid = string.find(section, "local handoffToken = 0", 1, true)
+            ~= nil
+        for _, edit in ipairs(edits) do
+            local i, j = string.find(section, edit[1], 1, true)
+            if not i or string.find(section, edit[1], j + 1, true) then
+                valid = false
+                break
+            end
+        end
+        if valid then
+            for _, edit in ipairs(edits) do
+                local i, j = string.find(section, edit[1], 1, true)
+                section = string.sub(section, 1, i - 1)
+                    .. edit[2] .. string.sub(section, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. section .. string.sub(_body, b)
+            print("[VOID HUB Forcefield V23] Respawn cleanup active")
+        else
+            warn("[VOID HUB Forcefield V23] Source mismatch; original Forcefield retained")
+        end
+    else
+        warn("[VOID HUB Forcefield V23] Module not found; original Forcefield retained")
+    end
+end
+
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
