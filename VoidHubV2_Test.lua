@@ -12949,6 +12949,168 @@ end)
 end
 
 
+-- V81: HIDE REPEATED FAVORITE ITEM POPUP (AUTO, NO BUTTON, V2 ONLY)
+-- Roblox AvatarEditorPromptsApp can show an experience-favorite dialog
+-- again after a character death. Do not touch the game's own ScreenGuis
+-- or other AvatarEditor prompts: remove only PromptFrame when it contains
+-- the exact visible "Favorite Item" title. Keep listening through respawns.
+-- If the platform restricts CoreGui access, safely leave the UI unchanged.
+do
+    local anchor = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    local at = string.find(_body, anchor, 1, true)
+    if not at or string.find(_body, anchor, at + #anchor, true) then
+        warn("[VOID HUB V81] Favorite popup runtime anchor unavailable")
+    else
+        local module = [====[
+-- V81: silent favorite-dialog filter (only Roblox AvatarEditorPromptsApp).
+task.defer(function()
+    if not Gui or not Gui.Parent then return end
+    local ok, core = pcall(function()
+        return game:GetService("CoreGui")
+    end)
+    if not ok or not core then
+        warn("[VOID HUB V81] CoreGui unavailable, favorite filter inactive")
+        return
+    end
+
+    local active = true
+    local connections = {}
+    local hooked = setmetatable({}, {__mode = "k"})
+    local pending = setmetatable({}, {__mode = "k"})
+
+    local function stop()
+        active = false
+        for _, conn in ipairs(connections) do
+            pcall(function() conn:Disconnect() end)
+        end
+        table.clear(connections)
+    end
+    Gui.Destroying:Connect(stop)
+
+    local function isFavoriteTitle(node)
+        if not (node:IsA("TextLabel") or node:IsA("TextButton")) then
+            return false
+        end
+        local okText, title = pcall(function() return node.Text end)
+        if not okText or type(title) ~= "string" then return false end
+        return string.find(string.lower(title), "favorite item", 1, true)
+            ~= nil
+    end
+
+    local function removeFavoriteFrame(frame)
+        if not active or not frame or not frame.Parent
+            or frame.Name ~= "PromptFrame"
+            or not frame:IsA("GuiObject") then return false end
+        local okChildren, children = pcall(function()
+            return frame:GetDescendants()
+        end)
+        if not okChildren then return false end
+        -- Never remove an unrelated favorite, shop, or social window
+        -- based solely on its name; title must confirm this dialog.
+        for _, node in ipairs(children) do
+            if isFavoriteTitle(node) then
+                local okRemove = pcall(function()
+                    frame:Destroy()
+                end)
+                if okRemove then
+                    print("[VOID HUB V81] Favorite Item popup hidden")
+                end
+                return okRemove
+            end
+        end
+        return false
+    end
+
+    local function locateFrame(node, app)
+        local current = node
+        while current and current ~= app do
+            if current.Name == "PromptFrame"
+                and current:IsA("GuiObject") then
+                return current
+            end
+            current = current.Parent
+        end
+        return nil
+    end
+
+    local function examine(node, app)
+        if not active then return end
+        local frame = locateFrame(node, app)
+        if not frame then return end
+        -- If the text label is mounted after the frame, the event below
+        -- catches it immediately; retry twice for late title assignment.
+        if removeFavoriteFrame(frame) or pending[frame] then return end
+        pending[frame] = true
+        task.defer(function()
+            if active then removeFavoriteFrame(frame) end
+            task.wait(0.07)
+            if active then removeFavoriteFrame(frame) end
+            task.wait(0.18)
+            if active then removeFavoriteFrame(frame) end
+            pending[frame] = nil
+        end)
+    end
+
+    local function attachApp(app)
+        if not active or not app or hooked[app] then return end
+        hooked[app] = true
+        local okList, children = pcall(function()
+            return app:GetDescendants()
+        end)
+        if okList then
+            for _, node in ipairs(children) do examine(node, app) end
+        end
+        local okConn, conn = pcall(function()
+            return app.DescendantAdded:Connect(function(node)
+                -- Check the matching text on the same event; if it has
+                -- not populated yet, a bounded deferred retry follows.
+                examine(node, app)
+            end)
+        end)
+        if okConn and conn then
+            connections[#connections + 1] = conn
+        end
+    end
+
+    -- The native app may exist before this hub starts or appear later.
+    local okInitial, descendants = pcall(function()
+        return core:GetDescendants()
+    end)
+    if okInitial then
+        for _, node in ipairs(descendants) do
+            if node.Name == "AvatarEditorPromptsApp" then
+                attachApp(node)
+            end
+        end
+    end
+    local okWatch, conn = pcall(function()
+        return core.DescendantAdded:Connect(function(node)
+            if active and node.Name == "AvatarEditorPromptsApp" then
+                attachApp(node)
+            end
+        end)
+    end)
+    if okWatch and conn then connections[#connections + 1] = conn end
+
+    print("[VOID HUB V81] Silent Favorite Item filter ready; "
+        .. "no button, persists through respawns")
+end)
+
+]====]
+        local candidate = string.sub(_body, 1, at - 1)
+            .. module .. string.sub(_body, at)
+        local ok, compiled = pcall(loadstring, candidate)
+        if ok and type(compiled) == "function" then
+            _body = candidate
+            print("[VOID HUB V81] Favorite popup suppression installed")
+        else
+            warn("[VOID HUB V81] Compile preflight failed; V80 preserved: "
+                .. tostring(compiled))
+        end
+    end
+end
+
+
 -- V74: USE M TO CLOSE OVERHEAD PLAYER MENU
 -- Existing keyboard E opens, K Freeze, B Gymban, V VOID.
 -- Close with M when menu is visible; no click required, no combat changes.
@@ -14080,7 +14242,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V80 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V81 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -14118,5 +14280,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V80] Current GitHub build started successfully.")
+print("[VOID HUB V81] Current GitHub build started successfully.")
 return _runtimeResult
