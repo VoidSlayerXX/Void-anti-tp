@@ -8964,6 +8964,92 @@ do
     end
 end
 
+-- COUNTER TP V32: FAST HIT QUEUE PRIORITY
+-- Fast handoff under simultaneous Forcefield/Bring action. The owner is
+-- still serialized: no overlapping remote, repeated classroom send, or
+-- unsafe self movement. One bounded 0.65s priority lease PER fresh hit.
+-- A fresh punch from the same attacker supersedes that attacker's older
+-- unsent queue entry (never an in-flight remote). Preserve the original
+-- single-target hit dedup, whitelist, 13 studs and V29-V31 safety.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ct = string.sub(_body, a, b - 1)
+        local edits = {
+        { [====[                    table.insert(hitQueue, {]====], [====[                    -- Replace stale pending punches from this SAME player
+                    -- rather than making a new hit wait behind an older one.
+                    -- Never interfere with an already-in-flight handoff.
+                    for index = #hitQueue, 1, -1 do
+                        if hitQueue[index].target == candidate then
+                            table.remove(hitQueue, index)
+                        end
+                    end
+                    -- Latest real hit is next, but remotes remain serial.
+                    table.insert(hitQueue, 1, {]====] },
+        { [====[                    local item = table.remove(hitQueue, 1)]====], [====[                    local item = table.remove(hitQueue, 1)
+                    f9HitTracker("V32_QUEUE_START", item.target,
+                        ("hit queued %.3fs ago"):format(
+                            os.clock() - (item.at or os.clock())))]====] },
+        { [====[                        task.wait(0.010) -- responsive queue arbitration, not a teleport timer]====], [====[                        -- If a fresh hit arrives from the same attacker,
+                        -- retire this unsent older item immediately.
+                        local newest = hitQueue[1]
+                        if newest and newest.target == item.target
+                            and newest.at > item.at then
+                            item.superseded = true
+                            break
+                        end
+                        -- Forcefield's fresh-hit priority lease is only
+                        -- 100ms. Refresh it for at most 0.65s while this
+                        -- valid, unsent hit waits for another carry owner.
+                        -- This does NOT interrupt an active Carry/Event/Stop.
+                        local arbitrationNow = os.clock()
+                        if arbitrationNow - item.at <= 0.65
+                            and item.target.Parent == Players
+                            and remotes() ~= nil
+                            and not counterSafetyPaused()
+                            and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+                            and SharedTeleportOwner ~= "CounterTP" then
+                            Gui:SetAttribute("CounterTPHitQueuedAt",
+                                arbitrationNow)
+                        end
+                        task.wait(0.010) -- one available scheduler interval]====] },
+        { [====[                        and not item.skipBecauseGrab
+                        and Gui:GetAttribute("AntiGrabClassroomPending") ~= true]====], [====[                        and not item.skipBecauseGrab
+                        and not item.superseded
+                        and Gui:GetAttribute("AntiGrabClassroomPending") ~= true]====] },
+        { [====[                        render(("Targeted classroom request for %s."):format(item.target.Name))]====], [====[                        f9HitTracker("V32_HANDOFF_START", item.target,
+                            ("delay since impact %.3fs"):format(
+                                os.clock() - item.at))
+                        render(("Targeted classroom request for %s."):format(item.target.Name))]====] }
+        }
+        local compatible = true
+        for _, entry in ipairs(edits) do
+            local x, y = string.find(ct, entry[1], 1, true)
+            if not x or string.find(ct, entry[1], y + 1, true) then
+                compatible = false
+                warn("[VOID HUB Counter TP V32] Changed marker; previous version preserved: "
+                    .. string.sub(entry[1], 1, 88))
+                break
+            end
+        end
+        if compatible then
+            for _, entry in ipairs(edits) do
+                local x, y = string.find(ct, entry[1], 1, true)
+                ct = string.sub(ct, 1, x - 1)
+                    .. entry[2] .. string.sub(ct, y + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ct .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V32] Priority queue for fresh hits active")
+        end
+    else
+        warn("[VOID HUB Counter TP V32] Counter source missing; existing version retained")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
