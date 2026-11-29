@@ -9050,6 +9050,199 @@ do
     end
 end
 
+-- ANTI GRAB V197: INCOMING CARRY PRIORITY OVER COUNTER TP
+-- Counter TP's outgoing echo previously blocked incoming CarryStarted,
+-- PlatformStand and AntiGrab Heartbeat even for a DIFFERENT real carrier.
+-- Keep our own outgoing target excluded. Queue only an independently
+-- verified hostile carrier, locally release on the next frame, and let
+-- the shared Carry/Event/Stop owner finish before the AntiGrab counter.
+-- No new unconditional server-remote loop; existing GUI and toggles stay.
+do
+    local first = [==[    -- Anti Grab V181:]==]
+    local last = [==[-- DEFENSE: ANTI TP]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ag = string.sub(_body, a, b - 1)
+        local edits = {
+        { [====[    -- CarryStarted can contain the carrier identity. A TP Walk grabber can]====], [====[    -- A real incoming carry can happen WHILE CounterTP carries another
+    -- target. Suppress only that outgoing target's replication, not the
+    -- independently identified incoming grabber. Never act on proximity
+    -- alone, and require a real physical link or a recent carrier event
+    -- combined with a local held state.
+    local recentCounterCarrier, recentCounterCarrierAt = nil, -math.huge
+    local function counterIncomingCarrier(root, supplied)
+        if not root or isManualGrabWindow() then return nil end
+        local outbound = tonumber(Gui:GetAttribute(
+            "CounterTPOutgoingTargetUserId"))
+        local attached = linkedIncomingCarrier(root)
+        if attached and attached.UserId ~= outbound
+            and not isForcefieldOutgoingTarget(attached) then
+            return attached
+        end
+        local candidate = supplied or recentCounterCarrier
+        if not outbound or not candidate
+            or candidate.UserId == outbound
+            or not isValidCounterVictim(candidate)
+            or isForcefieldOutgoingTarget(candidate)
+            or (not supplied
+                and os.clock() - recentCounterCarrierAt > 0.38) then
+            return nil
+        end
+        local _, h = getParts()
+        if not h or h.Health <= 0 then return nil end
+        if h.PlatformStand or (h.Sit and h.SeatPart == nil)
+            or root.Anchored then return candidate end
+        return nil
+    end
+
+    -- CarryStarted can contain the carrier identity. A TP Walk grabber can]====] },
+        { [====[        if isOwnBriefBring(hum) or isManualGrabWindow() then return false end
+        return linkedIncomingCarrier(root) ~= nil]====], [====[        if isManualGrabWindow() then return false end
+        if isOwnBriefBring(hum)
+            and not counterIncomingCarrier(root) then return false end
+        return linkedIncomingCarrier(root) ~= nil]====] },
+        { [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]====], [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        if isOwnOutgoingBringWindow()
+            or (isOwnCounterTPWindow()
+                and not counterIncomingCarrier(root)) then return end]====] },
+        { [====[        if incidentSource ~= "platform" and incidentSource ~= "confirmed"
+            and isOwnBriefBring() then return end]====], [====[        if incidentSource ~= "platform" and incidentSource ~= "confirmed"
+            and isOwnBriefBring() and not counterIncomingCarrier(root)
+            then return end]====] },
+        { [====[        local target = findIncomingGrabber(root, ...)
+        if not target then]====], [====[        local target = findIncomingGrabber(root, ...)
+        if isOwnCounterTPWindow()
+            and not counterIncomingCarrier(root, target) then return end
+        if not target then]====] },
+        { [====[    local function onIncomingCarryEvent(eventName, ...)
+        if not alive or not enabled or DeathTPIsEscaping
+            or isManualGrabWindow() or isOwnCounterTPWindow() then return end]====], [====[    local function onIncomingCarryEvent(eventName, ...)
+        if not alive or not enabled or DeathTPIsEscaping
+            or isManualGrabWindow() then return end]====] },
+        { [====[        local c, h, r = getParts()
+        if not c or c ~= currentCharacter or not h or not r then return end
+        if onlyOwnForcefieldJoint(r) then return end]====], [====[        local c, h, r = getParts()
+        if not c or c ~= currentCharacter or not h or not r then return end
+        if isOwnCounterTPWindow() then
+            local candidate = eventName == "CarryStarted"
+                and findIncomingGrabber(r, ...) or nil
+            local outbound = tonumber(Gui:GetAttribute(
+                "CounterTPOutgoingTargetUserId"))
+            if candidate and outbound and candidate.UserId ~= outbound
+                and not isForcefieldOutgoingTarget(candidate) then
+                recentCounterCarrier = candidate
+                recentCounterCarrierAt = os.clock()
+            end
+            if not counterIncomingCarrier(r, candidate) then return end
+        end
+        if onlyOwnForcefieldJoint(r) then return end]====] },
+        { [====[    local function reactToPlatformStand(freshGrab)
+        if not alive or not enabled or releaseInProgress
+            or DeathTPIsEscaping or isManualGrabWindow()
+            or isOwnCounterTPWindow() then return end]====], [====[    local function reactToPlatformStand(freshGrab)
+        if not alive or not enabled or releaseInProgress
+            or DeathTPIsEscaping or isManualGrabWindow() then return end
+        local _, _, checkRoot = getParts()
+        if isOwnCounterTPWindow()
+            and not counterIncomingCarrier(checkRoot) then return end]====] },
+        { [====[                    if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end
+                    lastIncomingCarryAt = os.clock()]====], [====[                    if isOwnOutgoingBringWindow()
+                        or (isOwnCounterTPWindow()
+                            and not counterIncomingCarrier(root)) then return end
+                    lastIncomingCarryAt = os.clock()]====] }
+        }
+        local oldWatchV196 = [====[        if isOwnOutgoingBringWindow() then return end
+        if isOwnCounterTPWindow() then
+            -- Do not send a competing remote during our outgoing Counter TP.
+            -- A different physically linked carrier can still grab us while
+            -- we fight: locally release only an independently confirmed hold.
+            local c, h, r = getParts()
+            if c == currentCharacter and h and r
+                and (h.PlatformStand or (h.Sit and not h.SeatPart)
+                    or r.Anchored
+                    or h:GetState() == Enum.HumanoidStateType.Physics) then
+                local now = os.clock()
+                if now - lastLinkedCheck >= 0.010 then
+                    lastLinkedCheck = now
+                    local carrier = linkedIncomingCarrier(r)
+                    if carrier
+                        and carrier.UserId ~= (tonumber(Gui:GetAttribute(
+                            "CounterTPOutgoingTargetUserId")) or -1)
+                        and not isForcefieldOutgoingTarget(carrier) then
+                        Gui:SetAttribute("AntiGrabRecentlyHeldUntil", now + 0.25)
+                        pcall(function() releaseMovement(h, r) end)
+                    end
+                end
+            end
+            return
+        end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end
+        -- The old branch skipped ALL local recovery during Counter TP.]====]
+        local oldWatchBase = [====[        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end]====]
+        local newWatch = [====[        if isOwnOutgoingBringWindow() then return end
+        if isOwnCounterTPWindow() then
+            -- An outgoing counter does not suppress a DIFFERENT verified
+            -- incoming carrier. Locally release without touching the busy
+            -- Carry/Event/Stop remotes; queue the target for afterwards.
+            local c, h, r = getParts()
+            if c == currentCharacter and h and r then
+                local now = os.clock()
+                local carrier = counterIncomingCarrier(r)
+                if carrier and now - lastLinkedReaction >= 0.12 then
+                    lastLinkedReaction = now
+                    lastIncomingCarryAt = now
+                    movingCarryEvidenceUntil = now + 0.65
+                    Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.65)
+                    Gui:SetAttribute("AntiGrabRecentlyHeldUntil", now + 0.5)
+                    queueClassroomCounter(c, r, "confirmed", carrier)
+                    pcall(function() releaseMovement(h, r) end)
+                    render()
+                end
+            end
+            return -- never interrupt the outgoing shared remote itself
+        end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end
+        -- The old branch skipped ALL local recovery during Counter TP.]====]
+        local oldWatch = string.find(ag, oldWatchV196, 1, true)
+            and oldWatchV196 or oldWatchBase
+        local valid = true
+        for _, edit in ipairs(edits) do
+            local x, y = string.find(ag, edit[1], 1, true)
+            if not x or string.find(ag, edit[1], y + 1, true) then
+                warn("[VOID HUB AntiGrab V197] Changed source, keeping old protection: "
+                    .. string.sub(edit[1], 1, 85))
+                valid = false
+                break
+            end
+        end
+        local wi, wj = string.find(ag, oldWatch, 1, true)
+        if not wi or string.find(ag, oldWatch, wj + 1, true) then
+            valid = false
+            warn("[VOID HUB AntiGrab V197] Movement watcher changed; previous version kept")
+        end
+        if valid then
+            for _, edit in ipairs(edits) do
+                local x, y = string.find(ag, edit[1], 1, true)
+                ag = string.sub(ag, 1, x - 1)
+                    .. edit[2] .. string.sub(ag, y + 1)
+            end
+            local x, y = string.find(ag, oldWatch, 1, true)
+            ag = string.sub(ag, 1, x - 1)
+                .. newWatch .. string.sub(ag, y + 1)
+            _body = string.sub(_body, 1, a - 1) .. ag .. string.sub(_body, b)
+            print("[VOID HUB AntiGrab V197] Real incoming grab protected during Counter TP")
+        end
+    else
+        warn("[VOID HUB AntiGrab V197] Module missing; earlier build preserved")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
