@@ -11824,6 +11824,10 @@ do
 end
 
 
+-- V68: INVISIBLE E-KEY ACCESS ON PC / DIRECT TAP ON MOBILE
+-- No idle BillboardGui prompt and no screen-space opener. Open luxury menu
+-- only after pointing at another player's character and pressing E, or
+-- tapping the character on mobile. V67/66 defenses and V65 styling kept.
 -- V67: EXTREME NOMINAL LOCAL COOLDOWNS FOR ANTI TP + AUTO DECLINE
 -- User-requested 0.0000000000000000000000001s = 1e-25 seconds.
 -- This is a nominal threshold, not a guaranteed real-time scheduler period:
@@ -12328,38 +12332,11 @@ end]====]
 
     local feedback = text(card, "Feedback", "Choose an action", 18, 286, 316, 18, 11)
     feedback.TextColor3 = muted
-    local footer = text(card, "Hint", "E / TAP TO OPEN     •     ESC TO CLOSE", 18, 307, 315, 13, 9, true)
+    local footer = text(card, "Hint", "ESC TO CLOSE", 18, 307, 315, 13, 9, true)
     footer.TextColor3 = Color3.fromRGB(155, 165, 179)
 
-    -- One compact hint follows the looked-at player, never 50 overlapping labels.
-    local hint = Instance.new("BillboardGui")
-    hint.Name = "VoidHubV65_InteractHint"
-    hint.Enabled = false
-    hint.Active = false
-    hint.Size = UDim2.fromOffset(192, 43)
-    hint.StudsOffsetWorldSpace = Vector3.new(0, 3.35, 0)
-    hint.MaxDistance = 125
-    hint.AlwaysOnTop = true
-    hint.ResetOnSpawn = false
-    hint.Parent = PlayerGui
-
-    local hintCard = make("Frame", "HintPill", hint, 0, 0, 192, 43)
-    hintCard.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-    hintCard.BackgroundTransparency = 0.07
-    corner(hintCard, 14)
-    stroke(hintCard, Color3.fromRGB(220, 231, 244), 0.25, 1)
-    local keycap = make("Frame", "KeyCap", hintCard, 8, 7, 32, 29)
-    keycap.BackgroundColor3 = Color3.fromRGB(235, 242, 250)
-    corner(keycap, 8)
-    local keyLabel = text(keycap, "Key", "E", 0, 0, 32, 29, 13, true)
-    keyLabel.TextXAlignment = Enum.TextXAlignment.Center
-    local interactTitle = text(hintCard, "InteractText", "INTERACT", 51, 9, 133, 23, 12, true)
-    interactTitle.TextColor3 = white
-
-    if input.TouchEnabled and not input.KeyboardEnabled then
-        keyLabel.Text = "TAP"
-        keyLabel.TextSize = 9
-    end
+    -- V68: no visible interact prompt; aim at the player and press E.
+    -- On mobile, tap the player. The menu appears only after interaction.
 
     local function setFeedback(message, level)
         feedback.Text = tostring(message or "")
@@ -12441,7 +12418,6 @@ end]====]
         current = p
         menu.Adornee = head
         menu.Enabled = true
-        hint.Enabled = false
         card.BackgroundTransparency = 0.14
         cardScale.Scale = 0.90
         animate(cardScale, { Scale = 1 }, 0.23)
@@ -12556,7 +12532,9 @@ end]====]
     end
 
     bindGlobal(input.InputBegan, function(key, processed)
-        if processed or not Gui.Parent or shuttingDown
+        -- V68: E acts on mouse.Target directly; no visible key/button.
+        -- Exclude chat/text boxes even if the game consumes the E input.
+        if not Gui.Parent or shuttingDown
             or input:GetFocusedTextBox() then return end
         if key.KeyCode == Enum.KeyCode.Escape and menu.Enabled then
             hide()
@@ -12582,79 +12560,35 @@ end]====]
         if p == current then hide() end
     end)
 
-    local frameClock = 0
     local activeClock = 0
     bindGlobal(RunService.Heartbeat, function(dt)
         if shuttingDown or not Gui.Parent then
             menu.Enabled = false
-            hint.Enabled = false
             return
         end
-        local step = math.min(tonumber(dt) or 0, 0.20)
-        frameClock += step
-        activeClock += step
-
-        if menu.Enabled and current and activeClock >= 0.35 then
-            activeClock = 0
-            local head = current.Character and current.Character:FindFirstChild("Head")
-            if not head or not head:IsA("BasePart") then
-                hide()
-            else
-                if menu.Adornee ~= head then menu.Adornee = head end
-                paint()
-            end
+        -- Track only an opened menu; no idle prompt or player hover scan.
+        if not menu.Enabled or not current then return end
+        activeClock += math.min(tonumber(dt) or 0, 0.20)
+        if activeClock < 0.35 then return end
+        activeClock = 0
+        local head = current.Character and current.Character:FindFirstChild("Head")
+        if not head or not head:IsA("BasePart") then
+            hide()
+            return
         end
-        if frameClock < 0.12 then return end
-        frameClock = 0
-        if menu.Enabled then hint.Enabled = false return end
-
-        local target = nil
-        if input.KeyboardEnabled then
-            target = playerFromPart(mouse.Target)
-        elseif input.TouchEnabled then
-            -- Mobile has no hover: only show a hint over one nearby on-screen
-            -- character; tapping ANY character still opens that target menu.
-            local cam = workspace.CurrentCamera
-            if cam then
-                local mid = cam.ViewportSize * 0.5
-                local best = 180
-                for _, other in ipairs(Players:GetPlayers()) do
-                    if other ~= Player then
-                        local head = other.Character and other.Character:FindFirstChild("Head")
-                        if head and head:IsA("BasePart") then
-                            local p, visible = cam:WorldToViewportPoint(head.Position)
-                            local distance = (cam.CFrame.Position - head.Position).Magnitude
-                            local deviation = (Vector2.new(p.X, p.Y) - mid).Magnitude
-                            if visible and distance < 75 and deviation < best then
-                                target = other
-                                best = deviation
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        local head = target and target.Character
-            and target.Character:FindFirstChild("Head")
-        if head and head:IsA("BasePart") then
-            hint.Adornee = head
-            hint.Enabled = true
-        else
-            hint.Enabled = false
-            hint.Adornee = nil
-        end
+        if menu.Adornee ~= head then menu.Adornee = head end
+        paint()
     end)
 
     Gui.Destroying:Connect(function()
         if menu.Parent then menu:Destroy() end
-        if hint.Parent then hint:Destroy() end
     end)
 
     task.defer(function()
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V65] Luxury head menu ready: PC aim+E, mobile tap, saved toggles")
+    print("[VOID HUB V68] PC mouse target + E (no hint/button); mobile tap; luxury menu kept")
 end)()
 
 ]========]
@@ -12775,7 +12709,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V67 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V68 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -12813,5 +12747,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V67] Current GitHub build started successfully.")
+print("[VOID HUB V68] Current GitHub build started successfully.")
 return _runtimeResult
