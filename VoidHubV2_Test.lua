@@ -6298,9 +6298,11 @@ end
         error("[VOID HUB TP Walk ORIGINAL RESTORE] No Slow boundary shifted")
     end
     local _historical = [====[
--- TP WALK — grounded movement boost without locking the character yaw.
--- Movement direction comes from the player's Humanoid, not camera input.
--- Doesn't edit WalkSpeed, Grab or Anti-Void modules.
+-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS
+-- Preserve original free-turn Heartbeat boost. Apply it when jumping,
+-- recover held WASD when Humanoid.MoveDirection temporarily returns 0,
+-- and make ONLY nearby other characters non-collidable locally.
+-- Keep the map floor/walls, natural gravity/yaw, and other Hub modules.
 -- =====================================================================
 do
     local page = pages["Movement"]
@@ -6310,6 +6312,81 @@ do
     local enabled = false
     local extraSpeed = 32 -- additional studs/second above normal walking
     local alive = true
+
+    -- The original version treated every airborne frame as a hard stop.
+    -- This version keeps horizontal movement through the jump/fall.
+    local nearbyPassParts = setmetatable({}, {__mode = "k"})
+    local lastPassScan = -math.huge
+
+    local function restorePlayerCollisions()
+        for part, wasCollidable in pairs(nearbyPassParts) do
+            if part and part.Parent then
+                pcall(function() part.CanCollide = wasCollidable end)
+            end
+            nearbyPassParts[part] = nil
+        end
+    end
+
+    local function refreshNearbyPlayerPass(ownRoot)
+        local now = os.clock()
+        if now - lastPassScan < 0.12 then return end
+        lastPassScan = now
+        local seen = {}
+        for _, other in ipairs(Players:GetPlayers()) do
+            if other ~= Player then
+                local character = other.Character
+                local theirRoot = character
+                    and character:FindFirstChild("HumanoidRootPart")
+                if theirRoot and (theirRoot.Position - ownRoot.Position).Magnitude < 16 then
+                    -- Local collision override ONLY for other player rigs,
+                    -- never floors, walls, seats, or our own character.
+                    for _, part in ipairs(character:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            seen[part] = true
+                            if nearbyPassParts[part] == nil then
+                                nearbyPassParts[part] = part.CanCollide
+                            end
+                            if part.CanCollide then
+                                pcall(function() part.CanCollide = false end)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        for part, wasCollidable in pairs(nearbyPassParts) do
+            if not seen[part] then
+                if part.Parent then
+                    pcall(function() part.CanCollide = wasCollidable end)
+                end
+                nearbyPassParts[part] = nil
+            end
+        end
+    end
+
+    local function heldWASDDirection()
+        -- A text box must keep keyboard focus; no phantom movement.
+        if UIS:GetFocusedTextBox() then return Vector3.zero end
+        local x, z = 0, 0
+        if UIS:IsKeyDown(Enum.KeyCode.W)
+            or UIS:IsKeyDown(Enum.KeyCode.Up) then z += 1 end
+        if UIS:IsKeyDown(Enum.KeyCode.S)
+            or UIS:IsKeyDown(Enum.KeyCode.Down) then z -= 1 end
+        if UIS:IsKeyDown(Enum.KeyCode.D)
+            or UIS:IsKeyDown(Enum.KeyCode.Right) then x += 1 end
+        if UIS:IsKeyDown(Enum.KeyCode.A)
+            or UIS:IsKeyDown(Enum.KeyCode.Left) then x -= 1 end
+        if x == 0 and z == 0 then return Vector3.zero end
+        local cam = workspace.CurrentCamera
+        if not cam then return Vector3.zero end
+        local look = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+        local right = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
+        if look.Magnitude < 0.01 or right.Magnitude < 0.01 then
+            return Vector3.zero
+        end
+        local move = look.Unit * z + right.Unit * x
+        return move.Magnitude > 0.01 and move.Unit or Vector3.zero
+    end
 
     local toggle = Instance.new("TextButton")
     toggle.Name = "TPWalkToggle"
@@ -6371,9 +6448,9 @@ do
     local function render(note)
         toggle.Text = enabled and "TP WALK: ON" or "TP WALK: OFF"
         animateToggle(toggle, enabled)
-        info.Text = "Adds " .. extraSpeed .. " studs/sec while walking on solid ground. " ..
-            "Press WASD / move normally; stops when you stop or jump.\n" ..
-            "Doesn't modify normal WalkSpeed. Server movement rules may override it." ..
+        info.Text = "Adds " .. extraSpeed .. " studs/sec while walking or jumping. " ..
+            "WASD keeps moving in the air; nearby player collisions won't block you.\n" ..
+            "Normal gravity and WalkSpeed stay unchanged; server rules may limit speed." ..
             (note and ("\n" .. note) or "")
     end
 
@@ -6393,6 +6470,7 @@ do
     -- Preserve V2's saved-toggle ordinal without changing historic movement.
     persistentToggle(toggle, function()
         enabled = not enabled
+        if not enabled then restorePlayerCollisions() end
         render()
         print("[VOID HUB TP WALK] " .. (enabled and "ON" or "OFF"))
     end)
@@ -6400,21 +6478,35 @@ do
     speedBox.FocusLost:Connect(setSpeed)
     savedApply[#savedApply + 1] = setSpeed
 
-    -- Heartbeat runs after physics. Short delta-based moves avoid frame-rate
-    -- dependent teleport jumps; character checks avoid ragdoll/grab conflicts.
+    -- Heartbeat runs after physics. Let normal jump/gravity handle Y,
+    -- while the original horizontal movement works on ground AND in air.
     bindGlobal(RunService.Heartbeat, function(dt)
-        if not alive or not enabled or not Gui.Parent then return end
+        if not alive or not enabled or not Gui.Parent then
+            restorePlayerCollisions()
+            return
+        end
         local character = Player.Character
-        if not character then return end
+        if not character then
+            restorePlayerCollisions()
+            return
+        end
         local humanoid = character:FindFirstChildOfClass("Humanoid")
         local root = character:FindFirstChild("HumanoidRootPart")
-        if not humanoid or not root or humanoid.Health <= 0 or root.Anchored then return end
-        if humanoid.PlatformStand or humanoid.Sit then return end
-        if humanoid.FloorMaterial == Enum.Material.Air then return end
+        if not humanoid or not root or humanoid.Health <= 0 or root.Anchored
+            or humanoid.PlatformStand or humanoid.Sit then
+            restorePlayerCollisions()
+            return
+        end
 
+        -- Keep moving even if Humanoid.MoveDirection flickers near a
+        -- prompt/another player. Never synthesize motion without held keys.
         local direction = humanoid.MoveDirection
         local horizontal = Vector3.new(direction.X, 0, direction.Z)
+        if horizontal.Magnitude < 0.05 then
+            horizontal = heldWASDDirection()
+        end
         if horizontal.Magnitude < 0.05 then return end
+        refreshNearbyPlayerPass(root)
         local step = horizontal.Unit * (extraSpeed * math.min(math.max(dt, 0), 0.06))
         if step.Magnitude <= 0 then return end
         -- Move the root in the current direction without repeatedly pivoting
@@ -6427,6 +6519,7 @@ do
     Gui.Destroying:Connect(function()
         alive = false
         enabled = false
+        restorePlayerCollisions()
     end)
     render()
 end
