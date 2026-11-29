@@ -8244,11 +8244,11 @@ do
     end
 end
 
--- MOVEMENT: GO TO PLAYER V1 (VISIBLE NAME BOX + GO BUTTON)
--- Add a separate card immediately before the restored TP Walk module.
--- This does not change any existing Movement/Defense code or saved toggles.
+-- MOVEMENT: GO TO PLAYER V3 (RELIABLE GUI BUILD LOCATION)
+-- Insert directly before the final Movement layout, independent of TP Walk
+-- restoration. All previous saved controls, defenses and other tabs remain.
 do
-    local marker = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local marker = [==[    -- MOVEMENT: everyday walking controls before advanced movement.]==]
     local position = string.find(_body, marker, 1, true)
     if position and not string.find(_body, marker, position + #marker, true)
         and not string.find(_body, [==[-- GO TO PLAYER V1: NAME INPUT AND SINGLE TELEPORT]==], 1, true) then
@@ -8260,12 +8260,12 @@ do
     if page then
         local card = makeFeatureCard(page, "Go To Player", 0)
         card.Name = "MovementGoToPlayer"
-        card.Size = UDim2.fromOffset(520, 147)
+        card.Size = UDim2.fromOffset(880, 153)
 
         local nameBox = Instance.new("TextBox")
         nameBox.Name = "GoToPlayerName"
         nameBox.Position = UDim2.fromOffset(16, 45)
-        nameBox.Size = UDim2.fromOffset(305, 36)
+        nameBox.Size = UDim2.fromOffset(650, 36)
         nameBox.BackgroundColor3 = Color3.fromRGB(237, 239, 246)
         nameBox.TextColor3 = Color3.fromRGB(35, 38, 47)
         nameBox.PlaceholderText = "Player username or display name"
@@ -8278,8 +8278,8 @@ do
 
         local goButton = Instance.new("TextButton")
         goButton.Name = "GoToPlayerButton"
-        goButton.Position = UDim2.fromOffset(336, 45)
-        goButton.Size = UDim2.fromOffset(169, 36)
+        goButton.Position = UDim2.fromOffset(681, 45)
+        goButton.Size = UDim2.fromOffset(183, 36)
         goButton.Font = Enum.Font.GothamBold
         goButton.TextSize = 12
         goButton.Text = "GO TO PLAYER"
@@ -8291,7 +8291,7 @@ do
         local status = Instance.new("TextLabel")
         status.Name = "GoToPlayerStatus"
         status.Position = UDim2.fromOffset(16, 94)
-        status.Size = UDim2.fromOffset(489, 43)
+        status.Size = UDim2.fromOffset(846, 43)
         status.BackgroundTransparency = 1
         status.TextColor3 = Color3.fromRGB(40, 42, 55)
         status.Font = Enum.Font.Gotham
@@ -8303,8 +8303,9 @@ do
         status.Parent = card
 
         local function resolvePlayer(query)
-            query = string.lower(tostring(query or "")
-                :gsub("^%s+", ""):gsub("%s+$", ""):gsub("^@", ""))
+            local cleaned = tostring(query or "")
+            cleaned = cleaned:gsub("^%s+", ""):gsub("%s+$", "")
+            query = string.lower(cleaned:gsub("^@", ""))
             if query == "" then return nil, "Enter a player name first." end
             local exactUser, exactDisplays, prefixes = nil, {}, {}
             for _, other in ipairs(Players:GetPlayers()) do
@@ -8397,9 +8398,9 @@ end
 ]====]
         _body = string.sub(_body, 1, position - 1)
             .. module .. string.sub(_body, position)
-        print("[VOID HUB GoToPlayer V1] Movement card installed")
+        print("[VOID HUB GoToPlayer V3] Movement card created before final layout")
     else
-        warn("[VOID HUB GoToPlayer V1] TP Walk anchor unavailable; existing build preserved")
+        warn("[VOID HUB GoToPlayer V3] Final Movement layout anchor unavailable")
     end
 end
 
