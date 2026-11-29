@@ -12024,7 +12024,7 @@ do
                 [====[    speedTitle.Text = "Walk speed:"]====]
             },
             {
-                [====[            render("Enter a number from 0 to 300.") ]====],
+                [====[            render("Enter a number from 0 to 300.")]====],
                 [====[            render("Enter a number from 120 to 500.") ]====]
             },
             {
