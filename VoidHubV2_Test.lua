@@ -10356,70 +10356,6 @@ end)
     end
 end
 
--- ANTI GRAB V45: SELF-RELEASE ONLY; NO OUTGOING CLASSROOM REMOTE
--- Forcefield's historical safety lesson: untargeted EventTeleportEvent()
--- from the victim's client can send the victim, not the grabber, to class.
--- AntiGrab remains enabled for incoming-carry detection, local unstick and
--- StopCarry/DeclineRequest release when the shared remote is free.
--- Disable ONLY its optional attacker-Classroom queue/runner. No additional
--- teleport or forced checkpoint return is added by this patch.
--- CounterTP, Forcefield, GUI, whitelist, 13-stud range and V1 are untouched.
-do
-    local first = [==[    -- Anti Grab V181:]==]
-    local last = [==[-- DEFENSE: ANTI TP]==]
-    local a = string.find(_body, first, 1, true)
-    local b = a and string.find(_body, last, a + #first, true)
-    if not a or not b then
-        warn("[VOID HUB AntiGrab V45] Missing AntiGrab boundaries; unchanged")
-    else
-        local ag = string.sub(_body, a, b-1)
-        local changes = {
-            {
-                [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
-]====],
-                [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
-        -- V45: never issue CarryRequest(target) -> EventTeleportEvent()
-        -- as the victim. The game server can move the caller to Classroom.
-        -- Keep detection/local release enabled; no remote event here.
-        if true then return false end
-]====]
-            },
-            {
-                [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
-]====],
-                [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
-        -- V45: no outgoing attacker Classroom queue or stale pending flag.
-        -- Incoming victim release still runs in the other AntiGrab handlers
-        -- and V44's verified incoming-carry observer.
-        if true then
-            Gui:SetAttribute("AntiGrabClassroomPending", false)
-            return
-        end
-]====]
-            }
-        }
-        local valid = true
-        for _, e in ipairs(changes) do
-            local x, y = string.find(ag, e[1], 1, true)
-            if not x or string.find(ag, e[1], y + 1, true) then
-                warn("[VOID HUB AntiGrab V45] Mismatched module signature; "
-                    .. "preserving existing script")
-                valid = false
-                break
-            end
-            ag = string.sub(ag, 1, x-1) .. e[2] ..
-                string.sub(ag, y+1)
-        end
-        if valid then
-            _body = string.sub(_body, 1, a-1) .. ag ..
-                string.sub(_body, b)
-            print("[VOID HUB AntiGrab V45] SELF-RELEASE ONLY: "
-                .. "incoming grabs protected, unsafe AntiGrab Classroom "
-                .. "requests disabled; CounterTP unchanged")
-        end
-    end
-end
-
 -- ANTI GRAB V46: VERIFY POST-RELEASE LINK (DIAGNOSTICS ONLY)
 -- Detecting a grab and firing StopCarry do not establish that the server
 -- accepted release. Inspect the specific other player's physical joint
@@ -10545,51 +10481,222 @@ do
     end
 end
 
--- COUNTER TP V47: SAFETY MODE NO OUTGOING CLASSROOM REQUESTS
--- Safety-first choice: some server CarryRequest/EventTeleportEvent sequences
--- teleport the CALLER, even when the target is subsequently moved correctly.
--- Preserve hit observation, target attribution and UI; block the outgoing
--- CounterTP classroom request completely until we have a safe game-supported
--- targeted server operation. Do not change AntiGrab/Forcefield/V1.
+-- V49: CLASSROOM SAFETY REBUILD - ANTI GRAB + COUNTER TP ONLY
+-- Keep existing gameplay modules and GUI. Undo V45/V47 disable switches.
+-- Gate the outgoing, untargeted Classroom event behind fresh evidence.
+-- The server may still teleport the caller: no client can guarantee this.
 do
-    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
-    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
-    local a = string.find(_body, first, 1, true)
-    local b = a and string.find(_body, last, a + #first, true)
-    if not a or not b then
-        error("[VOID HUB V47] Cannot locate CounterTP; refusing to run unsafe script")
-    end
-    local section = string.sub(_body, a, b - 1)
-    local old = [====[    local function sendCounter(target, ownChar, revision)
-]====]
-    local new = [====[    local function sendCounter(target, ownChar, revision)
-        -- V47 safety switch. The game event is NOT target-addressed and
-        -- was observed transporting our avatar before self-return.
-        -- A displayed hit does NOT authorize a remote carry/teleport.
-        if true then
-            Gui:SetAttribute("CounterTPClassroomSafetyLock", true)
-            Gui:SetAttribute("OutgoingCounterTPActive", false)
-            Gui:SetAttribute("OutgoingCounterTPStartedAt", nil)
-            Gui:SetAttribute("OutgoingCounterTPSuppressUntil", 0)
-            if SharedTeleportOwner == "CounterTP" then
-                SharedTeleportOwner = nil
+    local agFirst = [==[    -- Anti Grab V181:]==]
+    local agLast = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    local ctFirst = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local ctLast = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, agFirst, 1, true)
+    local b = a and string.find(_body, agLast, a + #agFirst, true)
+    local c = string.find(_body, ctFirst, 1, true)
+    local d = c and string.find(_body, ctLast, c + #ctFirst, true)
+    if not a or not b or not c or not d or not (a < b and b < c and c < d) then
+        warn("[VOID HUB V49] Missing module boundary, keeping existing behavior")
+    else
+        local ag = string.sub(_body, a, b - 1)
+        local ct = string.sub(_body, c, d - 1)
+        local function editOnce(source, old, new)
+            local i, j = string.find(source, old, 1, true)
+            if not i or string.find(source, old, j + 1, true) then
+                return nil
             end
-            busy = false
-            render("SAFETY MODE: Hit detected; attacker Classroom "
-                .. "requests disabled to prevent self teleport.")
-            return
+            return string.sub(source, 1, i - 1)
+                .. new .. string.sub(source, j + 1)
         end
+        local agEdits = {
+            {
+                [====[        if not localAvatarIsGrabbed(character, root) then
+            return -- we may be the one carrying, not the one being carried
+        end]====],
+                [====[        -- The independent V44 observer may have released our
+        -- local body already before the verified carrier is queued.
+        local verifiedUntil = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedHoldUntil")) or 0
+        if not localAvatarIsGrabbed(character, root)
+            and os.clock() >= verifiedUntil then return end]====]
+            },
+            {
+                [====[        local target = findIncomingGrabber(root, ...)
+        if not target or isForcefieldOutgoingTarget(target) then return end]====],
+                [====[        local target = findIncomingGrabber(root, ...)
+        local verifiedId = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedCarrierUserId"))
+        local validUntil = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedHoldUntil")) or 0
+        if not target and os.clock() < validUntil and verifiedId then
+            target = Players:GetPlayerByUserId(verifiedId)
+        end
+        -- Never send a Classroom request to an unverified grabber.
+        if not target or target.UserId ~= verifiedId
+            or os.clock() >= validUntil
+            or isForcefieldOutgoingTarget(target) then return end]====]
+            },
+            {
+                [====[    local function onIncomingCarryEvent(eventName, ...)
+]====],
+                [====[    -- V49: route each independently verified grab to AntiGrab
+    -- even if the earlier local StopCarry already cleared PlatformStand.
+    bindGlobal(Gui:GetAttributeChangedSignal(
+        "AntiGrabV49VerifiedSerial"), function()
+        if not alive or not enabled or DeathTPIsEscaping then return end
+        local id = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedCarrierUserId"))
+        local validUntil = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedHoldUntil")) or 0
+        if not id or os.clock() >= validUntil then return end
+        local attacker = Players:GetPlayerByUserId(id)
+        local char, hum, root = getParts()
+        if attacker and char == currentCharacter and root then
+            queueClassroomCounter(char, root, "verified", attacker)
+        end
+    end)
+    local function onIncomingCarryEvent(eventName, ...)
 ]====]
-    local x, y = string.find(section, old, 1, true)
-    if not x or string.find(section, old, y + 1, true) then
-        error("[VOID HUB V47] CounterTP safety signature mismatch; refusing unsafe launch")
+            },
+            {
+                [====[        local carrier = linked or (held and hinted)
+        if carrier then]====],
+                [====[        local carrier = linked or (held and hinted)
+        if not carrier then st.v49PreviousCarrier = nil end
+        if carrier then]====]
+            },
+            {
+                [====[            Gui:SetAttribute("AntiGrabVerifiedCarrierUserId",
+                carrier.UserId)
+            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)]====],
+                [====[            Gui:SetAttribute("AntiGrabVerifiedCarrierUserId",
+                carrier.UserId)
+            -- One serial per actual carrier attachment, not per Heartbeat.
+            if st.v49PreviousCarrier ~= carrier then
+                st.v49Serial = (st.v49Serial or 0) + 1
+                Gui:SetAttribute("AntiGrabV49VerifiedSerial", st.v49Serial)
+            end
+            st.v49PreviousCarrier = carrier
+            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)]====]
+            },
+            {
+                [====[        if classroomCounterTemporarilyUnsafe()
+            or isForcefieldOutgoingTarget(target)]====],
+                [====[        -- Never start an outbound request while WE are held.
+        if hum and (hum.PlatformStand or hum.Sit or root.Anchored) then
+            return false
+        end
+        if classroomCounterTemporarilyUnsafe()
+            or isForcefieldOutgoingTarget(target)]====]
+            },
+            {
+                [====[            task.wait(0.035) -- short server carry handoff, not a cooldown]====],
+                [====[            task.wait(0.045) -- brief outbound server handoff
+            -- The untargeted event requires a newly observed target link.
+            local function outboundLink()
+                local char = target.Character
+                if not char or not char.Parent then return false end
+                local ok, parts = pcall(function()
+                    return root:GetConnectedParts(true)
+                end)
+                if not ok or type(parts) ~= "table" then return false end
+                for _, part in ipairs(parts) do
+                    if part:IsA("BasePart") and part:IsDescendantOf(char) then
+                        return true
+                    end
+                end
+                return false
+            end
+            local verifiedOutbound = outboundLink()
+            if not verifiedOutbound then
+                task.wait(0.025)
+                verifiedOutbound = outboundLink()
+            end]====]
+            },
+            {
+                [====[                ev:FireServer()
+                didEvent = true]====],
+                [====[                if verifiedOutbound and outboundLink()
+                    and not hum.PlatformStand and not hum.Sit
+                    and not root.Anchored then
+                    ev:FireServer()
+                    didEvent = true
+                else
+                    warn("[VOID HUB AntiGrab V49] Unsafe or unverified "
+                        .. "outbound carry; Classroom event skipped")
+                end]====]
+            }
+        }
+        local ctEdits = {
+            {
+                [====[                ev:FireServer()
+                didEvent = true]====],
+                [====[                -- V49: never send a caller-only Classroom
+                -- event during a verified inbound grab or without an
+                -- observable OUTBOUND target carry.
+                local safeToSend =
+                    Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+                    and os.clock() >= (tonumber(Gui:GetAttribute(
+                        "AntiGrabVerifiedHoldUntil")) or 0)
+                    and not hum.PlatformStand and not hum.Sit
+                    and not root.Anchored
+                    and target.Character ~= nil
+                    and target.Character.Parent ~= nil
+                local linked = false
+                if safeToSend then
+                    local linkOK, parts = pcall(function()
+                        return root:GetConnectedParts(true)
+                    end)
+                    if linkOK and type(parts) == "table" then
+                        for _, part in ipairs(parts) do
+                            if part:IsA("BasePart")
+                                and part:IsDescendantOf(target.Character) then
+                                linked = true
+                                break
+                            end
+                        end
+                    end
+                end
+                if safeToSend and linked then
+                    ev:FireServer()
+                    didEvent = true
+                else
+                    warn("[VOID HUB CounterTP V49] Unverified or unsafe "
+                        .. "outbound carry; Classroom event skipped")
+                end]====]
+            }
+        }
+        local valid = true
+        for _, entry in ipairs(agEdits) do
+            local updated = editOnce(ag, entry[1], entry[2])
+            if not updated then
+                warn("[VOID HUB V49] AntiGrab patch mismatch; preserving V44")
+                valid = false
+                break
+            end
+            ag = updated
+        end
+        if valid then
+            for _, entry in ipairs(ctEdits) do
+                local updated = editOnce(ct, entry[1], entry[2])
+                if not updated then
+                    warn("[VOID HUB V49] CounterTP patch mismatch; preserving V44")
+                    valid = false
+                    break
+                end
+                ct = updated
+            end
+        end
+        if valid then
+            local firstPass = string.sub(_body, 1, c - 1)
+                .. ct .. string.sub(_body, d)
+            _body = string.sub(firstPass, 1, a - 1)
+                .. ag .. string.sub(firstPass, b)
+            print("[VOID HUB V49] AntiGrab + CounterTP: verified "
+                .. "outbound carry required; full GUI preserved")
+        else
+            warn("[VOID HUB V49] Prior modules retained; no partial patch")
+        end
     end
-    section = string.sub(section, 1, x - 1)
-        .. new .. string.sub(section, y + 1)
-    _body = string.sub(_body, 1, a - 1) .. section
-        .. string.sub(_body, b)
-    print("[VOID HUB V47] CounterTP hit detection stays ON; "
-        .. "ALL outgoing CounterTP classroom requests disabled for safety")
 end
 
 local _compiled, _compileErr = loadstring(_body)
