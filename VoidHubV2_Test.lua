@@ -7317,6 +7317,155 @@ do
     end
 end
 
+-- DEFENSE V195: ANTI GRAB QUICK EVIDENCE + ANTI RAGDOLL ACTIVE RECOVERY
+-- Small, independent changes to two existing defense sections only.
+-- Preserve outgoing Carry/Event/Stop ownership, whitelist, Forcefield V23,
+-- Auto Decline V194, Counter TP V25, TP Walk, and existing GUI toggles.
+-- Atomic preflight: an unexpected source revision skips the entire optional
+-- patch instead of raising an error and blocking the VoidHub loader.
+do
+    local function getSection(first, last)
+        local a = string.find(_body, first, 1, true)
+        local b = a and string.find(_body, last, a + #first, true)
+        if not a or not b then return nil end
+        return {startPos = a, endPos = b, text = string.sub(_body, a, b - 1)}
+    end
+    local antiGrab = getSection(
+        [==[    -- Anti Grab V181:]==],
+        [==[-- DEFENSE: ANTI TP]==])
+    local antiRagdoll = getSection(
+        [==[-- ANTI RAGDOLL V22 - self-only saved-position teleport and return.]==],
+        [==[-- DEATH TP (SELF ONLY) V4]==])
+
+    local grabEdits = {
+        -- Check physical links every available frame while a victim is held,
+        -- but do not add another Heartbeat connection or a remote-spam loop.
+        { [==[            if now - lastLinkedCheck >= 0.025]==],
+          [==[            if now - lastLinkedCheck >= 0.010]==] },
+        -- A second confirmed linked grab should not inherit a 240ms pause.
+        { [==[                    and now - lastLinkedReaction >= 0.24 then]==],
+          [==[                    and now - lastLinkedReaction >= 0.075 then]==] },
+        -- Fast first attempt when CarryStarted precedes its victim state;
+        -- the existing actual-held checks still gate the classroom target.
+        { [==[            for _, delaySeconds in ipairs({0, 0.016, 0.04, 0.08, 0.15}) do]==],
+          [==[            for _, delaySeconds in ipairs({
+                0, 0.008, 0.018, 0.035, 0.070, 0.120
+            }) do]==] },
+        -- Do not block the already-identified classroom worker longer than
+        -- a single short observed release interval.
+        { [==[        return os.clock() - lastIncomingCarryAt < 0.09]==],
+          [==[        return os.clock() - lastIncomingCarryAt < 0.035]==] },
+        -- A standalone Physics/Ragdoll state is not proof of a hostile grab.
+        -- Leave it for Anti Ragdoll unless an actual carry event or an
+        -- inter-player joint independently confirms the grab.
+        { [==[        if onlyOwnForcefieldJoint(root) then return end
+        -- A genuine new immobilization wins over our own outgoing]==],
+          [==[        if onlyOwnForcefieldJoint(root) then return end
+        local observedState = humanoid:GetState()
+        if (observedState == Enum.HumanoidStateType.Physics
+                or observedState == Enum.HumanoidStateType.Ragdoll
+                or observedState == Enum.HumanoidStateType.FallingDown)
+            and not humanoid.PlatformStand
+            and not (humanoid.Sit and humanoid.SeatPart == nil)
+            and not root.Anchored
+            and linkedIncomingCarrier(root) == nil
+            and os.clock() - lastIncomingCarryAt > 0.18 then
+            return -- Ragdoll-only: don't claim a fake incoming grab.
+        end
+        -- A genuine new immobilization wins over our own outgoing]==] }
+    }
+
+    local ragdollEdits = {
+        { [==[    local COOLDOWN = 0.055 -- promptly retry if server reapplies ragdoll]==],
+          [==[    local COOLDOWN = 0.020 -- quickly retry a REAL persistent knockdown]==] },
+        { [==[    local STAND_ONLY_GRACE = 0.17 -- allow grab replication before clearing a stuck stand]==],
+          [==[    local STAND_ONLY_GRACE = 0.060 -- allow the grab listener an early identity check]==] },
+        { [==[    local RAGDOLL_CARRY_CONFIRM_SECONDS = 0.12]==],
+          [==[    local RAGDOLL_CARRY_CONFIRM_SECONDS = 0.050]==] },
+        -- Passive Anti-Grab "recently held" hints are not proof of a
+        -- real carrier: they are also raised by standalone PlatformStand.
+        -- The existing physical-joint check and targeted classroom pending
+        -- check below still give a REAL grab priority.
+        { [==[        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and (Gui:GetAttribute("AntiGrabRecovering") == true
+                or now < (tonumber(Gui:GetAttribute(
+                    "AntiGrabRecentlyHeldUntil")) or -math.huge)) then
+            lastHeldAt = now
+            return true
+        end]==],
+          [==[        -- Do not treat AntiGrab's passive stale recovery hint
+        -- as an actual carry. Inspect physical links and validated
+        -- classroom target evidence below.]==] },
+        -- Local GettingUp uses no teleport remotes. It may respond to
+        -- actual ragdoll states while CounterTP/Forcefield own the remote.
+        -- Ordinary outbound PlatformStand echoes still yield.
+        { [==[        if DeathTPIsEscaping or isManualGrabWindow()
+            or SharedTeleportOwner ~= nil
+            or Gui:GetAttribute("BringSelfLockActive") == true then return end]==],
+          [==[        if DeathTPIsEscaping or isManualGrabWindow()
+            or Gui:GetAttribute("BringSelfLockActive") == true then return end
+        if SharedTeleportOwner ~= nil
+            and not knockdown[h:GetState()] then
+            return -- do not cancel an outbound CarryRequest echo
+        end]==] },
+        -- One Heartbeat per physics frame, with no new listener or loop.
+        { [==[        sampled += dt
+        if sampled < 0.020 then return end]==],
+          [==[        sampled += dt
+        if sampled < 0.010 then return end]==] },
+        -- While another teleport owner is busy, the 0.7s queued classroom
+        -- trip must NOT prevent an immediate local get-up.
+        { [==[                if not requestClassroomRecovery(character, humanoid, root,
+                    revision, "ragdoll") then
+                    recover(character, humanoid, root, revision)
+                end]==],
+          [==[                local sentToTrip = requestClassroomRecovery(
+                    character, humanoid, root, revision, "ragdoll")
+                if not sentToTrip or (pendingTrip and not classroomTrip) then
+                    recover(character, humanoid, root, revision)
+                end]==] },
+        { [==[            elseif (currentlyKnocked or stuckStanding)
+                and not classroomTrip and not pendingTrip]==],
+          [==[            elseif (currentlyKnocked or stuckStanding)
+                and not classroomTrip]==] }
+    }
+
+    local function matches(section, edits)
+        if not section then return false end
+        for _, edit in ipairs(edits) do
+            local i, j = string.find(section.text, edit[1], 1, true)
+            if not i or string.find(section.text, edit[1], j + 1, true) then
+                return false
+            end
+        end
+        return true
+    end
+    if not matches(antiGrab, grabEdits)
+        or not matches(antiRagdoll, ragdollEdits) then
+        warn("[VOID HUB V195] Safe fallback: existing defenses unchanged (source mismatch)")
+    else
+        local function apply(section, edits)
+            local part = section.text
+            for _, edit in ipairs(edits) do
+                local i, j = string.find(part, edit[1], 1, true)
+                part = string.sub(part, 1, i - 1)
+                    .. edit[2] .. string.sub(part, j + 1)
+            end
+            return part
+        end
+        local updatedGrab = apply(antiGrab, grabEdits)
+        local updatedRagdoll = apply(antiRagdoll, ragdollEdits)
+        -- Apply from the end backwards so section offsets stay valid.
+        _body = string.sub(_body, 1, antiRagdoll.startPos - 1)
+            .. updatedRagdoll
+            .. string.sub(_body, antiRagdoll.endPos)
+        _body = string.sub(_body, 1, antiGrab.startPos - 1)
+            .. updatedGrab
+            .. string.sub(_body, antiGrab.endPos)
+        print("[VOID HUB V195] Anti Grab and Anti Ragdoll protections enabled")
+    end
+end
+
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
