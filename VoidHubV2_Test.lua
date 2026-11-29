@@ -10815,8 +10815,8 @@ do
                 [====[                -- V48: re-check the outbound joint immediately
                 -- before the untargeted server event. Never treat mere
                 -- proximity or a previous hostile grab as ownership.
-                if confirmedTargetCarry()
-                    and target.Character == targetChar
+                if v48AlreadyLinked()
+                    and target.Character == targetCharAtStart
                     and Player.Character == ownChar
                     and not hum.PlatformStand and not hum.Sit
                     and not root.Anchored
