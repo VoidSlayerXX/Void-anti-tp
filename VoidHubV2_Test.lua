@@ -9421,6 +9421,63 @@ do
     end
 end
 
+-- COUNTER TP V35: FRAME-FAST CLASSROOM SELF RETURN
+-- V2 only. Shorten the serialized post-event StopCarry window by ONE
+-- render/physics frame. Then allow the existing Heartbeat guard to correct
+-- an accidental SELF-Classroom snap as soon as the server releases the
+-- carry and no player links remain. No second EventTeleportEvent request,
+-- no CFrame pin during movement, no changes to damage detection/whitelist.
+-- NOTE: Roblox task.wait is frame/scheduler-limited, not nanosecond timing.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local section = string.sub(_body, a, b - 1)
+        local edits = {
+            { [====[            -- Send StopCarry after a short event settle; remain serial.
+            task.wait(0.030)]====],
+              [====[            -- One available physics frame for the event, then StopCarry.
+            -- The shared remote owner stays serial; never overlap sends.
+            task.wait(0.016)]====] },
+            { [====[                or returnNow - classroomFirstSeenAt < 0.006]====],
+              [====[                or returnNow - classroomFirstSeenAt < 0.001]====] },
+            { [====[        earliestReturnAt = os.clock() + 0.006]====],
+              [====[        -- No fixed after-release wait beyond the next scheduler frame.
+        -- The existing Heartbeat requires a real wrong-room snap and NO
+        -- linked players before correcting the local character.
+        earliestReturnAt = os.clock() + 0.001]====] },
+            { [====[            task.wait(0.025) -- single early self-return check
+            returnSelfAfterRelease()]====],
+              [====[            task.wait(0.016) -- one-frame late server echo check
+            returnSelfAfterRelease()]====] }
+        }
+        local valid = true
+        for _, edit in ipairs(edits) do
+            local i, j = string.find(section, edit[1], 1, true)
+            if not i or string.find(section, edit[1], j + 1, true) then
+                valid = false
+                warn("[VOID HUB Counter TP V35] Source changed; preserving V34: "
+                    .. string.sub(edit[1], 1, 80))
+                break
+            end
+        end
+        if valid then
+            for _, edit in ipairs(edits) do
+                local i, j = string.find(section, edit[1], 1, true)
+                section = string.sub(section, 1, i - 1)
+                    .. edit[2] .. string.sub(section, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. section .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V35] One-frame StopCarry and fast guarded self-return")
+        end
+    else
+        warn("[VOID HUB Counter TP V35] Module missing; preserving V34")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
