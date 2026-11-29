@@ -8740,6 +8740,59 @@ do
     end
 end
 
+-- AUTO DECLINE V197: ULTRA-LOW CONFIGURED LOCAL COOLDOWNS
+-- User-requested 0.0000001s nominal cooldowns for local get-up, scan
+-- and recovery checks. Roblox Heartbeat/RenderStep cannot run every 100ns.
+-- Keep network DeclineRequest/StopCarry safely bounded at >= 0.050s
+-- and preserve incoming-state confirmation, grace/recovery windows,
+-- shared teleport ownership and all other VoidHub features.
+do
+    local function patchSection(first, last, label, edits)
+        local a = string.find(_body, first, 1, true)
+        local b = a and string.find(_body, last, a + #first, true)
+        if not a or not b then
+            warn("[VOID HUB Auto Decline V197] Missing section: " .. label)
+            return
+        end
+        local section = string.sub(_body, a, b - 1)
+        for _, entry in ipairs(edits) do
+            local i, j = string.find(section, entry[1], 1, true)
+            if not i or string.find(section, entry[1], j + 1, true) then
+                warn("[VOID HUB Auto Decline V197] Source mismatch: " .. label
+                    .. " / " .. string.sub(entry[1], 1, 75))
+                return
+            end
+        end
+        for _, entry in ipairs(edits) do
+            local i, j = string.find(section, entry[1], 1, true)
+            section = string.sub(section, 1, i - 1)
+                .. entry[2] .. string.sub(section, j + 1)
+        end
+        _body = string.sub(_body, 1, a - 1)
+            .. section .. string.sub(_body, b)
+        print("[VOID HUB Auto Decline V197] Updated " .. label)
+    end
+
+    patchSection([==[local function StartAutoDecline()]==], [==[local function StopAutoDecline()]==], "AutoDecline", {
+        { [====[    local GET_UP_COOLDOWN = 0.005]====], [====[    local GET_UP_COOLDOWN = 0.0000001 -- configuration; local physics is frame-limited]====] },
+        { [====[    local MIN_REJECT_INTERVAL = 0.001]====], [====[    local MIN_REJECT_INTERVAL = 0.0000001 -- requested nominal setting; outgoing remotes are bounded below]====] },
+        { [====[    local DETECTION_INTERVAL = 0.010]====], [====[    local DETECTION_INTERVAL = 0.0000001 -- detect once per available Heartbeat]====] },
+        { [====[                and now - lastRecoveryCorrection >= 0.005 then]====], [====[                and now - lastRecoveryCorrection >= 0.0000001 then]====] },
+        { [====[        local rejectGap = isReallyFrozen() and 0.001
+            or MIN_REJECT_INTERVAL]====], [====[        -- Local thresholds are as requested, but network rejects MUST be bounded.
+        -- 100 ns is far below Roblox scheduling precision; never flood remotes.
+        local rejectGap = math.max(MIN_REJECT_INTERVAL, 0.050)]====] },
+        { [====[            and now - lastVisualRecovery >= 0.016 then]====], [====[            and now - lastVisualRecovery >= 0.0000001 then]====] }
+    })
+
+    patchSection([==[local function StartAutoDeclineRequests()]==], [==[local function StopAutoDeclineRequests()]==], "AutoDeclineRequests", {
+        { [====[    local CHECK_INTERVAL = 0.001 -- Heartbeat-limited]====], [====[    local CHECK_INTERVAL = 0.0000001 -- once per available Heartbeat]====] },
+        { [====[    local RETRY_INTERVAL = 0.001]====], [====[    local RETRY_INTERVAL = 0.0000001 -- nominal; separate safe remote cap below]====] },
+        { [====[            or now - lastRemoteAttempt < RETRY_INTERVAL then return end]====], [====[            or now - lastRemoteAttempt < math.max(RETRY_INTERVAL, 0.050) then return end]====] },
+        { [====[            if hard and now - lastGetUpAt >= 0.005 then]====], [====[            if hard and now - lastGetUpAt >= 0.0000001 then]====] }
+    })
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
