@@ -9825,6 +9825,87 @@ do
     end
 end
 
+-- ANTI GRAB V199: COMPATIBLE CLASSROOM COUNTER SAFETY
+-- V197 altered the queue header; V198's transactional preflight could
+-- therefore skip. This patch detects EITHER V197 or earlier queue headers,
+-- then disables only AntiGrab's non-target-addressed classroom event.
+-- Local StopCarry/DeclineRequest and safe-point recovery are unchanged.
+do
+    local first = [==[    -- Anti Grab V181:]==]
+    local last = [==[-- DEFENSE: ANTI TP]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ag = string.sub(_body, a, b - 1)
+        if string.find(ag, "local SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY = true",
+            1, true) then
+            print("[VOID HUB AntiGrab V199] Safe release mode already installed")
+        else
+            local queueV197 = [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        if isOwnOutgoingBringWindow()
+            or (isOwnCounterTPWindow()
+                and not counterIncomingCarrier(root)) then return end]====]
+            local queueBase = [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]====]
+            local queueOld = string.find(ag, queueV197, 1, true)
+                and queueV197 or queueBase
+            local edits = {
+                { [====[    local classroomCounterQueue = {}]====],
+                  [====[    local classroomCounterQueue = {}
+    -- V199: AntiGrab only releases incoming grabs and restores position.
+    -- Outgoing classroom events cannot address a specific target reliably.
+    local SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY = true]====] },
+                { [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then]====],
+                  [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        -- No unaddressed classroom remote may be called by AntiGrab.
+        if SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY then return false end
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then]====] },
+                { queueOld,
+                  [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- No pending outgoing classroom job for a detected incoming grab.
+        -- Existing local release and checkpoint return continue unchanged.
+        if SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY then return end
+]====] .. string.sub(queueOld,
+                        #([====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+]====]) + 1) },
+                { [====[            .. " | Event: " .. (eventReady and "FOUND" or "MISSING")]====],
+                  [====[            .. " | Classroom counter: "
+            .. (SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY and "SAFE OFF"
+                or (eventReady and "READY" or "MISSING"))]====] },
+                { [====[            log("Anti-Grab enabled. Grab listeners active.")]====],
+                  [====[            log("Anti-Grab SAFE MODE: release + return ON; "
+                .. "unsafe classroom counter OFF.")]====] }
+            }
+            local compatible = true
+            for _, item in ipairs(edits) do
+                local i, j = string.find(ag, item[1], 1, true)
+                if not i or string.find(ag, item[1], j + 1, true) then
+                    compatible = false
+                    warn("[VOID HUB AntiGrab V199] Source mismatch; old "
+                        .. "version preserved: "
+                        .. string.sub(item[1], 1, 85))
+                    break
+                end
+            end
+            if compatible then
+                for _, item in ipairs(edits) do
+                    local i, j = string.find(ag, item[1], 1, true)
+                    ag = string.sub(ag, 1, i - 1)
+                        .. item[2] .. string.sub(ag, j + 1)
+                end
+                _body = string.sub(_body, 1, a - 1)
+                    .. ag .. string.sub(_body, b)
+                print("[VOID HUB AntiGrab V199] Safe release ON; outgoing AntiGrab Classroom event OFF")
+            else
+                warn("[VOID HUB AntiGrab V199] No change: source compatibility check failed")
+            end
+        end
+    else
+        warn("[VOID HUB AntiGrab V199] AntiGrab section missing")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
