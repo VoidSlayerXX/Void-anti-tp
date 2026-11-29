@@ -11674,6 +11674,156 @@ do
 end
 
 
+-- V66: ANTI-RAGDOLL MUST YIELD TO ENABLED ANTI-GRAB (V2 ONLY)
+-- V57 still allowed AntiRagdoll to erase an incoming hold's Physics/PlatformStand
+-- evidence, or claim a self Classroom trip before a new carrier was identified.
+-- AntiGrab has priority over LOCAL ragdoll position/state changes whenever a
+-- possible carrier is nearby. Independent, isolated knockdowns still recover.
+-- No changes to CounterTP, the V65 overhead UI, Freeze/Gymban/VOID or V1.
+do
+    local ragStart = [==[-- ANTI RAGDOLL V22 - self-only saved-position teleport and return.]==]
+    local ragEnd = [==[-- DEATH TP (SELF ONLY) V4]==]
+    local a = string.find(_body, ragStart, 1, true)
+    local b = a and string.find(_body, ragEnd, a + #ragStart, true)
+    local function once(src, old, new)
+        local i, j = string.find(src, old, 1, true)
+        if not i or string.find(src, old, j + 1, true) then return nil end
+        return string.sub(src, 1, i - 1) .. new
+            .. string.sub(src, j + 1)
+    end
+    if not a or not b then
+        warn("[VOID HUB AntiRagdoll V66] Module not found; keeping V65")
+    else
+        local rag = string.sub(_body, a, b - 1)
+        local changes = {
+            {
+                [====[        if defensePriorityActive() then return false end
+        if incomingGrabRisk(h, r) then return false end]====],
+                [====[        -- An enabled AntiGrab must never compete for SELF Classroom
+        -- ownership, even when the incoming grab replicates a frame late.
+        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true then
+            return false
+        end
+        if defensePriorityActive() then return false end
+        if incomingGrabRisk(h, r) then return false end]====]
+            },
+            {
+                [====[    local function requestClassroomRecovery(c, h, r, rev, reason)
+        if incomingGrabRisk(h, r) or]====],
+                [====[    local function requestClassroomRecovery(c, h, r, rev, reason)
+        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true then
+            pendingTrip = nil
+            return false -- caller may try guarded local GettingUp instead
+        end
+        if incomingGrabRisk(h, r) or]====]
+            },
+            {
+                [====[        local c, h, r = trip.character, trip.humanoid, trip.root
+        if incomingGrabRisk(h, r) then]====],
+                [====[        local c, h, r = trip.character, trip.humanoid, trip.root
+        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true then
+            -- A toggle can be enabled mid-trip; relinquish the owner at once.
+            -- Only return our avatar if this SAME trip actually left it
+            -- sitting in Classroom, and no physical carrier is attached.
+            pendingTrip = nil
+            if c == Player.Character and c and c.Parent and r and r.Parent
+                and trip.saved and SharedTeleportOwner == "AntiRagdoll"
+                and not activeGrab(h, r)
+                and (r.Position - CLASSROOM_POS).Magnitude < 45
+                and (trip.saved.Position - CLASSROOM_POS).Magnitude > 55 then
+                pcall(function() c:PivotTo(trip.saved) end)
+            end
+            endClassroomTrip("AntiGrab priority: self-trip cancelled.")
+            return
+        end
+        if incomingGrabRisk(h, r) then]====]
+            },
+            {
+                [====[    local function forceReturn()
+        if incomingGrabRisk(humanoid, root) then]====],
+                [====[    local function forceReturn()
+        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true then
+            if inRecovery then stopReturn() end
+            return -- never position-correct self over an incoming carrier
+        end
+        if incomingGrabRisk(humanoid, root) then]====]
+            },
+            {
+                [====[    local function recover(c, h, r, currentRevision)
+        if classroomTrip ~= nil then return end
+        if not c or not h or not r or not r.Parent then return end
+        local now = os.clock()
+        if incomingGrabRisk(h, r) then]====],
+                [====[    local function recover(c, h, r, currentRevision)
+        if classroomTrip ~= nil then return end
+        if not c or not h or not r or not r.Parent then return end
+        local now = os.clock()
+        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true then
+            -- Nearby punch/carry both begin as Physics or PlatformStand.
+            -- Wait for the original AntiGrab observer to identify/release
+            -- any carrier BEFORE clearing those replicated grab clues.
+            local state = h:GetState()
+            local suspicious = h.PlatformStand or (h.Sit and not h.SeatPart)
+                or r.Anchored or state == Enum.HumanoidStateType.Physics
+                or state == Enum.HumanoidStateType.Ragdoll
+                or state == Enum.HumanoidStateType.FallingDown
+            if suspicious then
+                local latestCue = math.max(
+                    tonumber(lastRagdollIncidentAt) or -math.huge,
+                    tonumber(platformStandSince) or -math.huge)
+                if anotherPlayerNear(r, 28)
+                    or now - latestCue < 0.75 then
+                    if inRecovery then stopReturn() end
+                    return
+                end
+            end
+        end
+        if incomingGrabRisk(h, r) then]====]
+            },
+            {
+                [====[    bindGlobal(RunService.Heartbeat, function(dt)
+        if pendingTrip and Gui:GetAttribute(
+            "ClassicAntiGrabEnabled") == true
+            and (incomingGrabRisk(pendingTrip.h, pendingTrip.r)
+                or anotherPlayerNear(pendingTrip.r, 13)) then
+            pendingTrip = nil -- no late self-trip while a grab may arrive
+        end]====],
+                [====[    bindGlobal(RunService.Heartbeat, function(dt)
+        if pendingTrip and Gui:GetAttribute(
+            "ClassicAntiGrabEnabled") == true then
+            pendingTrip = nil -- any queued self trip loses to AntiGrab
+        end]====]
+            }
+        }
+        local valid = true
+        for i, edit in ipairs(changes) do
+            local updated = once(rag, edit[1], edit[2])
+            if not updated then
+                warn("[VOID HUB AntiRagdoll V66] Source mismatch at "
+                    .. tostring(i) .. "; V65 behavior kept")
+                valid = false
+                break
+            end
+            rag = updated
+        end
+        if valid then
+            local candidate = string.sub(_body, 1, a - 1)
+                .. rag .. string.sub(_body, b)
+            local compiledOK, fn = pcall(loadstring, candidate)
+            if compiledOK and type(fn) == "function" then
+                _body = candidate
+                print("[VOID HUB AntiRagdoll V66] AntiGrab owns incoming "
+                    .. "carry evidence, self-trip priority and position; "
+                    .. "isolated ragdoll get-up still available")
+            else
+                warn("[VOID HUB AntiRagdoll V66] Compile failed; "
+                    .. "V65 kept: " .. tostring(fn))
+            end
+        end
+    end
+end
+
+
 -- V65: LUXURY OVERHEAD MENU; V59 WORKERS AND V64 LOADER PRESERVED
 -- V60: PLAYER CONTROLS CHROME REFINEMENT (V59 FUNCTIONALITY PRESERVED)
 -- V59: PLAYER CONTROL CARDS + BILLBOARD LABELS + SAVED PER-USER TARGETS
