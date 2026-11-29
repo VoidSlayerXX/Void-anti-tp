@@ -10711,6 +10711,178 @@ do
     end
 end
 
+
+-- ANTI RAGDOLL V50: YIELD TO ACTIVE ANTI-GRAB / COUNTER TP
+-- An independently observed AntiRagdoll classroom trip previously owned the
+-- shared teleport and its recovery/grace flags could suppress both other
+-- defenses. When either defense is enabled, AntiRagdoll remains available
+-- for local GettingUp but never starts, queues, or corrects its self-classroom
+-- trip. Real incoming carries and outgoing CounterTP handoffs always win.
+-- No changes to AntiGrab, CounterTP, GUI, whitelist, V1 or other modules.
+do
+    local first = [==[-- ANTI RAGDOLL V22 - self-only saved-position teleport and return.]==]
+    local last = [==[-- DEATH TP (SELF ONLY) V4]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if not a or not b then
+        warn("[VOID HUB AntiRagdoll V50] Module not found; keeping V49 behavior")
+    else
+        local part = string.sub(_body, a, b - 1)
+        local edits = {
+            {
+                [====[    local function syncRecoveryOwnership()
+        Gui:SetAttribute("AntiRagdollRecoveryActive",
+            enabled and (inRecovery or classroomTrip ~= nil))
+    end]====],
+                [====[    -- Anti-Grab and Counter TP may be enabled together.
+    -- AntiRagdoll must never claim shared teleport ownership for their hit
+    -- or incoming-grab incident. The ordinary local get-up remains enabled.
+    local function defensePriorityActive()
+        return Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            or Gui:GetAttribute("CounterTPEnabled") == true
+            or Gui:GetAttribute("OutgoingCounterTPActive") == true
+            or Gui:GetAttribute("AntiGrabClassroomPending") == true
+    end
+
+    local function syncRecoveryOwnership()
+        Gui:SetAttribute("AntiRagdollRecoveryActive",
+            enabled and not defensePriorityActive()
+                and (inRecovery or classroomTrip ~= nil))
+    end]====]
+            },
+            {
+                [====[    local function stopReturn()
+        recoveryGeneration += 1
+        if inRecovery and enabled then]====],
+                [====[    local function stopReturn()
+        recoveryGeneration += 1
+        if inRecovery and enabled and not defensePriorityActive() then]====]
+            },
+            {
+                [====[    local function endClassroomTrip(notice)
+        local wasActive = classroomTrip ~= nil
+        classroomTrip = nil
+        Gui:SetAttribute("AntiRagdollClassroomTripActive", false)
+        if wasActive and enabled then]====],
+                [====[    local function endClassroomTrip(notice)
+        local wasActive = classroomTrip ~= nil
+        classroomTrip = nil
+        Gui:SetAttribute("AntiRagdollClassroomTripActive", false)
+        if wasActive and enabled and not defensePriorityActive() then]====]
+            },
+            {
+                [====[    local function startClassroomTrip(c, h, r, currentRevision)
+        if not alive or not enabled]====],
+                [====[    local function startClassroomTrip(c, h, r, currentRevision)
+        if defensePriorityActive() then return false end
+        if not alive or not enabled]====]
+            },
+            {
+                [====[    local function requestClassroomRecovery(c, h, r, rev, reason)
+        if not enabled or not alive]====],
+                [====[    local function requestClassroomRecovery(c, h, r, rev, reason)
+        if defensePriorityActive() then
+            pendingTrip = nil
+            return false
+        end
+        if not enabled or not alive]====]
+            },
+            {
+                [====[    local function processClassroomTrip()
+        local trip = classroomTrip
+        if not trip then return end
+        local c, h, r = trip.character, trip.humanoid, trip.root]====],
+                [====[    local function processClassroomTrip()
+        local trip = classroomTrip
+        if not trip then return end
+        local c, h, r = trip.character, trip.humanoid, trip.root
+        if defensePriorityActive() then
+            -- A toggle changed during an existing self-trip. Recover ONLY
+            -- when already visibly at Classroom and we still own the trip.
+            -- Never snap the user's normally walking/fighting position.
+            if c == Player.Character and c and c.Parent and r and r.Parent
+                and trip.saved and SharedTeleportOwner == "AntiRagdoll"
+                and (r.Position - CLASSROOM_POS).Magnitude < 45
+                and (trip.saved.Position - CLASSROOM_POS).Magnitude > 55 then
+                pcall(function() c:PivotTo(trip.saved) end)
+            end
+            endClassroomTrip(nil)
+            return
+        end]====]
+            },
+            {
+                [====[    local function forceReturn()
+        if classroomTrip ~= nil then return end]====],
+                [====[    local function forceReturn()
+        if defensePriorityActive() then
+            if inRecovery then stopReturn() end
+            return -- no correction PivotTo during another defense
+        end
+        if classroomTrip ~= nil then return end]====]
+            },
+            {
+                [====[    local function recover(c, h, r, currentRevision)
+        if classroomTrip ~= nil then return end
+        if not c or not h or not r or not r.Parent then return end]====],
+                [====[    local function recover(c, h, r, currentRevision)
+        if classroomTrip ~= nil then return end
+        if not c or not h or not r or not r.Parent then return end
+        -- Still perform local GettingUp for independent knockdowns,
+        -- but never clear a verified incoming grab or active Counter TP.
+        if defensePriorityActive()
+            and (Gui:GetAttribute("OutgoingCounterTPActive") == true
+                or Gui:GetAttribute("AntiGrabRecovering") == true
+                or os.clock() < (tonumber(Gui:GetAttribute(
+                    "AntiGrabVerifiedHoldUntil")) or 0)) then
+            return
+        end]====]
+            },
+            {
+                [====[    bindGlobal(RunService.Heartbeat, function(dt)
+        if pendingTrip then]====],
+                [====[    bindGlobal(RunService.Heartbeat, function(dt)
+        if defensePriorityActive() then
+            -- Drop any queued AntiRagdoll trip before it starts after
+            -- AntiGrab or CounterTP finishes its outgoing handoff.
+            pendingTrip = nil
+            if (tonumber(Gui:GetAttribute(
+                    "AntiRagdollRecoveryGraceUntil")) or 0) > 0 then
+                Gui:SetAttribute("AntiRagdollRecoveryGraceUntil", 0)
+            end
+        end
+        if pendingTrip then]====]
+            }
+        }
+        local safe = true
+        for _, edit in ipairs(edits) do
+            local i, j = string.find(part, edit[1], 1, true)
+            if not i or string.find(part, edit[1], j + 1, true) then
+                safe = false
+                warn("[VOID HUB AntiRagdoll V50] Source mismatch; original kept")
+                break
+            end
+        end
+        if safe then
+            for _, edit in ipairs(edits) do
+                local i, j = string.find(part, edit[1], 1, true)
+                part = string.sub(part, 1, i - 1) .. edit[2]
+                    .. string.sub(part, j + 1)
+            end
+            local candidate = string.sub(_body, 1, a - 1)
+                .. part .. string.sub(_body, b)
+            local ok, compiledOrError = pcall(loadstring, candidate)
+            if ok and type(compiledOrError) == "function" then
+                _body = candidate
+                print("[VOID HUB AntiRagdoll V50] Local get-up kept; "
+                    .. "AntiGrab/CounterTP own teleport and incoming grab")
+            else
+                warn("[VOID HUB AntiRagdoll V50] Compile failed; V49 preserved: "
+                    .. tostring(compiledOrError))
+            end
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
