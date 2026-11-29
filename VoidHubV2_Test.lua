@@ -10220,6 +10220,59 @@ end)
     end
 end
 
+-- COUNTER TP V38: YIELD TO CONFIRMED INCOMING GRAB
+-- The V205 observer sets AntiGrabIndependentCarryUntil ONLY when a
+-- different verified carrier physically grabs the local avatar.
+-- Pending hits wait for that brief release window; no CT damage detection,
+-- carry-event order, return logic, target selection or whitelist changed.
+do
+    local beginMark = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local endMark = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, beginMark, 1, true)
+    local b = a and string.find(_body, endMark, a + #beginMark, true)
+    if a and b then
+        local ct = string.sub(_body, a, b - 1)
+        local edits = {
+            { [====[                            or os.clock() < SharedTeleportCooldownUntil
+                            or isManualGrabWindow() or DeathTPIsEscaping) do]====],
+              [====[                            or os.clock() < SharedTeleportCooldownUntil
+                            or os.clock() < (tonumber(Gui:GetAttribute(
+                                "AntiGrabIndependentCarryUntil")) or -math.huge)
+                            or isManualGrabWindow() or DeathTPIsEscaping) do]====] },
+            { [====[                        and os.clock() >= SharedTeleportCooldownUntil
+                        and not isManualGrabWindow() and not DeathTPIsEscaping then]====],
+              [====[                        and os.clock() >= SharedTeleportCooldownUntil
+                        and os.clock() >= (tonumber(Gui:GetAttribute(
+                            "AntiGrabIndependentCarryUntil")) or -math.huge)
+                        and not isManualGrabWindow() and not DeathTPIsEscaping then]====] }
+        }
+        local valid = true
+        for _, edit in ipairs(edits) do
+            local x, y = string.find(ct, edit[1], 1, true)
+            if not x or string.find(ct, edit[1], y + 1, true) then
+                valid = false
+                warn("[VOID HUB Counter TP V38] Source changed; "
+                    .. "original CT queue retained: "
+                    .. string.sub(edit[1], 1, 80))
+                break
+            end
+        end
+        if valid then
+            for _, edit in ipairs(edits) do
+                local x, y = string.find(ct, edit[1], 1, true)
+                ct = string.sub(ct, 1, x - 1)
+                    .. edit[2] .. string.sub(ct, y + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ct .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V38] Confirmed incoming grab "
+                .. "gets a short safe release window; hits remain queued")
+        end
+    else
+        warn("[VOID HUB Counter TP V38] Module missing; V37 preserved")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
