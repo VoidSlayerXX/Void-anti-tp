@@ -8451,6 +8451,97 @@ do
     end
 end
 
+-- COUNTER TP V29: SINGLE HIT SINGLE CLASSROOM HANDOFF
+-- Only the Counter TP module is changed. One actual damage impact
+-- gets at most one targeted Carry -> Classroom Event -> StopCarry.
+-- Do not fire a classroom event without observing a real target
+-- carry link: the server may otherwise teleport the local player.
+-- Keep 13 studs, V28 attacker evidence, 0.01s retries, AntiGrab /
+-- Forcefield shared ownership and exactly one after-release return.
+-- Never pin the local avatar or re-send a classroom request.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local section = string.sub(_body, a, b - 1)
+        local edits = {
+        { [====[            local enqueueEntries = simultaneousTargets
+                or {{player = target, character = target.Character}}]====], [====[            -- V29: One damage impact must produce exactly ONE target
+            -- handoff. V18's multi-target list produced 2nd/3rd classroom
+            -- teleports from a single punch in crowded fights.
+            local enqueueEntries = {{player = target, character = target.Character}}]====] },
+        { [====[            local actualDamage = (damage or 0) > 0.01]====], [====[            local actualDamage = (damage or 0) > 0.01
+            -- Animation/state changes alone are not independent hits.
+            -- Only a genuine HP-loss event and its bounded retries can
+            -- enqueue a Counter TP; this removes outgoing-carry echoes.
+            if not actualDamage and not retry then return end]====] },
+        { [====[            if retry and (not impactContext or now - impactContext.at > 0.20) then]====], [====[            if retry and (not impactContext or impactContext.completed
+                or now - impactContext.at > 0.20) then]====] },
+        { [====[                    queuedForThisImpact[candidate.UserId] = true]====], [====[                    queuedForThisImpact[candidate.UserId] = true
+                    -- Close this damage event as soon as one target has
+                    -- been queued. Its 10ms retries must not add more.
+                    if impactContext then impactContext.completed = true end]====] },
+        { [====[            -- Single CarryRequest: retain server registration time.
+            task.wait(0.050)
+            if alive and enabled and revision == generation]====], [====[            -- Single CarryRequest: give the server one brief opportunity
+            -- to establish a real target link before the classroom event.
+            -- Without it, EventTeleportEvent may move OUR character.
+            task.wait(0.050)
+            local verifiedCarry = targetStillLinked()
+            if not verifiedCarry then
+                task.wait(0.035)
+                verifiedCarry = targetStillLinked()
+            end
+            if not verifiedCarry then
+                f9HitTracker("V29_CARRY_UNCONFIRMED", target,
+                    "skipped classroom event to protect local avatar")
+            end
+            if verifiedCarry
+                and alive and enabled and revision == generation]====] },
+        { [====[                or returnNow - classroomFirstSeenAt < 0.012]====], [====[                or returnNow - classroomFirstSeenAt < 0.006]====] },
+        { [====[        earliestReturnAt = os.clock() + 0.015
+        -- One quick post-release check plus the existing Heartbeat
+        -- observer. No extra server request and no position pin.
+        task.delay(0.018, returnSelfAfterRelease)]====], [====[        earliestReturnAt = os.clock() + 0.006
+        -- Immediate post-StopCarry check. Heartbeat handles late server
+        -- echoes once target weld/link is released; no second server TP.
+        task.defer(returnSelfAfterRelease)
+        if didEvent then
+            -- Reserve our ONE remote owner very briefly while its server
+            -- result lands, so a queued later hit cannot steal this return.
+            task.wait(0.075)
+            returnSelfAfterRelease()
+        end]====] }
+        }
+        local compatible = true
+        for _, entry in ipairs(edits) do
+            local x, y = string.find(section, entry[1], 1, true)
+            if not x or string.find(section, entry[1], y + 1, true) then
+                compatible = false
+                warn("[VOID HUB Counter TP V29] Expected source changed: "
+                    .. string.sub(entry[1], 1, 90))
+                break
+            end
+        end
+        if compatible then
+            for _, entry in ipairs(edits) do
+                local x, y = string.find(section, entry[1], 1, true)
+                section = string.sub(section, 1, x - 1)
+                    .. entry[2] .. string.sub(section, y + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. section .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V29] one impact = one confirmed carry/event/stop")
+        else
+            warn("[VOID HUB Counter TP V29] Previous Counter TP kept unchanged")
+        end
+    else
+        warn("[VOID HUB Counter TP V29] Counter module not found; previous build kept")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
