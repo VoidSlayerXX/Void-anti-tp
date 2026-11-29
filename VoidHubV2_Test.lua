@@ -12538,6 +12538,135 @@ do
 end
 
 
+-- V79: ANTI-GRAB FASTER VERIFIED REACTIONS (V2 ONLY)
+-- V69 already runs its independent carrier observer every Heartbeat, so
+-- reducing a nominal timer further cannot beat the engine's frame rate.
+-- Observe real local immobilization state changes as events to recheck a
+-- REAL carrier sooner. Do not turn combat punches into grab evidence.
+-- The independent carrier check, existing owner locks, verified StopCarry
+-- throttle, whitelist, V49 serial and CounterTP handoff remain unchanged.
+do
+    local beginMark = [==[-- V44: independently confirm real incoming carries without confusing hits.]==]
+    local endMark = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    local a = string.find(_body, beginMark, 1, true)
+    local b = a and string.find(_body, endMark, a + #beginMark, true)
+
+    local function uniqueChange(text, fromText, toText)
+        local i, j = string.find(text, fromText, 1, true)
+        if not i or string.find(text, fromText, j + 1, true) then
+            return nil
+        end
+        return string.sub(text, 1, i - 1) .. toText .. string.sub(text, j + 1)
+    end
+
+    if not a or not b then
+        warn("[VOID HUB AntiGrab V79] Observer unavailable; V69 retained")
+    else
+        local part = string.sub(_body, a, b-1)
+        local valid = true
+        -- The explicit CarryStarted hint + real Physics state counts as
+        -- incoming-grab evidence even when WalkSpeed was NOT set to zero.
+        -- With no verified external carrier/hint this does nothing.
+        local oldState = [====[            or (h:GetState() == Enum.HumanoidStateType.Physics
+                and h.WalkSpeed < 0.5)]====]
+        local newState = [====[            or (h:GetState() == Enum.HumanoidStateType.Physics
+                and (h.WalkSpeed < 0.5 or hinted ~= nil))]====]
+        local modified = uniqueChange(part, oldState, newState)
+        if not modified then valid = false
+        else part = modified end
+
+        local oldAnchor = [====[    local carryStarted = rs:FindFirstChild("CarryStarted")]====]
+        local watcher = [====[    -- V79: Fast signals complement the single Heartbeat fallback.
+    -- All callbacks coalesce and still call update(): the same verified
+    -- linked-carrier/hinted-carrier rules remain mandatory. No remote
+    -- requests or extra teleports are fired directly from these signals.
+    local v79 = {revision = 0, connections = {}, scheduled = false}
+    local function disconnectV79Signals()
+        for _, connection in ipairs(v79.connections) do
+            pcall(function() connection:Disconnect() end)
+        end
+        table.clear(v79.connections)
+    end
+    local function queueV79Check(reason)
+        if v79.scheduled or not Gui.Parent then return end
+        v79.scheduled = true
+        task.defer(function()
+            v79.scheduled = false
+            if Gui.Parent then update("fast:" .. tostring(reason)) end
+        end)
+    end
+    local function attachV79Signals(character)
+        v79.revision += 1
+        local revision = v79.revision
+        disconnectV79Signals()
+        if not character then return end
+        task.spawn(function()
+            local h = character:FindFirstChildOfClass("Humanoid")
+                or character:WaitForChild("Humanoid", 5)
+            local root = character:FindFirstChild("HumanoidRootPart")
+                or character:WaitForChild("HumanoidRootPart", 5)
+            if not h or not root or me.Character ~= character
+                or not Gui.Parent or revision ~= v79.revision then return end
+            local function fast(reason)
+                if revision == v79.revision and active() then
+                    queueV79Check(reason)
+                end
+            end
+            v79.connections[#v79.connections+1] =
+                h:GetPropertyChangedSignal("PlatformStand"):Connect(
+                    function() fast("platform") end)
+            v79.connections[#v79.connections+1] =
+                h:GetPropertyChangedSignal("Sit"):Connect(
+                    function() fast("sit") end)
+            v79.connections[#v79.connections+1] =
+                h.StateChanged:Connect(function()
+                    fast("state")
+                end)
+            v79.connections[#v79.connections+1] =
+                root:GetPropertyChangedSignal("Anchored"):Connect(
+                    function() fast("anchor") end)
+            fast("respawn")
+        end)
+    end
+    bindGlobal(me.CharacterAdded, attachV79Signals)
+    attachV79Signals(me.Character)
+    Gui.Destroying:Connect(function()
+        v79.revision += 1
+        disconnectV79Signals()
+    end)
+
+    local carryStarted = rs:FindFirstChild("CarryStarted")]====]
+        if valid then
+            modified = uniqueChange(part, oldAnchor, watcher)
+            if modified then part = modified
+            else valid = false end
+        end
+        local safe = valid
+            and string.find(part, "queueV79Check", 1, true)
+            and string.find(part, "linkedCarrier(root, now)", 1, true)
+            and string.find(part, "now - st.lastServer >= 0.050", 1, true)
+            and string.find(part, "Gui:GetAttribute(\"OutgoingCounterTPActive\") ~= true", 1, true)
+            and string.find(part, "AntiGrabV49VerifiedSerial", 1, true)
+        if safe then
+            local candidate = string.sub(_body, 1, a-1)
+                .. part .. string.sub(_body, b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB AntiGrab V79] Event-driven verified-grab "
+                    .. "checks active, V69 server rate guard preserved")
+            else
+                warn("[VOID HUB AntiGrab V79] Compile preflight failed, "
+                    .. "V69 retained: " .. tostring(compiled))
+            end
+        else
+            warn("[VOID HUB AntiGrab V79] Source signature mismatch; "
+                .. "V69 observer preserved unchanged")
+        end
+    end
+end
+
+
 -- V74: USE M TO CLOSE OVERHEAD PLAYER MENU
 -- Existing keyboard E opens, K Freeze, B Gymban, V VOID.
 -- Close with M when menu is visible; no click required, no combat changes.
@@ -13669,7 +13798,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V78 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V79 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -13707,5 +13836,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V78] Current GitHub build started successfully.")
+print("[VOID HUB V79] Current GitHub build started successfully.")
 return _runtimeResult
