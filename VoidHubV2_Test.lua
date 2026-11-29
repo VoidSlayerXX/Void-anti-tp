@@ -9243,6 +9243,91 @@ do
     end
 end
 
+-- COUNTER TP V33: SHORTEN THE ACTUAL QUEUE WAIT
+-- Source diagnosis: Carry/Event/Stop is a short serial handoff; the visible
+-- multi-second lag occurs while waiting for Forcefield's shared remote.
+-- Forcefield's 100ms priority window is too short during dense contact.
+-- Extend pending REAL hits' priority window, keep anti-grab precedence,
+-- and never cancel an in-flight carry/teleport or overlap remote actions.
+-- The hit queue still expires; stale hit markers cannot block Forcefield.
+do
+    local ctBegin = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local ctEnd = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, ctBegin, 1, true)
+    local b = a and string.find(_body, ctEnd, a + #ctBegin, true)
+    if a and b then
+        local ct = string.sub(_body, a, b - 1)
+        -- The V32 queue worker refreshes an on-hit reservation ONLY while
+        -- it has a real, nonexpired impact queued and no AntiGrab owner.
+        local old = [==[                        if arbitrationNow - item.at <= 0.65]==]
+        local newer = [==[                        if arbitrationNow - item.at <= 1.80]==]
+        local i, j = string.find(ct, old, 1, true)
+        if i and not string.find(ct, old, j + 1, true) then
+            ct = string.sub(ct, 1, i - 1)
+                .. newer .. string.sub(ct, j + 1)
+            -- Explain any remaining delay in F9 without spamming each frame.
+            local waiting = [==[                        task.wait(0.010) -- one available scheduler interval]==]
+            local traced = [==[                        if arbitrationNow - item.at >= 0.35
+                            and arbitrationNow - (item.v33LastTrace or -math.huge)
+                                >= 0.35 then
+                            item.v33LastTrace = arbitrationNow
+                            f9HitTracker("V33_WAITING_OWNER", item.target,
+                                ("wait=%.2fs owner=%s pendingGrab=%s"):format(
+                                    arbitrationNow - item.at,
+                                    tostring(SharedTeleportOwner),
+                                    tostring(Gui:GetAttribute(
+                                        "AntiGrabClassroomPending"))))
+                        end
+                        task.wait(0.010) -- one available scheduler interval]==]
+            local x, y = string.find(ct, waiting, 1, true)
+            if x and not string.find(ct, waiting, y + 1, true) then
+                ct = string.sub(ct, 1, x - 1)
+                    .. traced .. string.sub(ct, y + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ct .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V33] Fresh-hit reservation 1.80s")
+        else
+            warn("[VOID HUB Counter TP V33] V32 worker marker unavailable; retained")
+        end
+    else
+        warn("[VOID HUB Counter TP V33] Counter module unavailable")
+    end
+end
+
+-- Forcefield must yield BETWEEN requests to a freshly detected hit, even
+-- when it is surrounded by many contacts and otherwise starts a new carry
+-- as soon as its previous StopCarry returns.
+do
+    local first = [==[-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return.]==]
+    local last = [==[-- V2 only: Counter TP uses the working Anti-Grab targeted classroom]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ff = string.sub(_body, a, b - 1)
+        local old = [==["CounterTPHitQueuedAt")) or -math.huge) < 0.100]==]
+        local replacement = [==["CounterTPHitQueuedAt")) or -math.huge) < 1.250]==]
+        local count, pos = 0, 1
+        while true do
+            local i, j = string.find(ff, old, pos, true)
+            if not i then break end
+            count += 1
+            pos = j + 1
+        end
+        if count == 3 then
+            ff = string.gsub(ff, old:gsub("([^%w])", "%%%1"), replacement)
+            _body = string.sub(_body, 1, a - 1)
+                .. ff .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V33] Forcefield yields 1.25s to fresh hits")
+        else
+            warn("[VOID HUB Counter TP V33] Forcefield arbitration source changed: "
+                .. tostring(count) .. " markers; preserving previous logic")
+        end
+    else
+        warn("[VOID HUB Counter TP V33] Forcefield section not found")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
