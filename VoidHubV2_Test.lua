@@ -10651,6 +10651,11 @@ do
         if not verifiedId or os.clock() >= verifiedUntil + 0.40 then
             return
         end
+        -- No second/third Classroom event for one verified grab.
+        local serial = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedGrabSerial")) or 0
+        if serial > 0 and tonumber(Gui:GetAttribute(
+            "AntiGrabV48LastSentSerial")) == serial then return end
 ]====]
             },
             {
@@ -10748,11 +10753,60 @@ do
                         .. target.Name .. " VERIFIED_OUTBOUND=true")
                     ev:FireServer()
                     didEvent = true
+                    Gui:SetAttribute("AntiGrabV48LastSentSerial",
+                        tonumber(Gui:GetAttribute(
+                            "AntiGrabVerifiedGrabSerial")) or 0)
                 else
                     warn("[VOID HUB AntiGrab V48] Unsafe handoff rejected "
                         .. "before Classroom event for " .. target.Name)
                 end]====]
-            }
+            },
+            {
+                [====[    local function onIncomingCarryEvent(eventName, ...)
+]====],
+                [====[    -- V48: V44 may release a verified grab before the regular
+    -- CarryStarted/PlatformStand handlers can queue the grabber.
+    bindGlobal(Gui:GetAttributeChangedSignal(
+        "AntiGrabVerifiedGrabSerial"), function()
+        if not alive or not enabled then return end
+        local id = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedCarrierUserId"))
+        local validUntil = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedHoldUntil")) or 0
+        if not id or os.clock() > validUntil then return end
+        local attacker = Players:GetPlayerByUserId(id)
+        local c, h, root = getParts()
+        if attacker and c == currentCharacter and root then
+            queueClassroomCounter(c, root, "verified", attacker)
+        end
+    end)
+    local function onIncomingCarryEvent(eventName, ...)
+]====]
+            },
+            {
+                [====[        if carrier then
+            st.pendingPlayer = carrier]====],
+                [====[        if not carrier then
+            st.v48LastCarrier = nil
+        end
+        if carrier then
+            st.pendingPlayer = carrier]====]
+            },
+            {
+                [====[            Gui:SetAttribute("AntiGrabVerifiedCarrierUserId",
+                carrier.UserId)
+            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)]====],
+                [====[            Gui:SetAttribute("AntiGrabVerifiedCarrierUserId",
+                carrier.UserId)
+            -- Signal one incident edge, not every observed Heartbeat.
+            if st.v48LastCarrier ~= carrier
+                and now - (st.v48LastSerialAt or -math.huge) >= 0.28 then
+                st.v48Serial = (st.v48Serial or 0) + 1
+                st.v48LastSerialAt = now
+                Gui:SetAttribute("AntiGrabVerifiedGrabSerial", st.v48Serial)
+            end
+            st.v48LastCarrier = carrier
+            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)]====]
         }
         local ctEdits = {
             {
