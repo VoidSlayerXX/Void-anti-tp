@@ -12667,6 +12667,10 @@ do
 end
 
 
+-- V82: STRONGER AUTOMATIC CLIENT ANTI-LAG (V2; V80 UPGRADE)
+-- Detect floods sooner, coalesce unverified request popups, and trim
+-- optional effects only on verified spammer avatars. This cannot block
+-- server replication or the server's own freeze/carry computation.
 -- V80: AUTOMATIC INCOMING REQUEST SPAM ANTI-LAG (V2, NO BUTTON)
 -- This is client-side mitigation, not a server remote/network firewall.
 -- Coalesce spammed *request GUI* processing when not physically held;
@@ -12699,7 +12703,10 @@ do
                         or (hum.Sit and not hum.SeatPart)
                         or hum:GetState() == Enum.HumanoidStateType.Physics
                         or hum:GetState() == Enum.HumanoidStateType.Ragdoll)
-                if not actualLock and now - v80LastProcessedInvite < 0.06 then
+                local severity = tonumber(Gui:GetAttribute(
+                    "V82AntiLagLevel")) or 1
+                local minGap = severity >= 2 and 0.15 or 0.09
+                if not actualLock and now - v80LastProcessedInvite < minGap then
                     return
                 end
             end
@@ -12747,11 +12754,13 @@ task.defer(function()
     local cosmeticMuted = setmetatable({}, {__mode = "k"})
     local recentlyScanned = {}
     local pendingScan = {}
+    local scanWindowAt, scansThisWindow = 0, 0
     local overallSince, overallCount = os.clock(), 0
     local burstUntil, lastAttributeUpdate, nextRestore = 0, 0, 0
     local alive = true
-    local MAX_MUTED = 180
+    local MAX_MUTED = 280
     local mutedCount = 0
+    local overloadLevel = 0
 
     local function fromValue(value)
         if typeof(value) == "Instance" then
@@ -12788,10 +12797,10 @@ task.defer(function()
             return true
         end
         if Gui:GetAttribute("OutgoingCounterTPActive") == true
-            and Gui:GetAttribute("CounterTPOutgoingTargetUserId") == id
+            and tonumber(Gui:GetAttribute("CounterTPOutgoingTargetUserId")) == id
             then return true end
         if Gui:GetAttribute("OutgoingBringActive") == true
-            and Gui:GetAttribute("OutgoingBringTargetUserId") == id
+            and tonumber(Gui:GetAttribute("OutgoingBringTargetUserId")) == id
             then return true end
         for _, prefix in ipairs({
             "FFOutboundUntil_", "InstaOutboundUntil_",
@@ -12815,12 +12824,15 @@ task.defer(function()
             cosmeticMuted[effect] = nil
         end
         mutedCount = 0
+        overloadLevel = 0
         table.clear(recentlyScanned)
+        table.clear(pendingScan)
+        Gui:SetAttribute("V82AntiLagLevel", nil)
     end
 
     local function muteCosmeticBurst(player, now)
         if not player or player == localPlayer then return end
-        if now - (recentlyScanned[player.UserId] or -math.huge) < 0.9
+        if now - (recentlyScanned[player.UserId] or -math.huge) < 0.65
             then return end
         recentlyScanned[player.UserId] = now
         if mutedCount >= MAX_MUTED then return end
@@ -12831,34 +12843,46 @@ task.defer(function()
         local scanned, muted = 0, 0
         for _, desc in ipairs(character:GetDescendants()) do
             scanned += 1
-            if scanned > 350 or mutedCount >= MAX_MUTED
-                or muted >= 60 then break end
+            if scanned > 500 or mutedCount >= MAX_MUTED
+                or muted >= 90 then break end
             local cosmetic = desc:IsA("ParticleEmitter")
                 or desc:IsA("Trail") or desc:IsA("Beam")
                 or desc:IsA("Smoke") or desc:IsA("Fire")
                 or desc:IsA("Sparkles")
+                or desc:IsA("PointLight")
+                or desc:IsA("SpotLight")
+                or desc:IsA("SurfaceLight")
             if cosmetic and cosmeticMuted[desc] == nil
                 and desc.Enabled then
                 cosmeticMuted[desc] = true
-                desc.Enabled = false
+                pcall(function()
+                    desc.Enabled = false
+                    if desc:IsA("ParticleEmitter") then desc:Clear() end
+                end)
                 muted += 1
                 mutedCount += 1
             end
         end
     end
 
-    local function markBurst(now, player)
-        burstUntil = math.max(burstUntil, now + 2.5)
-        if now - lastAttributeUpdate >= 0.30 then
+    local function markBurst(now, player, severity)
+        overloadLevel = math.max(overloadLevel, severity or 1)
+        burstUntil = math.max(burstUntil, now + 3.0)
+        if now - lastAttributeUpdate >= 0.15 then
             lastAttributeUpdate = now
             Gui:SetAttribute("V80AntiLagBurstUntil", burstUntil)
+            Gui:SetAttribute("V82AntiLagLevel", overloadLevel)
         end
         if player then
             local id = player.UserId
-            -- Flood events can arrive far faster than task.defer runs.
-            -- Queue at most one scan per player per 0.9s.
-            if not pendingScan[id]
-                and now - (recentlyScanned[id] or -math.huge) >= 0.9 then
+            -- Rate-limit deferred expensive descendant scans globally
+            -- AND per offender. Never create a task for every packet.
+            if now - scanWindowAt >= 0.45 then
+                scanWindowAt, scansThisWindow = now, 0
+            end
+            if scansThisWindow < 5 and not pendingScan[id]
+                and now - (recentlyScanned[id] or -math.huge) >= 0.65 then
+                scansThisWindow += 1
                 pendingScan[id] = true
                 task.defer(function()
                     if alive and Gui.Parent then
@@ -12878,25 +12902,25 @@ task.defer(function()
         -- echoes from unrelated players' incoming spam.
         if sender and ownOutgoing(sender, now) then return end
         if not sender and kind ~= "invite" then return end
-        if now - overallSince >= 1 then
+        if now - overallSince >= 0.8 then
             overallSince, overallCount = now, 0
         end
         overallCount += 1
         if sender then
             local id = sender.UserId
             local bucket = seen[id]
-            if not bucket or now - bucket.since >= 1 then
+            if not bucket or now - bucket.since >= 0.8 then
                 bucket = {since = now, count = 0}
                 seen[id] = bucket
             end
             bucket.count += 1
-            if bucket.count >= 14 then
-                markBurst(now, sender)
+            if bucket.count >= 8 then
+                markBurst(now, sender, bucket.count >= 20 and 2 or 1)
                 return
             end
         end
-        if kind == "invite" and overallCount >= 32 then
-            markBurst(now, sender)
+        if kind == "invite" and overallCount >= 24 then
+            markBurst(now, sender, overallCount >= 48 and 2 or 1)
         end
     end
 
@@ -12929,7 +12953,7 @@ task.defer(function()
         alive = false
         restore()
     end)
-    print("[VOID HUB AntiLag V80] Automatic spam guard ready "
+    print("[VOID HUB AntiLag V82] Adaptive spam guard ready "
         .. "(no button; outgoing Freeze unchanged)")
 end)
 
@@ -12939,7 +12963,7 @@ end)
         local ok, compiled = pcall(loadstring, candidate)
         if ok and type(compiled) == "function" then
             _body = candidate
-            print("[VOID HUB AntiLag V80] Incoming flood monitor "
+            print("[VOID HUB AntiLag V82] Adaptive flood monitor "
                 .. "installed; no GUI controls added")
         else
             warn("[VOID HUB AntiLag V80] Runtime preflight failed; "
@@ -14242,7 +14266,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V81 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V82 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -14280,5 +14304,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V81] Current GitHub build started successfully.")
+print("[VOID HUB V82] Current GitHub build started successfully.")
 return _runtimeResult
