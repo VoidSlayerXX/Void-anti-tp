@@ -12237,13 +12237,22 @@ end]====]
         if panel.Visible then task.defer(renderRows) end
     end)
     local elapsed = 0
+    local lastGlobalState = ""
     bindGlobal(RunService.Heartbeat, function(dt)
         if not Gui.Parent or shuttingDown then return end
         elapsed += math.min(tonumber(dt) or 0, 0.2)
         if elapsed < 0.85 then return end
         elapsed = 0
         refreshBillboards()
-        if panel.Visible and not shade.Visible then renderRows() end
+        -- Don't reconstruct 50 Roblox GUI rows every 0.85 seconds.
+        -- Rebuild only when one of the shared loops changes state;
+        -- searches, saves and player joins already trigger a refresh.
+        local activeState = tostring(freezeRunning()) .. ":" .. tostring(gymRunning())
+        if panel.Visible and not shade.Visible
+            and lastGlobalState ~= activeState then
+            lastGlobalState = activeState
+            renderRows()
+        end
     end)
     Gui.Destroying:Connect(function()
         for _, gui in pairs(billboards) do
