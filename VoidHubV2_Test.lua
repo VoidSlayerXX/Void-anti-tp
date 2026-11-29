@@ -13379,11 +13379,10 @@ do
         -- Current native walking remains unchanged, but only horizontal
         -- TP displacement is applied. Preserve root rotation, gravity
         -- and jumping velocity exactly as in V1.
-        local nativeVelocity = root.AssemblyLinearVelocity
-        local nativeAlong = math.max(0,
-            Vector3.new(nativeVelocity.X, 0, nativeVelocity.Z):Dot(unit))
-        local teleportSpeed = math.max(0, speed - nativeAlong)
-        local distance = math.min(20, teleportSpeed * elapsed)
+        -- V1's setting is EXTRA teleport displacement on top of
+        -- unchanged normal walking. Never cancel TP steps just because
+        -- another system already has high horizontal velocity.
+        local distance = math.min(20, speed * elapsed)
         if distance < 0.10 then return end
         root.CFrame = root.CFrame + unit * distance]====]
             }
