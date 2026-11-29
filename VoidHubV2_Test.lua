@@ -7870,6 +7870,8 @@ do
                 local liveTargets = {}
                 for pass = 1, 3 do
                 table.clear(liveTargets)
+                -- Each pass must count arrivals from zero, not cumulate.
+                observedNear = 0
                 for _, other in ipairs(Players:GetPlayers()) do
                     -- Never stop the live roster at the old fixed 50 cap.
                     if other ~= Player and other.Parent == Players
@@ -7884,9 +7886,12 @@ do
                     if rev ~= activeRevision or not sendingAll
                         or not Gui.Parent then break end
                     local theirChar = other.Character
+                    local theirHum = theirChar
+                        and theirChar:FindFirstChildOfClass("Humanoid")
                     local theirRoot = theirChar
                         and theirChar:FindFirstChild("HumanoidRootPart")
-                    local nearAnchor = theirRoot
+                    local nearAnchor = theirRoot and theirHum
+                        and theirHum.Health > 0
                         and (theirRoot.Position - fixedOrigin.Position).Magnitude <= 18
                     if not nearAnchor then
                         -- A short respawn grace avoids permanently losing
