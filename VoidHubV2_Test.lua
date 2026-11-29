@@ -10712,20 +10712,20 @@ do
 end
 
 
--- ANTI RAGDOLL V50: YIELD TO ACTIVE ANTI-GRAB / COUNTER TP
--- An independently observed AntiRagdoll classroom trip previously owned the
--- shared teleport and its recovery/grace flags could suppress both other
--- defenses. When either defense is enabled, AntiRagdoll remains available
--- for local GettingUp but never starts, queues, or corrects its self-classroom
--- trip. Real incoming carries and outgoing CounterTP handoffs always win.
--- No changes to AntiGrab, CounterTP, GUI, whitelist, V1 or other modules.
+-- ANTI RAGDOLL V51: REACTIVE KNOCKDOWN RECOVERY + INCIDENT-ONLY COEXISTENCE
+-- V50 was too broad: merely enabling AntiGrab or CounterTP disabled all
+-- AntiRagdoll self-trips, including independent ragdolls and eight-hit recovery.
+-- Permit normal self-only trips again when no verified grab or active CounterTP
+-- handoff exists; keep local GettingUp responsive. Do not publish persistent
+-- AntiRagdoll grace/ownership flags that suppress either enabled defense.
+-- All other modules, GUI, whitelist, and V1 stay exactly as before.
 do
     local first = [==[-- ANTI RAGDOLL V22 - self-only saved-position teleport and return.]==]
     local last = [==[-- DEATH TP (SELF ONLY) V4]==]
     local a = string.find(_body, first, 1, true)
     local b = a and string.find(_body, last, a + #first, true)
     if not a or not b then
-        warn("[VOID HUB AntiRagdoll V50] Module not found; keeping V49 behavior")
+        warn("[VOID HUB AntiRagdoll V51] Module not found; keeping V49 behavior")
     else
         local part = string.sub(_body, a, b - 1)
         local edits = {
@@ -10734,19 +10734,34 @@ do
         Gui:SetAttribute("AntiRagdollRecoveryActive",
             enabled and (inRecovery or classroomTrip ~= nil))
     end]====],
-                [====[    -- Anti-Grab and Counter TP may be enabled together.
-    -- AntiRagdoll must never claim shared teleport ownership for their hit
-    -- or incoming-grab incident. The ordinary local get-up remains enabled.
-    local function defensePriorityActive()
+                [====[    -- A toggle is not an incident. Only a verified incoming grab, a fresh
+    -- queued CounterTP hit, or another active remote owner can preempt our
+    -- self-only knockdown movement. Passive AntiGrab hints are NOT evidence.
+    local function coexistMode()
         return Gui:GetAttribute("ClassicAntiGrabEnabled") == true
             or Gui:GetAttribute("CounterTPEnabled") == true
+    end
+    local function defensePriorityActive()
+        local now = os.clock()
+        local verifiedHold = Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and now < (tonumber(Gui:GetAttribute(
+                "AntiGrabVerifiedHoldUntil")) or 0)
+        local freshCounterHit = Gui:GetAttribute("CounterTPEnabled") == true
+            and Gui:GetAttribute("CounterTPHitPending") == true
+            and now - (tonumber(Gui:GetAttribute(
+                "CounterTPHitQueuedAt")) or -math.huge) < 0.18
+        return verifiedHold
             or Gui:GetAttribute("OutgoingCounterTPActive") == true
-            or Gui:GetAttribute("AntiGrabClassroomPending") == true
+            or freshCounterHit
+            or (SharedTeleportOwner ~= nil
+                and SharedTeleportOwner ~= "AntiRagdoll")
     end
 
     local function syncRecoveryOwnership()
+        -- A local get-up must never hold AntiGrab/CounterTP's busy flags
+        -- when either of those toggles is enabled.
         Gui:SetAttribute("AntiRagdollRecoveryActive",
-            enabled and not defensePriorityActive()
+            enabled and not coexistMode()
                 and (inRecovery or classroomTrip ~= nil))
     end]====]
             },
@@ -10756,7 +10771,7 @@ do
         if inRecovery and enabled then]====],
                 [====[    local function stopReturn()
         recoveryGeneration += 1
-        if inRecovery and enabled and not defensePriorityActive() then]====]
+        if inRecovery and enabled and not coexistMode() then]====]
             },
             {
                 [====[    local function endClassroomTrip(notice)
@@ -10768,7 +10783,7 @@ do
         local wasActive = classroomTrip ~= nil
         classroomTrip = nil
         Gui:SetAttribute("AntiRagdollClassroomTripActive", false)
-        if wasActive and enabled and not defensePriorityActive() then]====]
+        if wasActive and enabled and not coexistMode() then]====]
             },
             {
                 [====[    local function startClassroomTrip(c, h, r, currentRevision)
@@ -10782,7 +10797,20 @@ do
         if not enabled or not alive]====],
                 [====[    local function requestClassroomRecovery(c, h, r, rev, reason)
         if defensePriorityActive() then
-            pendingTrip = nil
+            -- Do not send us to Classroom during a verified incoming grab.
+            -- For an eighth hit during a CounterTP handoff, queue ONE short
+            -- retry and let CounterTP finish before considering the self trip.
+            local now = os.clock()
+            if reason == "eight hits" and c == Player.Character
+                and h and r and h.Health > 0
+                and now >= (tonumber(Gui:GetAttribute(
+                    "AntiGrabVerifiedHoldUntil")) or 0) then
+                pendingTrip = {
+                    c = c, h = h, r = r, revision = rev, reason = reason,
+                    expires = now + 0.85,
+                }
+                return true
+            end
             return false
         end
         if not enabled or not alive]====]
@@ -10827,24 +10855,17 @@ do
                 [====[    local function recover(c, h, r, currentRevision)
         if classroomTrip ~= nil then return end
         if not c or not h or not r or not r.Parent then return end
-        -- Still perform local GettingUp for independent knockdowns,
-        -- but never clear a verified incoming grab or active Counter TP.
-        if defensePriorityActive()
-            and (Gui:GetAttribute("OutgoingCounterTPActive") == true
-                or Gui:GetAttribute("AntiGrabRecovering") == true
-                or os.clock() < (tonumber(Gui:GetAttribute(
-                    "AntiGrabVerifiedHoldUntil")) or 0)) then
-            return
-        end]====]
+        -- Restore the original independent local GettingUp check. The
+        -- existing activeGrab() and SharedTeleportOwner checks below
+        -- already protect verified grabs and outgoing carry handoffs.]====]
             },
             {
                 [====[    bindGlobal(RunService.Heartbeat, function(dt)
         if pendingTrip then]====],
                 [====[    bindGlobal(RunService.Heartbeat, function(dt)
-        if defensePriorityActive() then
-            -- Drop any queued AntiRagdoll trip before it starts after
-            -- AntiGrab or CounterTP finishes its outgoing handoff.
-            pendingTrip = nil
+        if coexistMode() then
+            -- Do not leave a recovery-grace flag suppressing another defense
+            -- merely because the player recovered from a solo knockdown.
             if (tonumber(Gui:GetAttribute(
                     "AntiRagdollRecoveryGraceUntil")) or 0) > 0 then
                 Gui:SetAttribute("AntiRagdollRecoveryGraceUntil", 0)
@@ -10858,7 +10879,7 @@ do
             local i, j = string.find(part, edit[1], 1, true)
             if not i or string.find(part, edit[1], j + 1, true) then
                 safe = false
-                warn("[VOID HUB AntiRagdoll V50] Source mismatch; original kept")
+                warn("[VOID HUB AntiRagdoll V51] Source mismatch; original kept")
                 break
             end
         end
@@ -10873,10 +10894,10 @@ do
             local ok, compiledOrError = pcall(loadstring, candidate)
             if ok and type(compiledOrError) == "function" then
                 _body = candidate
-                print("[VOID HUB AntiRagdoll V50] Local get-up kept; "
+                print("[VOID HUB AntiRagdoll V51] Local get-up kept; "
                     .. "AntiGrab/CounterTP own teleport and incoming grab")
             else
-                warn("[VOID HUB AntiRagdoll V50] Compile failed; V49 preserved: "
+                warn("[VOID HUB AntiRagdoll V51] Compile failed; V49 preserved: "
                     .. tostring(compiledOrError))
             end
         end
