@@ -10213,7 +10213,7 @@ do
     end
 end
 
--- ANTI GRAB V202: INDEPENDENT REAL-INCOMING CARRY RESCUE
+-- ANTI GRAB V203: REGISTER-SAFE INCOMING CARRY RESCUE
 -- V2 only. CounterTP's outgoing echo suppresses AntiGrab's original
 -- PlatformStand / CarryStarted handler, and even cancelIncomingGrab().
 -- A genuine DIFFERENT player may grab us during the outgoing handoff.
@@ -10238,6 +10238,10 @@ do
             and string.find(ag, "local function linkedIncomingCarrier(", 1, true)
             and string.find(ag, "local function releaseMovement(", 1, true) then
             local module = [====[
+    -- V203: Register-safe wrapper. AntiGrab's parent Luau scope is already
+    -- near 200 locals; this callback gets its OWN local register set.
+    -- No new top-level AntiGrab locals are introduced.
+    task.defer(function()
     -- V202: This independent detector is deliberately AFTER AntiGrab's
     -- original callbacks. It can inspect the real local hold even when
     -- isOwnCounterTPWindow() masks the original event and Heartbeat paths.
@@ -10381,13 +10385,14 @@ do
         v202Elapsed = 0
         v202AssistIncomingGrab("Heartbeat")
     end)
+    end) -- V203: isolate V202's local variables in their own function
 
 ]====]
             ag = string.sub(ag, 1, x - 1) .. module
                 .. string.sub(ag, x)
             _body = string.sub(_body, 1, a - 1) .. ag
                 .. string.sub(_body, b)
-            print("[VOID HUB AntiGrab V202] Independently confirmed "
+            print("[VOID HUB AntiGrab V203] Register-safe confirmed "
                 .. "incoming grabs survive CounterTP outgoing window")
         else
             warn("[VOID HUB AntiGrab V202] Source changed; V201 preserved")
