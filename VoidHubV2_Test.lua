@@ -10273,69 +10273,10 @@ do
     end
 end
 
--- ANTI GRAB V206: NO UNSAFE OUTGOING CLASSROOM HANDOFF
--- User observed a wrong-target SELF Classroom teleport from AntiGrab.
--- This game exposes EventTeleportEvent() with no explicit target. Even a
--- client-observed joint cannot prove server carry ownership. For safety,
--- turn OFF ONLY AntiGrab's outgoing attacker Classroom Carry/Event/Stop
--- counter. Keep all existing incoming grab recognition, StopCarry,
--- DeclineRequest, saved-position local recovery and independent V205
--- incoming-grab coordinator. CounterTP's on-hit feature is UNCHANGED.
--- No new locals inside AntiGrab's already full Luau register scope.
-do
-    local first = [==[    -- Anti Grab V181:]==]
-    local last = [==[-- DEFENSE: ANTI TP]==]
-    local a = string.find(_body, first, 1, true)
-    local b = a and string.find(_body, last, a + #first, true)
-    if a and b then
-        local section = string.sub(_body, a, b - 1)
-        local edits = {
-            { [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
-]====],
-              [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
-        -- V206: This untargeted server handoff could teleport OUR avatar.
-        -- Abort before CarryRequest or EventTeleportEvent is sent.
-        -- Incoming grab release is handled elsewhere, even if CounterTP ON.
-        if true then return false end
-]====] },
-            { [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
-]====],
-              [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
-        -- V206: Do not reserve shared remote ownership or queue unsafe
-        -- attacker Classroom handoffs; free the CounterTP hit queue.
-        -- Existing CarryStarted / PlatformStand callbacks still run
-        -- reactToPlatformStand() and the V205 real-grab release observer.
-        if true then return end
-]====] }
-        }
-        local valid = true
-        for _, edit in ipairs(edits) do
-            local x, y = string.find(section, edit[1], 1, true)
-            if not x or string.find(section, edit[1], y + 1, true) then
-                valid = false
-                warn("[VOID HUB AntiGrab V206] Source mismatch; "
-                    .. "no partial changes: "
-                    .. string.sub(edit[1], 1, 88))
-                break
-            end
-        end
-        if valid then
-            for _, edit in ipairs(edits) do
-                local x, y = string.find(section, edit[1], 1, true)
-                section = string.sub(section, 1, x - 1)
-                    .. edit[2] .. string.sub(section, y + 1)
-            end
-            _body = string.sub(_body, 1, a - 1)
-                .. section .. string.sub(_body, b)
-            print("[VOID HUB AntiGrab V206] SAFE: No outgoing "
-                .. "AntiGrab Classroom requests. Local grab defense "
-                .. "and CounterTP remain enabled.")
-        end
-    else
-        warn("[VOID HUB AntiGrab V206] Module boundaries missing; "
-            .. "original preserved")
-    end
-end
+-- ANTI GRAB V207: restore V205 independent Anti-Grab implementation.
+-- V206's unconditional early returns have been removed.
+-- Local self-release and independent carry handling from V205 stay intact.
+-- IMPORTANT: target classroom teleport is server-dependent and may affect caller.
 
 -- COUNTER TP V40: SWITCH TELEPORT REMOTE TO CLASSTELEPORTEVENT
 -- Requested experiment only: every CounterTP EventTeleportEvent request
