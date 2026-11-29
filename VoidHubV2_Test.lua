@@ -11824,6 +11824,10 @@ do
 end
 
 
+-- V70: DISTANCE-AWARE COMPACT OVERHEAD MENU ONLY
+-- Near player -> smaller; farther player -> slightly larger, bounded below
+-- V65's original footprint. PC mouse+E and mobile tap preserved without
+-- floating prompts. No changes to AntiGrab/CounterTP/AntiRagdoll/AutoDecline.
 -- V69: ANTI-GRAB LOCAL FAST CHECKS / EVENT-BOUNDED SERVER RELEASE
 -- Requested 0.0001s nominal AntiGrab checks. All local callbacks are
 -- Heartbeat-/event-limited, so 100 microseconds are not guaranteed.
@@ -12332,8 +12336,10 @@ end]====]
     menu.Name = "VoidHubV65_LuxuryHeadMenu"
     menu.Enabled = false
     menu.Active = true
-    menu.Size = UDim2.fromOffset(352, 326)
-    menu.StudsOffsetWorldSpace = Vector3.new(0, 5.2, 0)
+    -- Dynamic *pixel* scaling: near = compact, far = slightly larger.
+    -- Keep the size bounded rather than allowing perspective growth.
+    menu.Size = UDim2.fromOffset(260, 242)
+    menu.StudsOffsetWorldSpace = Vector3.new(0, 4.4, 0)
     menu.MaxDistance = 175
     menu.AlwaysOnTop = true
     menu.ResetOnSpawn = false
@@ -12343,6 +12349,9 @@ end]====]
     shadow.BackgroundColor3 = Color3.fromRGB(10, 17, 29)
     shadow.BackgroundTransparency = 0.55
     corner(shadow, 18)
+    local shadowScale = Instance.new("UIScale")
+    shadowScale.Scale = 1
+    shadowScale.Parent = shadow
 
     local card = make("Frame", "SilverGlassCard", menu, 0, 0, 352, 326)
     card.BackgroundColor3 = Color3.fromRGB(251, 253, 255)
@@ -12352,6 +12361,38 @@ end]====]
     local cardScale = Instance.new("UIScale")
     cardScale.Scale = 1
     cardScale.Parent = card
+
+    -- V70: screen footprint is always SMALLER than V65's 352x326.
+    -- Close players: PC 68% / touch 79%. At >=80 studs: PC 86% /
+    -- touch 91% (slightly larger at distance, without becoming huge).
+    -- Resizing the BillboardGui and its card/shadow together keeps the
+    -- buttons aligned and their actual clickable region correct.
+    local currentMenuScale = nil
+    local function menuScaleFor(head)
+        local cam = workspace.CurrentCamera
+        local dist = (cam and head and (cam.CFrame.Position - head.Position).Magnitude) or 8
+        local t = math.clamp((dist - 8) / 72, 0, 1)
+        if input.TouchEnabled and not input.KeyboardEnabled then
+            return 0.79 + 0.12 * t
+        end
+        return 0.68 + 0.18 * t
+    end
+
+    local function applyMenuScale(scale, opening)
+        if not opening and currentMenuScale
+            and math.abs(scale - currentMenuScale) < 0.012 then return end
+        currentMenuScale = scale
+        menu.Size = UDim2.fromOffset(
+            math.floor(352 * scale + 0.5),
+            math.floor(326 * scale + 0.5))
+        shadowScale.Scale = scale
+        if opening then
+            cardScale.Scale = scale * 0.94
+            animate(cardScale, { Scale = scale }, 0.20)
+        else
+            animate(cardScale, { Scale = scale }, 0.17)
+        end
+    end
 
     local header = make("Frame", "ObsidianHeader", card, 0, 0, 352, 98)
     header.BackgroundColor3 = ink
@@ -12539,9 +12580,8 @@ end]====]
         menu.Adornee = head
         menu.Enabled = true
         card.BackgroundTransparency = 0.14
-        cardScale.Scale = 0.90
-        animate(cardScale, { Scale = 1 }, 0.23)
-        animate(card, { BackgroundTransparency = 0 }, 0.23)
+        applyMenuScale(menuScaleFor(head), true)
+        animate(card, { BackgroundTransparency = 0 }, 0.20)
         setFeedback("Choose an action for @" .. p.Name)
         setThumbnail(p)
         paint()
@@ -12697,6 +12737,7 @@ end]====]
             return
         end
         if menu.Adornee ~= head then menu.Adornee = head end
+        applyMenuScale(menuScaleFor(head), false)
         paint()
     end)
 
@@ -12708,7 +12749,7 @@ end]====]
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V68] PC mouse target + E (no hint/button); mobile tap; luxury menu kept")
+    print("[VOID HUB V70] Compact distance-aware head menu: mouse+E / mobile tap")
 end)()
 
 ]========]
@@ -12829,7 +12870,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V69 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V70 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -12867,5 +12908,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V69] Current GitHub build started successfully.")
+print("[VOID HUB V70] Current GitHub build started successfully.")
 return _runtimeResult
