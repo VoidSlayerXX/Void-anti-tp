@@ -14290,7 +14290,7 @@ end]====]
             local uiSource = [========[
 
 (function()
-    -- V94: Fixed 45% head profiles. Preserve K/B/P/V/M and black-white GUI.
+    -- V95: Fixed 60% head profiles. Preserve K/B/P/V/M and black-white GUI.
     -- Individual whitelist (V89), target actions and workers preserved.
     -- PC: point to another character and press E. Phone: tap character.
     -- No screen-space player tab or left-click popup is reintroduced.
@@ -14372,8 +14372,8 @@ end]====]
     menu.Name = "VoidHubV65_LuxuryHeadMenu"
     menu.Enabled = false
     menu.Active = true
-    -- Constant 45% size regardless of viewing distance.
-    menu.Size = UDim2.fromOffset(158, 210)
+    -- Constant 60% size regardless of viewing distance.
+    menu.Size = UDim2.fromOffset(211, 280)
     menu.StudsOffsetWorldSpace = Vector3.new(0, 2.0, 0)
     menu.MaxDistance = 160
     menu.AlwaysOnTop = true
@@ -14406,10 +14406,10 @@ end]====]
 
     -- V94: fixed pixel size and hitbox; no distance-responsive scaling.
     local function menuScaleFor(_head)
-        return 0.45
+        return 0.60
     end
     local function applyMenuScale(_scale, _opening)
-        local fixed = 0.45
+        local fixed = 0.60
         menu.Size = UDim2.fromOffset(
             math.floor(352 * fixed + 0.5),
             math.floor(466 * fixed + 0.5))
@@ -14752,7 +14752,7 @@ end]====]
         billboard.Active = true
         billboard.AlwaysOnTop = true
         billboard.MaxDistance = TAG_RANGE
-        billboard.Size = UDim2.fromOffset(95, 29)
+        billboard.Size = UDim2.fromOffset(126, 39)
         billboard.StudsOffsetWorldSpace = Vector3.new(0, 1.15, 0)
         billboard.ResetOnSpawn = false
         billboard.Parent = PlayerGui
@@ -14763,7 +14763,7 @@ end]====]
         bg.Active = true
         bg.BackgroundColor3 = Color3.fromRGB(248, 249, 251)
         local tagScale = Instance.new("UIScale")
-        tagScale.Scale = 0.45
+        tagScale.Scale = 0.60
         tagScale.Parent = bg
         corner(bg, 11)
         stroke(bg, Color3.fromRGB(21, 23, 27), 0.05, 1.6)
@@ -15139,7 +15139,7 @@ end]====]
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V94] Constant 45 percent tags and head menu; actions retained")
+    print("[VOID HUB V95] Constant 60 percent tags and head menu; actions retained")
 end)()
 
 ]========]
@@ -15397,7 +15397,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V94 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V95 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -15435,5 +15435,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V94] Current GitHub build started successfully.")
+print("[VOID HUB V95] Current GitHub build started successfully.")
 return _runtimeResult
