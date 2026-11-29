@@ -10581,8 +10581,10 @@ do
             {
                 [====[        if classroomCounterTemporarilyUnsafe()
             or isForcefieldOutgoingTarget(target)]====],
-                [====[        -- Never start an outbound request while WE are held.
-        if hum and (hum.PlatformStand or hum.Sit or root.Anchored) then
+                [====[        -- Do not mistake the existing INBOUND carry joint for our
+        -- outbound link. Wait until the aggressor releases the victim.
+        if hum and (hum.PlatformStand or hum.Sit or root.Anchored)
+            or (root and linkedIncomingCarrier(root) ~= nil) then
             return false
         end
         if classroomCounterTemporarilyUnsafe()
