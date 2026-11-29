@@ -7368,7 +7368,6 @@ do
             and not humanoid.PlatformStand
             and not (humanoid.Sit and humanoid.SeatPart == nil)
             and not root.Anchored
-            and linkedIncomingCarrier(root) == nil
             and os.clock() - lastIncomingCarryAt > 0.18 then
             return -- Ragdoll-only: don't claim a fake incoming grab.
         end
