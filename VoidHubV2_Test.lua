@@ -14288,493 +14288,141 @@ end]====]
             warn("[VOID HUB V59] GUI readiness marker mismatch; V58 kept")
         else
             local uiSource = [========[
-
 (function()
-    -- V89 AURORA HEAD CONSOLE: rich new styling and individual whitelist; workers unchanged.
-    -- PC: point to another character and press E. Phone: tap character.
-    -- No screen-space player tab or left-click popup is reintroduced.
-    local profiles = savedUI.misc.playerTargetProfiles
-    if type(profiles) ~= "table" then
-        profiles = {}
-        savedUI.misc.playerTargetProfiles = profiles
-    end
-
+    -- V90: Whitelist-only player control. No Freeze/Gymban/VOID actions
+    -- or full player menu. All other VoidHub systems remain untouched.
     local input = game:GetService("UserInputService")
-    local tweenService = game:GetService("TweenService")
     local mouse = Player:GetMouse()
-    local current = nil
-    local thumbnailVersion = 0
-    local lastVoidRequest = 0
-
-    local ink = Color3.fromRGB(25, 33, 46)
-    local muted = Color3.fromRGB(157, 179, 205)
-    local white = Color3.fromRGB(255, 255, 255)
-    local silver = Color3.fromRGB(241, 245, 250)
-    local borderColor = Color3.fromRGB(84, 110, 142)
-    local emerald = Color3.fromRGB(36, 130, 93)
-    local iceBlue = Color3.fromRGB(45, 121, 184)
-    local amber = Color3.fromRGB(153, 102, 39)
-
-    local function make(kind, name, parent, x, y, w, h)
-        local obj = Instance.new(kind)
-        obj.Name = name
-        obj.Position = UDim2.fromOffset(x, y)
-        obj.Size = UDim2.fromOffset(w, h)
-        obj.BorderSizePixel = 0
-        obj.Parent = parent
-        return obj
+    local playerGui = PlayerGui or Player:FindFirstChildOfClass("PlayerGui")
+    if not playerGui then return end
+    for _, oldName in ipairs({
+        "VoidHubV65_LuxuryHeadMenu",
+        "VoidHubV90_WhitelistOnly"
+    }) do
+        local stale = playerGui:FindFirstChild(oldName)
+        if stale then stale:Destroy() end
     end
 
-    local function corner(obj, n, circle)
-        local c = Instance.new("UICorner")
-        c.CornerRadius = circle and UDim.new(1, 0) or UDim.new(0, n or 12)
-        c.Parent = obj
-        return c
-    end
+    local selected = nil
+    local updateClock = 0
+    local ui = Instance.new("BillboardGui")
+    ui.Name = "VoidHubV90_WhitelistOnly"
+    ui.Enabled = false
+    ui.Active = true
+    ui.AlwaysOnTop = true
+    ui.MaxDistance = 175
+    ui.Size = UDim2.fromOffset(232, 91)
+    ui.StudsOffsetWorldSpace = Vector3.new(0, 3.7, 0)
+    ui.ResetOnSpawn = false
+    ui.Parent = playerGui
 
-    local function stroke(obj, color, transparency, thickness)
-        local s = Instance.new("UIStroke")
-        s.Color = color or borderColor
-        s.Transparency = transparency or 0
-        s.Thickness = thickness or 1
-        s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-        s.Parent = obj
-        return s
-    end
-
-    local function text(parent, name, message, x, y, w, h, size, bold)
-        local o = make("TextLabel", name, parent, x, y, w, h)
-        o.BackgroundTransparency = 1
-        o.Text = message
-        o.TextColor3 = ink
-        o.TextSize = size or 12
-        o.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
-        o.TextXAlignment = Enum.TextXAlignment.Left
-        o.TextYAlignment = Enum.TextYAlignment.Center
-        o.TextTruncate = Enum.TextTruncate.AtEnd
-        return o
-    end
-
-    local function animate(obj, properties, seconds)
-        local ok, track = pcall(function()
-            return tweenService:Create(
-                obj,
-                TweenInfo.new(seconds or 0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
-                properties
-            )
-        end)
-        if ok and track then track:Play() end
-    end
-
-    -- Everything is parented to PlayerGui: Billboard buttons receive pointer/touch input.
-    local menu = Instance.new("BillboardGui")
-    menu.Name = "VoidHubV65_LuxuryHeadMenu"
-    menu.Enabled = false
-    menu.Active = true
-    -- Dynamic *pixel* scaling: near = compact, far = slightly larger.
-    -- Keep the size bounded rather than allowing perspective growth.
-    menu.Size = UDim2.fromOffset(278, 320)
-    menu.StudsOffsetWorldSpace = Vector3.new(0, 4.75, 0)
-    menu.MaxDistance = 175
-    menu.AlwaysOnTop = true
-    menu.ResetOnSpawn = false
-    menu.Parent = PlayerGui
-
-    local shadow = make("Frame", "SoftDropShadow", menu, 5, 8, 345, 396)
-    shadow.BackgroundColor3 = Color3.fromRGB(10, 17, 29)
-    shadow.BackgroundTransparency = 0.35
-    corner(shadow, 18)
-    local shadowScale = Instance.new("UIScale")
-    shadowScale.Scale = 1
-    shadowScale.Parent = shadow
-
-    local card = make("Frame", "SilverGlassCard", menu, 0, 0, 352, 408)
+    local card = Instance.new("Frame")
+    card.Name = "WhitelistCard"
+    card.Size = UDim2.fromScale(1, 1)
     card.BackgroundColor3 = Color3.fromRGB(23, 32, 49)
+    card.BorderSizePixel = 0
     card.Active = true
-    corner(card, 19)
-    local cardGloss = Instance.new("UIGradient")
-    cardGloss.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(25, 37, 56)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 24, 39))
-    })
-    cardGloss.Rotation = 94
-    cardGloss.Parent = card
-    stroke(card, Color3.fromRGB(125, 157, 198), 0.10, 1.7)
-    local cardScale = Instance.new("UIScale")
-    cardScale.Scale = 1
-    cardScale.Parent = card
+    card.Parent = ui
+    local round = Instance.new("UICorner")
+    round.CornerRadius = UDim.new(0, 12)
+    round.Parent = card
+    local outline = Instance.new("UIStroke")
+    outline.Color = Color3.fromRGB(125, 157, 198)
+    outline.Transparency = 0.22
+    outline.Thickness = 1.4
+    outline.Parent = card
 
-    -- V70: screen footprint is always SMALLER than V65's 352x326.
-    -- Close players: PC 68% / touch 79%. At >=80 studs: PC 86% /
-    -- touch 91% (slightly larger at distance, without becoming huge).
-    -- Resizing the BillboardGui and its card/shadow together keeps the
-    -- buttons aligned and their actual clickable region correct.
-    local currentMenuScale = nil
-    local function menuScaleFor(head)
-        local cam = workspace.CurrentCamera
-        local dist = (cam and head and (cam.CFrame.Position - head.Position).Magnitude) or 8
-        local t = math.clamp((dist - 8) / 72, 0, 1)
-        if input.TouchEnabled and not input.KeyboardEnabled then
-            return 0.86 + 0.08 * t
-        end
-        return 0.77 + 0.11 * t
-    end
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Name = "PlayerName"
+    nameLabel.Position = UDim2.fromOffset(11, 6)
+    nameLabel.Size = UDim2.fromOffset(186, 19)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Font = Enum.Font.GothamBold
+    nameLabel.TextSize = 12
+    nameLabel.TextColor3 = Color3.fromRGB(233, 241, 250)
+    nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+    nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+    nameLabel.Parent = card
 
-    local function applyMenuScale(scale, opening)
-        if not opening and currentMenuScale
-            and math.abs(scale - currentMenuScale) < 0.012 then return end
-        currentMenuScale = scale
-        menu.Size = UDim2.fromOffset(
-            math.floor(352 * scale + 0.5),
-            math.floor(408 * scale + 0.5))
-        shadowScale.Scale = scale
-        if opening then
-            cardScale.Scale = scale * 0.94
-            animate(cardScale, { Scale = scale }, 0.20)
-        else
-            animate(cardScale, { Scale = scale }, 0.17)
-        end
-    end
+    local close = Instance.new("TextButton")
+    close.Name = "Close"
+    close.Position = UDim2.fromOffset(202, 4)
+    close.Size = UDim2.fromOffset(25, 22)
+    close.BackgroundColor3 = Color3.fromRGB(63, 76, 94)
+    close.BorderSizePixel = 0
+    close.Font = Enum.Font.GothamBold
+    close.TextSize = 15
+    close.TextColor3 = Color3.fromRGB(245, 245, 245)
+    close.Text = "×"
+    close.Parent = card
+    local closeCorner = Instance.new("UICorner")
+    closeCorner.CornerRadius = UDim.new(0, 6)
+    closeCorner.Parent = close
 
-    local header = make("Frame", "ObsidianHeader", card, 0, 0, 352, 98)
-    header.BackgroundColor3 = ink
-    corner(header, 18)
-    local fade = Instance.new("UIGradient")
-    fade.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(17, 25, 47)),
-        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(35, 44, 77)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(26, 78, 99))
-    })
-    fade.Rotation = 12
-    fade.Parent = header
+    local whitelistButton = Instance.new("TextButton")
+    whitelistButton.Name = "WhitelistToggle"
+    whitelistButton.Position = UDim2.fromOffset(10, 30)
+    whitelistButton.Size = UDim2.fromOffset(212, 48)
+    whitelistButton.BackgroundColor3 = Color3.fromRGB(58, 77, 103)
+    whitelistButton.BorderSizePixel = 0
+    whitelistButton.Font = Enum.Font.GothamBold
+    whitelistButton.TextSize = 13
+    whitelistButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    whitelistButton.AutoButtonColor = true
+    whitelistButton.Active = true
+    whitelistButton.Parent = card
+    local buttonCorner = Instance.new("UICorner")
+    buttonCorner.CornerRadius = UDim.new(0, 10)
+    buttonCorner.Parent = whitelistButton
 
-    local cap = text(header, "Brand", "VOIDHUB  /  AURORA COMMAND", 16, 9, 275, 18, 10, true)
-    local brandGlow = make("Frame", "BrandAccent", header, 16, 28, 50, 2)
-    brandGlow.BackgroundColor3 = Color3.fromRGB(95, 222, 237)
-    corner(brandGlow, 2)
-    cap.TextColor3 = Color3.fromRGB(180, 195, 212)
-
-    local closeButton = make("TextButton", "Close", header, 309, 10, 28, 27)
-    closeButton.Text = "×"
-    closeButton.TextColor3 = white
-    closeButton.TextSize = 22
-    closeButton.Font = Enum.Font.GothamBold
-    closeButton.BackgroundColor3 = Color3.fromRGB(76, 86, 101)
-    closeButton.AutoButtonColor = false
-    closeButton.Active = true
-    corner(closeButton, 9)
-    stroke(closeButton, Color3.fromRGB(182, 195, 210), 0.58, 1)
-
-    local avatarEdge = make("Frame", "AvatarEdge", header, 16, 38, 47, 47)
-    avatarEdge.BackgroundColor3 = Color3.fromRGB(215, 226, 239)
-    corner(avatarEdge, 13)
-    stroke(avatarEdge, white, 0.54, 1)
-    local avatar = make("ImageLabel", "PlayerHeadshot", avatarEdge, 2, 2, 43, 43)
-    avatar.BackgroundColor3 = Color3.fromRGB(191, 203, 218)
-    avatar.Image = ""
-    avatar.ScaleType = Enum.ScaleType.Crop
-    corner(avatar, 11)
-
-    local displayName = text(header, "DisplayName", "PLAYER", 76, 38, 260, 25, 18, true)
-    displayName.TextColor3 = white
-    local userName = text(header, "Username", "@player", 77, 65, 141, 18, 11)
-    userName.TextColor3 = Color3.fromRGB(184, 198, 215)
-    local protectionBadge = text(header, "ProtectionBadge", "NOT PROTECTED", 217, 65, 119, 21, 9, true)
-    protectionBadge.BackgroundTransparency = 0
-    protectionBadge.BackgroundColor3 = Color3.fromRGB(82, 65, 81)
-    protectionBadge.TextColor3 = Color3.fromRGB(255, 215, 219)
-    protectionBadge.TextXAlignment = Enum.TextXAlignment.Center
-    corner(protectionBadge, 7)
-
-    local topShine = make("Frame", "SilverAccent", card, 16, 98, 320, 1)
-    topShine.BackgroundColor3 = Color3.fromRGB(89, 207, 231)
-    local shineFade = Instance.new("UIGradient")
-    shineFade.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(100, 232, 230)),
-        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(151, 153, 245)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(95, 189, 235))
-    })
-    shineFade.Parent = topShine
-
-    local function actionRow(name, y, letter, title, subtitle, shortcutLetter)
-        local b = make("TextButton", name .. "Row", card, 14, y, 324, 55)
-        b.BackgroundColor3 = Color3.fromRGB(35, 47, 67)
-        b.Text = ""
-        b.AutoButtonColor = false
-        b.Active = true
-        corner(b, 13)
-        local bStroke = stroke(b, borderColor, 0.18, 1)
-
-        local iconBox = make("Frame", "Icon", b, 9, 9, 37, 37)
-        iconBox.BackgroundColor3 = Color3.fromRGB(54, 73, 96)
-        corner(iconBox, 10)
-        local iconText = text(iconBox, "IconText", letter, 0, 0, 37, 37, 18, true)
-        iconText.TextXAlignment = Enum.TextXAlignment.Center
-        iconText.TextColor3 = Color3.fromRGB(216, 235, 251)
-
-        local heading = text(b, "Title", title, 57, 8, 184, 21, 13, true)
-        heading.TextColor3 = Color3.fromRGB(238, 246, 255)
-        local sub = text(b, "Description", subtitle, 58, 29, 196, 15, 10)
-        sub.TextColor3 = muted
-
-        -- ON/OFF status stays visible beside the new shortcut.
-        local state = text(b, "State", "OFF", 215, 28, 43, 18, 9, true)
-        state.BackgroundTransparency = 0
-        state.BackgroundColor3 = Color3.fromRGB(58, 77, 103)
-        state.TextColor3 = Color3.fromRGB(218, 231, 244)
-        state.TextXAlignment = Enum.TextXAlignment.Center
-        corner(state, 7)
-
-        -- V72: separate sibling TextButtons, exactly like the V shortcut.
-        -- Each shortcut shares the underlying saved row toggle.
-        local shortcut = make("TextButton",
-            name .. "Shortcut", card, 279, y + 7, 51, 40)
-        shortcut.Text = shortcutLetter
-        shortcut.TextSize = 21
-        shortcut.Font = Enum.Font.GothamBold
-        shortcut.TextColor3 = white
-        shortcut.Active = true
-        shortcut.AutoButtonColor = true
-        local offColor = name == "Freeze" and Color3.fromRGB(53, 103, 161)
-            or name == "Whitelist" and Color3.fromRGB(46, 112, 109)
-            or Color3.fromRGB(131, 91, 57)
-        local onColor = name == "Freeze" and Color3.fromRGB(51, 169, 226)
-            or name == "Whitelist" and Color3.fromRGB(39, 167, 138)
-            or Color3.fromRGB(221, 153, 64)
-        shortcut.BackgroundColor3 = offColor
-        corner(shortcut, 11)
-        stroke(shortcut,
-            name == "Freeze" and Color3.fromRGB(171, 215, 245)
-                or name == "Whitelist" and Color3.fromRGB(141, 236, 202)
-                or Color3.fromRGB(243, 209, 155), 0.35, 1)
-        b.MouseEnter:Connect(function()
-            animate(b, { BackgroundColor3 = Color3.fromRGB(47, 63, 88) }, 0.14)
-        end)
-        b.MouseLeave:Connect(function()
-            animate(b, { BackgroundColor3 = Color3.fromRGB(35, 47, 67) }, 0.15)
-        end)
-        return {
-            button = b, border = bStroke, status = state,
-            icon = iconBox, iconGlyph = iconText, description = sub,
-            shortcut = shortcut,
-            shortcutOn = onColor, shortcutOff = offColor
-        }
-    end
-
-    local freeze = actionRow("Freeze", 106, "F", "FREEZE", "Persistent target lock", "K")
-    local gymban = actionRow("Gymban", 167, "G", "GYMBAN", "Persistent target action", "B")
-    local whitelist = actionRow("Whitelist", 228, "+", "WHITELIST",
-        "Protect or exempt this player", "P")
-
-    local void = make("TextButton", "VoidOneShot", card, 14, 295, 324, 52)
-    void.Text = ""
-    void.AutoButtonColor = false
-    void.Active = true
-    void.BackgroundColor3 = Color3.fromRGB(56, 37, 55)
-    corner(void, 13)
-    stroke(void, Color3.fromRGB(119, 128, 145), 0.38, 1)
-    local voidIcon = make("Frame", "VoidIcon", void, 10, 9, 34, 34)
-    voidIcon.BackgroundColor3 = Color3.fromRGB(107, 59, 70)
-    corner(voidIcon, 10)
-    local symbol = text(voidIcon, "Symbol", "!", 0, 0, 34, 34, 19, true)
-    symbol.TextColor3 = white
-    symbol.TextXAlignment = Enum.TextXAlignment.Center
-    local voidTitle = text(void, "VoidLabel", "VOID", 57, 7, 178, 22, 14, true)
-    voidTitle.TextColor3 = white
-    local oneShot = text(void, "OneShot", "ONE-SHOT ACTION", 58, 28, 185, 16, 10)
-    oneShot.TextColor3 = Color3.fromRGB(205, 213, 224)
-    -- V71: large, direct V tap target next to the existing VOID action.
-    -- Separate sibling TextButton avoids nested button input conflicts.
-    local voidV = make("TextButton", "VoidVAction", card, 279, 301, 51, 40)
-    voidV.Text = "V"
-    voidV.TextColor3 = white
-    voidV.TextSize = 21
-    voidV.Font = Enum.Font.GothamBold
-    voidV.BackgroundColor3 = Color3.fromRGB(159, 68, 87)
-    voidV.Active = true
-    voidV.AutoButtonColor = true
-    corner(voidV, 11)
-    stroke(voidV, Color3.fromRGB(239, 176, 186), 0.35, 1)
-
-    local feedback = text(card, "Feedback", "Choose an action", 18, 357, 316, 18, 11)
-    feedback.TextColor3 = muted
-    local footer = text(card, "Hint", "K FREEZE  •  B GYM  •  P SAFE  •  V VOID  •  M CLOSE", 18, 386, 318, 13, 9, true)
-    footer.TextColor3 = Color3.fromRGB(155, 165, 179)
-
-    -- V68: no visible interact prompt; aim at the player and press E.
-    -- On mobile, tap the player. The menu appears only after interaction.
-
-    local function setFeedback(message, level)
-        feedback.Text = tostring(message or "")
-        if level == "warning" then
-            feedback.TextColor3 = Color3.fromRGB(173, 73, 65)
-        elseif level == "ok" then
-            feedback.TextColor3 = emerald
-        else
-            feedback.TextColor3 = muted
-        end
-    end
-
-    local function protected(p)
+    local function isWhitelisted(p)
         return p and inPlayerList(State.Whitelist, p) or false
     end
-
-    local function flags()
-        if not current then return false, false end
-        local p = profiles[tostring(current.UserId)]
-        return type(p) == "table" and not p.hidden and p.freeze == true,
-            type(p) == "table" and not p.hidden and p.gym == true
-    end
-
     local function hide()
-        thumbnailVersion += 1
-        current = nil
-        menu.Enabled = false
-        menu.Adornee = nil
+        selected = nil
+        ui.Adornee = nil
+        ui.Enabled = false
     end
-
-    local function colorRow(ui, enabled, accent)
-        if ui.lastState == enabled then return end
-        ui.lastState = enabled
-        ui.status.Text = enabled and "ON" or "OFF"
-        animate(ui.status, {
-            BackgroundColor3 = enabled and Color3.fromRGB(43, 105, 96) or Color3.fromRGB(58, 77, 103),
-            TextColor3 = enabled and Color3.fromRGB(227, 255, 240) or Color3.fromRGB(218, 231, 244)
-        }, 0.14)
-        animate(ui.icon, {
-            BackgroundColor3 = enabled and accent or Color3.fromRGB(54, 73, 96)
-        }, 0.14)
-        animate(ui.border, { Color = enabled and accent or borderColor }, 0.14)
-        ui.iconGlyph.TextColor3 = enabled and Color3.fromRGB(22, 43, 62)
-            or Color3.fromRGB(216, 235, 251)
-        animate(ui.shortcut, {
-            BackgroundColor3 = enabled and ui.shortcutOn or ui.shortcutOff
-        }, 0.14)
-    end
-
     local function paint()
-        if not current or current.Parent ~= Players then hide() return end
-        local frozen, gymmed = flags()
-        displayName.Text = current.DisplayName or current.Name
-        userName.Text = "@" .. current.Name
-        colorRow(freeze, frozen, Color3.fromRGB(140, 207, 250))
-        colorRow(gymban, gymmed, Color3.fromRGB(243, 204, 144))
-        local safe = protected(current)
-        colorRow(whitelist, safe, Color3.fromRGB(129, 235, 191))
-        whitelist.status.Text = safe and "SAFE" or "OPEN"
-        protectionBadge.Text = safe and "PROTECTED" or "NOT PROTECTED"
-        protectionBadge.BackgroundColor3 = safe
-            and Color3.fromRGB(36, 95, 82) or Color3.fromRGB(96, 54, 74)
-        protectionBadge.TextColor3 = safe
-            and Color3.fromRGB(190, 255, 228) or Color3.fromRGB(255, 207, 218)
-        local records = savedUI.misc.v89WhitelistOverrides
-        local override = nil
-        if type(records) == "table" then
-            override = records[tostring(current.UserId)]
-        end
-        whitelist.description.Text = override == false
-            and "Individual exception to group rules"
-            or override == true and "Protected individually by UserId"
-            or safe and "Protected by whitelist / group rule"
-            or "Tap P to protect just this player"
-    end
-
-    local function setThumbnail(p)
-        thumbnailVersion += 1
-        local version = thumbnailVersion
-        avatar.Image = ""
-        task.spawn(function()
-            local ok, imageUrl = pcall(function()
-                local url = Players:GetUserThumbnailAsync(
-                    p.UserId,
-                    Enum.ThumbnailType.HeadShot,
-                    Enum.ThumbnailSize.Size100x100
-                )
-                return url
-            end)
-            if ok and version == thumbnailVersion and current == p
-                and menu.Enabled and avatar.Parent then
-                avatar.Image = imageUrl
-            end
-        end)
-    end
-
-    local function selectPlayer(p)
-        if not p or p == Player or p.Parent ~= Players then return end
-        local head = p.Character and p.Character:FindFirstChild("Head")
-        if not head or not head:IsA("BasePart") then return end
-        current = p
-        menu.Adornee = head
-        menu.Enabled = true
-        card.BackgroundTransparency = 0.14
-        applyMenuScale(menuScaleFor(head), true)
-        animate(card, { BackgroundTransparency = 0 }, 0.20)
-        setFeedback("Choose an action for @" .. p.Name)
-        setThumbnail(p)
-        paint()
-    end
-
-    local headStartedFreeze = false
-    local function updateWorkers()
-        local gym = Gui:FindFirstChild("V59GymCommand")
-        if gym and gym:IsA("BindableEvent") then gym:Fire("sync") end
-        local fr = Gui:FindFirstChild("V59FreezeCommand")
-        if not fr or not fr:IsA("BindableEvent") then return end
-        local some = false
-        for _, profile in pairs(profiles) do
-            if type(profile) == "table" and not profile.hidden
-                and profile.freeze == true then some = true break end
-        end
-        if some and Gui:GetAttribute("V59FreezeRunning") ~= true then
-            fr:Fire(true)
-            headStartedFreeze = true
-        elseif not some and headStartedFreeze then
-            fr:Fire(false)
-            headStartedFreeze = false
-        end
-    end
-
-    local function toggle(kind)
-        if not current or current.Parent ~= Players then hide() return end
-        if protected(current) then
-            setFeedback("Whitelist protection is enabled", "warning")
-            return
-        end
-        local f, g = flags()
-        if kind == "freeze" then f = not f else g = not g end
-        profiles[tostring(current.UserId)] = {
-            name = current.Name,
-            displayName = current.DisplayName,
-            hidden = false,
-            freeze = f,
-            gym = g
-        }
-        savedUI.misc.playerTargetProfiles = profiles
-        queueUISave()
-        updateWorkers()
-        paint()
-        setFeedback("Saved for @" .. current.Name, "ok")
-    end
-
-    -- Individual UserId override beats group patterns such as "tmk".
-    -- Never clear the group rule just to exempt one player.
-    local function toggleWhitelist()
-        if not current or current == Player or current.Parent ~= Players then
+        if not selected or selected == Player or selected.Parent ~= Players then
             hide()
             return
         end
-        local id = tostring(current.UserId)
+        nameLabel.Text = "@" .. selected.Name
+        local protected = isWhitelisted(selected)
+        whitelistButton.Text = protected
+            and "WHITELIST  ON   •   TAP TO REMOVE"
+            or  "WHITELIST  OFF   •   TAP TO ADD"
+        whitelistButton.BackgroundColor3 = protected
+            and Color3.fromRGB(32, 140, 111)
+            or Color3.fromRGB(69, 85, 110)
+    end
+    local function choose(p)
+        if not p or p == Player or p.Parent ~= Players then return end
+        local head = p.Character and p.Character:FindFirstChild("Head")
+        if not head or not head:IsA("BasePart") then return end
+        selected = p
+        ui.Adornee = head
+        ui.Enabled = true
+        paint()
+    end
+
+    -- Preserve V89's individual UserId overrides, including exceptions to
+    -- broad whitelist patterns, and the existing save/update mechanisms.
+    local function toggleWhitelist()
+        local p = selected
+        if not p or p == Player or p.Parent ~= Players then hide() return end
         local records = savedUI.misc.v89WhitelistOverrides
         if type(records) ~= "table" then
             records = {}
             savedUI.misc.v89WhitelistOverrides = records
         end
-        local makeSafe = not protected(current)
-        records[id] = makeSafe
-        if not makeSafe then
-            -- Avoid unexpectedly restarting an old Freeze/Gymban selection
-            -- when this person is exempted from whitelist protections.
-            local profile = profiles[id]
+        local nextValue = not isWhitelisted(p)
+        records[tostring(p.UserId)] = nextValue
+        if not nextValue then
+            local profiles = savedUI.misc.playerTargetProfiles
+            local profile = type(profiles) == "table"
+                and profiles[tostring(p.UserId)]
             if type(profile) == "table" then
                 profile.freeze = false
                 profile.gym = false
@@ -14782,65 +14430,26 @@ end]====]
         end
         queueUISave()
         refreshListLabels()
-        updateWorkers()
+        local gym = Gui:FindFirstChild("V59GymCommand")
+        if gym and gym:IsA("BindableEvent") then gym:Fire("sync") end
         paint()
-        setFeedback(makeSafe and ("Protected @" .. current.Name)
-            or ("Individual exception: @" .. current.Name), "ok")
     end
-
-    -- Full rows and K/B buttons share one persisted toggle per feature.
-    local function toggleFreeze() toggle("freeze") end
-    local function toggleGymban() toggle("gym") end
-    freeze.button.Activated:Connect(toggleFreeze)
-    freeze.shortcut.Activated:Connect(toggleFreeze)
-    gymban.button.Activated:Connect(toggleGymban)
-    gymban.shortcut.Activated:Connect(toggleGymban)
-    whitelist.button.Activated:Connect(toggleWhitelist)
-    whitelist.shortcut.Activated:Connect(toggleWhitelist)
-    closeButton.Activated:Connect(hide)
-
-    -- Both the full VOID row and the red V shortcut use ONE guarded action.
-    local function requestVoid()
-        if not current or current.Parent ~= Players then hide() return end
-        if protected(current) then
-            setFeedback("Whitelist blocks VOID", "warning")
-            return
-        end
-        if os.clock() - lastVoidRequest < 0.65 then return end
-        lastVoidRequest = os.clock()
-        local cmd = Gui:FindFirstChild("V62VoidCommand")
-        if not cmd or not cmd:IsA("BindableEvent") then
-            setFeedback("VOID bridge not available", "warning")
-            return
-        end
-        local target = current
-        cmd:Fire(target)
-        setFeedback(Gui:GetAttribute("V62VoidFeedback")
-            or "VOID request sent (result unconfirmed)")
-    end
-    void.Activated:Connect(requestVoid)
-    voidV.Activated:Connect(requestVoid)
-
-    bindGlobal(Gui:GetAttributeChangedSignal("V62VoidFeedback"), function()
-        if current and menu.Enabled then
-            setFeedback(Gui:GetAttribute("V62VoidFeedback") or "")
-        end
-    end)
+    whitelistButton.Activated:Connect(toggleWhitelist)
+    close.Activated:Connect(hide)
 
     local function playerFromPart(part)
         local at = part
         for _ = 1, 15 do
             if not at then break end
             if at:IsA("Model") then
-                local candidate = Players:GetPlayerFromCharacter(at)
-                if candidate and candidate ~= Player then return candidate end
+                local p = Players:GetPlayerFromCharacter(at)
+                if p and p ~= Player then return p end
             end
             at = at.Parent
         end
         return nil
     end
-
-    local function fromTap(pos)
+    local function playerFromTap(pos)
         if not pos then return nil end
         local cam = workspace.CurrentCamera
         if not cam then return nil end
@@ -14854,93 +14463,55 @@ end]====]
             cam:ScreenPointToRay(pos.X, pos.Y)
         }) do
             local hit = workspace:Raycast(ray.Origin, ray.Direction * 700, params)
-            local target = playerFromPart(hit and hit.Instance)
-            if target then return target end
+            local p = playerFromPart(hit and hit.Instance)
+            if p then return p end
         end
         return nil
     end
 
-    bindGlobal(input.InputBegan, function(key, processed)
-        -- V73: open using the mouse's target + E; after opening, K/B/V
-        -- are real keyboard controls, not buttons you need to click.
-        -- Never trigger while typing in chat or another text box.
-        if not Gui.Parent or shuttingDown
-            or input:GetFocusedTextBox()
+    bindGlobal(input.InputBegan, function(key)
+        if shuttingDown or not Gui.Parent or input:GetFocusedTextBox()
             or key.UserInputType ~= Enum.UserInputType.Keyboard then return end
-        if key.KeyCode == Enum.KeyCode.M and menu.Enabled then
+        if key.KeyCode == Enum.KeyCode.M and ui.Enabled then
             hide()
-            return
-        end
-
-        -- Only the currently open, still-valid player menu accepts actions.
-        -- Route through the SAME whitelisted, persisted handlers as the UI
-        -- buttons. No extra remotes, loops or repeated hold-to-fire behavior.
-        if menu.Enabled and current and current.Parent == Players then
-            if key.KeyCode == Enum.KeyCode.K then
-                toggleFreeze()
-                return
-            elseif key.KeyCode == Enum.KeyCode.B then
-                toggleGymban()
-                return
-            elseif key.KeyCode == Enum.KeyCode.V then
-                requestVoid()
-                return
-            elseif key.KeyCode == Enum.KeyCode.P then
-                toggleWhitelist()
-                return
+        elseif key.KeyCode == Enum.KeyCode.P and ui.Enabled then
+            toggleWhitelist()
+        elseif key.KeyCode == Enum.KeyCode.E then
+            local p = playerFromPart(mouse.Target)
+            if p then
+                if selected == p and ui.Enabled then hide() else choose(p) end
             end
         end
-
-        if key.KeyCode ~= Enum.KeyCode.E then return end
-        local p = playerFromPart(mouse.Target)
-        if p then
-            if p == current and menu.Enabled then hide()
-            else selectPlayer(p) end
-        end
+        -- K/B/V no longer perform player-panel actions.
     end)
-
     pcall(function()
         bindGlobal(input.TouchTapInWorld, function(pos, processed)
-            if processed or not Gui.Parent or shuttingDown then return end
-            local p = fromTap(pos)
-            if p then selectPlayer(p) end
+            if processed or shuttingDown or not Gui.Parent then return end
+            local p = playerFromTap(pos)
+            if p then choose(p) end
         end)
     end)
-
     bindGlobal(Players.PlayerRemoving, function(p)
-        if p == current then hide() end
+        if p == selected then hide() end
     end)
-
-    local activeClock = 0
     bindGlobal(RunService.Heartbeat, function(dt)
         if shuttingDown or not Gui.Parent then
-            menu.Enabled = false
+            ui.Enabled = false
             return
         end
-        -- Track only an opened menu; no idle prompt or player hover scan.
-        if not menu.Enabled or not current then return end
-        activeClock += math.min(tonumber(dt) or 0, 0.20)
-        if activeClock < 0.35 then return end
-        activeClock = 0
-        local head = current.Character and current.Character:FindFirstChild("Head")
-        if not head or not head:IsA("BasePart") then
-            hide()
-            return
-        end
-        if menu.Adornee ~= head then menu.Adornee = head end
-        applyMenuScale(menuScaleFor(head), false)
+        if not ui.Enabled or not selected then return end
+        updateClock = updateClock + math.min(tonumber(dt) or 0, 0.20)
+        if updateClock < 0.35 then return end
+        updateClock = 0
+        local head = selected.Character and selected.Character:FindFirstChild("Head")
+        if not head or not head:IsA("BasePart") then hide() return end
+        if ui.Adornee ~= head then ui.Adornee = head end
         paint()
     end)
-
     Gui.Destroying:Connect(function()
-        if menu.Parent then menu:Destroy() end
+        if ui.Parent then ui:Destroy() end
     end)
-
-    task.defer(function()
-        if Gui.Parent and not shuttingDown then updateWorkers() end
-    end)
-
-    print("[VOID HUB V89] E player menu; K Freeze, B Gym, P Whitelist, V VOID, M close; tap mobile")
+    print("[VOID HUB V90] Whitelist-only player control ready (E/tap; P toggle; M close)")
 end)()
 
 ]========]
