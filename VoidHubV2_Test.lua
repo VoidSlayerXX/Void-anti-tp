@@ -4354,6 +4354,118 @@ do
         .. string.sub(_body, b)
 end
 
+
+-- ANTI GRAB V193: FAST CHECKPOINT RETURN WITHOUT MOVEMENT FREEZE
+-- Scope: original Anti Grab V181 module only, after V191/V192 applied.
+-- A confirmed incoming grab uses the most recent PRE-GRAB safe position.
+-- Restore once immediately if actually displaced; retry briefly only while
+-- physically held or visibly forced into Classroom, never pin TP Walk.
+do
+    local startMarker = [==[    -- Anti Grab V181:]==]
+    local endMarker = [==[-- DEFENSE: ANTI TP]==]
+    local a = string.find(_body, startMarker, 1, true)
+    local b = a and string.find(_body, endMarker, a + #startMarker, true)
+    if not a or not b then
+        error("[VOID HUB AntiGrab V193] module not found")
+    end
+    local block = string.sub(_body, a, b - 1)
+    local edits = {
+        -- Keep legitimate walking momentum across the one-shot return.
+        -- Only discard extreme/hostile launch velocity and angular spin.
+        { [==[            c:PivotTo(destination)
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero]==],
+          [==[            local previousVelocity = root.AssemblyLinearVelocity
+            c:PivotTo(destination)
+            if humanoid.MoveDirection.Magnitude > 0.05
+                and previousVelocity.Magnitude <= 95 then
+                root.AssemblyLinearVelocity = Vector3.new(
+                    previousVelocity.X,
+                    math.clamp(previousVelocity.Y, -6, 24),
+                    previousVelocity.Z)
+            else
+                root.AssemblyLinearVelocity = Vector3.zero
+            end
+            root.AssemblyAngularVelocity = Vector3.zero]==] },
+        -- One first return per actual grab, without requiring a full 9+
+        -- stud displacement or spawning a permanent position lock.
+        { [==[        -- If the hostile grab already displaced us, restore the last healthy
+        -- checkpoint. Never pin the avatar every frame while walking.
+        do]==],
+          [==[        -- If the grab already displaced us, return instantly to the
+        -- pre-grab checkpoint. Keep the movement controls unanchored.
+        local didImmediateReturn = false
+        do]==] },
+        { [==[            if distance > 9 and (not otherOwner or unexpectedClassroom) then
+                attemptReturn(c, CFrame.new(destination.Position)
+                    * r.CFrame.Rotation)
+            end]==],
+          [==[            if distance >= 4.5
+                and (not otherOwner or unexpectedClassroom) then
+                didImmediateReturn = attemptReturn(c,
+                    CFrame.new(destination.Position) * r.CFrame.Rotation)
+            end]==] },
+        -- Faster, bounded recovery on delayed server-held replication.
+        { [==[        for _, delaySeconds in ipairs({0.016, 0.05, 0.12}) do]==],
+          [==[        for _, delaySeconds in ipairs({0.012, 0.035, 0.085}) do]==] },
+        { [==[                if isLocked(liveH, liveR, os.clock()) then
+                    pcall(function() releaseMovement(liveH, liveR) end)
+                    cancelIncomingGrab(true)
+                end]==],
+          [==[                -- Snapshot REAL physical restraint before releasing it.
+                -- A brief CarryStarted evidence window alone is not restraint;
+                -- do not treat normal boosted TP Walk movement as a grab.
+                local liveState = liveH:GetState()
+                local physicallyHeld = liveH.PlatformStand
+                    or liveR.Anchored
+                    or (liveH.Sit and liveH.SeatPart == nil)
+                    or liveState == Enum.HumanoidStateType.Physics
+                if isLocked(liveH, liveR, os.clock()) then
+                    pcall(function() releaseMovement(liveH, liveR) end)
+                    cancelIncomingGrab(true)
+                end]==] },
+        { [==[                if away >= 35 and startedFar and atClassroom
+                    and now - lastFreshGrabAt < 0.55
+                    and returnCorrections < MAX_RETURN_CORRECTIONS then]==],
+          [==[                -- A fresh carrier can reapply an actual hold a few
+                -- milliseconds after first release. Correct that displacement
+                -- without resetting an already freely moving character.
+                local freshPhysicalDisplacement = physicallyHeld
+                    and away >= 6
+                    and now - lastFreshGrabAt <= 0.18
+                local classroomSnap = away >= 35 and startedFar
+                    and atClassroom and now - lastFreshGrabAt < 0.55
+                if (freshPhysicalDisplacement or classroomSnap)
+                    and returnCorrections < MAX_RETURN_CORRECTIONS then]==] },
+        -- Prevent two immediate returns in the same function invocation.
+        { [==[        if not otherOwner and distance >= 12
+            and (continuing or now - lastSafeAt <= 0.35)]==],
+          [==[        if not didImmediateReturn and not otherOwner
+            and distance >= 6.5
+            and (continuing or now - lastSafeAt <= 0.35)]==] },
+        -- A short jump should not use an old grounded location once the
+        -- player is still legitimately moving in midair before the grab.
+        { [==[            if movingWithTPWalk or movingNormally
+                or now - lastGroundedAt <= 0.35 then]==],
+          [==[            if movingWithTPWalk or movingNormally
+                or now - lastGroundedAt <= 0.35
+                or ((h:GetState() == Enum.HumanoidStateType.Jumping
+                    or h:GetState() == Enum.HumanoidStateType.Freefall)
+                    and now - lastGroundedAt <= 0.70) then]==] },
+    }
+    for _, edit in ipairs(edits) do
+        local i, j = string.find(block, edit[1], 1, true)
+        if not i or string.find(block, edit[1], j + 1, true) then
+            error("[VOID HUB AntiGrab V193] changed marker: "
+                .. string.sub(edit[1], 1, 100))
+        end
+        block = string.sub(block, 1, i - 1)
+            .. edit[2] .. string.sub(block, j + 1)
+    end
+    _body = string.sub(_body, 1, a - 1) .. block
+        .. string.sub(_body, b)
+end
+
 -- COUNTER TP V12: NO SLOW COMPATIBILITY + PRESERVE WALK MOMENTUM
 -- Only Counter TP: preserve normal horizontal velocity if server wrongly
 -- moves SELF to classroom. Restore No Slow baseline after StopCarry release
