@@ -10016,6 +10016,346 @@ do
     end
 end
 
+-- DEFENSE ROUTING V44: VERIFIED GRAB WINS OVER HIT
+-- In both-ON mode, only independently verified incoming carry is AntiGrab.
+-- Hit and animation signals without an actual victim carry stay CounterTP.
+-- No extra classroom remote while another defense owns Carry/Event/Stop.
+-- The observer is outside AntiGrab's near-200-local scope.
+do
+    local agStart = [==[    -- Anti Grab V181:]==]
+    local agStop = [==[-- DEFENSE: ANTI TP]==]
+    local ctStart = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local ctStop = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, agStart, 1, true)
+    local b = a and string.find(_body, agStop, a + #agStart, true)
+    local c = string.find(_body, ctStart, 1, true)
+    local d = c and string.find(_body, ctStop, c + #ctStart, true)
+    local observerMarker = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    if a and b and c and d and a < b and b < c and c < d
+        and string.find(_body, observerMarker, 1, true)
+        and not string.find(_body, observerMarker,
+            string.find(_body, observerMarker, 1, true) + 1, true) then
+        local ag = string.sub(_body, a, b - 1)
+        local ct = string.sub(_body, c, d - 1)
+        local function modifyUnique(block, old, new)
+            local x, y = string.find(block, old, 1, true)
+            if not x or string.find(block, old, y + 1, true) then
+                return nil
+            end
+            return string.sub(block, 1, x - 1)
+                .. new .. string.sub(block, y + 1)
+        end
+        local agEdits = {
+            {
+                [====[    local function reactToPlatformStand(freshGrab)
+]====],
+                [====[    local function reactToPlatformStand(freshGrab)
+        -- With both ON, a plain punch/ragdoll is NOT an incoming grab.
+        -- The independent carry observer verifies a linked carrier or
+        -- CarryStarted + actual victim held state before routing to AntiGrab.
+        if Gui:GetAttribute("CounterTPEnabled") == true
+            and os.clock() >= (tonumber(Gui:GetAttribute(
+                "AntiGrabVerifiedHoldUntil")) or -math.huge) then
+            return
+        end
+]====]
+            },
+            {
+                [====[    local function onIncomingCarryEvent(eventName, ...)
+]====],
+                [====[    local function onIncomingCarryEvent(eventName, ...)
+        if Gui:GetAttribute("CounterTPEnabled") == true
+            and os.clock() >= (tonumber(Gui:GetAttribute(
+                "AntiGrabVerifiedHoldUntil")) or -math.huge) then
+            return
+        end
+]====]
+            },
+            {
+                [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+]====],
+                [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- A non-grab damage echo can no longer queue AntiGrab's
+        -- separate outgoing Classroom event while both toggles are ON.
+        if Gui:GetAttribute("CounterTPEnabled") == true
+            and os.clock() >= (tonumber(Gui:GetAttribute(
+                "AntiGrabVerifiedHoldUntil")) or -math.huge) then
+            return
+        end
+]====]
+            }
+        }
+        local ctEdits = {
+            {
+                [====[        hit = function(signal, damage, retryId, explicitAttacker)
+]====],
+                [====[        hit = function(signal, damage, retryId, explicitAttacker)
+            -- A verified incoming GRAB is handled by AntiGrab, not a hit.
+            -- Ignore knockdown/HP/animation echoes from this same incident.
+            if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                and os.clock() < (tonumber(Gui:GetAttribute(
+                    "AntiGrabVerifiedHoldUntil")) or -math.huge) then
+                render("Incoming grab verified: AntiGrab has priority.")
+                return
+            end
+]====]
+            },
+            {
+                [====[        local agTarget = tonumber(Gui:GetAttribute(
+            "AntiGrabRecentEventTargetUserId"))]====],
+                [====[        -- A hit queued before a grab was identified must not
+        -- send a new classroom request while AntiGrab handles that grab.
+        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and os.clock() < (tonumber(Gui:GetAttribute(
+                "AntiGrabVerifiedHoldUntil")) or -math.huge) then
+            render("Verified grab: cancelled this CounterTP hit handoff.")
+            finish()
+            return
+        end
+        local agTarget = tonumber(Gui:GetAttribute(
+            "AntiGrabRecentEventTargetUserId"))]====]
+            }
+        }
+        local safe = true
+        for _, edit in ipairs(agEdits) do
+            local changed = modifyUnique(ag, edit[1], edit[2])
+            if not changed then
+                warn("[VOID HUB V44] AntiGrab patch marker mismatch; no changes")
+                safe = false
+                break
+            end
+            ag = changed
+        end
+        if safe then
+            for _, edit in ipairs(ctEdits) do
+                local changed = modifyUnique(ct, edit[1], edit[2])
+                if not changed then
+                    warn("[VOID HUB V44] CounterTP patch marker mismatch; no changes")
+                    safe = false
+                    break
+                end
+                ct = changed
+            end
+        end
+        local observer = [====[
+-- V44: independently confirm real incoming carries without confusing hits.
+task.defer(function()
+    local players = game:GetService("Players")
+    local me = players.LocalPlayer
+    local rs = game:GetService("ReplicatedStorage")
+    local run = game:GetService("RunService")
+    local st = {
+        char = nil, hint = nil, hintUntil = 0, pendingUntil = 0,
+        pendingPlayer = nil, lastLocal = -math.huge,
+        lastServer = -math.huge, lastLog = -math.huge, tick = 0
+    }
+    local function active()
+        return Gui.Parent ~= nil
+            and Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+    end
+    local function parts()
+        local c = me.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        if not h or not r or h.Health <= 0 then return nil end
+        return c, h, r
+    end
+    local function actor(v)
+        if typeof(v) == "Instance" then
+            if v:IsA("Player") then return v end
+            if v:IsA("Model") then
+                return players:GetPlayerFromCharacter(v)
+            end
+            if v:IsA("BasePart") then
+                local model = v:FindFirstAncestorOfClass("Model")
+                return model and players:GetPlayerFromCharacter(model)
+            end
+        elseif type(v) == "number" and v % 1 == 0 then
+            return players:GetPlayerByUserId(v)
+        elseif type(v) == "string" then
+            return players:FindFirstChild(v)
+        end
+        return nil
+    end
+    local function ownOutgoing(p, now)
+        if not p or p == me then return true end
+        local id = p.UserId
+        if Gui:GetAttribute("OutgoingCounterTPActive") == true
+            and tonumber(Gui:GetAttribute(
+                "CounterTPOutgoingTargetUserId")) == id then
+            return true
+        end
+        if Gui:GetAttribute("OutgoingBringActive") == true
+            and tonumber(Gui:GetAttribute(
+                "OutgoingBringTargetUserId")) == id then
+            return true
+        end
+        for _, prefix in ipairs({
+            "FFOutboundUntil_", "InstaOutboundUntil_",
+            "ManualGOutboundUntil_"
+        }) do
+            if now < (tonumber(Gui:GetAttribute(
+                prefix .. tostring(id))) or -math.huge) then
+                return true
+            end
+        end
+        return false
+    end
+    local function linkedCarrier(root, now)
+        local ok, linked = pcall(function()
+            return root:GetConnectedParts(true)
+        end)
+        if not ok or type(linked) ~= "table" then return nil end
+        local found = nil
+        for _, part in ipairs(linked) do
+            if part:IsA("BasePart") then
+                local model = part:FindFirstAncestorOfClass("Model")
+                local p = model and players:GetPlayerFromCharacter(model)
+                if p and p ~= me and not ownOutgoing(p, now) then
+                    if found and found ~= p then return nil end
+                    found = p
+                end
+            end
+        end
+        return found
+    end
+    local function update(source)
+        if not active() then
+            st.pendingUntil, st.hintUntil, st.pendingPlayer = 0, 0, nil
+            Gui:SetAttribute("AntiGrabVerifiedHoldUntil", nil)
+            Gui:SetAttribute("AntiGrabVerifiedCarrierUserId", nil)
+            return
+        end
+        local c, h, root = parts()
+        if not c then return end
+        if st.char ~= c then
+            st.char = c
+            st.pendingUntil, st.hintUntil, st.pendingPlayer = 0, 0, nil
+            Gui:SetAttribute("AntiGrabVerifiedHoldUntil", nil)
+            Gui:SetAttribute("AntiGrabVerifiedCarrierUserId", nil)
+        end
+        local now = os.clock()
+        local linked = linkedCarrier(root, now)
+        local hinted = now < st.hintUntil and st.hint or nil
+        if hinted and (hinted.Parent ~= players
+            or ownOutgoing(hinted, now)) then hinted = nil end
+        local held = h.PlatformStand or (h.Sit and not h.SeatPart)
+            or (root.Anchored
+                and Gui:GetAttribute("BringSelfLockActive") ~= true)
+            or (h:GetState() == Enum.HumanoidStateType.Physics
+                and h.WalkSpeed < 0.5)
+        -- Proof: physical joint to another non-outgoing avatar, or
+        -- explicit other-player CarryStarted while OUR body is immobilized.
+        local carrier = linked or (held and hinted)
+        if carrier then
+            st.pendingPlayer = carrier
+            st.pendingUntil = now + 0.48
+            Gui:SetAttribute("AntiGrabVerifiedHoldUntil", now + 0.42)
+            Gui:SetAttribute("AntiGrabVerifiedCarrierUserId",
+                carrier.UserId)
+            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)
+            if now - st.lastLocal >= 0.075 then
+                st.lastLocal = now
+                pcall(function()
+                    if h.PlatformStand then h.PlatformStand = false end
+                    if h.Sit and not h.SeatPart then h.Sit = false end
+                    if root.Anchored
+                        and Gui:GetAttribute("BringSelfLockActive") ~= true
+                        and SharedTeleportOwner == nil then
+                        root.Anchored = false
+                    end
+                    if h:GetState() == Enum.HumanoidStateType.Physics
+                        or h:GetState() == Enum.HumanoidStateType.Ragdoll
+                        or h:GetState() == Enum.HumanoidStateType.FallingDown then
+                        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+                    end
+                end)
+            end
+            if now - st.lastLog >= 0.70 then
+                st.lastLog = now
+                print("[VOID HUB V44] GRAB -> AntiGrab: "
+                    .. carrier.Name .. " via " .. tostring(source))
+            end
+        end
+        -- Never interrupt CounterTP's outbound Carry/Event/Stop.
+        -- Wait until its owner is completely free before server release.
+        if st.pendingPlayer and now < st.pendingUntil
+            and SharedTeleportOwner == nil
+            and Gui:GetAttribute("OutgoingCounterTPActive") ~= true
+            and Gui:GetAttribute("AntiGrabRecovering") ~= true
+            and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+            and now - st.lastServer >= 0.23 then
+            st.lastServer = now
+            st.pendingPlayer = nil
+            local stop = rs:FindFirstChild("StopCarry")
+            local decline = rs:FindFirstChild("DeclineRequest")
+            if stop and stop:IsA("RemoteEvent") then
+                pcall(function() stop:FireServer() end)
+            end
+            if decline and decline:IsA("RemoteEvent") then
+                pcall(function() decline:FireServer() end)
+            end
+            print("[VOID HUB V44] Verified grab server release "
+                .. "requested after outgoing handoff")
+        end
+        if now >= st.pendingUntil then
+            st.pendingPlayer = nil
+        end
+    end
+    local carryStarted = rs:FindFirstChild("CarryStarted")
+    if carryStarted and carryStarted:IsA("RemoteEvent") then
+        bindGlobal(carryStarted.OnClientEvent, function(...)
+            if not active() then return end
+            local chosen = nil
+            for i = 1, select("#", ...) do
+                local p = actor(select(i, ...))
+                if p and p ~= me then
+                    if chosen and chosen ~= p then
+                        chosen = nil
+                        break
+                    end
+                    chosen = p
+                end
+            end
+            local now = os.clock()
+            if chosen and not ownOutgoing(chosen, now) then
+                st.hint = chosen
+                st.hintUntil = now + 0.22
+            end
+            update("CarryStarted")
+        end)
+    end
+    bindGlobal(run.Heartbeat, function(dt)
+        st.tick += math.min(tonumber(dt) or 0, 0.1)
+        if st.tick < 0.025 then return end
+        st.tick = 0
+        update("Heartbeat")
+    end)
+    print("[VOID HUB V44] Hit/Grab incident router ready")
+end)
+
+]====]
+        if safe then
+            local result = string.sub(_body, 1, c - 1) .. ct
+                .. string.sub(_body, d)
+            result = string.sub(result, 1, a - 1) .. ag
+                .. string.sub(result, b)
+            local p = string.find(result, observerMarker, 1, true)
+            if p and not string.find(result, observerMarker,
+                p + #observerMarker, true) then
+                _body = string.sub(result, 1, p - 1)
+                    .. observer .. string.sub(result, p)
+                print("[VOID HUB V44] GRAB => AntiGrab / HIT => CounterTP, "
+                    .. "with a shared outgoing remote owner")
+            else
+                warn("[VOID HUB V44] Observer marker mismatch; unchanged")
+            end
+        end
+    else
+        warn("[VOID HUB V44] Module markers missing; original preserved")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
