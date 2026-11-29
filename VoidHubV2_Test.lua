@@ -7465,6 +7465,86 @@ do
     end
 end
 
+
+-- FORCEFIELD V24: FAST REPEATED CONTACTS + LAG-TOLERANT CONTACT QUEUE
+-- Forcefield ONLY. Keep serial server handoffs, V4 watchdog, V23 respawn,
+-- Counter TP / Anti-Grab priority, 40-stud cap, whitelist, safe self-return.
+-- No extra connections or unconditional remote loops.
+-- Optional, all-or-nothing patch; a changed source never breaks VoidHub.
+do
+    local startMark = [==[-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return.]==]
+    local endMark = [==[-- V2 only: Counter TP uses the working Anti-Grab targeted classroom]==]
+    local a = string.find(_body, startMark, 1, true)
+    local b = a and string.find(_body, endMark, a + #startMark, true)
+    if a and b then
+        local ff = string.sub(_body, a, b - 1)
+        local edits = {
+            -- A dropped/late physics frame should not make a still-touching
+            -- opponent lose their queued contact before the next Heartbeat.
+            { [==[        local TOUCH_REARM_SECONDS = 0.08 -- fresh re-contact, no dwell-time requirement]==],
+              [==[        local TOUCH_REARM_SECONDS = 0.22 -- tolerate missed frames without losing queued touches]==] },
+            -- Same-player repeat: faster rearm when the player remains inside.
+            -- This does NOT bypass per-target shared-remote serialization.
+            { [==[        local CONTINUOUS_CONTACT_REARM_SECONDS = 0.10 -- requested fast same-player rearm; serial handoff still enforced]==],
+              [==[        local CONTINUOUS_CONTACT_REARM_SECONDS = 0.050 -- faster repeat; server requests stay serial]==] },
+            -- Some avatars have transparent / temporarily unreplicated body
+            -- pieces during lag. A root clearly INSIDE the bubble is sufficient;
+            -- near the edge, keep accurate existing limb-box contact detection.
+            { [==[        local function bodyInsideBubble(character, center, targetRoot)
+            if not character or not targetRoot
+                or (targetRoot.Position - center).Magnitude
+                    > radius + BODY_PREFILTER_EXTRA then return false end
+            local limit = math.max(radius - CONTACT_INSIDE_STUDS, 0)]==],
+              [==[        local function bodyInsideBubble(character, center, targetRoot)
+            if not character or not targetRoot then return false end
+            local rootDistance = (targetRoot.Position - center).Magnitude
+            if rootDistance > radius + BODY_PREFILTER_EXTRA then
+                return false
+            end
+            if rootDistance <= math.max(0, radius - 0.75) then
+                return true -- safely well INSIDE the sphere; no limb dependency
+            end
+            local limit = math.max(radius - CONTACT_INSIDE_STUDS, 0)]==] },
+            -- Shorten *only* the completed handoff's idle settle; under bad
+            -- replication other shared-owner checks and V4 watchdog remain.
+            { [==[                    SharedTeleportCooldownUntil = math.max(
+                        SharedTeleportCooldownUntil, os.clock() + 0.04)]==],
+              [==[                    SharedTeleportCooldownUntil = math.max(
+                        SharedTeleportCooldownUntil, os.clock() + 0.025)]==] },
+            -- Prevent the longer contact grace from pushing a player who
+            -- has already moved clearly outside the actual sphere.
+            { [==[                    and char == queued.character
+                    and otherRoot and otherHum and otherHum.Health > 0]==],
+              [==[                    and char == queued.character
+                    and otherRoot and otherHum and otherHum.Health > 0
+                    and (otherRoot.Position - root.Position).Magnitude
+                        <= radius + BODY_PREFILTER_EXTRA]==] },
+        }
+        local valid = true
+        for _, edit in ipairs(edits) do
+            local i, j = string.find(ff, edit[1], 1, true)
+            if not i or string.find(ff, edit[1], j + 1, true) then
+                valid = false
+                break
+            end
+        end
+        if valid then
+            for _, edit in ipairs(edits) do
+                local i, j = string.find(ff, edit[1], 1, true)
+                ff = string.sub(ff, 1, i - 1) .. edit[2]
+                    .. string.sub(ff, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ff .. string.sub(_body, b)
+            print("[VOID HUB Forcefield V24] Fast repeat and lag-tolerant contacts enabled")
+        else
+            warn("[VOID HUB Forcefield V24] Source mismatch; previous Forcefield retained")
+        end
+    else
+        warn("[VOID HUB Forcefield V24] Module missing; previous Forcefield retained")
+    end
+end
+
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
