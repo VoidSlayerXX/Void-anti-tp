@@ -7210,6 +7210,214 @@ do
         }, "AutoDeclineRequests")
 end
 
+
+-- FORCEFIELD V21: RESPAWN REBIND / ZERO GHOST BUBBLE
+-- Only Forcefield: retire old-life contact entries, visual bubble and
+-- outstanding async carry tasks on death/CharacterRemoving. Each worker
+-- belongs to exactly one living character generation. New spawn resumes
+-- the previous ON state automatically with a NEW live-centered bubble.
+do
+    local startTag = [==[-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return.]==]
+    local endTag = [==[-- V2 only: Counter TP uses the working Anti-Grab targeted classroom]==]
+    local a = string.find(_body, startTag, 1, true)
+    local b = a and string.find(_body, endTag, a + #startTag, true)
+    if not a or not b then error("[VOID HUB Forcefield V21] module missing") end
+    local ff = string.sub(_body, a, b - 1)
+    local edits = {
+        { [==[        local recovery = {
+            count = 0, pending = false, tries = 0,
+            contactAt = -math.huge, lastTry = -math.huge,
+            cooldownUntil = -math.huge, sampledAt = 0,
+        }]==],
+          [==[        local recovery = {
+            count = 0, pending = false, tries = 0,
+            contactAt = -math.huge, lastTry = -math.huge,
+            cooldownUntil = -math.huge, sampledAt = 0,
+        }
+        local forcefieldLifeRevision = 0
+        local forcefieldObservedCharacter = Player.Character
+        local forcefieldLifeEnded = false]==] },
+        { [==[        local function removeBubble()
+            if bubble then pcall(function() bubble:Destroy() end) bubble = nil end
+        end]==],
+          [==[        local function removeBubble()
+            if bubble then pcall(function() bubble:Destroy() end) bubble = nil end
+        end
+
+        local function resetForcefieldLife()
+            -- Never carry the old body's position, contact queue or
+            -- scheduled return into a newly spawned body.
+            forcefieldLifeRevision += 1
+            stopSelfGuard()
+            removeBubble()
+            table.clear(lastTargetRequest)
+            table.clear(contactStates)
+            table.clear(pendingTargets)
+            nearbyCount, scanAccumulator, statusClock = 0, 0, 0
+            lastRequestAt = -math.huge
+            lastHandoffDoneAt = -math.huge
+            bubbleFlashUntil = 0
+            selfHandoffComplete = false
+            guardLastPushStartedAt = -math.huge
+            recovery.character = nil
+            recovery.checkpoint = nil
+            recovery.previous = nil
+            recovery.sampledAt = 0
+            recovery.pending = false
+            recovery.tries = 0
+            recovery.contactAt = -math.huge
+            recovery.lastTry = -math.huge
+            recovery.cooldownUntil = -math.huge
+            recovery.stableSince = nil
+            unsafeUntil = -math.huge
+            if SharedTeleportOwner == "Forcefield" then
+                SharedTeleportOwner = nil
+            end
+            busy = false
+            Gui:SetAttribute("ForcefieldContactPending", false)
+        end]==] },
+        { [==[        persistentToggle(toggle, function()
+            enabled = not enabled
+            nearbyCount = 0]==],
+          [==[        persistentToggle(toggle, function()
+            enabled = not enabled
+            -- Toggling also invalidates workers launched by the prior state.
+            resetForcefieldLife()
+            forcefieldObservedCharacter = Player.Character
+            forcefieldLifeEnded = false
+            nearbyCount = 0]==] },
+        { [==[        local function requestTeleportPush(target, desiredPosition, entryState)
+            local function finish()
+                if SharedTeleportOwner == "Forcefield" then]==],
+          [==[        local function requestTeleportPush(target, desiredPosition, entryState,
+            expectedCharacter, expectedRevision)
+            local function finish()
+                -- A dead character's finishing worker must never clear the
+                -- NEW character's current carry owner / busy state.
+                if expectedRevision ~= forcefieldLifeRevision then return end
+                if SharedTeleportOwner == "Forcefield" then]==] },
+        { [==[            if not alive or not enabled or not Gui.Parent
+                or not carry or not event or not stop]==],
+          [==[            if not alive or not enabled or not Gui.Parent
+                or expectedRevision ~= forcefieldLifeRevision
+                or ownChar ~= expectedCharacter
+                or not carry or not event or not stop]==] },
+        { [==[                if entryState and entryState.inside
+                    and (entryState.attempts or 0) < 2 then
+                    entryState.servedForEntry = false
+                    queueContact(target, targetChar, entryState, os.clock())
+                end
+                finish()
+                return]==],
+          [==[                if expectedRevision == forcefieldLifeRevision
+                    and ownChar == expectedCharacter
+                    and entryState and entryState.inside
+                    and (entryState.attempts or 0) < 2 then
+                    entryState.servedForEntry = false
+                    queueContact(target, targetChar, entryState, os.clock())
+                end
+                finish()
+                return]==] },
+        { [==[                if alive and enabled and Player.Character == ownChar
+                    and os.clock() >= unsafeUntil]==],
+          [==[                if alive and enabled and Player.Character == ownChar
+                    and expectedRevision == forcefieldLifeRevision
+                    and os.clock() >= unsafeUntil]==] },
+        { [==[            if carried and Player.Character == ownChar
+                and not isManualGrabWindow() then]==],
+          [==[            if carried and Player.Character == ownChar
+                and expectedRevision == forcefieldLifeRevision
+                and not isManualGrabWindow() then]==] },
+        { [==[            Gui:SetAttribute("OutgoingBringSuppressUntil",
+                math.max(tonumber(Gui:GetAttribute("OutgoingBringSuppressUntil")) or 0,
+                    os.clock() + 0.10))]==],
+          [==[            -- Stop old-life workers before they touch the NEW
+            -- generation's suppression / return / queue state.
+            if expectedRevision ~= forcefieldLifeRevision
+                or Player.Character ~= expectedCharacter then return end
+            Gui:SetAttribute("OutgoingBringSuppressUntil",
+                math.max(tonumber(Gui:GetAttribute("OutgoingBringSuppressUntil")) or 0,
+                    os.clock() + 0.10))]==] },
+        { [==[                task.delay(0.22, function()
+                    if not alive or not enabled or target.Character ~= targetChar]==],
+          [==[                task.delay(0.22, function()
+                    if not alive or not enabled
+                        or expectedRevision ~= forcefieldLifeRevision
+                        or Player.Character ~= expectedCharacter
+                        or target.Character ~= targetChar]==] },
+        { [==[        bindGlobal(RunService.Heartbeat, function(dt)
+            if not alive or not enabled or not Gui.Parent then return end
+            local ownChar = Player.Character
+            local root = ownChar and ownChar:FindFirstChild("HumanoidRootPart")
+            local hum = ownChar and ownChar:FindFirstChildOfClass("Humanoid")
+            if not root or not hum or hum.Health <= 0 then
+                Gui:SetAttribute("ForcefieldContactPending", false)
+                if bubble then bubble.Transparency = 1 end
+                return
+            end
+            if not bubble or not bubble.Parent then makeBubble() end]==],
+          [==[        -- Death can happen before CharacterRemoving. Remove the
+        -- camera/world bubble immediately so it does not remain at the
+        -- death coordinates until the next spawn.
+        bindGlobal(Player.CharacterRemoving, function(oldChar)
+            if oldChar == forcefieldObservedCharacter then
+                resetForcefieldLife()
+                forcefieldObservedCharacter = nil
+                forcefieldLifeEnded = true
+            end
+        end)
+        bindGlobal(Player.CharacterAdded, function(newChar)
+            if newChar ~= forcefieldObservedCharacter then
+                resetForcefieldLife()
+            end
+            forcefieldObservedCharacter = newChar
+            forcefieldLifeEnded = false
+            if enabled then
+                render("ON. Respawn detected; waiting for your new root.")
+            end
+        end)
+
+        bindGlobal(RunService.Heartbeat, function(dt)
+            if not alive or not enabled or not Gui.Parent then return end
+            local ownChar = Player.Character
+            if ownChar ~= forcefieldObservedCharacter then
+                resetForcefieldLife()
+                forcefieldObservedCharacter = ownChar
+                forcefieldLifeEnded = false
+            end
+            local root = ownChar and ownChar:FindFirstChild("HumanoidRootPart")
+            local hum = ownChar and ownChar:FindFirstChildOfClass("Humanoid")
+            if not root or not hum or hum.Health <= 0 then
+                if hum and hum.Health <= 0 and not forcefieldLifeEnded then
+                    forcefieldLifeEnded = true
+                    resetForcefieldLife()
+                end
+                Gui:SetAttribute("ForcefieldContactPending", false)
+                removeBubble()
+                return
+            end
+            if forcefieldLifeEnded then return end
+            local currentCamera = workspace.CurrentCamera or workspace
+            if not bubble or bubble.Parent ~= currentCamera then
+                makeBubble()
+            end]==] },
+        { [==[                task.spawn(requestTeleportPush, entry.player, desired, entry.state)]==],
+          [==[                task.spawn(requestTeleportPush, entry.player, desired, entry.state,
+                    ownChar, forcefieldLifeRevision)]==] }
+    }
+    for _, edit in ipairs(edits) do
+        local i, j = string.find(ff, edit[1], 1, true)
+        if not i or string.find(ff, edit[1], j + 1, true) then
+            error("[VOID HUB Forcefield V21] marker mismatch: "
+                .. string.sub(edit[1], 1, 100))
+        end
+        ff = string.sub(ff, 1, i - 1)
+            .. edit[2] .. string.sub(ff, j + 1)
+    end
+    _body = string.sub(_body, 1, a - 1) .. ff
+        .. string.sub(_body, b)
+end
+
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
