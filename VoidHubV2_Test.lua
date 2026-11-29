@@ -9650,6 +9650,112 @@ do
     end
 end
 
+-- COUNTER TP V37: STOP REPEATED SELF-CLASSROOM REQUESTS
+-- V2-only root-cause mitigation. EventTeleportEvent is NOT target-addressed.
+-- After an observed wrong-target self teleport, never send another on-hit
+-- Carry/Event request during this session. Keep recovering delayed echoes,
+-- but do not continuously pin normal walking or another defense's teleport.
+-- A fresh script reload is required to test again. This circuit breaker
+-- deliberately sacrifices further opponent TP requests for self safety.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ct = string.sub(_body, a, b - 1)
+        local edits = {
+            { [====[    local recoveryHome, recoveryCharacter = nil, nil
+    local recoveryUntil = -math.huge]====],
+              [====[    local recoveryHome, recoveryCharacter = nil, nil
+    -- Circuit breaker is NOT reset by a second hit or a toggle.
+    local counterUnsafeEventBlocked = false
+    local recoveryUntil = -math.huge]====] },
+            { [====[        if not actualClassroomSnap then
+            recoveryRoomFirstSeen = nil
+            return -- never pin real walking or jumping
+        end
+        recoveryRoomFirstSeen = recoveryRoomFirstSeen or now]====],
+              [====[        if not actualClassroomSnap then
+            recoveryRoomFirstSeen = nil
+            return -- never pin real walking or jumping
+        end
+        -- A client-observed wrong-room snap during an armed CounterTP
+        -- is evidence the untargeted server event affected OUR avatar.
+        -- Stop further CounterTP events instead of teleporting us back
+        -- over and over after every fresh hit.
+        if not counterUnsafeEventBlocked
+            and Gui:GetAttribute("AntiRagdollClassroomTripActive") ~= true
+            and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+            and Gui:GetAttribute("AntiGrabRecovering") ~= true then
+            counterUnsafeEventBlocked = true
+            Gui:SetAttribute("CounterTPUnsafeEventBlocked", true)
+            warn("[VOID HUB Counter TP V37] SAFETY STOP: on-hit event "
+                .. "sent your character to Classroom. Further Counter TP "
+                .. "remote requests blocked; recovering saved position.")
+        end
+        if counterUnsafeEventBlocked then
+            recoveryUntil = math.max(recoveryUntil, now + 2.5)
+        end
+        recoveryRoomFirstSeen = recoveryRoomFirstSeen or now]====] },
+            { [====[            or recoveryAttempts >= 4
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true]====],
+              [====[            or recoveryAttempts >= 8
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true]====] },
+            { [====[    local function sendCounter(target, ownChar, revision)
+        counterReturnRevision += 1]====],
+              [====[    local function sendCounter(target, ownChar, revision)
+        -- Never issue another unaddressed server classroom event after
+        -- a confirmed self-teleport. The safety stop is session-long.
+        if counterUnsafeEventBlocked then
+            Gui:SetAttribute("OutgoingCounterTPActive", false)
+            Gui:SetAttribute("OutgoingCounterTPStartedAt", nil)
+            if SharedTeleportOwner == "CounterTP" then
+                SharedTeleportOwner = nil
+            end
+            busy = false
+            render("SAFETY STOP: Counter TP event moved YOU. "
+                .. "More on-hit classroom requests blocked until reload.")
+            return
+        end
+        counterReturnRevision += 1]====] },
+            { [====[        hit = function(signal, damage, retryId, explicitAttacker)
+            if not alive or not enabled or counterSafetyPaused()]====],
+              [====[        hit = function(signal, damage, retryId, explicitAttacker)
+            if counterUnsafeEventBlocked then
+                render("SAFETY STOP: Classroom event hit YOU. "
+                    .. "No more unsafe outgoing Counter TP sends.")
+                return
+            end
+            if not alive or not enabled or counterSafetyPaused()]====] }
+        }
+        local valid = true
+        for _, entry in ipairs(edits) do
+            local i, j = string.find(ct, entry[1], 1, true)
+            if not i or string.find(ct, entry[1], j + 1, true) then
+                valid = false
+                warn("[VOID HUB Counter TP V37] Incompatible source: "
+                    .. string.sub(entry[1], 1, 88))
+                break
+            end
+        end
+        if valid then
+            for _, entry in ipairs(edits) do
+                local i, j = string.find(ct, entry[1], 1, true)
+                ct = string.sub(ct, 1, i - 1)
+                    .. entry[2] .. string.sub(ct, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ct .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V37] No repeat unsafe self-event after observed misfire")
+        else
+            warn("[VOID HUB Counter TP V37] Previous V36 kept unchanged")
+        end
+    else
+        warn("[VOID HUB Counter TP V37] Counter module missing; keeping V36")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
