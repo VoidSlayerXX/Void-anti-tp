@@ -7838,6 +7838,8 @@ do
     end
 end
 
+-- BRING ALL V5: LIVE ROSTER MULTI-PASS ENHANCEMENT TO V4
+-- V4 wrapper remains the compatibility-checked writer; V5 adds 3 waves.
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
@@ -7861,10 +7863,15 @@ do
                 -- A request being SENT is not proof of the other avatar
                 -- arriving. Recheck the LIVE roster once, including players
                 -- who respawned or joined while the initial queue ran.
+                -- V5: three more finite passes, each seeing the CURRENT
+                -- roster, including new joins and late respawns. The first
+                -- pass above is still preserved.
                 local retrySent, retryFailed, observedNear = 0, 0, 0
                 local liveTargets = {}
+                for pass = 1, 3 do
+                table.clear(liveTargets)
                 for _, other in ipairs(Players:GetPlayers()) do
-                    if #liveTargets >= BRING_ALL_MAX_PLAYERS then break end
+                    -- Never stop the live roster at the old fixed 50 cap.
                     if other ~= Player and other.Parent == Players
                         and not isBringProtected(other) then
                         liveTargets[#liveTargets + 1] = other
@@ -7936,8 +7943,8 @@ do
 
                 -- Allow a brief replication window, then report what was
                 -- actually visible near the anchor, not just remote count.
-                if rev == activeRevision and sendingAll and retrySent > 0 then
-                    task.wait(0.20)
+                if rev == activeRevision and sendingAll then
+                    task.wait(0.25) -- permit late character replication
                 end
                 if rev == activeRevision and sendingAll then
                     for _, other in ipairs(liveTargets) do
@@ -7953,6 +7960,36 @@ do
                         .. "retryFailed=%d observedNear=%d roster=%d")
                         :format(completed, retrySent, retryFailed,
                             observedNear, #liveTargets))
+                    status.Text = ("ALL pass %d/3 | %d/%d near you | "
+                        .. "%d retry requests sent | %d failed | "
+                        .. "Whitelist excluded. BRING cancels.")
+                        :format(pass, observedNear, #liveTargets,
+                            retrySent, retryFailed)
+                end
+                if observedNear == #liveTargets then break end
+                if pass < 3 and rev == activeRevision and sendingAll then
+                    task.wait(0.20)
+                end
+                end -- V5 additional live-roster reconciliation passes
+
+                -- Count the newest live non-whitelisted roster once more,
+                -- not just the snapshot at the beginning of the last pass.
+                table.clear(liveTargets)
+                for _, other in ipairs(Players:GetPlayers()) do
+                    if other ~= Player and other.Parent == Players
+                        and not isBringProtected(other) then
+                        liveTargets[#liveTargets + 1] = other
+                    end
+                end
+                observedNear = 0
+                for _, other in ipairs(liveTargets) do
+                    local c = other.Character
+                    local h = c and c:FindFirstChildOfClass("Humanoid")
+                    local root = c and c:FindFirstChild("HumanoidRootPart")
+                    if root and h and h.Health > 0
+                        and (root.Position - fixedOrigin.Position).Magnitude <= 18 then
+                        observedNear += 1
+                    end
                 end
                 if rev == activeRevision then
                     sendingAll = false
@@ -7979,6 +8016,69 @@ do
         end
     else
         warn("[VOID HUB Bring ALL V4] skipped: module boundaries changed.")
+    end
+end
+
+-- BRING ALL V5: FIRST-PASS ROSTER + FORCEFIELD REMOTE PRIORITY
+-- Optional, all-or-none, no error() on mismatched packed modules.
+do
+    local bStart = [==[    local card = makeFeatureCard(page, "Bring / Carry", 0)]==]
+    local bEnd = [==[    -- Anti Grab V181:]==]
+    local fStart = [==[-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return.]==]
+    local fEnd = [==[-- V2 only: Counter TP uses the working Anti-Grab targeted classroom]==]
+    local a = string.find(_body, bStart, 1, true)
+    local b = a and string.find(_body, bEnd, a + #bStart, true)
+    local c = string.find(_body, fStart, 1, true)
+    local d = c and string.find(_body, fEnd, c + #fStart, true)
+    if a and b and c and d then
+        local bringCode = string.sub(_body, a, b - 1)
+        local ffCode = string.sub(_body, c, d - 1)
+        local oldBring = [==[        if key == "all" then
+            local targets = {}
+            for _, other in ipairs(Players:GetPlayers()) do
+                if shouldBringAllTarget(other) then]==]
+        local oldFF = [==[            if not busy and not guardPendingReturn
+                and not recovery.pending and nearest
+                and not inPlayerList(State.Whitelist, nearest.player)
+                and SharedTeleportOwner == nil]==]
+        local bi, bj = string.find(bringCode, oldBring, 1, true)
+        local fi, fj = string.find(ffCode, oldFF, 1, true)
+        if bi and fi
+            and not string.find(bringCode, oldBring, bj + 1, true)
+            and not string.find(ffCode, oldFF, fj + 1, true) then
+            bringCode = string.sub(bringCode, 1, bi - 1)
+                .. [==[        if key == "all" then
+            local targets = {}
+            for _, other in ipairs(Players:GetPlayers()) do
+                -- Count the full non-whitelisted roster even if their
+                -- character is not ready yet; follow-up rounds revisit it.
+                if other ~= Player and other.Parent == Players
+                    and not isBringProtected(other) then]==] .. string.sub(bringCode, bj + 1)
+            ffCode = string.sub(ffCode, 1, fi - 1)
+                .. [==[            if not busy and not guardPendingReturn
+                and not recovery.pending and nearest
+                and not inPlayerList(State.Whitelist, nearest.player)
+                -- Give Bring ALL the serial carry channel while it runs.
+                -- Resume Forcefield the moment ALL is done or cancelled.
+                and Gui:GetAttribute("BringAllQueueActive") ~= true
+                and SharedTeleportOwner == nil]==] .. string.sub(ffCode, fj + 1)
+            if c > a then
+                _body = string.sub(_body, 1, c - 1)
+                    .. ffCode .. string.sub(_body, d)
+                _body = string.sub(_body, 1, a - 1)
+                    .. bringCode .. string.sub(_body, b)
+            else
+                _body = string.sub(_body, 1, a - 1)
+                    .. bringCode .. string.sub(_body, b)
+                _body = string.sub(_body, 1, c - 1)
+                    .. ffCode .. string.sub(_body, d)
+            end
+            print("[VOID HUB Bring ALL V5] Full initial roster + Forcefield yield")
+        else
+            warn("[VOID HUB Bring ALL V5] Optional source mismatched; keeping current behavior")
+        end
+    else
+        warn("[VOID HUB Bring ALL V5] Module boundary missing; keeping current behavior")
     end
 end
 
