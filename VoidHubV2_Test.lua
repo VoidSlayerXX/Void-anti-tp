@@ -11824,6 +11824,11 @@ do
 end
 
 
+-- V71: DEDICATED V BUTTON ON OVERHEAD PLAYER MENU
+-- The new red V action sends the selected player through the existing
+-- whitelist-aware and bounded V62VoidCommand. No new server loops or events,
+-- no keyboard-V shortcut, no changes to E selection, mobile taps, sizes or
+-- the V66/V67/V69 defense code.
 -- V70: DISTANCE-AWARE COMPACT OVERHEAD MENU ONLY
 -- Near player -> smaller; farther player -> slightly larger, bounded below
 -- V65's original footprint. PC mouse+E and mobile tap preserved without
@@ -12487,9 +12492,18 @@ end]====]
     voidTitle.TextColor3 = white
     local oneShot = text(void, "OneShot", "ONE-SHOT ACTION", 58, 28, 185, 16, 10)
     oneShot.TextColor3 = Color3.fromRGB(205, 213, 224)
-    local arrow = text(void, "ActionArrow", "›", 284, 12, 25, 28, 25, true)
-    arrow.TextXAlignment = Enum.TextXAlignment.Center
-    arrow.TextColor3 = white
+    -- V71: large, direct V tap target next to the existing VOID action.
+    -- Separate sibling TextButton avoids nested button input conflicts.
+    local voidV = make("TextButton", "VoidVAction", card, 279, 234, 51, 40)
+    voidV.Text = "V"
+    voidV.TextColor3 = white
+    voidV.TextSize = 21
+    voidV.Font = Enum.Font.GothamBold
+    voidV.BackgroundColor3 = Color3.fromRGB(159, 68, 87)
+    voidV.Active = true
+    voidV.AutoButtonColor = true
+    corner(voidV, 11)
+    stroke(voidV, Color3.fromRGB(239, 176, 186), 0.35, 1)
 
     local feedback = text(card, "Feedback", "Choose an action", 18, 286, 316, 18, 11)
     feedback.TextColor3 = muted
@@ -12633,7 +12647,8 @@ end]====]
     gymban.button.Activated:Connect(function() toggle("gym") end)
     closeButton.Activated:Connect(hide)
 
-    void.Activated:Connect(function()
+    -- Both the full VOID row and the red V shortcut use ONE guarded action.
+    local function requestVoid()
         if not current or current.Parent ~= Players then hide() return end
         if protected(current) then
             setFeedback("Whitelist blocks VOID", "warning")
@@ -12650,7 +12665,9 @@ end]====]
         cmd:Fire(target)
         setFeedback(Gui:GetAttribute("V62VoidFeedback")
             or "VOID request sent (result unconfirmed)")
-    end)
+    end
+    void.Activated:Connect(requestVoid)
+    voidV.Activated:Connect(requestVoid)
 
     bindGlobal(Gui:GetAttributeChangedSignal("V62VoidFeedback"), function()
         if current and menu.Enabled then
@@ -12749,7 +12766,7 @@ end]====]
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V70] Compact distance-aware head menu: mouse+E / mobile tap")
+    print("[VOID HUB V71] Compact head menu with dedicated clickable V -> VOID")
 end)()
 
 ]========]
@@ -12870,7 +12887,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V70 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V71 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -12908,5 +12925,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V70] Current GitHub build started successfully.")
+print("[VOID HUB V71] Current GitHub build started successfully.")
 return _runtimeResult
