@@ -10545,6 +10545,53 @@ do
     end
 end
 
+-- COUNTER TP V47: SAFETY MODE NO OUTGOING CLASSROOM REQUESTS
+-- Safety-first choice: some server CarryRequest/EventTeleportEvent sequences
+-- teleport the CALLER, even when the target is subsequently moved correctly.
+-- Preserve hit observation, target attribution and UI; block the outgoing
+-- CounterTP classroom request completely until we have a safe game-supported
+-- targeted server operation. Do not change AntiGrab/Forcefield/V1.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if not a or not b then
+        error("[VOID HUB V47] Cannot locate CounterTP; refusing to run unsafe script")
+    end
+    local section = string.sub(_body, a, b - 1)
+    local old = [====[    local function sendCounter(target, ownChar, revision)
+]====]
+    local new = [====[    local function sendCounter(target, ownChar, revision)
+        -- V47 safety switch. The game event is NOT target-addressed and
+        -- was observed transporting our avatar before self-return.
+        -- A displayed hit does NOT authorize a remote carry/teleport.
+        if true then
+            Gui:SetAttribute("CounterTPClassroomSafetyLock", true)
+            Gui:SetAttribute("OutgoingCounterTPActive", false)
+            Gui:SetAttribute("OutgoingCounterTPStartedAt", nil)
+            Gui:SetAttribute("OutgoingCounterTPSuppressUntil", 0)
+            if SharedTeleportOwner == "CounterTP" then
+                SharedTeleportOwner = nil
+            end
+            busy = false
+            render("SAFETY MODE: Hit detected; attacker Classroom "
+                .. "requests disabled to prevent self teleport.")
+            return
+        end
+]====]
+    local x, y = string.find(section, old, 1, true)
+    if not x or string.find(section, old, y + 1, true) then
+        error("[VOID HUB V47] CounterTP safety signature mismatch; refusing unsafe launch")
+    end
+    section = string.sub(section, 1, x - 1)
+        .. new .. string.sub(section, y + 1)
+    _body = string.sub(_body, 1, a - 1) .. section
+        .. string.sub(_body, b)
+    print("[VOID HUB V47] CounterTP hit detection stays ON; "
+        .. "ALL outgoing CounterTP classroom requests disabled for safety")
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
