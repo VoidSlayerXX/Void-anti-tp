@@ -8815,12 +8815,16 @@ do
             -- the game's punch causes no replicated HP loss.
             -- Never trigger just because somebody is standing nearby.
             if not actualDamage and not retry then
-                if signal ~= "Nearby attack" or not explicitAttacker
-                    or not nearby(explicitAttacker, root) then return end
+                if signal ~= "Nearby attack" or not explicitAttacker then
+                    return
+                end
+                local ownRoot = character:FindFirstChild("HumanoidRootPart")
+                if not ownRoot or not nearby(explicitAttacker, ownRoot) then
+                    return
+                end
                 local attackerChar = explicitAttacker.Character
                 local attackerRoot = attackerChar
                     and attackerChar:FindFirstChild("HumanoidRootPart")
-                local ownRoot = character:FindFirstChild("HumanoidRootPart")
                 if not attackerRoot or not ownRoot then return end
                 local towardSelf = ownRoot.Position - attackerRoot.Position
                 local distance = towardSelf.Magnitude
