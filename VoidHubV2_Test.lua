@@ -14290,7 +14290,8 @@ end]====]
             local uiSource = [========[
 
 (function()
-    -- V95: Fixed 60% head profiles. Preserve K/B/P/V/M and black-white GUI.
+    -- V96: Full player profile shown only after E (or mobile tap), fixed 70% size.
+    -- No idle HP/name badges; preserve K/B/P/V/M and all worker integrations.
     -- Individual whitelist (V89), target actions and workers preserved.
     -- PC: point to another character and press E. Phone: tap character.
     -- No screen-space player tab or left-click popup is reintroduced.
@@ -14372,9 +14373,9 @@ end]====]
     menu.Name = "VoidHubV65_LuxuryHeadMenu"
     menu.Enabled = false
     menu.Active = true
-    -- Constant 60% size regardless of viewing distance.
-    menu.Size = UDim2.fromOffset(211, 280)
-    menu.StudsOffsetWorldSpace = Vector3.new(0, 2.0, 0)
+    -- Constant 70% profile size, independent of camera distance.
+    menu.Size = UDim2.fromOffset(246, 326)
+    menu.StudsOffsetWorldSpace = Vector3.new(0, 3.25, 0)
     menu.MaxDistance = 160
     menu.AlwaysOnTop = true
     menu.ResetOnSpawn = false
@@ -14404,12 +14405,12 @@ end]====]
     cardScale.Scale = 1
     cardScale.Parent = card
 
-    -- V94: fixed pixel size and hitbox; no distance-responsive scaling.
+    -- V96: 70% pixel footprint, no distance-responsive scaling.
     local function menuScaleFor(_head)
-        return 0.60
+        return 0.70
     end
     local function applyMenuScale(_scale, _opening)
-        local fixed = 0.60
+        local fixed = 0.70
         menu.Size = UDim2.fromOffset(
             math.floor(352 * fixed + 0.5),
             math.floor(466 * fixed + 0.5))
@@ -14740,151 +14741,15 @@ end]====]
     end
 
 
-    -- V93: visible light/dark head tags, independently clickable. All tags
-    -- are client-only and never fire combat remotes or create worker loops.
-    local headTags = {}
-    local TAG_RANGE = 160
-    local MAX_HEAD_TAGS = 50
-    local function makeTag(p)
-        local billboard = Instance.new("BillboardGui")
-        billboard.Name = "VoidHubV93_Head_" .. tostring(p.UserId)
-        billboard.Enabled = false
-        billboard.Active = true
-        billboard.AlwaysOnTop = true
-        billboard.MaxDistance = TAG_RANGE
-        billboard.Size = UDim2.fromOffset(126, 39)
-        billboard.StudsOffsetWorldSpace = Vector3.new(0, 1.15, 0)
-        billboard.ResetOnSpawn = false
-        billboard.Parent = PlayerGui
 
-        local bg = make("TextButton", "OpenPlayerProfile", billboard, 0, 0, 210, 65)
-        bg.Text = ""
-        bg.AutoButtonColor = true
-        bg.Active = true
-        bg.BackgroundColor3 = Color3.fromRGB(248, 249, 251)
-        local tagScale = Instance.new("UIScale")
-        tagScale.Scale = 0.60
-        tagScale.Parent = bg
-        corner(bg, 11)
-        stroke(bg, Color3.fromRGB(21, 23, 27), 0.05, 1.6)
-
-        local edge = make("Frame", "Accent", bg, 0, 9, 4, 48)
-        edge.BackgroundColor3 = Color3.fromRGB(24, 26, 30)
-        corner(edge, 2)
-        local name = text(bg, "Player", p.DisplayName, 13, 5, 180, 21, 13, true)
-        name.TextColor3 = Color3.fromRGB(20, 22, 27)
-        local hp = text(bg, "HP", "HP -- / --", 13, 30, 120, 15, 10, true)
-        hp.TextColor3 = Color3.fromRGB(74, 80, 90)
-        local status = text(bg, "WL", "OPEN", 152, 29, 47, 16, 10, true)
-        status.TextXAlignment = Enum.TextXAlignment.Center
-        status.BackgroundTransparency = 0
-        status.BackgroundColor3 = Color3.fromRGB(71, 74, 82)
-        status.TextColor3 = Color3.fromRGB(255, 255, 255)
-        corner(status, 5)
-        local bar = make("Frame", "HPBar", bg, 13, 53, 183, 5)
-        bar.BackgroundColor3 = Color3.fromRGB(196, 201, 210)
-        corner(bar, 3)
-        local fill = make("Frame", "Fill", bar, 0, 0, 183, 5)
-        fill.Size = UDim2.fromScale(0, 1)
-        fill.BackgroundColor3 = Color3.fromRGB(35, 150, 108)
-        corner(fill, 3)
-
-        bg.Activated:Connect(function()
-            if p.Parent == Players and not shuttingDown then selectPlayer(p) end
-        end)
-        local record = {gui=billboard, name=name, hp=hp, status=status, fill=fill}
-        headTags[p] = record
-        return record
+    -- V96: Head indicators are intentionally absent until the player
+    -- presses E. Clear leftover V93 tags from earlier executions too.
+    -- The full 70% profile is a BillboardGui and follows the target head.
+    for _, child in ipairs(PlayerGui:GetChildren()) do
+        if child.Name:sub(1, 16) == "VoidHubV93_Head_" then
+            child:Destroy()
+        end
     end
-    local function clearTag(p)
-        local record = headTags[p]
-        if not record then return end
-        headTags[p] = nil
-        if record.gui.Parent then record.gui:Destroy() end
-    end
-    local function syncTags()
-        if shuttingDown or not Gui.Parent then return end
-        local myChar = Player.Character
-        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart")
-            or myChar:FindFirstChild("Head"))
-        local camera = workspace.CurrentCamera
-        local origin = myRoot and myRoot.Position or camera and camera.CFrame.Position
-        if not origin then return end
-        local nearest = {}
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= Player then
-                local char = p.Character
-                local head = char and char:FindFirstChild("Head")
-                if head and head:IsA("BasePart") then
-                    local dist = (head.Position - origin).Magnitude
-                    if dist <= TAG_RANGE then
-                        nearest[#nearest+1] = {player=p, head=head, distance=dist}
-                    end
-                end
-            end
-        end
-        table.sort(nearest, function(x,y) return x.distance < y.distance end)
-        local seen = {}
-        for i=1, math.min(MAX_HEAD_TAGS, #nearest) do
-            local item = nearest[i]
-            local p = item.player
-            seen[p] = true
-            local t = headTags[p] or makeTag(p)
-            t.gui.Adornee = item.head
-            t.gui.Enabled = not (menu.Enabled and current == p)
-            t.name.Text = p.DisplayName or p.Name
-            local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-            if hum then
-                local maxHP = math.max(0, hum.MaxHealth)
-                local liveHP = math.clamp(hum.Health, 0, maxHP)
-                local ratio = maxHP > 0 and math.clamp(liveHP / maxHP, 0, 1) or 0
-                t.hp.Text = string.format("HP %d / %d",
-                    math.floor(liveHP+0.5), math.floor(maxHP+0.5))
-                t.fill.Size = UDim2.fromScale(ratio, 1)
-                t.fill.BackgroundColor3 = ratio > 0.60
-                    and Color3.fromRGB(35, 150, 108)
-                    or ratio > 0.30 and Color3.fromRGB(207, 151, 46)
-                    or Color3.fromRGB(202, 64, 74)
-            else
-                t.hp.Text = "HP -- / --"
-                t.fill.Size = UDim2.fromScale(0, 1)
-            end
-            local safe = protected(p)
-            t.status.Text = safe and "SAFE" or "OPEN"
-            t.status.BackgroundColor3 = safe
-                and Color3.fromRGB(24, 121, 85)
-                or Color3.fromRGB(71, 74, 82)
-        end
-        for p,t in pairs(headTags) do
-            if not seen[p] then
-                t.gui.Enabled = false
-                if p.Parent ~= Players then clearTag(p) end
-            end
-        end
-        Gui:SetAttribute("V93VisibleHeadTags", math.min(MAX_HEAD_TAGS, #nearest))
-    end
-    bindGlobal(Players.PlayerRemoving, clearTag)
-    Gui.Destroying:Connect(function()
-        for p in pairs(headTags) do clearTag(p) end
-    end)
-    local tagClock = 0
-    bindGlobal(RunService.Heartbeat, function(dt)
-        if shuttingDown or not Gui.Parent then
-            for _, t in pairs(headTags) do t.gui.Enabled = false end
-            return
-        end
-        tagClock += math.min(tonumber(dt) or 0, 0.25)
-        if tagClock < 0.40 then return end
-        tagClock = 0
-        local ok, err = pcall(syncTags)
-        if not ok then warn("[VOID HUB V93 HEAD TAGS] " .. tostring(err)) end
-    end)
-    task.defer(function()
-        if not shuttingDown and Gui.Parent then
-            local ok, err = pcall(syncTags)
-            if not ok then warn("[VOID HUB V93 FIRST TAGS] "..tostring(err)) end
-        end
-    end)
 
     local headStartedFreeze = false
     local function updateWorkers()
@@ -15139,7 +15004,7 @@ end]====]
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V95] Constant 60 percent tags and head menu; actions retained")
+    print("[VOID HUB V96] No default HP head tags; open 70 percent player profile with E; K/B/P/V/M retained")
 end)()
 
 ]========]
@@ -15397,7 +15262,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V95 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V96 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -15435,5 +15300,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V95] Current GitHub build started successfully.")
+print("[VOID HUB V96] Current GitHub build started successfully.")
 return _runtimeResult
