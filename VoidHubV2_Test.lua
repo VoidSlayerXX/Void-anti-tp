@@ -1,5 +1,21 @@
 -- VoidHubV1Shareshare | compact obfuscated LZW distribution copy
 -- Existing VOID HUB GUI is restored from the compact source at runtime.
+-- V64 BOOTSTRAP: remove ERROR PANELS left from an earlier crashed build.
+-- Before V64, a successful reload did not clear "VoidHubStartupError",
+-- so a stale V62 DisplayOrder error stayed above an already-fixed GUI.
+-- All existing defense/GUI feature code remains unchanged.
+pcall(function()
+    local player = game:GetService("Players").LocalPlayer
+    local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
+    if not playerGui then return end
+    local stale = playerGui:FindFirstChild("VoidHubStartupError")
+    if stale then
+        stale:Destroy()
+        print("[VOID HUB V64] Cleared previous build's stale error banner")
+    end
+end)
+print("[VOID HUB V64] Loader started; head BillboardGui has no DisplayOrder")
+
 local _payload = {
     "PG2S0eh8PgqU3up5QEuWkex7QgyYuu58RB2atvA7Rkyc5/J6SBKepPR6Sk+gjPZETAOinvkoTg+kpvpGUB6m+fwFU3qp2v8iVAyq9wACV4Gt1QMpWKOujARmWtax1QchXZWzyQklX5G1xQspYZW2wwxiYv656A5wZOG6lRBOZ6K8lRMmaY6/zBUYa5bB7hYTbOLCgxlab9nF2htrcYrH4h1Sc4rJuR8IdanLsiECd5XNtSNreaLPvCRvevHQjCY0fMLTqykYf7TVsitlgfvXPi0Eg7LZXi8Ghc7bVjEYhrvcdzIviNreZzQri6rgUDY3",
     "jPjiRDgnjpnkRzowkPnmMTwxko/oTj5JlPzqeUACl6HsY0JNmLDubUQOmrfwb0YEnLfyPUgBnqz0fkoWoKP2REwTo475eU9Qpe77L1AJp//9u1NeqP3+ZVVXqrkBi1bzrN0CRFjlrvkEQVrqsVMHl1ynsqkJpV7ntNUKFWE+tsEMQGMBuI0PTGX4u5wRQGfsvZgTvGizvqcUUGq1wUgXBG0xwtcYY270xJobz3EKx7kcZ3LyyJ0fynTTyrwgDnbvzKMibXiMztklPXqF0JonlH0D0q4oMH/Y1I8qIYCF10It4YM82RQuLITd27YxO4bV",
@@ -12228,7 +12244,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V64 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -12266,5 +12282,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB NEW BUILD] Started current script, no old loader used.")
+print("[VOID HUB V64] Current GitHub build started successfully.")
 return _runtimeResult
