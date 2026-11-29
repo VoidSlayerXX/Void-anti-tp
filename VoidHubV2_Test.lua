@@ -10338,12 +10338,13 @@ do
 end
 
 -- COUNTER TP V40: SWITCH TELEPORT REMOTE TO CLASSTELEPORTEVENT
--- Requested experiment: use ReplicatedStorage.ClassTeleportEvent rather
--- than EventInviteSystem.EventTeleportEvent in CounterTP ONLY. The old
--- source explicitly warns that ClassTeleportEvent previously moved the
--- caller. No promise that it teleports the attacker: server decides.
--- Preserve existing CarryRequest(target), StopCarry, hit detection,
--- queue, 13-stud settings, whitelist, AntiGrab and all V1 scripts.
+-- Requested experiment only: every CounterTP EventTeleportEvent request
+-- becomes ReplicatedStorage.ClassTeleportEvent:FireServer().
+-- Earlier builds reported ClassTeleportEvent moved the CALLER, so this
+-- is a test, not a verified self-teleport fix. Do not fallback to the old
+-- remote when the requested ClassTeleportEvent is absent.
+-- Keep CarryRequest(target), StopCarry, hit detection, queues, radius,
+-- whitelist, AntiGrab, and V1 untouched. Edit CounterTP section only.
 do
     local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
     local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
@@ -10351,49 +10352,69 @@ do
     local b = a and string.find(_body, last, a + #first, true)
     if a and b then
         local ct = string.sub(_body, a, b - 1)
-        local edits = {
-            { [====[        -- Same target-carry handshake used by the working Anti-Grab counter.
-        -- ClassTeleportEvent is intentionally NOT used: it moved our main.
-        local system = RS:FindFirstChild("EventInviteSystem")
+        local oldLookup = [====[        local system = RS:FindFirstChild("EventInviteSystem")
         local ev = (system and system:FindFirstChild("EventTeleportEvent"))
-            or RS:FindFirstChild("EventTeleportEvent")]====],
-              [====[        -- V40 test: select only the user's specified event.
-        -- Earlier builds observed caller-only teleports, so do not claim
-        -- the game has registered the attacker until verified in Roblox.
-        local ev = RS:FindFirstChild("ClassTeleportEvent")]====] },
-            { [====[                ev:FireServer()
-                didEvent = true]====],
-              [====[                -- User-requested direct ClassTeleportEvent call.
-                -- remotes() already checked that it is a RemoteEvent.
-                game:GetService("ReplicatedStorage").ClassTeleportEvent:FireServer()
-                didEvent = true]====] },
-            { [====[    local note = "OFF. Targeted classroom handshake (CarryRequest/EventTeleportEvent)."]====],
-              [====[    local note = "OFF. Classroom handshake (CarryRequest/ClassTeleportEvent test)."]====] }
-        }
-        local ready = true
-        for _, edit in ipairs(edits) do
-            local i, j = string.find(ct, edit[1], 1, true)
-            if not i or string.find(ct, edit[1], j + 1, true) then
-                ready = false
-                warn("[VOID HUB CounterTP V40] Source mismatch; unchanged: "
-                    .. string.sub(edit[1], 1, 95))
-                break
-            end
+            or RS:FindFirstChild("EventTeleportEvent")]====]
+        local newLookup = [====[        -- V40: requested ClassTeleportEvent, no fallback.
+        local ev = RS:FindFirstChild("ClassTeleportEvent")]====]
+        local oldFire = [==[ev:FireServer()]==]
+        local newFire = [==[game:GetService("ReplicatedStorage").ClassTeleportEvent:FireServer()]==]
+        local x, y = string.find(ct, oldLookup, 1, true)
+        if x and not string.find(ct, oldLookup, y + 1, true) then
+            ct = string.sub(ct, 1, x - 1)
+                .. newLookup .. string.sub(ct, y + 1)
+        elseif not string.find(ct, newLookup, 1, true) then
+            warn("[VOID HUB Counter TP V40] No recognized event lookup; unchanged")
+            ct = nil
         end
-        if ready then
-            for _, edit in ipairs(edits) do
-                local i, j = string.find(ct, edit[1], 1, true)
-                ct = string.sub(ct, 1, i - 1)
-                    .. edit[2] .. string.sub(ct, j + 1)
+        if ct then
+            -- Earlier V7/V8/V9/V30 patches inserted extra tracing and
+            -- optional retry sends, changing the surrounding lines.
+            -- Replace ALL event invocations independently of their
+            -- adjacent tracing/comments, within CounterTP ONLY.
+            local count, pos = 0, 1
+            while true do
+                local i, j = string.find(ct, oldFire, pos, true)
+                if not i then break end
+                count += 1
+                pos = j + 1
             end
-            _body = string.sub(_body, 1, a - 1)
-                .. ct .. string.sub(_body, b)
-            warn("[VOID HUB CounterTP V40] Experiment ACTIVE: "
-                .. "ClassTeleportEvent instead of EventTeleportEvent; "
-                .. "this remote may teleport the caller!")
+            if count >= 1 and count <= 5 then
+                local output = {}
+                local cursor = 1
+                while true do
+                    local i, j = string.find(ct, oldFire, cursor, true)
+                    if not i then
+                        output[#output+1] = string.sub(ct, cursor)
+                        break
+                    end
+                    output[#output+1] = string.sub(ct, cursor, i-1)
+                    output[#output+1] = newFire
+                    cursor = j + 1
+                end
+                ct = table.concat(output)
+                local oldNote = [==[    local note = "OFF. Targeted classroom handshake (CarryRequest/EventTeleportEvent)."]==]
+                local notePos, noteEnd = string.find(ct, oldNote, 1, true)
+                if notePos and not string.find(ct, oldNote, noteEnd+1, true) then
+                    ct = string.sub(ct, 1, notePos-1)
+                        .. [==[    local note = "OFF. Classroom handshake (CarryRequest/ClassTeleportEvent test)."]==]
+                        .. string.sub(ct, noteEnd+1)
+                end
+                _body = string.sub(_body, 1, a-1)
+                    .. ct .. string.sub(_body, b)
+                warn("[VOID HUB CounterTP V40] ClassTeleportEvent TEST active: "
+                    .. tostring(count) .. " call site(s); may teleport caller!")
+            elseif count == 0 and string.find(ct, newFire, 1, true) then
+                _body = string.sub(_body, 1, a-1)
+                    .. ct .. string.sub(_body, b)
+                print("[VOID HUB CounterTP V40] Already using ClassTeleportEvent")
+            else
+                warn("[VOID HUB CounterTP V40] Unexpected event call count "
+                    .. tostring(count) .. "; existing CounterTP preserved")
+            end
         end
     else
-        warn("[VOID HUB CounterTP V40] CounterTP module unavailable")
+        warn("[VOID HUB CounterTP V40] CounterTP module missing")
     end
 end
 
