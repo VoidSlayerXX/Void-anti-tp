@@ -10337,6 +10337,170 @@ do
     end
 end
 
+-- COUNTER TP V39 + ANTI RAGDOLL V23: PREVENT SELF-CLASSROOM COLLISION
+-- AntiGrab V206 already disabled its unsafe outgoing classroom counter.
+-- Still, CounterTP's UNADDRESSED EventTeleportEvent can target our avatar
+-- if we are the victim of an incoming carry when the hit request starts,
+-- or when the server changes carry ownership during a 35ms wait.
+-- Fail closed for an observed real incoming hold; no new self-return loops.
+-- AntiRagdoll's 8-hit / ragdoll CLASSROOM trip is also intentionally a
+-- self teleport. When BOTH AntiGrab and CounterTP are ON, use its existing
+-- get-up recovery instead of intentionally sending our avatar to Classroom.
+-- All edits are atomic; V1, user settings, CT hit detection and range
+-- stay as they are. No new module-level locals or new Heartbeat loops.
+do
+    local mods = {
+        {
+            first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==],
+            last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==],
+            changes = {
+                { [====[    local enabled, alive, busy = false, true, false]====],
+                  [====[    local enabled, alive, busy = false, true, false
+    Gui:SetAttribute("CounterTPEnabled", false)]====] },
+                { [====[    persistentToggle(button, function()
+        enabled = not enabled
+        generation += 1]====],
+                  [====[    persistentToggle(button, function()
+        enabled = not enabled
+        Gui:SetAttribute("CounterTPEnabled", enabled)
+        generation += 1]====] },
+                { [====[    Gui.Destroying:Connect(function()
+        alive, enabled = false, false
+        generation += 1]====],
+                  [====[    Gui.Destroying:Connect(function()
+        alive, enabled = false, false
+        Gui:SetAttribute("CounterTPEnabled", false)
+        generation += 1]====] },
+                { [====[        local ok, err = pcall(function()
+            carry:FireServer(target, round(offset.X), round(offset.Y),]====],
+                  [====[        local ok, err = pcall(function()
+            -- An ACTIVE incoming grab and an outgoing carry cannot
+            -- safely share the same untargeted server classroom event.
+            -- Inspect the victim BEFORE sending any CarryRequest.
+            local beforeLinked = false
+            local scanOK, linked = pcall(function()
+                return root:GetConnectedParts(true)
+            end)
+            if scanOK and type(linked) == "table" then
+                for _, part in ipairs(linked) do
+                    if part:IsA("BasePart") then
+                        local model = part:FindFirstAncestorOfClass("Model")
+                        local other = model and
+                            Players:GetPlayerFromCharacter(model)
+                        if other and other ~= Player then
+                            beforeLinked = true
+                            break
+                        end
+                    end
+                end
+            end
+            local now = os.clock()
+            if beforeLinked or hum.PlatformStand
+                or (hum.Sit and not hum.SeatPart) or root.Anchored
+                or (root.Position - CLASSROOM_POSITION).Magnitude < 30
+                or (Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                    and (Gui:GetAttribute("AntiGrabRecovering") == true
+                        or Gui:GetAttribute("AntiGrabClassroomPending") == true
+                        or now < (tonumber(Gui:GetAttribute(
+                            "AntiGrabIndependentCarryUntil")) or -math.huge)
+                        or now < (tonumber(Gui:GetAttribute(
+                            "AntiGrabRecentlyHeldUntil")) or -math.huge))) then
+                warn("[VOID HUB TP TRACE] SOURCE=CounterTP "
+                    .. "ACTION=SKIP_CARRY reason=incoming-grab-or-self-risk")
+                return
+            end
+            carry:FireServer(target, round(offset.X), round(offset.Y),]====] },
+                { [====[                ev:FireServer()
+                didEvent = true]====],
+                  [====[                -- The server may reassign carry ownership while
+                -- the request is in flight. One last check before the
+                -- targetless EventTeleportEvent prevents self-teleports.
+                local now = os.clock()
+                if hum.PlatformStand or (hum.Sit and not hum.SeatPart)
+                    or root.Anchored
+                    or (root.Position - CLASSROOM_POSITION).Magnitude < 30
+                    or (Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                        and (Gui:GetAttribute("AntiGrabRecovering") == true
+                            or now < (tonumber(Gui:GetAttribute(
+                                "AntiGrabIndependentCarryUntil")) or -math.huge)
+                            or now < (tonumber(Gui:GetAttribute(
+                                "AntiGrabRecentlyHeldUntil")) or -math.huge))) then
+                    warn("[VOID HUB TP TRACE] SOURCE=CounterTP "
+                        .. "ACTION=SKIP_EVENT reason=incoming-grab-or-self-snap")
+                    return
+                end
+                warn("[VOID HUB TP TRACE] SOURCE=CounterTP "
+                    .. "ACTION=EVENT_SENT target=" .. target.Name)
+                ev:FireServer()
+                didEvent = true]====] }
+            }
+        },
+        {
+            first = [==[-- ANTI RAGDOLL V22 - self-only saved-position teleport and return.]==],
+            last = [==[-- DEATH TP (SELF ONLY) V4]==],
+            changes = {
+                { [====[    local function startClassroomTrip(c, h, r, currentRevision)
+        if not alive or not enabled or c ~= Player.Character]====],
+                  [====[    local function startClassroomTrip(c, h, r, currentRevision)
+        -- Two active defenses already handle hits and incoming carries.
+        -- Do NOT intentionally send the user's body to Classroom during
+        -- this combined mode. The separate ragdoll get-up stays enabled.
+        if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and Gui:GetAttribute("CounterTPEnabled") == true then
+            return false
+        end
+        if not alive or not enabled or c ~= Player.Character]====] }
+            }
+        }
+    }
+    local plans = {}
+    local compatible = true
+    for _, mod in ipairs(mods) do
+        local a = string.find(_body, mod.first, 1, true)
+        local b = a and string.find(_body, mod.last,
+            a + #mod.first, true)
+        if not a or not b then
+            compatible = false
+            warn("[VOID HUB V39] Defense module marker unavailable")
+            break
+        end
+        local section = string.sub(_body, a, b - 1)
+        for _, edit in ipairs(mod.changes) do
+            local x, y = string.find(section, edit[1], 1, true)
+            if not x or string.find(section, edit[1], y + 1, true) then
+                compatible = false
+                warn("[VOID HUB V39] Source mismatch; no partial change: "
+                    .. string.sub(edit[1], 1, 82))
+                break
+            end
+        end
+        if not compatible then break end
+        plans[#plans + 1] = {
+            a=a, b=b, source=section, changes=mod.changes,
+        }
+    end
+    if compatible then
+        -- Work backward so second module's absolute positions do not
+        -- shift while updating the first.
+        table.sort(plans, function(x,y) return x.a > y.a end)
+        for _, plan in ipairs(plans) do
+            local section = plan.source
+            for _, edit in ipairs(plan.changes) do
+                local x, y = string.find(section, edit[1], 1, true)
+                section = string.sub(section, 1, x - 1)
+                    .. edit[2] .. string.sub(section, y + 1)
+            end
+            _body = string.sub(_body, 1, plan.a - 1)
+                .. section .. string.sub(_body, plan.b)
+        end
+        print("[VOID HUB V39] CounterTP cannot initiate an event "
+            .. "during a confirmed self-grab; AntiRagdoll classroom "
+            .. "self-trip disabled only when both defenses are ON")
+    else
+        warn("[VOID HUB V39] Existing defenses kept untouched")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
