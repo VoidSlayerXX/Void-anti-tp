@@ -9478,6 +9478,178 @@ do
     end
 end
 
+-- COUNTER TP V36: PERSISTENT WRONG-CLASSROOM RETURN
+-- V2 ONLY. The per-hit Heartbeat return guard can expire, or be replaced
+-- by the next hit, while the server's SELF-classroom replication is late.
+-- Keep one independently armed (on the actual event only) frame observer
+-- in Counter TP's existing sample Heartbeat. Preserve the last safe home
+-- across consecutive hits. Recover only on a real wrong-room snap, after
+-- a foreign-player carry joint has released, with bounded echo corrections.
+-- No additional outgoing teleport remote; V34 verified-carry rules stay.
+do
+    local beginMarker = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local endMarker = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, beginMarker, 1, true)
+    local b = a and string.find(_body, endMarker, a + #beginMarker, true)
+    if a and b then
+        local module = string.sub(_body, a, b - 1)
+        local edits = {
+            {
+                [====[    local CLASSROOM_POSITION = Vector3.new(52, 4, 120)]====],
+                [====[    local CLASSROOM_POSITION = Vector3.new(52, 4, 120)
+    -- V36: independent of short-lived per-hit guard and returnRevision.
+    local recoveryHome, recoveryCharacter = nil, nil
+    local recoveryUntil = -math.huge
+    local recoveryRoomFirstSeen = nil
+    local recoveryLastAt = -math.huge
+    local recoveryAttempts = 0
+    local function recoveryLinkedToAnotherPlayer(root)
+        local ok, parts = pcall(function() return root:GetConnectedParts(true) end)
+        if not ok then return true end -- unknown linkage: never risk fling
+        for _, part in ipairs(parts) do
+            if part:IsA("BasePart") then
+                local model = part:FindFirstAncestorOfClass("Model")
+                local other = model and Players:GetPlayerFromCharacter(model)
+                if other and other ~= Player then return true end
+            end
+        end
+        return false
+    end
+    local function observeCounterSelfClassroom()
+        if not alive or not enabled or not recoveryHome
+            or not recoveryCharacter or Player.Character ~= recoveryCharacter then return end
+        local now = os.clock()
+        if now >= recoveryUntil then
+            recoveryUntil = -math.huge
+            recoveryRoomFirstSeen = nil
+            return
+        end
+        local root = recoveryCharacter:FindFirstChild("HumanoidRootPart")
+        local hum = recoveryCharacter:FindFirstChildOfClass("Humanoid")
+        if not root or not hum or hum.Health <= 0 or root.Anchored
+            or DeathTPIsEscaping or isManualGrabWindow() then return end
+        local position = root.Position
+        local actualClassroomSnap = (position - CLASSROOM_POSITION).Magnitude < 28
+            and (position - recoveryHome.Position).Magnitude > 35
+            and (recoveryHome.Position - CLASSROOM_POSITION).Magnitude > 50
+        if not actualClassroomSnap then
+            recoveryRoomFirstSeen = nil
+            return -- never pin real walking or jumping
+        end
+        recoveryRoomFirstSeen = recoveryRoomFirstSeen or now
+        if now - recoveryRoomFirstSeen < 0.008
+            or now - recoveryLastAt < 0.095
+            or recoveryAttempts >= 4
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true
+            or Gui:GetAttribute("AntiGrabClassroomPending") == true
+            or Gui:GetAttribute("AntiGrabRecovering") == true
+            or (tonumber(AntiTPIntentionalTeleportUntil) or 0) > now + 0.5
+            or recoveryLinkedToAnotherPlayer(root) then return end
+        -- A local PivotTo is corrective only. The SERVER still owns
+        -- replication; if it sends another delayed classroom snap, the
+        -- bounded observer can repair that distinct echo without spamming.
+        local velocity = root.AssemblyLinearVelocity
+        local planar = Vector3.new(velocity.X, 0, velocity.Z)
+        if planar.Magnitude > 240 then planar = planar.Unit * 80 end
+        local targetHome = recoveryHome
+        local success = pcall(function()
+            recoveryCharacter:PivotTo(targetHome)
+            root.AssemblyLinearVelocity = Vector3.new(
+                planar.X, math.clamp(velocity.Y, -70, 70), planar.Z)
+        end)
+        if success then
+            recoveryLastAt = now
+            recoveryAttempts += 1
+            recoveryRoomFirstSeen = nil
+            -- Protect this ONE intentional return against AntiTP rollback.
+            AntiTPIntentionalTeleportUntil = math.max(
+                tonumber(AntiTPIntentionalTeleportUntil) or 0, now + 0.25)
+            print("[VOID HUB Counter TP V36] Self-Classroom snap recovered "
+                .. tostring(recoveryAttempts) .. "/4")
+        end
+    end]====]
+            },
+            {
+                [====[        local originalCFrame = root.CFrame]====],
+                [====[        local originalCFrame = root.CFrame
+        -- Capture BEFORE the outgoing carry; do not overwrite the
+        -- checkpoint with Classroom during consecutive attacks.
+        if (originalCFrame.Position - CLASSROOM_POSITION).Magnitude > 50
+            and originalCFrame.Position.Y >
+                workspace.FallenPartsDestroyHeight + 12 then
+            recoveryHome = originalCFrame
+            recoveryCharacter = ownChar
+            Gui:SetAttribute("CounterTPSafeHomeCFrame", originalCFrame)
+            Gui:SetAttribute("CounterTPSafeHomeUntil", os.clock() + 12)
+        elseif recoveryCharacter ~= ownChar or not recoveryHome then
+            local saved = Gui:GetAttribute("CounterTPSafeHomeCFrame")
+            if typeof(saved) == "CFrame"
+                and (saved.Position - CLASSROOM_POSITION).Magnitude > 50 then
+                recoveryHome = saved
+                recoveryCharacter = ownChar
+            end
+        end]====]
+            },
+            {
+                [====[                ev:FireServer()
+                didEvent = true]====],
+                [====[                -- Arm only when a real outgoing classroom event is sent.
+                -- No event -> no automatic Classroom rollback.
+                if recoveryHome and recoveryCharacter == ownChar then
+                    recoveryUntil = os.clock() + 4.0
+                    recoveryAttempts = 0
+                    recoveryRoomFirstSeen = nil
+                end
+                ev:FireServer()
+                didEvent = true]====]
+            },
+            {
+                [====[        sampleConn = RunService.Heartbeat:Connect(function(dt)
+            if not enabled or revision ~= generation then return end]====],
+                [====[        sampleConn = RunService.Heartbeat:Connect(function(dt)
+            if not enabled or revision ~= generation then return end
+            -- The observer survives new sendCounter calls, unlike
+            -- stopOwnGuard's per-hit connection.
+            observeCounterSelfClassroom()]====]
+            },
+            {
+                [====[    local function detach()
+        counterReturnRevision += 1]====],
+                [====[    local function detach()
+        counterReturnRevision += 1
+        recoveryUntil = -math.huge
+        recoveryRoomFirstSeen = nil
+        recoveryAttempts = 0
+        recoveryHome, recoveryCharacter = nil, nil]====]
+            }
+        }
+        local valid = true
+        for _, entry in ipairs(edits) do
+            local i, j = string.find(module, entry[1], 1, true)
+            if not i or string.find(module, entry[1], j + 1, true) then
+                valid = false
+                warn("[VOID HUB Counter TP V36] incompatible source marker: "
+                    .. string.sub(entry[1], 1, 70))
+                break
+            end
+        end
+        if valid then
+            for _, entry in ipairs(edits) do
+                local i, j = string.find(module, entry[1], 1, true)
+                module = string.sub(module, 1, i - 1)
+                    .. entry[2] .. string.sub(module, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. module .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V36] Persistent safe-room return enabled")
+        else
+            warn("[VOID HUB Counter TP V36] Preserving V35 unchanged")
+        end
+    else
+        warn("[VOID HUB Counter TP V36] Module missing, preserving V35")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
