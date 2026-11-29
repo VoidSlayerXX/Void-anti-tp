@@ -10151,7 +10151,9 @@ do
         -- While CounterTP carries an attacker, a DIFFERENT player can
         -- grab us. React to that real carrier locally without sending
         -- StopCarry during CounterTP's own serial remote handoff.
-        if isOwnCounterTPWindow() and counterIncomingCarrier(root)
+        if isOwnCounterTPWindow()
+            and type(counterIncomingCarrier) == "function"
+            and counterIncomingCarrier(root)
             and os.clock() - lastCounterConcurrentAssistAt >= 0.11 then
             local c, h, r = getParts()
             if c == character and r == root and h
