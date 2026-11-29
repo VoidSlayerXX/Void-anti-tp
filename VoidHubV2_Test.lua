@@ -14290,7 +14290,7 @@ end]====]
             local uiSource = [========[
 
 (function()
-    -- V93: VISIBLE HEAD LABELS + CLICKABLE PROFILES. Keep K/B/P/V/M actions and workers.
+    -- V94: Fixed 45% head profiles. Preserve K/B/P/V/M and black-white GUI.
     -- Individual whitelist (V89), target actions and workers preserved.
     -- PC: point to another character and press E. Phone: tap character.
     -- No screen-space player tab or left-click popup is reintroduced.
@@ -14372,10 +14372,9 @@ end]====]
     menu.Name = "VoidHubV65_LuxuryHeadMenu"
     menu.Enabled = false
     menu.Active = true
-    -- Dynamic *pixel* scaling: near = compact, far = slightly larger.
-    -- Keep the size bounded rather than allowing perspective growth.
-    menu.Size = UDim2.fromOffset(278, 359)
-    menu.StudsOffsetWorldSpace = Vector3.new(0, 4.35, 0)
+    -- Constant 45% size regardless of viewing distance.
+    menu.Size = UDim2.fromOffset(158, 210)
+    menu.StudsOffsetWorldSpace = Vector3.new(0, 2.0, 0)
     menu.MaxDistance = 160
     menu.AlwaysOnTop = true
     menu.ResetOnSpawn = false
@@ -14405,36 +14404,17 @@ end]====]
     cardScale.Scale = 1
     cardScale.Parent = card
 
-    -- V70: screen footprint is always SMALLER than V65's 352x326.
-    -- Close players: PC 68% / touch 79%. At >=80 studs: PC 86% /
-    -- touch 91% (slightly larger at distance, without becoming huge).
-    -- Resizing the BillboardGui and its card/shadow together keeps the
-    -- buttons aligned and their actual clickable region correct.
-    local currentMenuScale = nil
-    local function menuScaleFor(head)
-        local cam = workspace.CurrentCamera
-        local dist = (cam and head and (cam.CFrame.Position - head.Position).Magnitude) or 8
-        local t = math.clamp((dist - 8) / 72, 0, 1)
-        if input.TouchEnabled and not input.KeyboardEnabled then
-            return 0.86 + 0.08 * t
-        end
-        return 0.77 + 0.11 * t
+    -- V94: fixed pixel size and hitbox; no distance-responsive scaling.
+    local function menuScaleFor(_head)
+        return 0.45
     end
-
-    local function applyMenuScale(scale, opening)
-        if not opening and currentMenuScale
-            and math.abs(scale - currentMenuScale) < 0.012 then return end
-        currentMenuScale = scale
+    local function applyMenuScale(_scale, _opening)
+        local fixed = 0.45
         menu.Size = UDim2.fromOffset(
-            math.floor(352 * scale + 0.5),
-            math.floor(466 * scale + 0.5))
-        shadowScale.Scale = scale
-        if opening then
-            cardScale.Scale = scale * 0.94
-            animate(cardScale, { Scale = scale }, 0.20)
-        else
-            animate(cardScale, { Scale = scale }, 0.17)
-        end
+            math.floor(352 * fixed + 0.5),
+            math.floor(466 * fixed + 0.5))
+        shadowScale.Scale = fixed
+        cardScale.Scale = fixed
     end
 
     local header = make("Frame", "ObsidianHeader", card, 0, 0, 352, 98)
@@ -14763,8 +14743,8 @@ end]====]
     -- V93: visible light/dark head tags, independently clickable. All tags
     -- are client-only and never fire combat remotes or create worker loops.
     local headTags = {}
-    local TAG_RANGE = 115
-    local MAX_HEAD_TAGS = 18
+    local TAG_RANGE = 160
+    local MAX_HEAD_TAGS = 50
     local function makeTag(p)
         local billboard = Instance.new("BillboardGui")
         billboard.Name = "VoidHubV93_Head_" .. tostring(p.UserId)
@@ -14772,8 +14752,8 @@ end]====]
         billboard.Active = true
         billboard.AlwaysOnTop = true
         billboard.MaxDistance = TAG_RANGE
-        billboard.Size = UDim2.fromOffset(210, 65)
-        billboard.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
+        billboard.Size = UDim2.fromOffset(95, 29)
+        billboard.StudsOffsetWorldSpace = Vector3.new(0, 1.15, 0)
         billboard.ResetOnSpawn = false
         billboard.Parent = PlayerGui
 
@@ -14782,6 +14762,9 @@ end]====]
         bg.AutoButtonColor = true
         bg.Active = true
         bg.BackgroundColor3 = Color3.fromRGB(248, 249, 251)
+        local tagScale = Instance.new("UIScale")
+        tagScale.Scale = 0.45
+        tagScale.Parent = bg
         corner(bg, 11)
         stroke(bg, Color3.fromRGB(21, 23, 27), 0.05, 1.6)
 
@@ -15156,7 +15139,7 @@ end]====]
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V93] Visible player head profile tags, light/dark luxury theme; K/B/P/V/M controls ready")
+    print("[VOID HUB V94] Constant 45 percent tags and head menu; actions retained")
 end)()
 
 ]========]
@@ -15414,7 +15397,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V93 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V94 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -15452,5 +15435,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V93] Current GitHub build started successfully.")
+print("[VOID HUB V94] Current GitHub build started successfully.")
 return _runtimeResult
