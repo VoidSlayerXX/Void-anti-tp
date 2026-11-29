@@ -11824,6 +11824,121 @@ do
 end
 
 
+-- V67: EXTREME NOMINAL LOCAL COOLDOWNS FOR ANTI TP + AUTO DECLINE
+-- User-requested 0.0000000000000000000000001s = 1e-25 seconds.
+-- This is a nominal threshold, not a guaranteed real-time scheduler period:
+-- event-driven local checks still run only when Roblox yields a frame.
+-- Preserve V197's 0.050s minimum network-reject spacing; sending
+-- DeclineRequest/StopCarry in a zero-delay loop would risk stalls or bans.
+-- Do NOT shorten recovery/incident windows or remove shared teleport guards.
+-- V66 AntiGrab priority, V65 overhead UI and all CounterTP/other modules intact.
+do
+    local NOMINAL_LOCAL_COOLDOWN = "1e-25"
+    local function replaceUnique(source, old, new)
+        local i, j = string.find(source, old, 1, true)
+        if not i or string.find(source, old, j + 1, true) then return nil end
+        return string.sub(source, 1, i - 1) .. new
+            .. string.sub(source, j + 1)
+    end
+
+    local sections = {
+        {
+            label = "AntiTP",
+            first = [==[-- DEFENSE: ANTI TP (SELF ONLY) - V112 STRENGTHENED CLASSROOM RECOVERY]==],
+            last = [==[-- Anti Void supplied by the user, integrated as a private module with panel lifecycle cleanup.]==],
+            edits = {
+                { [====[    local RETURN_GAP = 0.001 -- configured minimum between triggers]====],
+                  [====[    local RETURN_GAP = 1e-25 -- V67 nominal: immediate on next eligible event/frame]====] },
+                { [====[    local SAFE_SAMPLE_INTERVAL = 0.005 -- Heartbeat-limited]====],
+                  [====[    local SAFE_SAMPLE_INTERVAL = 1e-25 -- V67: each available Heartbeat, not true subframe polling]====] },
+            }
+        },
+        {
+            label = "AutoDecline",
+            first = [==[local function StartAutoDecline()]==],
+            last = [==[local function StopAutoDecline()]==],
+            edits = {
+                { [====[    local GET_UP_COOLDOWN = 0.0000001 -- configuration; local physics is frame-limited]====],
+                  [====[    local GET_UP_COOLDOWN = 1e-25 -- V67: every eligible available frame]====] },
+                { [====[    local MIN_REJECT_INTERVAL = 0.0000001 -- requested nominal setting; outgoing remotes are bounded below]====],
+                  [====[    local MIN_REJECT_INTERVAL = 1e-25 -- V67 nominal; server remotes retain >= 0.050s cap]====] },
+                { [====[    local DETECTION_INTERVAL = 0.0000001 -- detect once per available Heartbeat]====],
+                  [====[    local DETECTION_INTERVAL = 1e-25 -- V67: available Heartbeat only]====] },
+                { [====[                and now - lastRecoveryCorrection >= 0.0000001 then]====],
+                  [====[                and now - lastRecoveryCorrection >= 1e-25 then]====] },
+                { [====[            and now - lastVisualRecovery >= 0.0000001 then]====],
+                  [====[            and now - lastVisualRecovery >= 1e-25 then]====] },
+            }
+        },
+        {
+            label = "AutoDeclineRequests",
+            first = [==[local function StartAutoDeclineRequests()]==],
+            last = [==[local function StopAutoDeclineRequests()]==],
+            edits = {
+                { [====[    local CHECK_INTERVAL = 0.0000001 -- once per available Heartbeat]====],
+                  [====[    local CHECK_INTERVAL = 1e-25 -- V67: each available Heartbeat]====] },
+                { [====[    local RETRY_INTERVAL = 0.0000001 -- nominal; separate safe remote cap below]====],
+                  [====[    local RETRY_INTERVAL = 1e-25 -- V67 nominal; 0.050s network cap preserved]====] },
+                { [====[            if hard and now - lastGetUpAt >= 0.0000001 then]====],
+                  [====[            if hard and now - lastGetUpAt >= 1e-25 then]====] },
+            }
+        }
+    }
+
+    local original = _body
+    local candidate = _body
+    local valid = true
+    for _, section in ipairs(sections) do
+        local a = string.find(candidate, section.first, 1, true)
+        local b = a and string.find(candidate, section.last, a + #section.first, true)
+        if not a or not b then
+            warn("[VOID HUB V67] Module missing: " .. section.label)
+            valid = false
+            break
+        end
+        local part = string.sub(candidate, a, b - 1)
+        for index, entry in ipairs(section.edits) do
+            local patched = replaceUnique(part, entry[1], entry[2])
+            if not patched then
+                warn("[VOID HUB V67] Timing marker mismatch in "
+                    .. section.label .. " item " .. tostring(index))
+                valid = false
+                break
+            end
+            part = patched
+        end
+        if not valid then break end
+        candidate = string.sub(candidate, 1, a - 1)
+            .. part .. string.sub(candidate, b)
+    end
+
+    if valid then
+        -- Keep both existing 50ms network caps; this patch changes only
+        -- local check frequencies, never starts additional remote loops.
+        if not string.find(candidate,
+            "local rejectGap = math.max(MIN_REJECT_INTERVAL, 0.050)", 1, true)
+            or not string.find(candidate,
+            "lastRemoteAttempt < math.max(RETRY_INTERVAL, 0.050)", 1, true) then
+            valid = false
+            warn("[VOID HUB V67] Remote safety limit missing; V66 retained")
+        end
+    end
+    if valid then
+        local ok, fn = pcall(loadstring, candidate)
+        if ok and type(fn) == "function" then
+            _body = candidate
+            print("[VOID HUB V67] AntiTP & AutoDecline local nominal cooldowns "
+                .. NOMINAL_LOCAL_COOLDOWN
+                .. "s; network reject cap 0.050s; frame-limited")
+        else
+            warn("[VOID HUB V67] Compile preflight failed; V66 retained: "
+                .. tostring(fn))
+            _body = original
+        end
+    end
+end
+
+
 -- V65: LUXURY OVERHEAD MENU; V59 WORKERS AND V64 LOADER PRESERVED
 -- V60: PLAYER CONTROLS CHROME REFINEMENT (V59 FUNCTIONALITY PRESERVED)
 -- V59: PLAYER CONTROL CARDS + BILLBOARD LABELS + SAVED PER-USER TARGETS
@@ -12660,7 +12775,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V64 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V67 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -12698,5 +12813,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V65] Current GitHub build started successfully.")
+print("[VOID HUB V67] Current GitHub build started successfully.")
 return _runtimeResult
