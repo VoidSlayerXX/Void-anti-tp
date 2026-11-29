@@ -10420,6 +10420,131 @@ do
     end
 end
 
+-- ANTI GRAB V46: VERIFY POST-RELEASE LINK (DIAGNOSTICS ONLY)
+-- Detecting a grab and firing StopCarry do not establish that the server
+-- accepted release. Inspect the specific other player's physical joint
+-- before and 0.40s after each sampled release request.
+-- No extra remote calls, Classroom events, PivotTo or movement changes.
+-- This targets only V44's AntiGrab carry observer. CounterTP stays intact.
+do
+    local startMarker = [==[-- V44: independently confirm real incoming carries without confusing hits.]==]
+    local stopMarker = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    local a = string.find(_body, startMarker, 1, true)
+    local b = a and string.find(_body, stopMarker, a + #startMarker, true)
+    if not a or not b then
+        warn("[VOID HUB V46] AntiGrab observer boundary not found; unchanged")
+    else
+        local observer = string.sub(_body, a, b-1)
+        local edits = {
+            {
+                [====[    local function update(source)
+]====],
+                [====[    -- V46: a physical link is stronger evidence than PlatformStand
+    -- alone, but absence of a client-visible link is NOT server confirmation.
+    local function v46LinkedToCarrier(ownRoot, carrier)
+        local targetChar = carrier and carrier.Character
+        if not ownRoot or not targetChar or not targetChar.Parent then
+            return false, false
+        end
+        local ok, parts = pcall(function()
+            return ownRoot:GetConnectedParts(true)
+        end)
+        if not ok or type(parts) ~= "table" then return false, false end
+        for _, part in ipairs(parts) do
+            if part:IsA("BasePart") and part:IsDescendantOf(targetChar) then
+                return true, true
+            end
+        end
+        return false, true
+    end
+    local function update(source)
+]====]
+            },
+            {
+                [====[            st.lastServer = now
+            st.pendingPlayer = nil
+            local stop = rs:FindFirstChild("StopCarry")]====],
+                [====[            st.lastServer = now
+            -- Snapshot BEFORE StopCarry. The same grabber can still be
+            -- carried by the server after local PlatformStand was cleared.
+            local v46Carrier = st.pendingPlayer
+            local v46Character = c
+            local v46Before, v46BeforeChecked =
+                v46LinkedToCarrier(root, v46Carrier)
+            st.pendingPlayer = nil
+            local stop = rs:FindFirstChild("StopCarry")]====]
+            },
+            {
+                [====[            print("[VOID HUB V44] Verified grab server release "
+                .. "requested after outgoing handoff")]====],
+                [====[            print("[VOID HUB V44] Verified grab server release "
+                .. "requested after outgoing handoff")
+            -- Throttle F9 diagnostics, not the existing release requests.
+            if not st.v46LastReportAt
+                or now - st.v46LastReportAt >= 1.0 then
+                st.v46LastReportAt = now
+                task.delay(0.40, function()
+                    if not active() or me.Character ~= v46Character
+                        or not v46Carrier
+                        or v46Carrier.Parent ~= players then return end
+                    local liveC, liveH, liveRoot = parts()
+                    if liveC ~= v46Character then return end
+                    local after, afterChecked =
+                        v46LinkedToCarrier(liveRoot, v46Carrier)
+                    local state = liveH:GetState()
+                    local held = liveH.PlatformStand
+                        or (liveH.Sit and not liveH.SeatPart)
+                        or liveRoot.Anchored
+                        or state == Enum.HumanoidStateType.Physics
+                    if after then
+                        warn("[VOID HUB V46] STILL ATTACHED to "
+                            .. v46Carrier.Name
+                            .. " 0.40s after release request; "
+                            .. "server carry likely persisted."
+                            .. " Held=" .. tostring(held))
+                    elseif v46Before and afterChecked then
+                        print("[VOID HUB V46] JOINT DETACHED from "
+                            .. v46Carrier.Name
+                            .. " after release request; "
+                            .. "Held=" .. tostring(held)
+                            .. (held and " (movement still restricted)"
+                                or " (client appears free)"))
+                    elseif v46BeforeChecked and afterChecked then
+                        print("[VOID HUB V46] NO VISIBLE JOINT to "
+                            .. v46Carrier.Name
+                            .. " before/after request; Held="
+                            .. tostring(held)
+                            .. ". Release not server-confirmed.")
+                    else
+                        warn("[VOID HUB V46] Unable to inspect carry joint "
+                            .. "to " .. v46Carrier.Name
+                            .. "; Held=" .. tostring(held)
+                            .. ". Release outcome unknown.")
+                    end
+                end)
+            end]====]
+            }
+        }
+        local safe = true
+        for _, edit in ipairs(edits) do
+            local x, y = string.find(observer, edit[1], 1, true)
+            if not x or string.find(observer, edit[1], y+1, true) then
+                safe = false
+                warn("[VOID HUB V46] Observer signature mismatch; unchanged")
+                break
+            end
+            observer = string.sub(observer, 1, x-1)
+                .. edit[2] .. string.sub(observer, y+1)
+        end
+        if safe then
+            _body = string.sub(_body, 1, a-1)
+                .. observer .. string.sub(_body, b)
+            print("[VOID HUB V46] AntiGrab release verification enabled; "
+                .. "no outgoing teleports or additional remotes")
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
