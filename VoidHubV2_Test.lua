@@ -14290,7 +14290,7 @@ end]====]
             local uiSource = [========[
 
 (function()
-    -- V92 PLAYER PROFILE CONSOLE: live HP/distance and all original K/B/P/V/M controls.
+    -- V93: VISIBLE HEAD LABELS + CLICKABLE PROFILES. Keep K/B/P/V/M actions and workers.
     -- Individual whitelist (V89), target actions and workers preserved.
     -- PC: point to another character and press E. Phone: tap character.
     -- No screen-space player tab or left-click popup is reintroduced.
@@ -14307,11 +14307,11 @@ end]====]
     local thumbnailVersion = 0
     local lastVoidRequest = 0
 
-    local ink = Color3.fromRGB(25, 33, 46)
-    local muted = Color3.fromRGB(157, 179, 205)
+    local ink = Color3.fromRGB(19, 20, 24)
+    local muted = Color3.fromRGB(100, 105, 114)
     local white = Color3.fromRGB(255, 255, 255)
     local silver = Color3.fromRGB(241, 245, 250)
-    local borderColor = Color3.fromRGB(84, 110, 142)
+    local borderColor = Color3.fromRGB(159, 165, 176)
     local emerald = Color3.fromRGB(36, 130, 93)
     local iceBlue = Color3.fromRGB(45, 121, 184)
     local amber = Color3.fromRGB(153, 102, 39)
@@ -14375,8 +14375,8 @@ end]====]
     -- Dynamic *pixel* scaling: near = compact, far = slightly larger.
     -- Keep the size bounded rather than allowing perspective growth.
     menu.Size = UDim2.fromOffset(278, 359)
-    menu.StudsOffsetWorldSpace = Vector3.new(0, 4.75, 0)
-    menu.MaxDistance = 175
+    menu.StudsOffsetWorldSpace = Vector3.new(0, 4.35, 0)
+    menu.MaxDistance = 160
     menu.AlwaysOnTop = true
     menu.ResetOnSpawn = false
     menu.Parent = PlayerGui
@@ -14390,17 +14390,17 @@ end]====]
     shadowScale.Parent = shadow
 
     local card = make("Frame", "SilverGlassCard", menu, 0, 0, 352, 466)
-    card.BackgroundColor3 = Color3.fromRGB(23, 32, 49)
+    card.BackgroundColor3 = Color3.fromRGB(246, 248, 252)
     card.Active = true
     corner(card, 19)
     local cardGloss = Instance.new("UIGradient")
     cardGloss.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(25, 37, 56)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 24, 39))
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(232, 235, 241))
     })
     cardGloss.Rotation = 94
     cardGloss.Parent = card
-    stroke(card, Color3.fromRGB(125, 157, 198), 0.10, 1.7)
+    stroke(card, Color3.fromRGB(62, 67, 77), 0.12, 1.7)
     local cardScale = Instance.new("UIScale")
     cardScale.Scale = 1
     cardScale.Parent = card
@@ -14442,16 +14442,16 @@ end]====]
     corner(header, 18)
     local fade = Instance.new("UIGradient")
     fade.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(17, 25, 47)),
-        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(35, 44, 77)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(26, 78, 99))
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(13, 14, 17)),
+        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(32, 35, 40)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 63, 70))
     })
     fade.Rotation = 12
     fade.Parent = header
 
-    local cap = text(header, "Brand", "VOIDHUB  /  PLAYER PROFILE", 16, 9, 275, 18, 10, true)
+    local cap = text(header, "Brand", "VOID HUB V2  /  PLAYER PROFILE", 16, 9, 275, 18, 10, true)
     local brandGlow = make("Frame", "BrandAccent", header, 16, 28, 50, 2)
-    brandGlow.BackgroundColor3 = Color3.fromRGB(95, 222, 237)
+    brandGlow.BackgroundColor3 = Color3.fromRGB(224, 227, 236)
     corner(brandGlow, 2)
     cap.TextColor3 = Color3.fromRGB(180, 195, 212)
 
@@ -14488,28 +14488,28 @@ end]====]
     corner(protectionBadge, 7)
 
     local topShine = make("Frame", "SilverAccent", card, 16, 98, 320, 1)
-    topShine.BackgroundColor3 = Color3.fromRGB(89, 207, 231)
+    topShine.BackgroundColor3 = Color3.fromRGB(25, 27, 31)
     local shineFade = Instance.new("UIGradient")
     shineFade.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(100, 232, 230)),
-        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(151, 153, 245)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(95, 189, 235))
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(25, 27, 31)),
+        ColorSequenceKeypoint.new(0.52, Color3.fromRGB(179, 184, 193)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(25, 27, 31))
     })
     shineFade.Parent = topShine
 
     -- V92: lightweight, client-visible profile vitals. HP and distance
     -- update while the selected player's menu remains open.
     local vitals = make("Frame", "PlayerVitals", card, 14, 108, 324, 44)
-    vitals.BackgroundColor3 = Color3.fromRGB(34, 49, 71)
+    vitals.BackgroundColor3 = Color3.fromRGB(234, 237, 242)
     corner(vitals, 11)
     stroke(vitals, Color3.fromRGB(79, 111, 145), 0.42, 1)
     local hpLabel = text(vitals, "HealthText", "HP  -- / --", 13, 5, 169, 19, 12, true)
-    hpLabel.TextColor3 = Color3.fromRGB(230, 242, 255)
+    hpLabel.TextColor3 = Color3.fromRGB(24, 26, 30)
     local rangeLabel = text(vitals, "DistanceText", "DIST  -- studs", 181, 5, 130, 19, 11, true)
-    rangeLabel.TextColor3 = Color3.fromRGB(174, 207, 232)
+    rangeLabel.TextColor3 = Color3.fromRGB(79, 84, 94)
     rangeLabel.TextXAlignment = Enum.TextXAlignment.Right
     local healthTrack = make("Frame", "HealthTrack", vitals, 13, 29, 298, 7)
-    healthTrack.BackgroundColor3 = Color3.fromRGB(65, 78, 94)
+    healthTrack.BackgroundColor3 = Color3.fromRGB(194, 199, 207)
     corner(healthTrack, 4)
     local healthFill = Instance.new("Frame")
     healthFill.Name = "HealthFill"
@@ -14521,7 +14521,7 @@ end]====]
 
     local function actionRow(name, y, letter, title, subtitle, shortcutLetter)
         local b = make("TextButton", name .. "Row", card, 14, y, 324, 55)
-        b.BackgroundColor3 = Color3.fromRGB(35, 47, 67)
+        b.BackgroundColor3 = Color3.fromRGB(253, 254, 255)
         b.Text = ""
         b.AutoButtonColor = false
         b.Active = true
@@ -14529,22 +14529,22 @@ end]====]
         local bStroke = stroke(b, borderColor, 0.18, 1)
 
         local iconBox = make("Frame", "Icon", b, 9, 9, 37, 37)
-        iconBox.BackgroundColor3 = Color3.fromRGB(54, 73, 96)
+        iconBox.BackgroundColor3 = Color3.fromRGB(224, 227, 233)
         corner(iconBox, 10)
         local iconText = text(iconBox, "IconText", letter, 0, 0, 37, 37, 18, true)
         iconText.TextXAlignment = Enum.TextXAlignment.Center
-        iconText.TextColor3 = Color3.fromRGB(216, 235, 251)
+        iconText.TextColor3 = Color3.fromRGB(29, 33, 39)
 
         local heading = text(b, "Title", title, 57, 8, 184, 21, 13, true)
-        heading.TextColor3 = Color3.fromRGB(238, 246, 255)
+        heading.TextColor3 = Color3.fromRGB(24, 27, 32)
         local sub = text(b, "Description", subtitle, 58, 29, 196, 15, 10)
         sub.TextColor3 = muted
 
         -- ON/OFF status stays visible beside the new shortcut.
         local state = text(b, "State", "OFF", 215, 28, 43, 18, 9, true)
         state.BackgroundTransparency = 0
-        state.BackgroundColor3 = Color3.fromRGB(58, 77, 103)
-        state.TextColor3 = Color3.fromRGB(218, 231, 244)
+        state.BackgroundColor3 = Color3.fromRGB(224, 227, 233)
+        state.TextColor3 = Color3.fromRGB(24, 27, 33)
         state.TextXAlignment = Enum.TextXAlignment.Center
         corner(state, 7)
 
@@ -14558,12 +14558,9 @@ end]====]
         shortcut.TextColor3 = white
         shortcut.Active = true
         shortcut.AutoButtonColor = true
-        local offColor = name == "Freeze" and Color3.fromRGB(53, 103, 161)
-            or name == "Whitelist" and Color3.fromRGB(46, 112, 109)
-            or Color3.fromRGB(131, 91, 57)
-        local onColor = name == "Freeze" and Color3.fromRGB(51, 169, 226)
-            or name == "Whitelist" and Color3.fromRGB(39, 167, 138)
-            or Color3.fromRGB(221, 153, 64)
+        local offColor = Color3.fromRGB(24, 26, 31)
+        local onColor = name == "Whitelist"
+            and Color3.fromRGB(28, 132, 94) or Color3.fromRGB(76, 80, 88)
         shortcut.BackgroundColor3 = offColor
         corner(shortcut, 11)
         stroke(shortcut,
@@ -14571,10 +14568,10 @@ end]====]
                 or name == "Whitelist" and Color3.fromRGB(141, 236, 202)
                 or Color3.fromRGB(243, 209, 155), 0.35, 1)
         b.MouseEnter:Connect(function()
-            animate(b, { BackgroundColor3 = Color3.fromRGB(47, 63, 88) }, 0.14)
+            animate(b, { BackgroundColor3 = Color3.fromRGB(231, 234, 240) }, 0.14)
         end)
         b.MouseLeave:Connect(function()
-            animate(b, { BackgroundColor3 = Color3.fromRGB(35, 47, 67) }, 0.15)
+            animate(b, { BackgroundColor3 = Color3.fromRGB(253, 254, 255) }, 0.15)
         end)
         return {
             button = b, border = bStroke, status = state,
@@ -14622,7 +14619,7 @@ end]====]
     local feedback = text(card, "Feedback", "Choose an action", 18, 408, 316, 18, 11)
     feedback.TextColor3 = muted
     local footer = text(card, "Hint", "K FREEZE  •  B GYM  •  P SAFE  •  V VOID  •  M CLOSE", 18, 439, 318, 13, 9, true)
-    footer.TextColor3 = Color3.fromRGB(155, 165, 179)
+    footer.TextColor3 = Color3.fromRGB(77, 81, 90)
 
     -- V68: no visible interact prompt; aim at the player and press E.
     -- On mobile, tap the player. The menu appears only after interaction.
@@ -14661,15 +14658,15 @@ end]====]
         ui.lastState = enabled
         ui.status.Text = enabled and "ON" or "OFF"
         animate(ui.status, {
-            BackgroundColor3 = enabled and Color3.fromRGB(43, 105, 96) or Color3.fromRGB(58, 77, 103),
-            TextColor3 = enabled and Color3.fromRGB(227, 255, 240) or Color3.fromRGB(218, 231, 244)
+            BackgroundColor3 = enabled and Color3.fromRGB(38, 41, 49) or Color3.fromRGB(224, 227, 233),
+            TextColor3 = enabled and Color3.fromRGB(250, 250, 255) or Color3.fromRGB(24, 27, 33)
         }, 0.14)
         animate(ui.icon, {
-            BackgroundColor3 = enabled and accent or Color3.fromRGB(54, 73, 96)
+            BackgroundColor3 = enabled and accent or Color3.fromRGB(224, 227, 233)
         }, 0.14)
         animate(ui.border, { Color = enabled and accent or borderColor }, 0.14)
-        ui.iconGlyph.TextColor3 = enabled and Color3.fromRGB(22, 43, 62)
-            or Color3.fromRGB(216, 235, 251)
+        ui.iconGlyph.TextColor3 = enabled and Color3.fromRGB(255, 255, 255)
+            or Color3.fromRGB(29, 33, 39)
         animate(ui.shortcut, {
             BackgroundColor3 = enabled and ui.shortcutOn or ui.shortcutOff
         }, 0.14)
@@ -14761,6 +14758,150 @@ end]====]
         setThumbnail(p)
         paint()
     end
+
+
+    -- V93: visible light/dark head tags, independently clickable. All tags
+    -- are client-only and never fire combat remotes or create worker loops.
+    local headTags = {}
+    local TAG_RANGE = 115
+    local MAX_HEAD_TAGS = 18
+    local function makeTag(p)
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "VoidHubV93_Head_" .. tostring(p.UserId)
+        billboard.Enabled = false
+        billboard.Active = true
+        billboard.AlwaysOnTop = true
+        billboard.MaxDistance = TAG_RANGE
+        billboard.Size = UDim2.fromOffset(210, 65)
+        billboard.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
+        billboard.ResetOnSpawn = false
+        billboard.Parent = PlayerGui
+
+        local bg = make("TextButton", "OpenPlayerProfile", billboard, 0, 0, 210, 65)
+        bg.Text = ""
+        bg.AutoButtonColor = true
+        bg.Active = true
+        bg.BackgroundColor3 = Color3.fromRGB(248, 249, 251)
+        corner(bg, 11)
+        stroke(bg, Color3.fromRGB(21, 23, 27), 0.05, 1.6)
+
+        local edge = make("Frame", "Accent", bg, 0, 9, 4, 48)
+        edge.BackgroundColor3 = Color3.fromRGB(24, 26, 30)
+        corner(edge, 2)
+        local name = text(bg, "Player", p.DisplayName, 13, 5, 180, 21, 13, true)
+        name.TextColor3 = Color3.fromRGB(20, 22, 27)
+        local hp = text(bg, "HP", "HP -- / --", 13, 30, 120, 15, 10, true)
+        hp.TextColor3 = Color3.fromRGB(74, 80, 90)
+        local status = text(bg, "WL", "OPEN", 152, 29, 47, 16, 10, true)
+        status.TextXAlignment = Enum.TextXAlignment.Center
+        status.BackgroundTransparency = 0
+        status.BackgroundColor3 = Color3.fromRGB(71, 74, 82)
+        status.TextColor3 = Color3.fromRGB(255, 255, 255)
+        corner(status, 5)
+        local bar = make("Frame", "HPBar", bg, 13, 53, 183, 5)
+        bar.BackgroundColor3 = Color3.fromRGB(196, 201, 210)
+        corner(bar, 3)
+        local fill = make("Frame", "Fill", bar, 0, 0, 183, 5)
+        fill.Size = UDim2.fromScale(0, 1)
+        fill.BackgroundColor3 = Color3.fromRGB(35, 150, 108)
+        corner(fill, 3)
+
+        bg.Activated:Connect(function()
+            if p.Parent == Players and not shuttingDown then selectPlayer(p) end
+        end)
+        local record = {gui=billboard, name=name, hp=hp, status=status, fill=fill}
+        headTags[p] = record
+        return record
+    end
+    local function clearTag(p)
+        local record = headTags[p]
+        if not record then return end
+        headTags[p] = nil
+        if record.gui.Parent then record.gui:Destroy() end
+    end
+    local function syncTags()
+        if shuttingDown or not Gui.Parent then return end
+        local myChar = Player.Character
+        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart")
+            or myChar:FindFirstChild("Head"))
+        local camera = workspace.CurrentCamera
+        local origin = myRoot and myRoot.Position or camera and camera.CFrame.Position
+        if not origin then return end
+        local nearest = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= Player then
+                local char = p.Character
+                local head = char and char:FindFirstChild("Head")
+                if head and head:IsA("BasePart") then
+                    local dist = (head.Position - origin).Magnitude
+                    if dist <= TAG_RANGE then
+                        nearest[#nearest+1] = {player=p, head=head, distance=dist}
+                    end
+                end
+            end
+        end
+        table.sort(nearest, function(x,y) return x.distance < y.distance end)
+        local seen = {}
+        for i=1, math.min(MAX_HEAD_TAGS, #nearest) do
+            local item = nearest[i]
+            local p = item.player
+            seen[p] = true
+            local t = headTags[p] or makeTag(p)
+            t.gui.Adornee = item.head
+            t.gui.Enabled = not (menu.Enabled and current == p)
+            t.name.Text = p.DisplayName or p.Name
+            local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+            if hum then
+                local maxHP = math.max(0, hum.MaxHealth)
+                local liveHP = math.clamp(hum.Health, 0, maxHP)
+                local ratio = maxHP > 0 and math.clamp(liveHP / maxHP, 0, 1) or 0
+                t.hp.Text = string.format("HP %d / %d",
+                    math.floor(liveHP+0.5), math.floor(maxHP+0.5))
+                t.fill.Size = UDim2.fromScale(ratio, 1)
+                t.fill.BackgroundColor3 = ratio > 0.60
+                    and Color3.fromRGB(35, 150, 108)
+                    or ratio > 0.30 and Color3.fromRGB(207, 151, 46)
+                    or Color3.fromRGB(202, 64, 74)
+            else
+                t.hp.Text = "HP -- / --"
+                t.fill.Size = UDim2.fromScale(0, 1)
+            end
+            local safe = protected(p)
+            t.status.Text = safe and "SAFE" or "OPEN"
+            t.status.BackgroundColor3 = safe
+                and Color3.fromRGB(24, 121, 85)
+                or Color3.fromRGB(71, 74, 82)
+        end
+        for p,t in pairs(headTags) do
+            if not seen[p] then
+                t.gui.Enabled = false
+                if p.Parent ~= Players then clearTag(p) end
+            end
+        end
+        Gui:SetAttribute("V93VisibleHeadTags", math.min(MAX_HEAD_TAGS, #nearest))
+    end
+    bindGlobal(Players.PlayerRemoving, clearTag)
+    Gui.Destroying:Connect(function()
+        for p in pairs(headTags) do clearTag(p) end
+    end)
+    local tagClock = 0
+    bindGlobal(RunService.Heartbeat, function(dt)
+        if shuttingDown or not Gui.Parent then
+            for _, t in pairs(headTags) do t.gui.Enabled = false end
+            return
+        end
+        tagClock += math.min(tonumber(dt) or 0, 0.25)
+        if tagClock < 0.40 then return end
+        tagClock = 0
+        local ok, err = pcall(syncTags)
+        if not ok then warn("[VOID HUB V93 HEAD TAGS] " .. tostring(err)) end
+    end)
+    task.defer(function()
+        if not shuttingDown and Gui.Parent then
+            local ok, err = pcall(syncTags)
+            if not ok then warn("[VOID HUB V93 FIRST TAGS] "..tostring(err)) end
+        end
+    end)
 
     local headStartedFreeze = false
     local function updateWorkers()
@@ -14888,6 +15029,32 @@ end]====]
         return nil
     end
 
+
+    -- Pointer fallback for R6/R15 accessories and game hitbox obstacles.
+    -- Only choose a head visibly close to the user's mouse or tap.
+    local function closestHeadToPointer(pos, radius)
+        local cam = workspace.CurrentCamera
+        if not cam or not pos then return nil end
+        local target, minPixels = nil, radius or 95
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= Player then
+                local head = p.Character and p.Character:FindFirstChild("Head")
+                if head and head:IsA("BasePart")
+                    and (cam.CFrame.Position - head.Position).Magnitude <= 150 then
+                    local screen, shown = cam:WorldToViewportPoint(head.Position)
+                    if shown and screen.Z > 0 then
+                        local pixels = (Vector2.new(screen.X, screen.Y) - pos).Magnitude
+                        if pixels < minPixels then
+                            minPixels = pixels
+                            target = p
+                        end
+                    end
+                end
+            end
+        end
+        return target
+    end
+
     local function fromTap(pos)
         if not pos then return nil end
         local cam = workspace.CurrentCamera
@@ -14905,7 +15072,7 @@ end]====]
             local target = playerFromPart(hit and hit.Instance)
             if target then return target end
         end
-        return nil
+        return closestHeadToPointer(pos, 105)
     end
 
     bindGlobal(input.InputBegan, function(key, processed)
@@ -14941,6 +15108,7 @@ end]====]
 
         if key.KeyCode ~= Enum.KeyCode.E then return end
         local p = playerFromPart(mouse.Target)
+            or closestHeadToPointer(input:GetMouseLocation(), 97)
         if p then
             if p == current and menu.Enabled then hide()
             else selectPlayer(p) end
@@ -14988,7 +15156,7 @@ end]====]
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V92] Profile with avatar, names, HP/distance; K Freeze, B Gym, P Whitelist, V VOID, M close")
+    print("[VOID HUB V93] Visible player head profile tags, light/dark luxury theme; K/B/P/V/M controls ready")
 end)()
 
 ]========]
@@ -15246,7 +15414,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V92 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V93 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -15284,5 +15452,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V92] Current GitHub build started successfully.")
+print("[VOID HUB V93] Current GitHub build started successfully.")
 return _runtimeResult
