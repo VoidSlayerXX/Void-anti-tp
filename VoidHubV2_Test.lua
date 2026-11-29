@@ -12746,6 +12746,7 @@ task.defer(function()
     local seen = {}
     local cosmeticMuted = setmetatable({}, {__mode = "k"})
     local recentlyScanned = {}
+    local pendingScan = {}
     local overallSince, overallCount = os.clock(), 0
     local burstUntil, lastAttributeUpdate, nextRestore = 0, 0, 0
     local alive = true
@@ -12853,11 +12854,19 @@ task.defer(function()
             Gui:SetAttribute("V80AntiLagBurstUntil", burstUntil)
         end
         if player then
-            task.defer(function()
-                if alive and Gui.Parent then
-                    muteCosmeticBurst(player, os.clock())
-                end
-            end)
+            local id = player.UserId
+            -- Flood events can arrive far faster than task.defer runs.
+            -- Queue at most one scan per player per 0.9s.
+            if not pendingScan[id]
+                and now - (recentlyScanned[id] or -math.huge) >= 0.9 then
+                pendingScan[id] = true
+                task.defer(function()
+                    if alive and Gui.Parent then
+                        muteCosmeticBurst(player, os.clock())
+                    end
+                    pendingScan[id] = nil
+                end)
+            end
         end
     end
 
