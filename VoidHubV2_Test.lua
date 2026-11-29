@@ -12538,6 +12538,214 @@ do
 end
 
 
+-- V83: TP WALK SINGLE SMOOTH HIGH-SPEED CONTROLLER (V2 ONLY)
+-- Native WalkSpeed >120 is repeatedly reset by some game controllers;
+-- V78's per-frame root.CFrame addition can then cause stop/go snapping.
+-- For requested speed >120, use one bounded horizontal physics assist
+-- instead of alternating WalkSpeed writes and local CFrame teleports.
+-- Smooth acceleration and reversal, preserve native Y velocity/jumps,
+-- ignore active prompts, teleport ownership and combat recoveries.
+-- Reduce requested physical assist after observable position corrections.
+-- Server authority can still cap movement; never promise 500 studs/s.
+do
+    local first = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local last = [==[-- MOVEMENT: NO SLOW (V68)]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    local function uniqueEdit(block, oldText, newText)
+        local i, j = string.find(block, oldText, 1, true)
+        if not i or string.find(block, oldText, j + 1, true) then
+            return nil
+        end
+        return string.sub(block, 1, i - 1)
+            .. newText .. string.sub(block, j + 1)
+    end
+    if not a or not b then
+        warn("[VOID HUB TP Walk V83] Section missing; V78 preserved")
+    else
+        local walk = string.sub(_body, a, b - 1)
+        local edits = {
+            {
+                [====[    -- V76: use the standard Humanoid motor, not continuous velocity]====],
+                [====[    -- V83: controller state follows the live character. No extra
+    -- Heartbeat, remote requests, attachments or physics constraints.
+    local walkV83 = {
+        character = nil, cap = 240, lastPosition = nil,
+        lastDirection = nil, lastPositionAt = 0,
+        lastCorrection = -math.huge, nextCapStep = 0
+    }
+    -- V76: use the standard Humanoid motor, not continuous velocity]====]
+            },
+            {
+                [====[            walkV77.stalled, walkV77.speedResets = 0, 0
+            walkV77.fallback = false
+            walkV77.nextRamp = now + 0.32]====],
+                [====[            walkV77.stalled, walkV77.speedResets = 0, 0
+            -- Use one velocity path from the start at >120. Do not
+            -- ramp to 500 WalkSpeed before switching and rubberbanding.
+            walkV77.fallback = requested > 120
+            walkV83.cap = math.min(requested, 240)
+            walkV83.lastPosition, walkV83.lastDirection = nil, nil
+            walkV83.lastCorrection = -math.huge
+            walkV83.nextCapStep = now + 1.5
+            walkV77.nextRamp = now + 0.32]====]
+            },
+            {
+                [====[            -- Only a modest horizontal assist, not an unbounded TP:
+            -- stay out of active carries, AntiGrab/CounterTP/AntiRagdoll
+            -- recoveries, orbit, and proximity prompts. Keep Y and yaw.
+            local busy = MovementOrbitActive or DeathTPIsEscaping
+                or SharedTeleportOwner ~= nil
+                or Gui:GetAttribute("AntiGrabRecovering") == true
+                or Gui:GetAttribute("AntiRagdollRecoveryActive") == true
+                or Gui:GetAttribute("OutgoingCounterTPActive") == true
+                or Gui:GetAttribute("AntiGrabClassroomPending") == true
+            if not busy and UIS:GetFocusedTextBox() == nil
+                and next(shownPrompts) == nil
+                and flatDirection.Magnitude >= 0.08 then
+                local safeDt = math.clamp(tonumber(dt) or 0, 0, 0.025)
+                local boost = math.clamp(
+                    (requested - (baseWalkSpeed or 16)) * 0.55, 0, 70)
+                local step = math.min(1.1, boost * safeDt)
+                if step > 0 then
+                    root.CFrame = root.CFrame + flatDirection.Unit * step
+                end
+            end]====],
+                [====[            -- V83: NO root.CFrame movement. Apply only one smooth,
+            -- horizontal pre-physics velocity change while actively moving.
+            -- Do not interfere with teleports, real holds or prompts.
+            if walkV83.character ~= character then
+                walkV83.character = character
+                walkV83.lastPosition, walkV83.lastDirection = nil, nil
+                walkV83.cap = math.min(requested, 240)
+                walkV83.lastCorrection = -math.huge
+                walkV83.nextCapStep = now + 1.5
+            end
+            local busy = MovementOrbitActive or DeathTPIsEscaping
+                or SharedTeleportOwner ~= nil
+                or Gui:GetAttribute("AntiGrabRecovering") == true
+                or Gui:GetAttribute("AntiRagdollRecoveryActive") == true
+                or Gui:GetAttribute("OutgoingCounterTPActive") == true
+                or Gui:GetAttribute("AntiGrabClassroomPending") == true
+                or Gui:GetAttribute("BringSelfLockActive") == true
+            if not busy and UIS:GetFocusedTextBox() == nil
+                and next(shownPrompts) == nil
+                and flatDirection.Magnitude >= 0.08 then
+                local unit = flatDirection.Unit
+                if walkV83.lastPosition and walkV83.lastDirection
+                    and walkV83.lastDirection:Dot(unit) >= 0.90
+                    and now - walkV83.lastPositionAt <= 0.20 then
+                    local offset = root.Position - walkV83.lastPosition
+                    local actual = Vector3.new(offset.X, 0, offset.Z)
+                    -- Backward displacement against a stable held input
+                    -- suggests a server correction. Ease speed down instead
+                    -- of forcing repeated forward CFrame snaps.
+                    if actual:Dot(unit) < -2.5 then
+                        walkV83.cap = math.max(baseWalkSpeed or 16,
+                            math.max(100, walkV83.cap * 0.80))
+                        walkV83.lastCorrection = now
+                        walkV83.nextCapStep = now + 3
+                    end
+                end
+                walkV83.lastPosition = root.Position
+                walkV83.lastDirection = unit
+                walkV83.lastPositionAt = now
+                if now >= walkV83.nextCapStep
+                    and now - walkV83.lastCorrection >= 3 then
+                    walkV83.cap = math.min(requested, 240,
+                        walkV83.cap + 8)
+                    walkV83.nextCapStep = now + 0.8
+                end
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+                params.FilterDescendantsInstances = {character}
+                params.IgnoreWater = true
+                local wall = workspace:Raycast(
+                    root.Position + Vector3.new(0, 1, 0),
+                    unit * 2.5, params)
+                local blocked = wall and wall.Instance
+                    and wall.Instance.CanCollide
+                    and math.abs(wall.Normal.Y) < 0.55
+                if not blocked and not root.Anchored
+                    and not humanoid.PlatformStand and not humanoid.Sit then
+                    local physical = root.AssemblyLinearVelocity
+                    local flat = Vector3.new(physical.X, 0, physical.Z)
+                    local goal = unit * math.min(requested, walkV83.cap)
+                    -- Acceleration bound avoids instant 120->240 jumps,
+                    -- and makes steering/jumping smoother at varying FPS.
+                    local maxDelta = 290 * math.clamp(
+                        tonumber(dt) or 0, 0, 0.035)
+                    local change = goal - flat
+                    local nextFlat = flat
+                    if maxDelta > 0 then
+                        nextFlat = flat + (change.Magnitude <= maxDelta
+                            and change or change.Unit * maxDelta)
+                    end
+                    root.AssemblyLinearVelocity = Vector3.new(
+                        nextFlat.X, physical.Y, nextFlat.Z)
+                end
+            else
+                walkV83.lastPosition = nil
+                walkV83.lastDirection = nil
+            end]====]
+            },
+            {
+                [====[            if now - walkV77.lastReport >= 2 then
+                walkV77.lastReport = now
+                render("V78: game reset native speed; limited TP assist "
+                    .. "away from prompts. Server limits still apply.")
+                warn("[VOID HUB TP Walk V78] Game reset WalkSpeed; "
+                    .. "limited movement assist active")
+            end]====],
+                [====[            if now - walkV77.lastReport >= 8 then
+                walkV77.lastReport = now
+                render("V83: smooth horizontal speed up to "
+                    .. tostring(math.floor(walkV83.cap))
+                    .. " studs/s; server speed limits still apply.")
+                print("[VOID HUB TP Walk V83] Smooth physics mode, cap "
+                    .. tostring(math.floor(walkV83.cap)))
+            end]====]
+            }
+        }
+        local valid = true
+        for index, edit in ipairs(edits) do
+            local changed = uniqueEdit(walk, edit[1], edit[2])
+            if not changed then
+                valid = false
+                warn("[VOID HUB TP Walk V83] Source changed at item "
+                    .. tostring(index) .. "; preserving V78")
+                break
+            end
+            walk = changed
+        end
+        if valid then
+            valid = string.find(walk, "walkV77.fallback = requested > 120", 1, true)
+                and string.find(walk, "root.AssemblyLinearVelocity = Vector3.new(", 1, true)
+                and string.find(walk, "walkV83.lastCorrection", 1, true)
+                and string.find(walk, "RunService.PreSimulation", 1, true)
+                and string.find(walk, "clearPromptPass()", 1, true)
+                and string.find(walk, "releaseManagedWalkSpeed()", 1, true)
+                and not string.find(walk, "root.CFrame = root.CFrame + flatDirection.Unit * step", 1, true)
+        end
+        if valid then
+            local candidate = string.sub(_body, 1, a - 1)
+                .. walk .. string.sub(_body, b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB TP Walk V83] Smooth >120 movement controller "
+                    .. "installed; V78 CFrame fallback replaced")
+            else
+                warn("[VOID HUB TP Walk V83] Compile preflight failed; "
+                    .. "V78 retained: " .. tostring(compiled))
+            end
+        else
+            warn("[VOID HUB TP Walk V83] Safety check failed; V78 retained")
+        end
+    end
+end
+
+
 -- V79: ANTI-GRAB FASTER VERIFIED REACTIONS (V2 ONLY)
 -- V69 already runs its independent carrier observer every Heartbeat, so
 -- reducing a nominal timer further cannot beat the engine's frame rate.
@@ -14266,7 +14474,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V82 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V83 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -14304,5 +14512,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V82] Current GitHub build started successfully.")
+print("[VOID HUB V83] Current GitHub build started successfully.")
 return _runtimeResult
