@@ -12364,6 +12364,214 @@ end)()
     end
 end
 
+
+-- V61: DIRECT LEFT-CLICK PLAYER QUICK ACTIONS (V2 ONLY)
+-- Clicking an avatar with the left mouse button opens a small chrome menu
+-- in the world view. Uses V59/V60 saved UserId profiles and SAME existing
+-- Freeze/Gymban loops. No additional server requests or combat edits.
+do
+    local before = _body
+    local marker = [==[    launch.Activated:Connect(function()]==]
+    local x, y = string.find(_body, marker, 1, true)
+    if not x or string.find(_body, marker, y + 1, true)
+        or not string.find(_body, "V59PlayerControlsPanel", 1, true) then
+        warn("[VOID HUB V61] Player Controls scope changed; V60 kept")
+    else
+        local quickSource = [========[
+    -- V61: Click any other player's visible avatar to choose actions.
+    -- This is only a local interface; existing workers make the requests.
+    local clickUIS = game:GetService("UserInputService")
+    local targetMouse = Player:GetMouse()
+    local quickTarget = nil
+    local quick = make("Frame", "V61WorldClickMenu",
+        Gui, 0, 0, 342, 248, 210)
+    quick.BackgroundColor3 = surface
+    quick.Active = true
+    quick.Visible = false
+    round(quick, 12)
+    outline(quick)
+    local quickHeader = text(quick, "DisplayName",
+        "SELECTED PLAYER", 17, 12, 278, 26, 17, 214)
+    quickHeader.Font = Enum.Font.GothamBold
+    local quickUser = text(quick, "Username",
+        "@username", 17, 37, 278, 22, 12, 214)
+    quickUser.TextColor3 = muted
+    local quickX = button(quick, "Close", "×",
+        298, 12, 30, 30, 217)
+    quickX.TextSize = 21
+    quickX.BackgroundColor3 = softBlue
+    local quickFreeze = button(quick, "Freeze",
+        "FREEZE   |   OFF", 15, 72, 312, 46, 216)
+    local quickGym = button(quick, "GymbanVoid",
+        "GYM BAN / VOID   |   OFF", 15, 125, 312, 46, 216)
+    local quickStop = button(quick, "StopAll",
+        "STOP ALL", 15, 191, 150, 39, 216)
+    quickStop.BackgroundColor3 = Color3.fromRGB(251, 231, 235)
+    quickStop.TextColor3 = Color3.fromRGB(157, 60, 67)
+    local quickClose = button(quick, "CloseMenu",
+        "CLOSE", 175, 191, 152, 39, 216)
+    local quickFeedback = text(quick, "Feedback", "",
+        16, 171, 311, 17, 10, 215)
+    quickFeedback.TextColor3 = muted
+
+    local function closeQuick()
+        quick.Visible = false
+        quickTarget = nil
+    end
+    local function paintQuick()
+        local other = quickTarget
+        if not other or other.Parent ~= Players then
+            closeQuick()
+            return
+        end
+        quickHeader.Text = other.DisplayName or other.Name
+        quickUser.Text = "@" .. other.Name
+        local profile = profiles[tostring(other.UserId)]
+        local frozen = type(profile) == "table"
+            and not profile.hidden and profile.freeze == true
+        local gymmed = type(profile) == "table"
+            and not profile.hidden and profile.gym == true
+        local protected = isProtected(other)
+        quickFreeze.Text = "FREEZE   |   " .. (frozen and "ON" or "OFF")
+        quickGym.Text = "GYM BAN / VOID   |   "
+            .. (gymmed and "ON" or "OFF")
+        quickFreeze.BackgroundColor3 = frozen
+            and Color3.fromRGB(224, 243, 236) or softBlue
+        quickGym.BackgroundColor3 = gymmed
+            and Color3.fromRGB(224, 243, 236) or softBlue
+        quickFreeze.TextColor3 = frozen and goodTint or accent
+        quickGym.TextColor3 = gymmed and goodTint or accent
+        quickFeedback.Text = protected
+            and "WHITELIST PROTECTED • can't apply actions"
+            or "Tap an action to toggle it. Saved automatically."
+        quickFeedback.TextColor3 = protected
+            and Color3.fromRGB(160, 82, 45) or muted
+    end
+    local function applyQuickAction(kind)
+        local other = quickTarget
+        if not other or other.Parent ~= Players then
+            closeQuick()
+            return
+        end
+        if isProtected(other) then
+            quickFeedback.Text = "Player is whitelisted. Remove whitelist first."
+            return
+        end
+        local id = tostring(other.UserId)
+        local existing = profiles[id]
+        local wasFreeze = type(existing) == "table"
+            and not existing.hidden and existing.freeze == true
+        local wasGym = type(existing) == "table"
+            and not existing.hidden and existing.gym == true
+        local nextFreeze, nextGym = wasFreeze, wasGym
+        if kind == "freeze" then
+            nextFreeze = not wasFreeze
+        elseif kind == "gym" then
+            nextGym = not wasGym
+        elseif kind == "stop" then
+            nextFreeze, nextGym = false, false
+        else
+            return
+        end
+        profiles[id] = {
+            name = other.Name,
+            displayName = other.DisplayName,
+            freeze = nextFreeze,
+            gym = nextGym,
+            hidden = kind == "stop",
+        }
+        savedUI.misc.playerTargetProfiles = profiles
+        queueUISave()
+        syncGym()
+        syncFreeze()
+        refreshBillboards()
+        if panel.Visible then renderRows() end
+        paintQuick()
+        if kind == "stop" then
+            quickFeedback.Text = "Actions stopped for this player."
+        end
+    end
+    quickFreeze.Activated:Connect(function()
+        applyQuickAction("freeze")
+    end)
+    quickGym.Activated:Connect(function()
+        applyQuickAction("gym")
+    end)
+    quickStop.Activated:Connect(function()
+        applyQuickAction("stop")
+    end)
+    quickX.Activated:Connect(closeQuick)
+    quickClose.Activated:Connect(closeQuick)
+
+    -- Accessories contain a Handle within an Accessory, not directly
+    -- within the Player's Character model. Ascend the ancestry safely.
+    local function playerUnderMouse(part)
+        local current = part
+        for _ = 1, 14 do
+            if not current then break end
+            if current:IsA("Model") then
+                local target = Players:GetPlayerFromCharacter(current)
+                if target and target ~= Player then return target end
+            end
+            current = current.Parent
+        end
+        return nil
+    end
+    local function insideFrame(frame, point)
+        if not frame or not frame.Visible then return false end
+        local pos = frame.AbsolutePosition
+        local size = frame.AbsoluteSize
+        return point.X >= pos.X and point.Y >= pos.Y
+            and point.X <= pos.X + size.X
+            and point.Y <= pos.Y + size.Y
+    end
+    local function showQuick(other, point)
+        quickTarget = other
+        local cam = workspace.CurrentCamera
+        local viewport = cam and cam.ViewportSize or Vector2.new(1280, 720)
+        local atX = math.clamp(point.X + 16, 6,
+            math.max(6, viewport.X - 350))
+        local atY = math.clamp(point.Y + 6, 6,
+            math.max(6, viewport.Y - 254))
+        quick.Position = UDim2.fromOffset(atX, atY)
+        quick.Visible = true
+        paintQuick()
+    end
+
+    bindGlobal(clickUIS.InputBegan, function(input, processed)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1
+            or processed or shuttingDown or not Gui.Parent
+            or clickUIS:GetFocusedTextBox() then return end
+        local point = clickUIS:GetMouseLocation()
+        -- Never intercept the existing VoidHub tabs, toggles or quick menu.
+        if (Holder.Visible and insideFrame(Main, point))
+            or insideFrame(quick, point) then return end
+        local other = playerUnderMouse(targetMouse.Target)
+        if other then
+            showQuick(other, point)
+        elseif quick.Visible then
+            closeQuick()
+        end
+    end)
+    bindGlobal(Players.PlayerRemoving, function(other)
+        if quickTarget == other then closeQuick() end
+    end)
+    print("[VOID HUB V61] Left-click avatar -> compact player action menu ON")
+]========]
+        local candidate = string.sub(_body, 1, x - 1)
+            .. quickSource .. "\n" .. string.sub(_body, x)
+        local ok, compiled = pcall(loadstring, candidate)
+        if ok and type(compiled) == "function" then
+            _body = candidate
+            print("[VOID HUB V61] World player left-click quick menu enabled")
+        else
+            _body = before
+            warn("[VOID HUB V61] Compile preflight failed; V60 kept: "
+                .. tostring(compiled))
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
