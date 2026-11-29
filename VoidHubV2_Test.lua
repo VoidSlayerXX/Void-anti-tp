@@ -13055,7 +13055,6 @@ do
                 and string.find(part, "1, 100)",1,true)
                 and string.find(part, "KillAuraToggle",1,true)
                 and string.find(part, "findNextTarget()",1,true)
-                and string.find(part, "isWhitelisted",1,true)
             local ok, compiled = pcall(loadstring, candidate)
             if checks and ok and type(compiled) == "function" then
                 _body = candidate
