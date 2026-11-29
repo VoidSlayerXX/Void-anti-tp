@@ -9764,6 +9764,133 @@ end
 -- the ClassTeleportEvent experiment that failed to move the attacker.
 -- This does not change V1, the GUI, or any other features.
 
+-- V41: SHARED DEFENSE SAFETY COORDINATION
+-- Anti-Grab is responsible for releasing the victim when both defenses are ON.
+-- CounterTP alone owns any outgoing Classroom remote during that time.
+-- No other module, V1 GUI, 13-stud setting or whitelist is touched.
+do
+    local agStart = [==[    -- Anti Grab V181:]==]
+    local agEnd = [==[-- DEFENSE: ANTI TP]==]
+    local ctStart = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local ctEnd = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, agStart, 1, true)
+    local b = a and string.find(_body, agEnd, a + #agStart, true)
+    local c = string.find(_body, ctStart, 1, true)
+    local d = c and string.find(_body, ctEnd, c + #ctStart, true)
+    if not a or not b or not c or not d then
+        warn("[VOID HUB V41] Module boundaries missing; original preserved")
+    else
+        local ag = string.sub(_body, a, b - 1)
+        local ct = string.sub(_body, c, d - 1)
+        local agEdits = {
+            { [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+]====], [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- With both ON, CounterTP alone owns outgoing Classroom requests.
+        -- AntiGrab's independent incoming self-release remains untouched.
+        if Gui:GetAttribute("CounterTPEnabled") == true then return end
+]====] },
+            { [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+]====], [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        -- Also protect incidents queued before CounterTP was switched ON.
+        if Gui:GetAttribute("CounterTPEnabled") == true then return false end
+]====] },
+            { [====[                ev:FireServer()
+                didEvent = true]====], [====[                -- A failed CarryRequest followed by an untargeted event
+                -- is capable of sending OUR avatar to the Classroom.
+                -- Mere proximity is not proof that the server carries target.
+                local targetChar = target.Character
+                local confirmedLink = false
+                if targetChar and targetChar.Parent then
+                    local linkOk, links = pcall(function()
+                        return root:GetConnectedParts(true)
+                    end)
+                    if linkOk and type(links) == "table" then
+                        for _, part in ipairs(links) do
+                            if part:IsA("BasePart")
+                                and part:IsDescendantOf(targetChar) then
+                                confirmedLink = true
+                                break
+                            end
+                        end
+                    end
+                end
+                if confirmedLink then
+                    ev:FireServer()
+                    didEvent = true
+                else
+                    warn("[VOID HUB V41 AntiGrab] Unverified target carry; "
+                        .. "skipping unsafe outgoing Classroom event")
+                end]====] }
+        }
+        local ctEdits = {
+            { [====[    local enabled, alive, busy = false, true, false]====],
+              [====[    local enabled, alive, busy = false, true, false
+    Gui:SetAttribute("CounterTPEnabled", false)]====] },
+            { [====[    persistentToggle(button, function()
+        enabled = not enabled]====],
+              [====[    persistentToggle(button, function()
+        enabled = not enabled
+        Gui:SetAttribute("CounterTPEnabled", enabled)
+        if enabled then
+            Gui:SetAttribute("AntiGrabClassroomPending", false)
+        end]====] },
+            { [====[    local function detach()
+        counterReturnRevision += 1]====],
+              [====[    local function detach()
+        counterReturnRevision += 1]====] },
+            { [====[        local function returnSelfAfterRelease()
+]====], [====[        local function returnSelfAfterRelease()
+            -- V36's independent self-recovery watcher is the sole return
+            -- while its event window is armed. Avoid competing local
+            -- PivotTo operations for the same unintended self teleport.
+            if type(recoveryUntil) == "number"
+                and recoveryUntil > os.clock() then return end
+]====] }
+        }
+        -- Remove the no-op marker: it is included only for easier
+        -- manual comparison and does not need a source edit.
+        table.remove(ctEdits, 3)
+        local function uniqueEdit(block, pair)
+            local x, y = string.find(block, pair[1], 1, true)
+            if not x or string.find(block, pair[1], y + 1, true) then
+                return nil
+            end
+            return string.sub(block, 1, x-1) .. pair[2] ..
+                string.sub(block, y+1)
+        end
+        local safe = true
+        for _, pair in ipairs(agEdits) do
+            local nextAg = uniqueEdit(ag, pair)
+            if not nextAg then
+                safe = false
+                warn("[VOID HUB V41] AntiGrab source mismatch; no changes applied")
+                break
+            end
+            ag = nextAg
+        end
+        if safe then
+            for _, pair in ipairs(ctEdits) do
+                local nextCt = uniqueEdit(ct, pair)
+                if not nextCt then
+                    safe = false
+                    warn("[VOID HUB V41] CounterTP source mismatch; no changes applied")
+                    break
+                end
+                ct = nextCt
+            end
+        end
+        if safe then
+            -- Work backward from the CounterTP block so positions remain valid.
+            _body = string.sub(_body, 1, c-1) .. ct ..
+                string.sub(_body, d)
+            _body = string.sub(_body, 1, a-1) .. ag ..
+                string.sub(_body, b)
+            print("[VOID HUB V41] AntiGrab local release and CounterTP "
+                .. "outgoing remote separated; one CT self-return watcher")
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
