@@ -10356,6 +10356,70 @@ end)
     end
 end
 
+-- ANTI GRAB V45: SELF-RELEASE ONLY; NO OUTGOING CLASSROOM REMOTE
+-- Forcefield's historical safety lesson: untargeted EventTeleportEvent()
+-- from the victim's client can send the victim, not the grabber, to class.
+-- AntiGrab remains enabled for incoming-carry detection, local unstick and
+-- StopCarry/DeclineRequest release when the shared remote is free.
+-- Disable ONLY its optional attacker-Classroom queue/runner. No additional
+-- teleport or forced checkpoint return is added by this patch.
+-- CounterTP, Forcefield, GUI, whitelist, 13-stud range and V1 are untouched.
+do
+    local first = [==[    -- Anti Grab V181:]==]
+    local last = [==[-- DEFENSE: ANTI TP]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if not a or not b then
+        warn("[VOID HUB AntiGrab V45] Missing AntiGrab boundaries; unchanged")
+    else
+        local ag = string.sub(_body, a, b-1)
+        local changes = {
+            {
+                [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+]====],
+                [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        -- V45: never issue CarryRequest(target) -> EventTeleportEvent()
+        -- as the victim. The game server can move the caller to Classroom.
+        -- Keep detection/local release enabled; no remote event here.
+        if true then return false end
+]====]
+            },
+            {
+                [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+]====],
+                [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- V45: no outgoing attacker Classroom queue or stale pending flag.
+        -- Incoming victim release still runs in the other AntiGrab handlers
+        -- and V44's verified incoming-carry observer.
+        if true then
+            Gui:SetAttribute("AntiGrabClassroomPending", false)
+            return
+        end
+]====]
+            }
+        }
+        local valid = true
+        for _, e in ipairs(changes) do
+            local x, y = string.find(ag, e[1], 1, true)
+            if not x or string.find(ag, e[1], y + 1, true) then
+                warn("[VOID HUB AntiGrab V45] Mismatched module signature; "
+                    .. "preserving existing script")
+                valid = false
+                break
+            end
+            ag = string.sub(ag, 1, x-1) .. e[2] ..
+                string.sub(ag, y+1)
+        end
+        if valid then
+            _body = string.sub(_body, 1, a-1) .. ag ..
+                string.sub(_body, b)
+            print("[VOID HUB AntiGrab V45] SELF-RELEASE ONLY: "
+                .. "incoming grabs protected, unsafe AntiGrab Classroom "
+                .. "requests disabled; CounterTP unchanged")
+        end
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
