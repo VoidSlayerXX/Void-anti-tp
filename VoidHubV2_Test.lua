@@ -8403,6 +8403,53 @@ end
     end
 end
 
+-- GO TO PLAYER V2: MOVEMENT LAYOUT REPAIR
+-- The final Movement layout explicitly positions cards and computes
+-- CanvasSize. The new V1 card was sitting at default (0, 0) behind nav.
+-- Move it into its own section before the existing orbit/announce cards.
+-- No saved-toggle, teleport or defense logic changed.
+do
+    local layoutStart = [==[    -- MOVEMENT: everyday walking controls before advanced movement.]==]
+    local layoutEnd = [==[    -- ATTACK: saved Forcefield returns between Counter TP and Bring.]==]
+    local a = string.find(_body, layoutStart, 1, true)
+    local b = a and string.find(_body, layoutEnd, a + #layoutStart, true)
+    if a and b then
+        local movementSection = string.sub(_body, a, b - 1)
+        local prior = [====[        y = addSection(p, nav, "FOLLOW / TP", "02   FOLLOW & TP WALK", y)
+        y = placePair(p, nil, "TP Walk", "MovementFollow", nil, y) + 10
+        y = addSection(p, nav, "ORBIT", "03   ORBITAL PLAYER", y)
+        y = y + place(p, "MovementOrbitalPlayer", nil, 0, y) + 20
+        y = addSection(p, nav, "ANNOUNCE", "04   ANNOUNCEMENTS", y)
+        y = y + place(p, "MovementAnnouncement", nil, 0, y)
+        finishPage(p, y, "MOVEMENT", "Everyday movement, teleport and orbit", nav)]====]
+        local fixed = [====[        y = addSection(p, nav, "FOLLOW / TP", "02   FOLLOW & TP WALK", y)
+        y = placePair(p, nil, "TP Walk", "MovementFollow", nil, y) + 10
+        -- V2: A dedicated visible card; no overlap with Speed, TP Walk
+        -- or navigation. This must be included BEFORE finishPage.
+        y = addSection(p, nav, "GO TO", "03   GO TO PLAYER", y)
+        y = y + place(p, "MovementGoToPlayer", nil, 0, y) + 20
+        y = addSection(p, nav, "ORBIT", "04   ORBITAL PLAYER", y)
+        y = y + place(p, "MovementOrbitalPlayer", nil, 0, y) + 20
+        y = addSection(p, nav, "ANNOUNCE", "05   ANNOUNCEMENTS", y)
+        y = y + place(p, "MovementAnnouncement", nil, 0, y)
+        finishPage(p, y, "MOVEMENT", "Everyday movement, teleport and orbit", nav)]====]
+        local x, y = string.find(movementSection, prior, 1, true)
+        if x and not string.find(movementSection, prior, y + 1, true) then
+            movementSection = string.sub(movementSection, 1, x - 1)
+                .. fixed .. string.sub(movementSection, y + 1)
+            _body = string.sub(_body, 1, a - 1)
+                .. movementSection .. string.sub(_body, b)
+            print("[VOID HUB GoToPlayer V2] Movement layout repaired; Go To visible")
+        else
+            -- Existing controls stay operational if a future GUI revision
+            -- changes the layout. Do not partially shift their positions.
+            warn("[VOID HUB GoToPlayer V2] Movement layout changed; prior layout retained")
+        end
+    else
+        warn("[VOID HUB GoToPlayer V2] Movement section boundary missing")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
