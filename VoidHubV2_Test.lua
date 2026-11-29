@@ -8489,10 +8489,30 @@ do
             -- to establish a real target link before the classroom event.
             -- Without it, EventTeleportEvent may move OUR character.
             task.wait(0.050)
-            local verifiedCarry = targetStillLinked()
+            local function confirmedTargetCarry()
+                -- The aftercare helper deliberately treats a failed
+                -- GetConnectedParts scan as "still linked" to avoid flings.
+                -- Outgoing Event safety needs the opposite: evidence of a
+                -- REAL target attachment, never an uncertain result.
+                if not targetChar or target.Character ~= targetChar then
+                    return false
+                end
+                local connectedOk, connected = pcall(function()
+                    return root:GetConnectedParts(true)
+                end)
+                if not connectedOk then return false end
+                for _, part in ipairs(connected) do
+                    if part:IsA("BasePart")
+                        and part:IsDescendantOf(targetChar) then
+                        return true
+                    end
+                end
+                return false
+            end
+            local verifiedCarry = confirmedTargetCarry()
             if not verifiedCarry then
                 task.wait(0.035)
-                verifiedCarry = targetStillLinked()
+                verifiedCarry = confirmedTargetCarry()
             end
             if not verifiedCarry then
                 f9HitTracker("V29_CARRY_UNCONFIRMED", target,
