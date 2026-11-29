@@ -12969,6 +12969,107 @@ do
 end
 
 
+-- V85: KILL AURA CLICK SPEED DEFAULT + MAXIMUM 100 CPS (V2 ONLY)
+-- The packed Kill Aura module defaults to 16 CPS and clamps UI values to 20.
+-- Raise the speed box, initial runtime setting and cap to 100 CPS.
+-- Upgrade previous saved default once at the first settings read, so
+-- a persisted 16 does not silently override the requested 100.
+-- Keep range, target selection, whitelist, hitboxes and other modules intact.
+-- This is a requested input rate, NOT a promise of 100 server-accepted hits.
+do
+    local first = [==[-- ATTACK: KILL AURA (360 SCAN / OPTIONAL PC AURA / NO AVATAR TURN)]==]
+    local last = [==[-- DEFENSE:]==]
+    local a = string.find(_body, first, 1, true)
+    -- The module ends at its own "end" before the next Attack card.
+    -- Locate the next source section header rather than risking other cards.
+    local b = a and string.find(_body,
+        [==[-- ATTACK:]==], a + #first, true)
+    if not b and a then
+        b = string.find(_body, [==[-- DEFENSE:]==], a + #first, true)
+    end
+    if not a or not b then
+        warn("[VOID HUB Kill Aura V85] Module boundary changed; V84 retained")
+    else
+        local part = string.sub(_body, a, b-1)
+        local function uniqueEdit(text, oldText, newText)
+            local x,y = string.find(text, oldText, 1, true)
+            if not x or string.find(text, oldText, y+1, true) then return nil end
+            return string.sub(text, 1,x-1) .. newText
+                .. string.sub(text,y+1)
+        end
+        local edits = {
+            {
+                [==[makeLabel("Click speed (1-20 / sec)", 453, 33, 190)]==],
+                [==[makeLabel("Click speed (1-100 / sec)", 453, 33, 190)]==]
+            },
+            {
+                [==[local intervalBox = makeBox("KillAuraInterval", "16", 453, 172)]==],
+                [==[local intervalBox = makeBox("KillAuraInterval", "100", 453, 172)]==]
+            },
+            {
+                [==[        local radius, hitSpeed = 15, 16]==],
+                [==[        local radius, hitSpeed = 15, 100
+        local speedV85FirstSettingsRead = true]==]
+            },
+            {
+                [==[hitboxExpanded = false, cps = 16,]==],
+                [==[hitboxExpanded = false, cps = 100,]==]
+            },
+            {
+                [==[            local requestedSpeed = tonumber(intervalBox.Text)]==],
+                [==[            local requestedSpeed = tonumber(intervalBox.Text)
+            -- Ignore the first legacy saved speed; use 100 on this
+            -- V85 load, then allow manual changes from 1-100 later.
+            if speedV85FirstSettingsRead then
+                requestedSpeed = 100
+                speedV85FirstSettingsRead = false
+            end]==]
+            },
+            {
+                [==[hitSpeed = math.clamp(math.floor(requestedSpeed * 10 + 0.5) / 10, 1, 20)]==],
+                [==[hitSpeed = math.clamp(math.floor(requestedSpeed * 10 + 0.5) / 10, 1, 100)]==]
+            },
+            {
+                [==[temporary invisible 25-stud hitbox, and 16-CPS input clicks.]==],
+                [==[temporary invisible 25-stud hitbox, and up to 100-CPS input clicks.]==]
+            }
+        }
+        local valid = true
+        for i, edit in ipairs(edits) do
+            local changed = uniqueEdit(part,edit[1],edit[2])
+            if not changed then
+                warn("[VOID HUB Kill Aura V85] Source changed at item "
+                    .. tostring(i) .. "; V84 retained")
+                valid = false
+                break
+            end
+            part = changed
+        end
+        if valid then
+            local candidate = string.sub(_body,1,a-1)
+                .. part .. string.sub(_body,b)
+            local checks =
+                string.find(part, "Click speed (1-100 / sec)",1,true)
+                and string.find(part, "local radius, hitSpeed = 15, 100",1,true)
+                and string.find(part, "speedV85FirstSettingsRead = false",1,true)
+                and string.find(part, "1, 100)",1,true)
+                and string.find(part, "KillAuraToggle",1,true)
+                and string.find(part, "findNextTarget()",1,true)
+                and string.find(part, "isWhitelisted",1,true)
+            local ok, compiled = pcall(loadstring, candidate)
+            if checks and ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB Kill Aura V85] Speed default + max 100 "
+                    .. "attempts/s; server hit verification unchanged")
+            else
+                warn("[VOID HUB Kill Aura V85] Compile/guard failed; "
+                    .. "V84 retained: " .. tostring(compiled))
+            end
+        end
+    end
+end
+
+
 -- V79: ANTI-GRAB FASTER VERIFIED REACTIONS (V2 ONLY)
 -- V69 already runs its independent carrier observer every Heartbeat, so
 -- reducing a nominal timer further cannot beat the engine's frame rate.
@@ -14697,7 +14798,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V84 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V85 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -14735,5 +14836,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V84] Current GitHub build started successfully.")
+print("[VOID HUB V85] Current GitHub build started successfully.")
 return _runtimeResult
