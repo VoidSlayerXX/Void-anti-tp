@@ -9906,6 +9906,146 @@ do
     end
 end
 
+-- ANTI GRAB V200: RESTORE CONFIRMED SAFE RELEASE
+-- V2 only. V199 stopped the unsafe untargeted Classroom EVENT but some
+-- incoming grabs were relying on that outgoing handshake to break free.
+-- React to verified incoming CarryStarted / physical hold and retry
+-- StopCarry+DeclineRequest only after other feature owns the remote.
+-- Preserve checkpoint return and repeated-grab rearm. Never send the
+-- AntiGrab EventTeleportEvent or force an unverified self teleport.
+do
+    local startMark = [==[    -- Anti Grab V181:]==]
+    local endMark = [==[-- DEFENSE: ANTI TP]==]
+    local a = string.find(_body, startMark, 1, true)
+    local b = a and string.find(_body, endMark, a + #startMark, true)
+    if a and b then
+        local ag = string.sub(_body, a, b - 1)
+        local function replaceUnique(block, old, new)
+            local x, y = string.find(block, old, 1, true)
+            if not x or string.find(block, old, y + 1, true) then return nil end
+            return string.sub(block, 1, x - 1) .. new
+                .. string.sub(block, y + 1)
+        end
+        local qStart = string.find(ag,
+            "    local function queueClassroomCounter(", 1, true)
+        local eStart = qStart and string.find(ag,
+            "    local function onIncomingCarryEvent(", qStart + 1, true)
+        local eEnd = eStart and string.find(ag,
+            "    local function disconnectGrabListeners()", eStart + 1, true)
+        local safeFlag = [==[    local SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY = true]==]
+        if qStart and eStart and eEnd
+            and string.find(ag, safeFlag, 1, true) then
+            local before = string.sub(ag, 1, qStart - 1)
+            local queueBlock = string.sub(ag, qStart, eStart - 1)
+            local eventBlock = string.sub(ag, eStart, eEnd - 1)
+            local after = string.sub(ag, eEnd)
+            local newBefore = replaceUnique(before, safeFlag,
+                safeFlag .. [==[
+    -- At most one independent local release burst per ~90ms.
+    local safeLastIncomingReleaseAt = -math.huge
+    local safeLastQueueRescueAt = -math.huge]==])
+            local newQueue = replaceUnique(queueBlock,
+                [==[        if SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY then return end]==],
+                [==[        if SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY then
+            -- A confirmed grab must still trigger real LOCAL recovery,
+            -- even though the outgoing attacker-Classroom event is OFF.
+            if not alive or not enabled or character ~= Player.Character
+                or isManualGrabWindow() or DeathTPIsEscaping
+                or isOwnOutgoingBringWindow() then return end
+            local now = os.clock()
+            if now - safeLastQueueRescueAt < 0.09 then return end
+            local c, h, r = getParts()
+            if c ~= character or r ~= root or not h
+                or not localAvatarIsGrabbed(c, r) then return end
+            safeLastQueueRescueAt = now
+            -- Defer to avoid reentering PlatformStand's property callback.
+            task.defer(function()
+                if not alive or not enabled or Player.Character ~= c
+                    or isManualGrabWindow() or DeathTPIsEscaping then return end
+                local _, liveH, liveR = getParts()
+                if not liveH or not liveR or not localAvatarIsGrabbed(c, liveR)
+                    then return end
+                if SharedTeleportOwner == nil
+                    and not isOwnCounterTPWindow() then
+                    reactToPlatformStand(true)
+                end
+            end)
+            -- A confirmed grab DURING Counter TP cannot send StopCarry
+            -- until its outgoing Carry/Event/Stop completes. Recheck once
+            -- on a bounded schedule, never spin or flood the remote.
+            if SharedTeleportOwner ~= nil or isOwnCounterTPWindow() then
+                for _, delaySec in ipairs({0.08, 0.18, 0.32}) do
+                    task.delay(delaySec, function()
+                        if not alive or not enabled
+                            or Player.Character ~= c
+                            or SharedTeleportOwner ~= nil
+                            or isOwnCounterTPWindow()
+                            or isManualGrabWindow() or DeathTPIsEscaping then
+                            return
+                        end
+                        local _, hh, rr = getParts()
+                        if hh and rr and localAvatarIsGrabbed(c, rr) then
+                            reactToPlatformStand(true)
+                        end
+                    end)
+                end
+            end
+            return
+        end]==])
+            local newEvent = replaceUnique(eventBlock,
+                [==[        incomingSignals += 1]==],
+                [==[        incomingSignals += 1
+        -- A real incoming CarryStarted may arrive BEFORE PlatformStand
+        -- replicates. Do not rely on a canceled classroom counter to
+        -- provide the release; use the existing guarded local recovery.
+        if SAFE_ANTI_GRAB_LOCAL_RELEASE_ONLY
+            and not outgoingEcho
+            and SharedTeleportOwner == nil
+            and not isOwnCounterTPWindow()
+            and now - safeLastIncomingReleaseAt >= 0.09 then
+            local confirmedVictim = h.PlatformStand
+                or (h.Sit and h.SeatPart == nil)
+                or r.Anchored
+                or linkedIncomingCarrier(r) ~= nil
+                or now < incomingRequestUntil
+            if confirmedVictim then
+                safeLastIncomingReleaseAt = now
+                reactToPlatformStand(true)
+                print("[VOID HUB AntiGrab V200] Incoming carry: safe "
+                    .. "release/recovery requested; NO classroom event")
+            end
+        end]==])
+            -- Carry state often replicates after a late server update.
+            -- Extend the existing bounded event checks; all calls still
+            -- require independent localAvatarIsGrabbed evidence.
+            if newEvent then
+                local oldChecks = [==[            for _, delaySeconds in ipairs({0, 0.016, 0.04, 0.08, 0.15}) do]==]
+                local fastChecks = [==[            for _, delaySeconds in ipairs({
+                0, 0.008, 0.018, 0.035, 0.070, 0.120
+            }) do]==]
+                local checkMarker = string.find(newEvent, fastChecks, 1, true)
+                    and fastChecks or oldChecks
+                local extended = [==[            for _, delaySeconds in ipairs({
+                0, 0.016, 0.04, 0.08, 0.15, 0.25, 0.40
+            }) do]==]
+                newEvent = replaceUnique(newEvent, checkMarker, extended)
+            end
+            if newBefore and newQueue and newEvent then
+                _body = string.sub(_body, 1, a - 1)
+                    .. newBefore .. newQueue .. newEvent .. after
+                    .. string.sub(_body, b)
+                print("[VOID HUB AntiGrab V200] Real incoming grabs release locally; remote classroom counter stays OFF")
+            else
+                warn("[VOID HUB AntiGrab V200] Incompatible markers; existing V199 preserved")
+            end
+        else
+            warn("[VOID HUB AntiGrab V200] Safe-mode markers absent; V199 preserved")
+        end
+    else
+        warn("[VOID HUB AntiGrab V200] AntiGrab section not found")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
