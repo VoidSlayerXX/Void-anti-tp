@@ -12443,6 +12443,101 @@ do
 end
 
 
+-- V78 TP WALK: NATIVE SPEED REJECTION RECOVERY (V2 ONLY)
+-- V77 correctly preserves normal walking when the game resets WalkSpeed,
+-- but that makes the ON toggle look inert. When repeated actual resets or
+-- genuine stalls trigger V77 fallback, add a LIMITED horizontal local
+-- movement assist on held WASD. Keep normal gravity, jump, yaw, and prompts;
+-- do not assist while teleport defenses/recoveries are active. A server
+-- correction can still reject local movement; never claim it is guaranteed.
+-- Only transform the isolated TP Walk module, preserve every other feature.
+do
+    local first = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local last = [==[-- MOVEMENT: NO SLOW (V68)]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if not a or not b then
+        warn("[VOID HUB TP Walk V78] Module boundary missing; V77 retained")
+    else
+        local walk = string.sub(_body, a, b - 1)
+        local start = [==[        if walkV77.fallback then]==]
+        local finish = [==[        elseif currentSpeed > (walkV77.effective or requested) + 2 then]==]
+        local x = string.find(walk, start, 1, true)
+        local y = x and string.find(walk, finish, x + #start, true)
+        local unique = x and y
+            and not string.find(walk, start, x + #start, true)
+            and not string.find(walk, finish, y + #finish, true)
+        if not unique then
+            warn("[VOID HUB TP Walk V78] V77 movement fallback unavailable")
+        else
+            local replacement = [====[        if walkV77.fallback then
+            -- Use the native motor for ordinary gait/jump. Do not keep
+            -- fighting a server/game controller over WalkSpeed.
+            if appliedWalkSpeed
+                and math.abs(currentSpeed - appliedWalkSpeed) < 0.2 then
+                humanoid.WalkSpeed = baseWalkSpeed or 16
+            end
+            appliedWalkSpeed = nil
+
+            -- Only a modest horizontal assist, not an unbounded TP:
+            -- stay out of active carries, AntiGrab/CounterTP/AntiRagdoll
+            -- recoveries, orbit, and proximity prompts. Keep Y and yaw.
+            local busy = MovementOrbitActive or DeathTPIsEscaping
+                or SharedTeleportOwner ~= nil
+                or Gui:GetAttribute("AntiGrabRecovering") == true
+                or Gui:GetAttribute("AntiRagdollRecoveryActive") == true
+                or Gui:GetAttribute("OutgoingCounterTPActive") == true
+                or Gui:GetAttribute("AntiGrabClassroomPending") == true
+            if not busy and UIS:GetFocusedTextBox() == nil
+                and next(shownPrompts) == nil
+                and flatDirection.Magnitude >= 0.08 then
+                local safeDt = math.clamp(tonumber(dt) or 0, 0, 0.025)
+                local boost = math.clamp(
+                    (requested - (baseWalkSpeed or 16)) * 0.55, 0, 70)
+                local step = math.min(1.1, boost * safeDt)
+                if step > 0 then
+                    root.CFrame = root.CFrame + flatDirection.Unit * step
+                end
+            end
+            if now - walkV77.lastReport >= 2 then
+                walkV77.lastReport = now
+                render("V78: game reset native speed; limited TP assist "
+                    .. "away from prompts. Server limits still apply.")
+                warn("[VOID HUB TP Walk V78] Game reset WalkSpeed; "
+                    .. "limited movement assist active")
+            end
+]====]
+            walk = string.sub(walk, 1, x - 1)
+                .. replacement .. string.sub(walk, y)
+            local oldRamp = [==[math.max(baseWalkSpeed or 16, 24))]==]
+            local rx, re = string.find(walk, oldRamp, 1, true)
+            if rx and not string.find(walk, oldRamp, re + 1, true) then
+                walk = string.sub(walk, 1, rx-1)
+                    .. [==[math.max(baseWalkSpeed or 16, 48))]==]
+                    .. string.sub(walk, re+1)
+            end
+            local candidate = string.sub(_body, 1, a-1)
+                .. walk .. string.sub(_body, b)
+            local checks = string.find(walk, "limited movement assist active", 1, true)
+                and string.find(walk, "flatDirection.Unit * step", 1, true)
+                and string.find(walk, "not busy", 1, true)
+                and string.find(walk, "RunService.PreSimulation", 1, true)
+                and string.find(walk, "clearPromptPass()", 1, true)
+                and string.find(walk, "releaseManagedWalkSpeed()", 1, true)
+            local ok, compiled = pcall(loadstring, candidate)
+            if checks and ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB TP Walk V78] Native speed + bounded "
+                    .. "fallback movement assist enabled")
+            else
+                warn("[VOID HUB TP Walk V78] Preflight failed; V77 "
+                    .. "retained: " .. tostring(compiled))
+            end
+        end
+    end
+end
+
+
 -- V74: USE M TO CLOSE OVERHEAD PLAYER MENU
 -- Existing keyboard E opens, K Freeze, B Gymban, V VOID.
 -- Close with M when menu is visible; no click required, no combat changes.
@@ -13574,7 +13669,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V77 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V78 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -13612,5 +13707,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V77] Current GitHub build started successfully.")
+print("[VOID HUB V78] Current GitHub build started successfully.")
 return _runtimeResult
