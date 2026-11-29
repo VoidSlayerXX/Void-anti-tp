@@ -6965,6 +6965,132 @@ do
 end
 
 
+
+-- COUNTER TP V25: EVENT-DRIVEN HIT EVIDENCE + STABLE FAST SELF-RETURN
+-- Only Counter TP. AnimationPlayed evidence is retained during an outgoing
+-- handoff so later real HP drops from other players are still recognized.
+-- The callback immediately retries a pending damage impact on a late known-
+-- style animation. No punch-only teleport or proximity-only guessing.
+-- Damp counter-induced upward recoil only after the one targeted handoff;
+-- preserve horizontal movement and genuine pre-existing jumps.
+do
+    local startMark = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local endMark = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, startMark, 1, true)
+    local b = a and string.find(_body, endMark, a + #startMark, true)
+    if a and b then
+        local ct = string.sub(_body, a, b - 1)
+        local changes = {
+            { [==[        local elapsed = 0
+        local hit
+        local function observeAttacker(other)]==],
+              [==[        local elapsed = 0
+        local hit
+        local newestObservedImpact = nil
+        local function observeAttacker(other)]==] },
+            { [==[                if not alive or not enabled or revision ~= generation
+                    or Player.Character ~= character or other.Character ~= c
+                    or isOwnCounterTPWindow() then return end]==],
+              [==[                -- Recording a new opponent's animation while our
+                -- previous Counter TP is finishing is NOT a second hit.
+                -- The damage-correlated hit() path still filters echoes.
+                if not alive or not enabled or revision ~= generation
+                    or Player.Character ~= character or other.Character ~= c
+                    then return end]==] },
+            { [==[                if id == V5_FIST_ID then
+                    local history = recentV5Fists[other] or {}]==],
+              [==[                -- When a known attack animation replicates AFTER our
+                -- actual HP loss, retry immediately on the next scheduler
+                -- turn instead of waiting for the 10ms polling retry.
+                if id and (id == V5_FIST_ID or V7_STYLE_CANDIDATES[id]) then
+                    local pending = newestObservedImpact
+                    if pending and os.clock() - pending.at <= 0.20 then
+                        task.defer(function()
+                            if alive and enabled and revision == generation
+                                and Player.Character == character
+                                and newestObservedImpact == pending and hit then
+                                hit("Late known-style animation", 0, pending.id)
+                            end
+                        end)
+                    end
+                end
+                if id == V5_FIST_ID then
+                    local history = recentV5Fists[other] or {}]==] },
+            { [==[                impactContexts[impactId] = impactContext
+                for id, previousContext in pairs(impactContexts) do]==],
+              [==[                impactContexts[impactId] = impactContext
+                newestObservedImpact = {id = impactId, at = now}
+                for id, previousContext in pairs(impactContexts) do]==] },
+            { [==[            if elapsed >= 0.020 then elapsed = 0 sample() end]==],
+              [==[            -- At 60 FPS this samples every rendered physics frame,
+            -- rather than every second frame. Server animation replication
+            -- remains the actual limit on detection speed.
+            if elapsed >= 0.010 then elapsed = 0 sample() end]==] },
+            { [==[            if damage > 0.01 then hit("Damage", damage) end]==],
+              [==[            if damage > 0.01 then
+                -- Refresh nearby attacker listeners BEFORE evaluating this
+                -- damage event, including an opponent who just entered range.
+                sample()
+                hit("Damage", damage)
+            end]==] },
+            { [==[        local originalCFrame = root.CFrame
+        local targetRoot = target.Character]==],
+              [==[        local originalCFrame = root.CFrame
+        -- Preserve a legitimate jump that was already in progress.
+        -- A grounded player should not be launched upward by our own
+        -- Carry/Event/Stop teleport handoff and single self-return.
+        local groundedBeforeCounter =
+            hum.FloorMaterial ~= Enum.Material.Air
+            and hum:GetState() ~= Enum.HumanoidStateType.Jumping
+            and not hum.Jump
+        local initialVerticalVelocity = root.AssemblyLinearVelocity.Y
+        local targetRoot = target.Character]==] },
+            { [==[                root.AssemblyLinearVelocity = Vector3.new(flat.X,
+                    math.clamp(velocity.Y, -75, 75), flat.Z)]==],
+              [==[                local returnVertical = math.clamp(velocity.Y, -75, 75)
+                if groundedBeforeCounter and not hum.Jump then
+                    -- Only damp an upward handoff impulse while actually
+                    -- returning from a confirmed wrong-room server snap.
+                    -- Never zero horizontal TP Walk / No Slow momentum.
+                    returnVertical = math.min(returnVertical,
+                        math.max(0, initialVerticalVelocity))
+                end
+                root.AssemblyLinearVelocity = Vector3.new(
+                    flat.X, returnVertical, flat.Z)]==] },
+            { [==[        earliestReturnAt = os.clock() + 0.018
+        -- Heartbeat handles late snaps. One early post-release check;
+        -- no repeated positional pinning while normal walking.
+        task.delay(0.022, returnSelfAfterRelease)]==],
+              [==[        earliestReturnAt = os.clock() + 0.015
+        -- One quick post-release check plus the existing Heartbeat
+        -- observer. No extra server request and no position pin.
+        task.delay(0.018, returnSelfAfterRelease)]==] },
+        }
+        local valid = true
+        for _, edit in ipairs(changes) do
+            local i, j = string.find(ct, edit[1], 1, true)
+            if not i or string.find(ct, edit[1], j + 1, true) then
+                warn("[VOID HUB Counter TP V25] Source changed; keeping V24. "
+                    .. string.sub(edit[1], 1, 60))
+                valid = false
+                break
+            end
+        end
+        if valid then
+            for _, edit in ipairs(changes) do
+                local i, j = string.find(ct, edit[1], 1, true)
+                ct = string.sub(ct, 1, i - 1)
+                    .. edit[2] .. string.sub(ct, j + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. ct .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V25] fast hit evidence & safe return enabled")
+        end
+    else
+        warn("[VOID HUB Counter TP V25] Module not found; preserving V24.")
+    end
+end
+
 -- BRING ALL V4: LIVE ROSTER SECOND PASS AND ARRIVAL CHECK
 -- Only Bring ALL: a bounded second serial pass revisits players who
 -- failed, respawned, joined during the first pass, or are not replicated
