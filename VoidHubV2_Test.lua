@@ -11845,503 +11845,268 @@ end]====]
             local uiSource = [========[
 
 (function()
-    -- PLAYER CONTROLS V59 | local UI, persistent per-UserId requests.
-    -- The overhead text reports configured targeting, not server results.
+    -- V62: HEAD MENU ONLY. No Players tab, list, or screen-space popup.
+    -- Point at a character + E on PC; tap the avatar on mobile.
     local profiles = savedUI.misc.playerTargetProfiles
     if type(profiles) ~= "table" then
         profiles = {}
         savedUI.misc.playerTargetProfiles = profiles
     end
-    -- V60: Chrome styling matches the parent VoidHub V2 window.
-    local themeBlack = Color3.fromRGB(246, 248, 252) -- light canvas
-    local themeWhite = Color3.fromRGB(28, 36, 49) -- obsidian typography
-    local muted = Color3.fromRGB(111, 123, 141)
-    local surface = Color3.fromRGB(255, 255, 255)
-    local softBlue = Color3.fromRGB(234, 240, 248)
-    local accent = Color3.fromRGB(34, 56, 83)
-    local outlineColor = Color3.fromRGB(210, 219, 231)
-    local goodTint = Color3.fromRGB(32, 119, 86)
-    local function round(object, amount)
+    local input = game:GetService("UserInputService")
+    local mouse = Player:GetMouse()
+    local current = nil
+    local ink = Color3.fromRGB(28, 36, 49)
+    local muted = Color3.fromRGB(110, 123, 141)
+    local surface = Color3.fromRGB(244, 247, 251)
+    local good = Color3.fromRGB(32, 117, 88)
+    local menu = Instance.new("BillboardGui")
+    menu.Name = "VoidHubV62_HeadActions"
+    menu.Enabled = false
+    menu.Size = UDim2.fromOffset(320, 233)
+    menu.StudsOffsetWorldSpace = Vector3.new(0, 4.2, 0)
+    menu.MaxDistance = 175
+    menu.AlwaysOnTop = true
+    menu.ResetOnSpawn = false
+    menu.DisplayOrder = 100002
+    pcall(function() menu.Active = true end)
+    menu.Parent = PlayerGui
+
+    local function make(kind, name, parent, x, y, w, h)
+        local inst = Instance.new(kind)
+        inst.Name = name
+        inst.Position = UDim2.fromOffset(x, y)
+        inst.Size = UDim2.fromOffset(w, h)
+        inst.BorderSizePixel = 0
+        inst.Parent = parent
+        return inst
+    end
+    local function round(o, n)
         local shape = Instance.new("UICorner")
-        shape.CornerRadius = UDim.new(0, amount or 8)
-        shape.Parent = object
+        shape.CornerRadius = UDim.new(0, n or 8)
+        shape.Parent = o
     end
-    local function outline(object)
-        local edge = Instance.new("UIStroke")
-        edge.Thickness = 1
-        edge.Color = outlineColor
-        edge.Transparency = 0.07
-        edge.Parent = object
-        return edge
+    local function label(parent, name, value, x, y, w, h, sz)
+        local o = make("TextLabel", name, parent, x, y, w, h)
+        o.BackgroundTransparency = 1
+        o.TextColor3 = ink
+        o.Text = value
+        o.TextSize = sz or 12
+        o.Font = Enum.Font.Gotham
+        o.TextXAlignment = Enum.TextXAlignment.Left
+        o.TextTruncate = Enum.TextTruncate.AtEnd
+        return o
     end
-    local function make(class, name, parent, x, y, width, height, z)
-        local object = Instance.new(class)
-        object.Name = name
-        object.Position = UDim2.fromOffset(x, y)
-        object.Size = UDim2.fromOffset(width, height)
-        object.BorderSizePixel = 0
-        object.ZIndex = z or 45
-        object.Parent = parent
-        return object
-    end
-    local function text(parent, name, value, x, y, width, height, size, z)
-        local label = make("TextLabel", name, parent, x, y,
-            width, height, z or 47)
-        label.BackgroundTransparency = 1
-        label.TextColor3 = themeWhite
-        label.Text = value
-        label.Font = Enum.Font.Gotham
-        label.TextSize = size or 13
-        label.TextXAlignment = Enum.TextXAlignment.Left
-        label.TextTruncate = Enum.TextTruncate.AtEnd
-        return label
-    end
-    local function button(parent, name, caption, x, y, width, height, z)
-        local b = make("TextButton", name, parent, x, y,
-            width, height, z or 48)
-        b.BackgroundColor3 = softBlue
-        b.TextColor3 = accent
-        b.Text = caption
-        b.Font = Enum.Font.GothamBold
+    local function button(parent, name, value, x, y, w, h)
+        local b = make("TextButton", name, parent, x, y, w, h)
+        b.BackgroundColor3 = surface
+        b.TextColor3 = ink
         b.TextSize = 12
+        b.Font = Enum.Font.GothamBold
+        b.Text = value
+        b.Active = true
         b.AutoButtonColor = true
-        round(b, 8)
+        round(b)
         return b
     end
-    local launch = button(Main, "V59PeopleButton", "👥 PLAYERS", 282, 12, 133, 30, 25)
-    launch.BackgroundColor3 = accent
-    launch.TextColor3 = surface
-    local panel = make("Frame", "V59PlayerControlsPanel", Main, 16, 99, 908, 490, 43)
-    panel.BackgroundColor3 = themeBlack
-    panel.Active = true
-    panel.Visible = false
-    round(panel, 12)
-    outline(panel)
+    local card = make("Frame", "ChromeCard", menu, 0, 0, 320, 233)
+    card.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    card.Active = true
+    round(card, 11)
+    local border = Instance.new("UIStroke")
+    border.Color = Color3.fromRGB(202, 213, 228)
+    border.Thickness = 1
+    border.Parent = card
+    local header = make("Frame", "Header", card, 0, 0, 320, 52)
+    header.BackgroundColor3 = ink
+    round(header, 11)
+    local displayName = label(header, "DisplayName", "PLAYER", 13, 6, 295, 25, 15)
+    displayName.Font = Enum.Font.GothamBold
+    displayName.TextColor3 = Color3.new(1, 1, 1)
+    local userName = label(header, "Username", "@player", 13, 31, 294, 17, 11)
+    userName.TextColor3 = Color3.fromRGB(197, 209, 222)
+    local freeze = button(card, "Freeze", "FREEZE | OFF", 12, 64, 144, 43)
+    local gymban = button(card, "Gymban", "GYMBAN | OFF", 164, 64, 144, 43)
+    local void = button(card, "Void", "VOID • ONE SHOT", 12, 116, 296, 40)
+    void.BackgroundColor3 = Color3.fromRGB(232, 239, 249)
+    local feedback = label(card, "Feedback", "Select an action", 13, 161, 295, 21, 11)
+    feedback.TextColor3 = muted
+    local close = button(card, "Close", "CLOSE", 12, 191, 296, 30)
+    close.BackgroundColor3 = ink
+    close.TextColor3 = Color3.new(1, 1, 1)
 
-    local header = make("Frame", "V60ChromeHeader", panel, 0, 0, 908, 66, 44)
-    header.BackgroundColor3 = surface
-    round(header, 12)
-    local heading = text(header, "Heading", "PLAYER CONTROLS", 18, 9, 595, 28, 18, 47)
-    heading.Font = Enum.Font.GothamBold
-    text(header, "Help", "Saved player actions • individual controls • easy setup",
-        18, 37, 770, 18, 11, 47).TextColor3 = muted
-    local closePanel = button(header, "Close", "×", 852, 15, 38, 33, 48)
-    closePanel.BackgroundColor3 = Color3.fromRGB(242, 245, 249)
-    closePanel.TextColor3 = accent
-    closePanel.TextSize = 21
-
-    local search = make("TextBox", "V59SearchPlayers", panel, 16, 80, 698, 38, 47)
-    search.BackgroundColor3 = surface
-    search.TextColor3 = themeWhite
-    search.PlaceholderColor3 = muted
-    search.PlaceholderText = "⌕  Search username or display name..."
-    search.ClearTextOnFocus = false
-    search.Text = ""
-    search.TextSize = 13
-    search.Font = Enum.Font.Gotham
-    search.TextXAlignment = Enum.TextXAlignment.Left
-    round(search, 9)
-    outline(search)
-    local searchPadding = Instance.new("UIPadding")
-    searchPadding.PaddingLeft = UDim.new(0, 13)
-    searchPadding.PaddingRight = UDim.new(0, 12)
-    searchPadding.Parent = search
-    local clearSearch = button(panel, "AllSaved", "SAVED PLAYERS", 726, 80, 165, 38, 48)
-    clearSearch.BackgroundColor3 = accent
-    clearSearch.TextColor3 = surface
-    local note = text(panel, "PanelNote",
-        "Choose a player to customize Freeze and Gym Ban / Void.",
-        18, 459, 866, 17, 11, 47)
-    note.TextColor3 = muted
-
-    local scroll = make("ScrollingFrame", "V59TargetRows", panel, 16, 129, 875, 314, 46)
-    scroll.BackgroundColor3 = Color3.fromRGB(238, 242, 248)
-    scroll.ScrollBarThickness = 5
-    scroll.ScrollBarImageColor3 = Color3.fromRGB(160, 171, 188)
-    scroll.ScrollingDirection = Enum.ScrollingDirection.Y
-    scroll.CanvasSize = UDim2.fromOffset(0, 0)
-    round(scroll, 10)
-    outline(scroll)
-    local list = Instance.new("UIListLayout")
-    list.SortOrder = Enum.SortOrder.LayoutOrder
-    list.Padding = UDim.new(0, 7)
-    list.Parent = scroll
-    local padding = Instance.new("UIPadding")
-    padding.PaddingTop = UDim.new(0, 8)
-    padding.PaddingLeft = UDim.new(0, 8)
-    padding.PaddingRight = UDim.new(0, 8)
-    padding.Parent = scroll
-    list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        scroll.CanvasSize = UDim2.fromOffset(0, list.AbsoluteContentSize.Y + 18)
-    end)
-
-    -- The editor stays inside the scaled VoidHub window; unchanged behavior.
-    local shade = make("Frame", "V59EditorShade", panel, 0, 0, 908, 490, 65)
-    shade.BackgroundColor3 = Color3.fromRGB(24, 31, 43)
-    shade.BackgroundTransparency = 0.30
-    shade.Active = true
-    shade.Visible = false
-    local editor = make("Frame", "V59Editor", shade, 190, 80, 528, 328, 70)
-    editor.BackgroundColor3 = surface
-    round(editor, 12)
-    outline(editor)
-    local editTitle = text(editor, "Player", "Player setup", 23, 16, 477, 30, 18, 72)
-    editTitle.Font = Enum.Font.GothamBold
-    local editHelp = text(editor, "Instructions",
-        "Choose the actions for this player. You can change these settings anytime.",
-        23, 51, 481, 37, 12, 72)
-    editHelp.TextWrapped = true
-    editHelp.TextColor3 = muted
-    local freezeB = button(editor, "FreezeControl", "FREEZE  |  OFF", 23, 103, 482, 47, 72)
-    local gymB = button(editor, "GymControl", "GYM BAN, VOID  |  OFF", 23, 159, 482, 47, 72)
-    local editorMessage = text(editor, "EditorNote",
-        "Whitelist-protected players cannot be targeted.",
-        23, 218, 481, 27, 11, 72)
-    editorMessage.TextColor3 = muted
-    local saveB = button(editor, "SavePlayer", "SAVE CHANGES", 23, 264, 324, 43, 72)
-    saveB.BackgroundColor3 = accent
-    saveB.TextColor3 = surface
-    local cancelB = button(editor, "Cancel", "CANCEL", 360, 264, 145, 43, 72)
-    cancelB.BackgroundColor3 = Color3.fromRGB(238, 242, 248)
-    cancelB.TextColor3 = accent
-
-    local selected, draftFreeze, draftGym = nil, false, false
-    local billboards = {}
-    local function getProfile(player)
-        return player and profiles[tostring(player.UserId)]
+    local function protected(p)
+        return p and inPlayerList(State.Whitelist, p) or false
     end
-    local function isProtected(player)
-        return player and inPlayerList(State.Whitelist, player) or false
+    local function flags()
+        if not current then return false, false end
+        local p = profiles[tostring(current.UserId)]
+        return type(p) == "table" and not p.hidden and p.freeze == true,
+            type(p) == "table" and not p.hidden and p.gym == true
     end
-    local function freezeRunning()
-        return Gui:GetAttribute("V59FreezeRunning") == true
+    local function hide()
+        current = nil
+        menu.Enabled = false
+        menu.Adornee = nil
     end
-    local function gymRunning()
-        return Gui:GetAttribute("V59GymRunning") == true
-    end
-    local function actualText(profile, player)
-        local protected = player and isProtected(player)
-        local allowed = not protected and player and player.Parent == Players
-        local f = type(profile) == "table" and profile.freeze == true
-            and allowed and freezeRunning()
-        local g = type(profile) == "table" and profile.gym == true
-            and allowed and gymRunning()
-        return (f and "ON" or "OFF"), (g and "ON" or "OFF")
-    end
-    local function syncGym()
-        local bridge = Gui:FindFirstChild("V59GymCommand")
-        if bridge and bridge:IsA("BindableEvent") then
-            bridge:Fire("sync")
+    local function paint()
+        if not current or current.Parent ~= Players then hide() return end
+        local frozen, gymmed = flags()
+        displayName.Text = current.DisplayName or current.Name
+        userName.Text = "@" .. current.Name
+        freeze.Text = "FREEZE | " .. (frozen and "ON" or "OFF")
+        gymban.Text = "GYMBAN | " .. (gymmed and "ON" or "OFF")
+        freeze.BackgroundColor3 = frozen and Color3.fromRGB(222, 243, 234) or surface
+        gymban.BackgroundColor3 = gymmed and Color3.fromRGB(222, 243, 234) or surface
+        freeze.TextColor3 = frozen and good or ink
+        gymban.TextColor3 = gymmed and good or ink
+        if protected(current) then
+            feedback.Text = "WHITELISTED: actions blocked"
+            feedback.TextColor3 = Color3.fromRGB(157, 74, 56)
         end
     end
-    local function syncFreeze()
-        local any = false
+    local function selectPlayer(p)
+        if not p or p == Player or p.Parent ~= Players then return end
+        local head = p.Character and p.Character:FindFirstChild("Head")
+        if not head or not head:IsA("BasePart") then return end
+        current = p
+        menu.Adornee = head
+        menu.Enabled = true
+        feedback.Text = "Freeze / Gymban / one-shot Void"
+        feedback.TextColor3 = muted
+        paint()
+    end
+    local headStartedFreeze = false
+    local function updateWorkers()
+        local gym = Gui:FindFirstChild("V59GymCommand")
+        if gym and gym:IsA("BindableEvent") then gym:Fire("sync") end
+        local fr = Gui:FindFirstChild("V59FreezeCommand")
+        if not fr or not fr:IsA("BindableEvent") then return end
+        local some = false
         for _, profile in pairs(profiles) do
             if type(profile) == "table" and not profile.hidden
-                and profile.freeze == true then
-                any = true
-                break
-            end
+                and profile.freeze == true then some = true break end
         end
-        if any then
-            local bridge = Gui:FindFirstChild("V59FreezeCommand")
-            if bridge and bridge:IsA("BindableEvent") then
-                bridge:Fire(true)
-            end
+        if some and Gui:GetAttribute("V59FreezeRunning") ~= true then
+            fr:Fire(true)
+            headStartedFreeze = true
+        elseif not some and headStartedFreeze then
+            fr:Fire(false)
+            headStartedFreeze = false
         end
     end
-
-    local function refreshBillboards()
-        local present = {}
-        for _, other in ipairs(Players:GetPlayers()) do
-            local profile = getProfile(other)
-            if other ~= Player and type(profile) == "table"
-                and not profile.hidden and (profile.freeze or profile.gym) then
-                local character = other.Character
-                local head = character and character:FindFirstChild("Head")
-                if head then
-                    present[other.UserId] = true
-                    local bg = billboards[other.UserId]
-                    if not bg or not bg.Parent then
-                        bg = Instance.new("BillboardGui")
-                        bg.Name = "V59Targets_" .. tostring(other.UserId)
-                        bg.Size = UDim2.fromOffset(300, 52)
-                        bg.StudsOffsetWorldSpace = Vector3.new(0, 3.0, 0)
-                        bg.MaxDistance = 130
-                        bg.AlwaysOnTop = false
-                        bg.ResetOnSpawn = false
-                        bg.Parent = PlayerGui
-                        local body = Instance.new("Frame")
-                        body.Name = "Body"
-                        body.Size = UDim2.fromScale(1, 1)
-                        body.BackgroundColor3 = surface
-                        body.BackgroundTransparency = 0.06
-                        round(body, 8)
-                        outline(body)
-                        body.Parent = bg
-                        local label = Instance.new("TextLabel")
-                        label.Name = "Summary"
-                        label.Size = UDim2.new(1, -14, 1, -4)
-                        label.Position = UDim2.fromOffset(7, 2)
-                        label.BackgroundTransparency = 1
-                        label.TextColor3 = themeWhite
-                        label.Font = Enum.Font.GothamBold
-                        label.TextSize = 11
-                        label.TextWrapped = true
-                        label.TextXAlignment = Enum.TextXAlignment.Center
-                        label.Parent = body
-                        billboards[other.UserId] = bg
-                    end
-                    bg.Adornee = head
-                    local fs, gs = actualText(profile, other)
-                    bg.Body.Summary.Text = (other.DisplayName or other.Name)
-                        .. " (" .. other.Name .. ")\nFreeze | " .. fs
-                        .. "   •   Gym Ban, Void | " .. gs
-                end
-            end
-        end
-        for id, gui in pairs(billboards) do
-            if not present[id] or not gui.Parent then
-                gui:Destroy()
-                billboards[id] = nil
-            end
-        end
-    end
-
-    local function updateEditor()
-        freezeB.Text = draftFreeze and "FREEZE     |     ON" or "FREEZE     |     OFF"
-        gymB.Text = draftGym and "GYM BAN / VOID     |     ON"
-            or "GYM BAN / VOID     |     OFF"
-        freezeB.BackgroundColor3 = draftFreeze
-            and Color3.fromRGB(224, 243, 236) or Color3.fromRGB(241, 244, 249)
-        gymB.BackgroundColor3 = draftGym
-            and Color3.fromRGB(224, 243, 236) or Color3.fromRGB(241, 244, 249)
-        freezeB.TextColor3 = draftFreeze and goodTint or muted
-        gymB.TextColor3 = draftGym and goodTint or muted
-        editorMessage.Text = isProtected(selected)
-            and "Protected by whitelist: remove that protection before targeting."
-            or "Saved settings follow this username when they rejoin."
-        editorMessage.TextColor3 = isProtected(selected)
-            and Color3.fromRGB(160, 82, 45) or muted
-    end
-    local function editPlayer(player)
-        if not player or player == Player or player.Parent ~= Players then return end
-        selected = player
-        local data = getProfile(player)
-        draftFreeze = type(data) == "table" and data.freeze == true
-        draftGym = type(data) == "table" and data.gym == true
-        editTitle.Text = (player.DisplayName or player.Name)
-            .. " (" .. player.Name .. ")"
-        updateEditor()
-        shade.Visible = true
-    end
-    local function closeEditor()
-        shade.Visible = false
-        selected = nil
-    end
-    freezeB.Activated:Connect(function()
-        draftFreeze = not draftFreeze
-        updateEditor()
-    end)
-    gymB.Activated:Connect(function()
-        draftGym = not draftGym
-        updateEditor()
-    end)
-    cancelB.Activated:Connect(closeEditor)
-    local renderRows
-    local function saveSelection()
-        if not selected or selected.Parent ~= Players then
-            closeEditor()
+    local function toggle(kind)
+        if not current or current.Parent ~= Players then hide() return end
+        if protected(current) then
+            feedback.Text = "This player is whitelisted"
             return
         end
-        if (draftFreeze or draftGym) and isProtected(selected) then
-            editorMessage.Text = "This player is whitelisted. Remove whitelist first."
-            return
-        end
-        local id = tostring(selected.UserId)
-        profiles[id] = {
-            name = selected.Name,
-            displayName = selected.DisplayName,
-            freeze = draftFreeze,
-            gym = draftGym,
-            hidden = false,
+        local f, g = flags()
+        if kind == "freeze" then f = not f else g = not g end
+        profiles[tostring(current.UserId)] = {
+            name = current.Name,
+            displayName = current.DisplayName,
+            hidden = false, freeze = f, gym = g,
         }
         savedUI.misc.playerTargetProfiles = profiles
         queueUISave()
-        syncGym()
-        syncFreeze()
-        closeEditor()
-        search.Text = ""
-        renderRows()
-        refreshBillboards()
+        updateWorkers()
+        paint()
+        feedback.Text = "Saved for @" .. current.Name
+        feedback.TextColor3 = muted
     end
-    saveB.Activated:Connect(saveSelection)
+    freeze.Activated:Connect(function() toggle("freeze") end)
+    gymban.Activated:Connect(function() toggle("gym") end)
+    close.Activated:Connect(hide)
+    void.Activated:Connect(function()
+        if not current or current.Parent ~= Players then hide() return end
+        if protected(current) then
+            feedback.Text = "Whitelist blocks Void"
+            return
+        end
+        local cmd = Gui:FindFirstChild("V62VoidCommand")
+        if not cmd or not cmd:IsA("BindableEvent") then
+            feedback.Text = "Void tool not available"
+            return
+        end
+        cmd:Fire(current)
+        feedback.Text = tostring(Gui:GetAttribute("V62VoidFeedback")
+            or "Void requested (result unconfirmed)")
+    end)
+    bindGlobal(Gui:GetAttributeChangedSignal("V62VoidFeedback"), function()
+        if current and menu.Enabled then
+            feedback.Text = tostring(Gui:GetAttribute("V62VoidFeedback") or "")
+        end
+    end)
 
-    renderRows = function()
-        if not panel.Visible or not Gui.Parent then return end
-        for _, child in ipairs(scroll:GetChildren()) do
-            if child:IsA("Frame") then child:Destroy() end
-        end
-        local query = (search.Text or ""):lower():gsub("^@", "")
-        local entries = {}
-        if query ~= "" then
-            for _, other in ipairs(Players:GetPlayers()) do
-                if other ~= Player and (
-                    other.Name:lower():find(query, 1, true)
-                    or other.DisplayName:lower():find(query, 1, true)) then
-                    entries[#entries+1] = {user = other,
-                        id = tostring(other.UserId), name = other.Name,
-                        display = other.DisplayName}
-                end
+    local function playerFromPart(part)
+        local at = part
+        for _ = 1, 15 do
+            if not at then break end
+            if at:IsA("Model") then
+                local candidate = Players:GetPlayerFromCharacter(at)
+                if candidate and candidate ~= Player then return candidate end
             end
-        else
-            for id, profile in pairs(profiles) do
-                if type(profile) == "table" and not profile.hidden then
-                    local player = Players:GetPlayerByUserId(tonumber(id) or -1)
-                    entries[#entries+1] = {user = player, id = id,
-                        name = player and player.Name or tostring(profile.name or id),
-                        display = player and player.DisplayName
-                            or tostring(profile.displayName or profile.name or id)}
-                end
-            end
+            at = at.Parent
         end
-        table.sort(entries, function(a, b)
-            return (a.display or a.name):lower() < (b.display or b.name):lower()
+        return nil
+    end
+    local function fromTap(pos)
+        if not pos then return nil end
+        local cam = workspace.CurrentCamera
+        if not cam then return nil end
+        local rayParams = RaycastParams.new()
+        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+        rayParams.FilterDescendantsInstances = Player.Character
+            and {Player.Character} or {}
+        rayParams.IgnoreWater = true
+        for _, ray in ipairs({
+            cam:ViewportPointToRay(pos.X, pos.Y),
+            cam:ScreenPointToRay(pos.X, pos.Y),
+        }) do
+            local hit = workspace:Raycast(ray.Origin, ray.Direction * 700, rayParams)
+            local target = playerFromPart(hit and hit.Instance)
+            if target then return target end
+        end
+        return nil
+    end
+    bindGlobal(input.InputBegan, function(key)
+        if not Gui.Parent or shuttingDown
+            or key.KeyCode ~= Enum.KeyCode.E
+            or input:GetFocusedTextBox() then return end
+        local p = playerFromPart(mouse.Target)
+        if p then selectPlayer(p) end
+    end)
+    pcall(function()
+        bindGlobal(input.TouchTapInWorld, function(pos, processed)
+            if processed or not Gui.Parent or shuttingDown then return end
+            local p = fromTap(pos)
+            if p then selectPlayer(p) end
         end)
-        for i, entry in ipairs(entries) do
-            local profile = profiles[entry.id]
-            local row = make("Frame", "Player_" .. entry.id,
-                scroll, 0, 0, 841, 68, 47)
-            row.LayoutOrder = i
-            row.BackgroundColor3 = surface
-            round(row, 9)
-            outline(row)
-            local avatar = make("Frame", "Avatar", row, 12, 11, 43, 43, 48)
-            avatar.BackgroundColor3 = softBlue
-            round(avatar, 10)
-            local initial = text(avatar, "Initial",
-                (entry.display or entry.name):sub(1, 1):upper(),
-                0, 0, 43, 43, 18, 49)
-            initial.TextXAlignment = Enum.TextXAlignment.Center
-            initial.Font = Enum.Font.GothamBold
-            initial.TextColor3 = accent
-            local nameB = button(row, "ChoosePlayer", entry.display,
-                66, 8, 247, 28, 49)
-            nameB.BackgroundTransparency = 1
-            nameB.TextColor3 = themeWhite
-            nameB.Font = Enum.Font.GothamBold
-            nameB.TextSize = 14
-            nameB.TextXAlignment = Enum.TextXAlignment.Left
-            nameB.TextTruncate = Enum.TextTruncate.AtEnd
-            local username = text(row, "Username", "@" .. entry.name,
-                66, 35, 246, 22, 11, 49)
-            username.TextColor3 = muted
-            nameB.Activated:Connect(function()
-                if entry.user then editPlayer(entry.user)
-                else note.Text = "Player offline; settings will remain saved." end
-            end)
-            local f, g = actualText(profile, entry.user)
-            local freezeChip = button(row, "FreezeStatus",
-                "FREEZE  |  " .. f, 329, 17, 154, 34, 49)
-            freezeChip.BackgroundColor3 = f == "ON"
-                and Color3.fromRGB(222, 241, 233) or Color3.fromRGB(242, 245, 249)
-            freezeChip.TextColor3 = f == "ON" and goodTint or muted
-            freezeChip.Activated:Connect(function()
-                if entry.user then editPlayer(entry.user) end
-            end)
-            local gymChip = button(row, "GymStatus",
-                "GYM BAN / VOID  |  " .. g, 492, 17, 250, 34, 49)
-            gymChip.BackgroundColor3 = g == "ON"
-                and Color3.fromRGB(222, 241, 233) or Color3.fromRGB(242, 245, 249)
-            gymChip.TextColor3 = g == "ON" and goodTint or muted
-            gymChip.Activated:Connect(function()
-                if entry.user then editPlayer(entry.user) end
-            end)
-            if type(profile) == "table" and not profile.hidden then
-                local x = button(row, "StopAll", "×", 788, 17, 40, 34, 50)
-                x.BackgroundColor3 = Color3.fromRGB(251, 232, 234)
-                x.TextColor3 = Color3.fromRGB(152, 54, 63)
-                x.TextSize = 20
-                x.Activated:Connect(function()
-                    profiles[entry.id] = {
-                        name = entry.name,
-                        displayName = entry.display,
-                        freeze = false, gym = false, hidden = true,
-                    }
-                    savedUI.misc.playerTargetProfiles = profiles
-                    queueUISave()
-                    syncGym()
-                    refreshBillboards()
-                    renderRows()
-                    note.Text = "All panel-managed actions disabled for " .. entry.name
-                end)
-            else
-                local add = button(row, "AddPlayer", "SET UP", 768, 17, 60, 34, 50)
-                add.BackgroundColor3 = accent
-                add.TextColor3 = surface
-                add.Activated:Connect(function()
-                    if entry.user then editPlayer(entry.user) end
-                end)
-            end
-        end
-        note.Text = query == ""
-            and ("Saved player profiles: " .. tostring(#entries)
-                .. "  |  Search to add or restore a player.")
-            or ("Matching online players: " .. tostring(#entries))
-    end
-
-    launch.Activated:Connect(function()
-        panel.Visible = not panel.Visible
-        if panel.Visible then renderRows() end
     end)
-    closePanel.Activated:Connect(function()
-        closeEditor()
-        panel.Visible = false
+    bindGlobal(Players.PlayerRemoving, function(p)
+        if p == current then hide() end
     end)
-    clearSearch.Activated:Connect(function()
-        search.Text = ""
-        renderRows()
-    end)
-    search:GetPropertyChangedSignal("Text"):Connect(renderRows)
-    Players.PlayerAdded:Connect(function()
-        if panel.Visible then renderRows() end
-    end)
-    Players.PlayerRemoving:Connect(function()
-        if panel.Visible then task.defer(renderRows) end
-    end)
-    local elapsed = 0
-    local lastGlobalState = ""
+    local clock = 0
     bindGlobal(RunService.Heartbeat, function(dt)
-        if not Gui.Parent or shuttingDown then return end
-        elapsed += math.min(tonumber(dt) or 0, 0.2)
-        if elapsed < 0.85 then return end
-        elapsed = 0
-        refreshBillboards()
-        -- Don't reconstruct 50 Roblox GUI rows every 0.85 seconds.
-        -- Rebuild only when one of the shared loops changes state;
-        -- searches, saves and player joins already trigger a refresh.
-        local activeState = tostring(freezeRunning()) .. ":" .. tostring(gymRunning())
-        if panel.Visible and not shade.Visible
-            and lastGlobalState ~= activeState then
-            lastGlobalState = activeState
-            renderRows()
+        if not menu.Enabled or not current then return end
+        clock += math.min(tonumber(dt) or 0, 0.2)
+        if clock < 0.4 then return end
+        clock = 0
+        local head = current.Character and current.Character:FindFirstChild("Head")
+        if not head or not head:IsA("BasePart") then
+            hide()
+            return
         end
+        if menu.Adornee ~= head then menu.Adornee = head end
+        paint()
     end)
     Gui.Destroying:Connect(function()
-        for _, gui in pairs(billboards) do
-            pcall(function() gui:Destroy() end)
-        end
-        table.clear(billboards)
+        if menu.Parent then menu:Destroy() end
     end)
-    -- Restore saved per-player Gym Ban loops after the original GUI's
-    -- persistent toggles have had a chance to initialize.
-    task.delay(1.4, function()
-        if not Gui.Parent or shuttingDown then return end
-        syncGym()
-        syncFreeze()
-        refreshBillboards()
+    task.defer(function()
+        if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
-    print("[VOID HUB V59] Player controls panel + BillboardGui labels initialized")
+    print("[VOID HUB V62] Aim + E or mobile avatar tap opens head controls")
 end)()
 
 ]========]
@@ -12365,209 +12130,63 @@ end)()
 end
 
 
--- V61: DIRECT LEFT-CLICK PLAYER QUICK ACTIONS (V2 ONLY)
--- Clicking an avatar with the left mouse button opens a small chrome menu
--- in the world view. Uses V59/V60 saved UserId profiles and SAME existing
--- Freeze/Gymban loops. No additional server requests or combat edits.
+
+-- V62: ONE-SHOT VOID BRIDGE ONLY. Old V61 mouse popup removed.
+-- UI is now a BillboardGui over the chosen player's head.
 do
-    local before = _body
-    local marker = [==[    launch.Activated:Connect(function()]==]
-    local x, y = string.find(_body, marker, 1, true)
-    if not x or string.find(_body, marker, y + 1, true)
-        or not string.find(_body, "V59PlayerControlsPanel", 1, true) then
-        warn("[VOID HUB V61] Player Controls scope changed; V60 kept")
+    local marker = [==[    Gui.Destroying:Connect(function()
+        stopGymban()
+        activeRevision += 1]==]
+    local a, b = string.find(_body, marker, 1, true)
+    if not a or string.find(_body, marker, b + 1, true) then
+        warn("[VOID HUB V62] Void control missing; Freeze/Gymban menu kept")
     else
-        local quickSource = [========[
-    -- V61: Click any other player's visible avatar to choose actions.
-    -- This is only a local interface; existing workers make the requests.
-    local clickUIS = game:GetService("UserInputService")
-    local targetMouse = Player:GetMouse()
-    local quickTarget = nil
-    local quick = make("Frame", "V61WorldClickMenu",
-        Gui, 0, 0, 342, 248, 210)
-    quick.BackgroundColor3 = surface
-    quick.Active = true
-    quick.Visible = false
-    round(quick, 12)
-    outline(quick)
-    local quickHeader = text(quick, "DisplayName",
-        "SELECTED PLAYER", 17, 12, 278, 26, 17, 214)
-    quickHeader.Font = Enum.Font.GothamBold
-    local quickUser = text(quick, "Username",
-        "@username", 17, 37, 278, 22, 12, 214)
-    quickUser.TextColor3 = muted
-    local quickX = button(quick, "Close", "×",
-        298, 12, 30, 30, 217)
-    quickX.TextSize = 21
-    quickX.BackgroundColor3 = softBlue
-    local quickFreeze = button(quick, "Freeze",
-        "FREEZE   |   OFF", 15, 72, 312, 46, 216)
-    local quickGym = button(quick, "GymbanVoid",
-        "GYM BAN / VOID   |   OFF", 15, 125, 312, 46, 216)
-    local quickStop = button(quick, "StopAll",
-        "STOP ALL", 15, 191, 150, 39, 216)
-    quickStop.BackgroundColor3 = Color3.fromRGB(251, 231, 235)
-    quickStop.TextColor3 = Color3.fromRGB(157, 60, 67)
-    local quickClose = button(quick, "CloseMenu",
-        "CLOSE", 175, 191, 152, 39, 216)
-    local quickFeedback = text(quick, "Feedback", "",
-        16, 171, 311, 17, 10, 215)
-    quickFeedback.TextColor3 = muted
-
-    local function closeQuick()
-        quick.Visible = false
-        quickTarget = nil
-    end
-    local function paintQuick()
-        local other = quickTarget
-        if not other or other.Parent ~= Players then
-            closeQuick()
+        local bridge = [========[
+    -- V62: Reuse original INSTA/Sky as a one-shot VOID action.
+    local headVoid = Instance.new("BindableEvent")
+    headVoid.Name = "V62VoidCommand"
+    headVoid.Parent = Gui
+    headVoid.Event:Connect(function(target)
+        if not target or not target:IsA("Player")
+            or target == Player or target.Parent ~= Players then
+            Gui:SetAttribute("V62VoidFeedback", "Invalid target")
             return
         end
-        quickHeader.Text = other.DisplayName or other.Name
-        quickUser.Text = "@" .. other.Name
-        local profile = profiles[tostring(other.UserId)]
-        local frozen = type(profile) == "table"
-            and not profile.hidden and profile.freeze == true
-        local gymmed = type(profile) == "table"
-            and not profile.hidden and profile.gym == true
-        local protected = isProtected(other)
-        quickFreeze.Text = "FREEZE   |   " .. (frozen and "ON" or "OFF")
-        quickGym.Text = "GYM BAN / VOID   |   "
-            .. (gymmed and "ON" or "OFF")
-        quickFreeze.BackgroundColor3 = frozen
-            and Color3.fromRGB(224, 243, 236) or softBlue
-        quickGym.BackgroundColor3 = gymmed
-            and Color3.fromRGB(224, 243, 236) or softBlue
-        quickFreeze.TextColor3 = frozen and goodTint or accent
-        quickGym.TextColor3 = gymmed and goodTint or accent
-        quickFeedback.Text = protected
-            and "WHITELIST PROTECTED • can't apply actions"
-            or "Tap an action to toggle it. Saved automatically."
-        quickFeedback.TextColor3 = protected
-            and Color3.fromRGB(160, 82, 45) or muted
-    end
-    local function applyQuickAction(kind)
-        local other = quickTarget
-        if not other or other.Parent ~= Players then
-            closeQuick()
+        if isBringProtected(target) then
+            Gui:SetAttribute("V62VoidFeedback", "Whitelisted target")
             return
         end
-        if isProtected(other) then
-            quickFeedback.Text = "Player is whitelisted. Remove whitelist first."
+        if gymbanRunning or sendingAll or bringBusy then
+            Gui:SetAttribute("V62VoidFeedback", "Busy: stop Gymban / Bring first")
             return
         end
-        local id = tostring(other.UserId)
-        local existing = profiles[id]
-        local wasFreeze = type(existing) == "table"
-            and not existing.hidden and existing.freeze == true
-        local wasGym = type(existing) == "table"
-            and not existing.hidden and existing.gym == true
-        local nextFreeze, nextGym = wasFreeze, wasGym
-        if kind == "freeze" then
-            nextFreeze = not wasFreeze
-        elseif kind == "gym" then
-            nextGym = not wasGym
-        elseif kind == "stop" then
-            nextFreeze, nextGym = false, false
-        else
+        if not target.Character
+            or not target.Character:FindFirstChild("HumanoidRootPart") then
+            Gui:SetAttribute("V62VoidFeedback", "Target not spawned")
             return
         end
-        profiles[id] = {
-            name = other.Name,
-            displayName = other.DisplayName,
-            freeze = nextFreeze,
-            gym = nextGym,
-            hidden = kind == "stop",
-        }
-        savedUI.misc.playerTargetProfiles = profiles
-        queueUISave()
-        syncGym()
-        syncFreeze()
-        refreshBillboards()
-        if panel.Visible then renderRows() end
-        paintQuick()
-        if kind == "stop" then
-            quickFeedback.Text = "Actions stopped for this player."
-        end
-    end
-    quickFreeze.Activated:Connect(function()
-        applyQuickAction("freeze")
-    end)
-    quickGym.Activated:Connect(function()
-        applyQuickAction("gym")
-    end)
-    quickStop.Activated:Connect(function()
-        applyQuickAction("stop")
-    end)
-    quickX.Activated:Connect(closeQuick)
-    quickClose.Activated:Connect(closeQuick)
-
-    -- Accessories contain a Handle within an Accessory, not directly
-    -- within the Player's Character model. Ascend the ancestry safely.
-    local function playerUnderMouse(part)
-        local current = part
-        for _ = 1, 14 do
-            if not current then break end
-            if current:IsA("Model") then
-                local target = Players:GetPlayerFromCharacter(current)
-                if target and target ~= Player then return target end
+        Gui:SetAttribute("V62VoidFeedback", "Void request queued")
+        task.spawn(function()
+            local ok, msg = tryBringSequence(target, true, INSTA_BUTTON_CARRY_ARG3)
+            if Gui.Parent then
+                Gui:SetAttribute("V62VoidFeedback",
+                    ok and ("Void request sent for @" .. target.Name
+                        .. " (server result unconfirmed)")
+                    or ("Void failed: " .. tostring(msg)))
+                status.Text = target.Name .. ": " .. tostring(msg)
             end
-            current = current.Parent
-        end
-        return nil
-    end
-    local function insideFrame(frame, point)
-        if not frame or not frame.Visible then return false end
-        local pos = frame.AbsolutePosition
-        local size = frame.AbsoluteSize
-        return point.X >= pos.X and point.Y >= pos.Y
-            and point.X <= pos.X + size.X
-            and point.Y <= pos.Y + size.Y
-    end
-    local function showQuick(other, point)
-        quickTarget = other
-        local cam = workspace.CurrentCamera
-        local viewport = cam and cam.ViewportSize or Vector2.new(1280, 720)
-        local atX = math.clamp(point.X + 16, 6,
-            math.max(6, viewport.X - 350))
-        local atY = math.clamp(point.Y + 6, 6,
-            math.max(6, viewport.Y - 254))
-        quick.Position = UDim2.fromOffset(atX, atY)
-        quick.Visible = true
-        paintQuick()
-    end
+        end)
+    end)
 
-    bindGlobal(clickUIS.InputBegan, function(input, processed)
-        if input.UserInputType ~= Enum.UserInputType.MouseButton1
-            or processed or shuttingDown or not Gui.Parent
-            or clickUIS:GetFocusedTextBox() then return end
-        local point = clickUIS:GetMouseLocation()
-        -- Never intercept the existing VoidHub tabs, toggles or quick menu.
-        if (Holder.Visible and insideFrame(Main, point))
-            or insideFrame(quick, point) then return end
-        local other = playerUnderMouse(targetMouse.Target)
-        if other then
-            showQuick(other, point)
-        elseif quick.Visible then
-            closeQuick()
-        end
-    end)
-    bindGlobal(Players.PlayerRemoving, function(other)
-        if quickTarget == other then closeQuick() end
-    end)
-    print("[VOID HUB V61] Left-click avatar -> compact player action menu ON")
 ]========]
-        local candidate = string.sub(_body, 1, x - 1)
-            .. quickSource .. "\n" .. string.sub(_body, x)
-        local ok, compiled = pcall(loadstring, candidate)
-        if ok and type(compiled) == "function" then
+        local candidate = string.sub(_body, 1, a - 1) .. bridge
+            .. string.sub(_body, a)
+        local ok, fn = pcall(loadstring, candidate)
+        if ok and type(fn) == "function" then
             _body = candidate
-            print("[VOID HUB V61] World player left-click quick menu enabled")
+            print("[VOID HUB V62] Head menu ready; legacy list and popup absent")
         else
-            _body = before
-            warn("[VOID HUB V61] Compile preflight failed; V60 kept: "
-                .. tostring(compiled))
+            warn("[VOID HUB V62] Void bridge compile failed; other controls preserved")
         end
     end
 end
