@@ -10691,10 +10691,20 @@ do
         if valid then
             local firstPass = string.sub(_body, 1, c - 1)
                 .. ct .. string.sub(_body, d)
-            _body = string.sub(firstPass, 1, a - 1)
+            local candidate = string.sub(firstPass, 1, a - 1)
                 .. ag .. string.sub(firstPass, b)
-            print("[VOID HUB V49] AntiGrab + CounterTP: verified "
-                .. "outbound carry required; full GUI preserved")
+            -- Compile before accepting the patch. A failed compile must
+            -- never break the GUI/loader like V48 did.
+            local compileOK, compiled, why = pcall(loadstring, candidate)
+            if compileOK and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB V49] AntiGrab + CounterTP: verified "
+                    .. "outbound carry required; full GUI preserved")
+            else
+                warn("[VOID HUB V49] Rebuilt code not compatible; "
+                    .. "original working modules kept. "
+                    .. tostring(compileOK and why or compiled))
+            end
         else
             warn("[VOID HUB V49] Prior modules retained; no partial patch")
         end
