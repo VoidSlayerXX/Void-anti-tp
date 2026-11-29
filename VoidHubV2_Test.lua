@@ -8899,6 +8899,71 @@ do
     end
 end
 
+-- COUNTER TP V31: PER ANIMATION REARM SAME PLAYER
+-- Fix: animation-only hits reused one long-lived queuedThisImpact table,
+-- so a prior hit could silently reject later punches by the SAME player.
+-- Every distinct, validated AnimationPlayed attack now has its own queue
+-- record. Keep narrow short echo protection, strict one target per hit,
+-- one serial Carry/Event/Stop, shared ownership and single self-return.
+-- No seconds-long per-target cooldown is introduced or required.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local section = string.sub(_body, a, b - 1)
+        local edits = {
+        { [====[                if distance > 2.8 and distance > 0.05
+                    and attackerRoot.CFrame.LookVector:Dot(
+                        towardSelf.Unit) < 0.05 then return end
+            end]====], [====[                if distance > 2.8 and distance > 0.05
+                    and attackerRoot.CFrame.LookVector:Dot(
+                        towardSelf.Unit) < 0.05 then return end
+                -- Each NEW AnimationPlayed callback is a NEW impact.
+                -- Earlier code used the persistent queuedThisImpact table
+                -- for HP-neutral attacks, permanently marking this player.
+                -- A fresh short-lived per-event record re-arms immediately.
+                -- It still marks the chosen target once below, preventing
+                -- a double queue from the SAME animation callback.
+                impactContext = {at = now, queued = {}}
+            end]====] },
+        { [====[            if not actualDamage and not retry
+                and isOwnCounterTPWindow() then return end]====], [====[            -- A new, close and validated opponent attack must not wait
+            -- for the previous outgoing self-echo window to expire.
+            -- Generic state/knockdown echoes remain suppressed.
+            if not actualDamage and not retry
+                and isOwnCounterTPWindow()
+                and signal ~= "Nearby attack" then return end]====] },
+        { [====[    local COUNTER_IMPACT_ECHO_SECONDS = 0.06 -- de-duplication per impact still applies]====], [====[    -- Tiny anti-echo interval, NOT a second-hit cooldown.
+    -- Per-event impactContext protects the same hit separately.
+    local COUNTER_IMPACT_ECHO_SECONDS = 0.025]====] }
+        }
+        local compatible = true
+        for _, edit in ipairs(edits) do
+            local x, y = string.find(section, edit[1], 1, true)
+            if not x or string.find(section, edit[1], y + 1, true) then
+                compatible = false
+                warn("[VOID HUB Counter TP V31] source differs; old build kept: "
+                    .. string.sub(edit[1], 1, 70))
+                break
+            end
+        end
+        if compatible then
+            for _, edit in ipairs(edits) do
+                local x, y = string.find(section, edit[1], 1, true)
+                section = string.sub(section, 1, x - 1)
+                    .. edit[2] .. string.sub(section, y + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. section .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V31] Same attacker immediately rearmed on new hit")
+        end
+    else
+        warn("[VOID HUB Counter TP V31] Counter module missing; previous build kept")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
