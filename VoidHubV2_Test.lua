@@ -9764,10 +9764,12 @@ end
 -- the ClassTeleportEvent experiment that failed to move the attacker.
 -- This does not change V1, the GUI, or any other features.
 
--- V41: SHARED DEFENSE SAFETY COORDINATION
--- Anti-Grab is responsible for releasing the victim when both defenses are ON.
--- CounterTP alone owns any outgoing Classroom remote during that time.
--- No other module, V1 GUI, 13-stud setting or whitelist is touched.
+-- V42: INDEPENDENT ANTI-GRAB AND COUNTER TP WITH INCIDENT DEDUP
+-- AntiGrab must detect and locally release incoming grabs whether CounterTP is
+-- enabled or disabled. Outgoing classroom events remain serialized through
+-- SharedTeleportOwner and are skipped when another feature just sent the same
+-- target to Classroom. Unconfirmed target carries never send unsafe events.
+-- All other features, V1 GUI, whitelist and fixed 13-stud radius stay intact.
 do
     local agStart = [==[    -- Anti Grab V181:]==]
     local agEnd = [==[-- DEFENSE: ANTI TP]==]
@@ -9778,29 +9780,35 @@ do
     local c = string.find(_body, ctStart, 1, true)
     local d = c and string.find(_body, ctEnd, c + #ctStart, true)
     if not a or not b or not c or not d then
-        warn("[VOID HUB V41] Module boundaries missing; original preserved")
+        warn("[VOID HUB V42] Module boundaries missing; original preserved")
     else
         local ag = string.sub(_body, a, b - 1)
         local ct = string.sub(_body, c, d - 1)
         local agEdits = {
             { [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
 ]====], [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
-        -- With both ON, CounterTP alone owns outgoing Classroom requests.
-        -- AntiGrab's independent incoming self-release remains untouched.
-        if Gui:GetAttribute("CounterTPEnabled") == true then return end
+        -- V42: Never suppress incoming AntiGrab just because CounterTP
+        -- is switched ON. Existing own-carry checks and remote ownership
+        -- serialize actual simultaneous activity. Local grab release stays ON.
 ]====] },
             { [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
 ]====], [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
-        -- Also protect incidents queued before CounterTP was switched ON.
-        if Gui:GetAttribute("CounterTPEnabled") == true then return false end
+        -- V42: No blanket CounterTP-enabled gate. The AntiGrab worker
+        -- waits for active SharedTeleportOwner and its own short carry window.
+        -- Only a real active handoff or a recent same-target event may veto
+        -- this classroom request, never the other feature's toggle.
 ]====] },
             { [====[                ev:FireServer()
-                didEvent = true]====], [====[                -- A failed CarryRequest followed by an untargeted event
-                -- is capable of sending OUR avatar to the Classroom.
-                -- Mere proximity is not proof that the server carries target.
+                didEvent = true]====], [====[                -- V42: The temporary carry joint can arrive 1-3 frames
+                -- after CarryRequest, so a single instant scan was dropping
+                -- nearly all legitimate incoming-grab counters.
+                -- Never infer carry ownership solely from target distance.
                 local targetChar = target.Character
                 local confirmedLink = false
-                if targetChar and targetChar.Parent then
+                local checkUntil = os.clock() + 0.13
+                repeat
+                    if not targetChar or targetChar ~= target.Character
+                        or not targetChar.Parent then break end
                     local linkOk, links = pcall(function()
                         return root:GetConnectedParts(true)
                     end)
@@ -9813,13 +9821,33 @@ do
                             end
                         end
                     end
-                end
-                if confirmedLink then
+                    if confirmedLink or os.clock() >= checkUntil then break end
+                    task.wait()
+                until not alive or not enabled
+                local counterTarget = tonumber(Gui:GetAttribute(
+                    "CounterTPRecentEventTargetUserId"))
+                local counterWhen = tonumber(Gui:GetAttribute(
+                    "CounterTPRecentEventAt")) or -math.huge
+                local alreadyCountered = counterTarget == target.UserId
+                    and os.clock() - counterWhen < 0.30
+                if confirmedLink and not alreadyCountered
+                    and SharedTeleportOwner == "AntiGrabCounter"
+                    and Gui:GetAttribute("OutgoingCounterTPActive") ~= true
+                    and (root.Position - CLASSROOM_TARGET_POS).Magnitude >= 35
+                    and Player.Character == ownCharacter then
+                    Gui:SetAttribute("AntiGrabRecentEventTargetUserId",
+                        target.UserId)
+                    Gui:SetAttribute("AntiGrabRecentEventAt", os.clock())
                     ev:FireServer()
                     didEvent = true
+                elseif alreadyCountered then
+                    print("[VOID HUB V42 AntiGrab] Same attacker already "
+                        .. "countered by CounterTP; no duplicate Classroom event")
                 else
-                    warn("[VOID HUB V41 AntiGrab] Unverified target carry; "
-                        .. "skipping unsafe outgoing Classroom event")
+                    warn("[VOID HUB V42 AntiGrab] Classroom skipped: "
+                        .. (confirmedLink and "shared owner/self-safety"
+                            or "server carry not verified after 0.13s")
+                        .. "; local self-release remains active")
                 end]====] }
         }
         local ctEdits = {
@@ -9847,6 +9875,36 @@ do
                 and recoveryUntil > os.clock() then return end
 ]====] }
         }
+        -- Add same-incident deduplication in the CounterTP module so an
+        -- AntiGrab event and a damage event do not trigger two remote
+        -- Classroom requests for the same attacker.
+        ctEdits[#ctEdits + 1] = {
+            [====[        local ev, carry, stop = remotes()
+        local root = ownChar and ownChar:FindFirstChild("HumanoidRootPart")]====],
+            [====[        local agTarget = tonumber(Gui:GetAttribute(
+            "AntiGrabRecentEventTargetUserId"))
+        local agWhen = tonumber(Gui:GetAttribute(
+            "AntiGrabRecentEventAt")) or -math.huge
+        if agTarget == target.UserId and os.clock() - agWhen < 0.30 then
+            render("Same attacker already countered by AntiGrab: "
+                .. "second Classroom request skipped.")
+            finish()
+            return
+        end
+        local ev, carry, stop = remotes()
+        local root = ownChar and ownChar:FindFirstChild("HumanoidRootPart")]====]
+        }
+        ctEdits[#ctEdits + 1] = {
+            [====[                ev:FireServer()
+                didEvent = true]====],
+            [====[                -- V42: allow AntiGrab to recognize a recent
+                -- CounterTP event for this SAME attacker.
+                Gui:SetAttribute("CounterTPRecentEventTargetUserId",
+                    target.UserId)
+                Gui:SetAttribute("CounterTPRecentEventAt", os.clock())
+                ev:FireServer()
+                didEvent = true]====]
+        }
         -- Remove the no-op marker: it is included only for easier
         -- manual comparison and does not need a source edit.
         table.remove(ctEdits, 3)
@@ -9863,7 +9921,7 @@ do
             local nextAg = uniqueEdit(ag, pair)
             if not nextAg then
                 safe = false
-                warn("[VOID HUB V41] AntiGrab source mismatch; no changes applied")
+                warn("[VOID HUB V42] AntiGrab source mismatch; no changes applied")
                 break
             end
             ag = nextAg
@@ -9873,7 +9931,7 @@ do
                 local nextCt = uniqueEdit(ct, pair)
                 if not nextCt then
                     safe = false
-                    warn("[VOID HUB V41] CounterTP source mismatch; no changes applied")
+                    warn("[VOID HUB V42] CounterTP source mismatch; no changes applied")
                     break
                 end
                 ct = nextCt
@@ -9885,7 +9943,7 @@ do
                 string.sub(_body, d)
             _body = string.sub(_body, 1, a-1) .. ag ..
                 string.sub(_body, b)
-            print("[VOID HUB V41] AntiGrab local release and CounterTP "
+            print("[VOID HUB V42] AntiGrab local release and CounterTP "
                 .. "outgoing remote separated; one CT self-return watcher")
         end
     end
