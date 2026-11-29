@@ -14290,7 +14290,8 @@ end]====]
             local uiSource = [========[
 
 (function()
-    -- V89 AURORA HEAD CONSOLE: rich new styling and individual whitelist; workers unchanged.
+    -- V92 PLAYER PROFILE CONSOLE: live HP/distance and all original K/B/P/V/M controls.
+    -- Individual whitelist (V89), target actions and workers preserved.
     -- PC: point to another character and press E. Phone: tap character.
     -- No screen-space player tab or left-click popup is reintroduced.
     local profiles = savedUI.misc.playerTargetProfiles
@@ -14373,14 +14374,14 @@ end]====]
     menu.Active = true
     -- Dynamic *pixel* scaling: near = compact, far = slightly larger.
     -- Keep the size bounded rather than allowing perspective growth.
-    menu.Size = UDim2.fromOffset(278, 320)
+    menu.Size = UDim2.fromOffset(278, 359)
     menu.StudsOffsetWorldSpace = Vector3.new(0, 4.75, 0)
     menu.MaxDistance = 175
     menu.AlwaysOnTop = true
     menu.ResetOnSpawn = false
     menu.Parent = PlayerGui
 
-    local shadow = make("Frame", "SoftDropShadow", menu, 5, 8, 345, 396)
+    local shadow = make("Frame", "SoftDropShadow", menu, 5, 8, 345, 454)
     shadow.BackgroundColor3 = Color3.fromRGB(10, 17, 29)
     shadow.BackgroundTransparency = 0.35
     corner(shadow, 18)
@@ -14388,7 +14389,7 @@ end]====]
     shadowScale.Scale = 1
     shadowScale.Parent = shadow
 
-    local card = make("Frame", "SilverGlassCard", menu, 0, 0, 352, 408)
+    local card = make("Frame", "SilverGlassCard", menu, 0, 0, 352, 466)
     card.BackgroundColor3 = Color3.fromRGB(23, 32, 49)
     card.Active = true
     corner(card, 19)
@@ -14426,7 +14427,7 @@ end]====]
         currentMenuScale = scale
         menu.Size = UDim2.fromOffset(
             math.floor(352 * scale + 0.5),
-            math.floor(408 * scale + 0.5))
+            math.floor(466 * scale + 0.5))
         shadowScale.Scale = scale
         if opening then
             cardScale.Scale = scale * 0.94
@@ -14448,7 +14449,7 @@ end]====]
     fade.Rotation = 12
     fade.Parent = header
 
-    local cap = text(header, "Brand", "VOIDHUB  /  AURORA COMMAND", 16, 9, 275, 18, 10, true)
+    local cap = text(header, "Brand", "VOIDHUB  /  PLAYER PROFILE", 16, 9, 275, 18, 10, true)
     local brandGlow = make("Frame", "BrandAccent", header, 16, 28, 50, 2)
     brandGlow.BackgroundColor3 = Color3.fromRGB(95, 222, 237)
     corner(brandGlow, 2)
@@ -14495,6 +14496,28 @@ end]====]
         ColorSequenceKeypoint.new(1, Color3.fromRGB(95, 189, 235))
     })
     shineFade.Parent = topShine
+
+    -- V92: lightweight, client-visible profile vitals. HP and distance
+    -- update while the selected player's menu remains open.
+    local vitals = make("Frame", "PlayerVitals", card, 14, 108, 324, 44)
+    vitals.BackgroundColor3 = Color3.fromRGB(34, 49, 71)
+    corner(vitals, 11)
+    stroke(vitals, Color3.fromRGB(79, 111, 145), 0.42, 1)
+    local hpLabel = text(vitals, "HealthText", "HP  -- / --", 13, 5, 169, 19, 12, true)
+    hpLabel.TextColor3 = Color3.fromRGB(230, 242, 255)
+    local rangeLabel = text(vitals, "DistanceText", "DIST  -- studs", 181, 5, 130, 19, 11, true)
+    rangeLabel.TextColor3 = Color3.fromRGB(174, 207, 232)
+    rangeLabel.TextXAlignment = Enum.TextXAlignment.Right
+    local healthTrack = make("Frame", "HealthTrack", vitals, 13, 29, 298, 7)
+    healthTrack.BackgroundColor3 = Color3.fromRGB(65, 78, 94)
+    corner(healthTrack, 4)
+    local healthFill = Instance.new("Frame")
+    healthFill.Name = "HealthFill"
+    healthFill.Size = UDim2.fromScale(0, 1)
+    healthFill.BackgroundColor3 = Color3.fromRGB(75, 212, 162)
+    healthFill.BorderSizePixel = 0
+    healthFill.Parent = healthTrack
+    corner(healthFill, 4)
 
     local function actionRow(name, y, letter, title, subtitle, shortcutLetter)
         local b = make("TextButton", name .. "Row", card, 14, y, 324, 55)
@@ -14561,12 +14584,12 @@ end]====]
         }
     end
 
-    local freeze = actionRow("Freeze", 106, "F", "FREEZE", "Persistent target lock", "K")
-    local gymban = actionRow("Gymban", 167, "G", "GYMBAN", "Persistent target action", "B")
-    local whitelist = actionRow("Whitelist", 228, "+", "WHITELIST",
+    local freeze = actionRow("Freeze", 161, "F", "FREEZE", "Persistent target lock", "K")
+    local gymban = actionRow("Gymban", 222, "G", "GYMBAN", "Persistent target action", "B")
+    local whitelist = actionRow("Whitelist", 283, "+", "WHITELIST",
         "Protect or exempt this player", "P")
 
-    local void = make("TextButton", "VoidOneShot", card, 14, 295, 324, 52)
+    local void = make("TextButton", "VoidOneShot", card, 14, 349, 324, 52)
     void.Text = ""
     void.AutoButtonColor = false
     void.Active = true
@@ -14585,7 +14608,7 @@ end]====]
     oneShot.TextColor3 = Color3.fromRGB(205, 213, 224)
     -- V71: large, direct V tap target next to the existing VOID action.
     -- Separate sibling TextButton avoids nested button input conflicts.
-    local voidV = make("TextButton", "VoidVAction", card, 279, 301, 51, 40)
+    local voidV = make("TextButton", "VoidVAction", card, 279, 355, 51, 40)
     voidV.Text = "V"
     voidV.TextColor3 = white
     voidV.TextSize = 21
@@ -14596,9 +14619,9 @@ end]====]
     corner(voidV, 11)
     stroke(voidV, Color3.fromRGB(239, 176, 186), 0.35, 1)
 
-    local feedback = text(card, "Feedback", "Choose an action", 18, 357, 316, 18, 11)
+    local feedback = text(card, "Feedback", "Choose an action", 18, 408, 316, 18, 11)
     feedback.TextColor3 = muted
-    local footer = text(card, "Hint", "K FREEZE  •  B GYM  •  P SAFE  •  V VOID  •  M CLOSE", 18, 386, 318, 13, 9, true)
+    local footer = text(card, "Hint", "K FREEZE  •  B GYM  •  P SAFE  •  V VOID  •  M CLOSE", 18, 439, 318, 13, 9, true)
     footer.TextColor3 = Color3.fromRGB(155, 165, 179)
 
     -- V68: no visible interact prompt; aim at the player and press E.
@@ -14657,6 +14680,31 @@ end]====]
         local frozen, gymmed = flags()
         displayName.Text = current.DisplayName or current.Name
         userName.Text = "@" .. current.Name
+        local targetChar = current.Character
+        local humanoid = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            local maximum = math.max(0, humanoid.MaxHealth)
+            local health = math.clamp(humanoid.Health, 0, maximum)
+            local fraction = maximum > 0 and math.clamp(health / maximum, 0, 1) or 0
+            hpLabel.Text = string.format("HP  %d / %d",
+                math.floor(health + 0.5), math.floor(maximum + 0.5))
+            healthFill.Size = UDim2.fromScale(fraction, 1)
+            healthFill.BackgroundColor3 = fraction > 0.6
+                and Color3.fromRGB(75, 212, 162)
+                or fraction > 0.3 and Color3.fromRGB(241, 189, 90)
+                or Color3.fromRGB(239, 99, 107)
+        else
+            hpLabel.Text = "HP  -- / --"
+            healthFill.Size = UDim2.fromScale(0, 1)
+        end
+        local myRoot = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+        local theirRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+        if myRoot and theirRoot then
+            local distance = (myRoot.Position - theirRoot.Position).Magnitude
+            rangeLabel.Text = string.format("DIST  %d studs", math.floor(distance + 0.5))
+        else
+            rangeLabel.Text = "DIST  -- studs"
+        end
         colorRow(freeze, frozen, Color3.fromRGB(140, 207, 250))
         colorRow(gymban, gymmed, Color3.fromRGB(243, 204, 144))
         local safe = protected(current)
@@ -14920,7 +14968,7 @@ end]====]
         -- Track only an opened menu; no idle prompt or player hover scan.
         if not menu.Enabled or not current then return end
         activeClock += math.min(tonumber(dt) or 0, 0.20)
-        if activeClock < 0.35 then return end
+        if activeClock < 0.15 then return end
         activeClock = 0
         local head = current.Character and current.Character:FindFirstChild("Head")
         if not head or not head:IsA("BasePart") then
@@ -14940,7 +14988,7 @@ end]====]
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V89] E player menu; K Freeze, B Gym, P Whitelist, V VOID, M close; tap mobile")
+    print("[VOID HUB V92] Profile with avatar, names, HP/distance; K Freeze, B Gym, P Whitelist, V VOID, M close")
 end)()
 
 ]========]
@@ -15198,7 +15246,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V89 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V92 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -15236,5 +15284,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V89] Current GitHub build started successfully.")
+print("[VOID HUB V92] Current GitHub build started successfully.")
 return _runtimeResult
