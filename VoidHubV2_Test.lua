@@ -9885,8 +9885,85 @@ do
                 and SharedTeleportOwner == "AntiGrabCounter"
                 and workerRevision == classroomCounterRevision]====] },
         }
-        -- V197 may have been skipped by a different earlier patch.
-        -- In that case DO NOT risk a partial half-applied remote change.
+        -- V197 is an optional earlier patch. If its source matching was
+        -- skipped, still fix the original event/Heartbeat handlers safely.
+        -- All edits remain atomic, without any new module-level locals.
+        if not string.find(section, "local function counterIncomingCarrier(",
+            1, true) then
+            edits[3] = {
+                [====[    local function onIncomingCarryEvent(eventName, ...)
+        if not alive or not enabled or DeathTPIsEscaping
+            or isManualGrabWindow() or isOwnCounterTPWindow() then return end]====],
+                [====[    local function onIncomingCarryEvent(eventName, ...)
+        if not alive or not enabled or DeathTPIsEscaping
+            or isManualGrabWindow() then return end
+        if isOwnCounterTPWindow() then
+            local c, h, r = getParts()
+            local carrier = r and linkedIncomingCarrier(r)
+            local outgoingId = tonumber(Gui:GetAttribute(
+                "CounterTPOutgoingTargetUserId"))
+            if not carrier or carrier.UserId == outgoingId
+                or not h or not (h.PlatformStand
+                    or (h.Sit and not h.SeatPart) or r.Anchored) then
+                return -- our own outgoing carry/echo, not a real grab
+            end
+            Gui:SetAttribute("AntiGrabIndependentCarryUntil",
+                os.clock() + 0.85)
+        end]====]
+            }
+            edits[4] = {
+                [====[        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end]====],
+                [====[        if isOwnOutgoingBringWindow() then return end
+        if isOwnCounterTPWindow() then
+            local c, h, r = getParts()
+            if c == currentCharacter and h and r then
+                local carrier = linkedIncomingCarrier(r)
+                local outgoingId = tonumber(Gui:GetAttribute(
+                    "CounterTPOutgoingTargetUserId"))
+                if carrier and carrier.UserId ~= outgoingId
+                    and (h.PlatformStand or (h.Sit and not h.SeatPart)
+                        or r.Anchored) then
+                    local now = os.clock()
+                    Gui:SetAttribute("AntiGrabIndependentCarryUntil",
+                        now + 0.85)
+                    if SharedTeleportOwner == nil
+                        and now - lastAttempt >= 0.14 then
+                        lastAttempt = now
+                        cancelIncomingGrab(true)
+                    end
+                    pcall(function() releaseMovement(h, r) end)
+                end
+            end
+            return
+        end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end]====]
+            }
+            edits[5] = {
+                [====[    local function reactToPlatformStand(freshGrab)
+        if not alive or not enabled or releaseInProgress
+            or DeathTPIsEscaping or isManualGrabWindow()
+            or isOwnCounterTPWindow() then return end]====],
+                [====[    local function reactToPlatformStand(freshGrab)
+        if not alive or not enabled or releaseInProgress
+            or DeathTPIsEscaping or isManualGrabWindow() then return end
+        if isOwnCounterTPWindow() then
+            local _, h, r = getParts()
+            local carrier = r and linkedIncomingCarrier(r)
+            local outgoingId = tonumber(Gui:GetAttribute(
+                "CounterTPOutgoingTargetUserId"))
+            if not carrier or carrier.UserId == outgoingId
+                or not h or not (h.PlatformStand
+                    or (h.Sit and not h.SeatPart) or r.Anchored) then
+                return
+            end
+            Gui:SetAttribute("AntiGrabIndependentCarryUntil",
+                os.clock() + 0.85)
+        end]====]
+            }
+        end
         local ready = true
         for _, edit in ipairs(edits) do
             local x, y = string.find(section, edit[1], 1, true)
