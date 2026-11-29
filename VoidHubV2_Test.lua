@@ -11658,6 +11658,7 @@ do
 end
 
 
+-- V60: PLAYER CONTROLS CHROME REFINEMENT (V59 FUNCTIONALITY PRESERVED)
 -- V59: PLAYER CONTROL CARDS + BILLBOARD LABELS + SAVED PER-USER TARGETS
 -- Non-invasive bridge to existing Freeze and Gymban/VOID systems. Never
 -- launches a second target loop. Other modules (AntiGrab/CounterTP/Ragdoll)
@@ -11851,13 +11852,27 @@ end]====]
         profiles = {}
         savedUI.misc.playerTargetProfiles = profiles
     end
-    local themeBlack = Color3.fromRGB(24, 27, 34)
-    local themeWhite = Color3.fromRGB(248, 249, 252)
-    local muted = Color3.fromRGB(157, 164, 180)
+    -- V60: Chrome styling matches the parent VoidHub V2 window.
+    local themeBlack = Color3.fromRGB(246, 248, 252) -- light canvas
+    local themeWhite = Color3.fromRGB(28, 36, 49) -- obsidian typography
+    local muted = Color3.fromRGB(111, 123, 141)
+    local surface = Color3.fromRGB(255, 255, 255)
+    local softBlue = Color3.fromRGB(234, 240, 248)
+    local accent = Color3.fromRGB(34, 56, 83)
+    local outlineColor = Color3.fromRGB(210, 219, 231)
+    local goodTint = Color3.fromRGB(32, 119, 86)
     local function round(object, amount)
         local shape = Instance.new("UICorner")
         shape.CornerRadius = UDim.new(0, amount or 8)
         shape.Parent = object
+    end
+    local function outline(object)
+        local edge = Instance.new("UIStroke")
+        edge.Thickness = 1
+        edge.Color = outlineColor
+        edge.Transparency = 0.07
+        edge.Parent = object
+        return edge
     end
     local function make(class, name, parent, x, y, width, height, z)
         local object = Instance.new(class)
@@ -11884,85 +11899,111 @@ end]====]
     local function button(parent, name, caption, x, y, width, height, z)
         local b = make("TextButton", name, parent, x, y,
             width, height, z or 48)
-        b.BackgroundColor3 = Color3.fromRGB(53, 59, 73)
-        b.TextColor3 = themeWhite
+        b.BackgroundColor3 = softBlue
+        b.TextColor3 = accent
         b.Text = caption
         b.Font = Enum.Font.GothamBold
         b.TextSize = 12
         b.AutoButtonColor = true
-        round(b, 7)
+        round(b, 8)
         return b
     end
     local launch = button(Main, "V59PeopleButton", "👥 PLAYERS", 282, 12, 133, 30, 25)
+    launch.BackgroundColor3 = accent
+    launch.TextColor3 = surface
     local panel = make("Frame", "V59PlayerControlsPanel", Main, 16, 99, 908, 490, 43)
     panel.BackgroundColor3 = themeBlack
     panel.Active = true
     panel.Visible = false
     round(panel, 12)
-    text(panel, "Heading", "PLAYER CONTROLS  |  SAVED TARGETS", 16, 12, 690, 25, 16, 47).Font = Enum.Font.GothamBold
-    text(panel, "Help", "Select a player, then set Freeze or Gym Ban / Void. X removes their targets.",
-        16, 37, 800, 20, 11, 47).TextColor3 = muted
-    local closePanel = button(panel, "Close", "X", 857, 13, 34, 28, 48)
-    local search = make("TextBox", "V59SearchPlayers", panel, 16, 68, 698, 37, 47)
-    search.BackgroundColor3 = Color3.fromRGB(43, 49, 61)
+    outline(panel)
+
+    local header = make("Frame", "V60ChromeHeader", panel, 0, 0, 908, 66, 44)
+    header.BackgroundColor3 = surface
+    round(header, 12)
+    local heading = text(header, "Heading", "PLAYER CONTROLS", 18, 9, 595, 28, 18, 47)
+    heading.Font = Enum.Font.GothamBold
+    text(header, "Help", "Saved player actions • individual controls • easy setup",
+        18, 37, 770, 18, 11, 47).TextColor3 = muted
+    local closePanel = button(header, "Close", "×", 852, 15, 38, 33, 48)
+    closePanel.BackgroundColor3 = Color3.fromRGB(242, 245, 249)
+    closePanel.TextColor3 = accent
+    closePanel.TextSize = 21
+
+    local search = make("TextBox", "V59SearchPlayers", panel, 16, 80, 698, 38, 47)
+    search.BackgroundColor3 = surface
     search.TextColor3 = themeWhite
     search.PlaceholderColor3 = muted
-    search.PlaceholderText = "Search an online player by display name or @username..."
+    search.PlaceholderText = "⌕  Search username or display name..."
     search.ClearTextOnFocus = false
     search.Text = ""
     search.TextSize = 13
     search.Font = Enum.Font.Gotham
     search.TextXAlignment = Enum.TextXAlignment.Left
-    round(search, 7)
-    local clearSearch = button(panel, "AllSaved", "SAVED LIST", 726, 68, 165, 37, 48)
-    local note = text(panel, "PanelNote", "Saved profiles appear here. Search to add players.", 16, 459, 874, 18, 11, 47)
+    round(search, 9)
+    outline(search)
+    local searchPadding = Instance.new("UIPadding")
+    searchPadding.PaddingLeft = UDim.new(0, 13)
+    searchPadding.PaddingRight = UDim.new(0, 12)
+    searchPadding.Parent = search
+    local clearSearch = button(panel, "AllSaved", "SAVED PLAYERS", 726, 80, 165, 38, 48)
+    clearSearch.BackgroundColor3 = accent
+    clearSearch.TextColor3 = surface
+    local note = text(panel, "PanelNote",
+        "Choose a player to customize Freeze and Gym Ban / Void.",
+        18, 459, 866, 17, 11, 47)
     note.TextColor3 = muted
 
-    local scroll = make("ScrollingFrame", "V59TargetRows", panel, 16, 116, 875, 335, 46)
-    scroll.BackgroundColor3 = Color3.fromRGB(31, 35, 44)
+    local scroll = make("ScrollingFrame", "V59TargetRows", panel, 16, 129, 875, 314, 46)
+    scroll.BackgroundColor3 = Color3.fromRGB(238, 242, 248)
     scroll.ScrollBarThickness = 5
+    scroll.ScrollBarImageColor3 = Color3.fromRGB(160, 171, 188)
     scroll.ScrollingDirection = Enum.ScrollingDirection.Y
     scroll.CanvasSize = UDim2.fromOffset(0, 0)
-    round(scroll, 8)
+    round(scroll, 10)
+    outline(scroll)
     local list = Instance.new("UIListLayout")
     list.SortOrder = Enum.SortOrder.LayoutOrder
-    list.Padding = UDim.new(0, 5)
+    list.Padding = UDim.new(0, 7)
     list.Parent = scroll
     local padding = Instance.new("UIPadding")
-    padding.PaddingTop = UDim.new(0, 7)
-    padding.PaddingLeft = UDim.new(0, 7)
+    padding.PaddingTop = UDim.new(0, 8)
+    padding.PaddingLeft = UDim.new(0, 8)
     padding.PaddingRight = UDim.new(0, 8)
     padding.Parent = scroll
     list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
         scroll.CanvasSize = UDim2.fromOffset(0, list.AbsoluteContentSize.Y + 18)
     end)
 
-    -- Modal stays inside the hub, so the existing V key, scale and unload
-    -- remain untouched.
+    -- The editor stays inside the scaled VoidHub window; unchanged behavior.
     local shade = make("Frame", "V59EditorShade", panel, 0, 0, 908, 490, 65)
-    shade.BackgroundColor3 = Color3.fromRGB(8, 10, 15)
-    shade.BackgroundTransparency = 0.17
+    shade.BackgroundColor3 = Color3.fromRGB(24, 31, 43)
+    shade.BackgroundTransparency = 0.30
     shade.Active = true
     shade.Visible = false
-    local editor = make("Frame", "V59Editor", shade, 220, 90, 468, 310, 70)
-    editor.BackgroundColor3 = Color3.fromRGB(37, 42, 54)
-    round(editor, 10)
-    local editTitle = text(editor, "Player", "Player setup", 17, 17, 406, 28, 17, 72)
+    local editor = make("Frame", "V59Editor", shade, 190, 80, 528, 328, 70)
+    editor.BackgroundColor3 = surface
+    round(editor, 12)
+    outline(editor)
+    local editTitle = text(editor, "Player", "Player setup", 23, 16, 477, 30, 18, 72)
     editTitle.Font = Enum.Font.GothamBold
     local editHelp = text(editor, "Instructions",
-        "These are target settings. The game's server decides the actual effects.",
-        17, 51, 431, 35, 11, 72)
+        "Choose the actions for this player. You can change these settings anytime.",
+        23, 51, 481, 37, 12, 72)
     editHelp.TextWrapped = true
     editHelp.TextColor3 = muted
-    local freezeB = button(editor, "FreezeControl", "FREEZE  |  OFF", 17, 103, 432, 43, 72)
-    local gymB = button(editor, "GymControl", "GYM BAN, VOID  |  OFF", 17, 158, 432, 43, 72)
-    local saveB = button(editor, "SavePlayer", "SAVE PLAYER", 17, 248, 278, 40, 72)
-    saveB.BackgroundColor3 = Color3.fromRGB(208, 221, 242)
-    saveB.TextColor3 = Color3.fromRGB(25, 31, 40)
-    local cancelB = button(editor, "Cancel", "CANCEL", 308, 248, 141, 40, 72)
+    local freezeB = button(editor, "FreezeControl", "FREEZE  |  OFF", 23, 103, 482, 47, 72)
+    local gymB = button(editor, "GymControl", "GYM BAN, VOID  |  OFF", 23, 159, 482, 47, 72)
     local editorMessage = text(editor, "EditorNote",
-        "Whitelist-protected users cannot be targeted.", 17, 210, 432, 27, 11, 72)
+        "Whitelist-protected players cannot be targeted.",
+        23, 218, 481, 27, 11, 72)
     editorMessage.TextColor3 = muted
+    local saveB = button(editor, "SavePlayer", "SAVE CHANGES", 23, 264, 324, 43, 72)
+    saveB.BackgroundColor3 = accent
+    saveB.TextColor3 = surface
+    local cancelB = button(editor, "Cancel", "CANCEL", 360, 264, 145, 43, 72)
+    cancelB.BackgroundColor3 = Color3.fromRGB(238, 242, 248)
+    cancelB.TextColor3 = accent
 
     local selected, draftFreeze, draftGym = nil, false, false
     local billboards = {}
@@ -12033,9 +12074,10 @@ end]====]
                         local body = Instance.new("Frame")
                         body.Name = "Body"
                         body.Size = UDim2.fromScale(1, 1)
-                        body.BackgroundColor3 = Color3.fromRGB(19, 22, 30)
-                        body.BackgroundTransparency = 0.12
+                        body.BackgroundColor3 = surface
+                        body.BackgroundTransparency = 0.06
                         round(body, 8)
+                        outline(body)
                         body.Parent = bg
                         local label = Instance.new("TextLabel")
                         label.Name = "Summary"
@@ -12067,16 +12109,20 @@ end]====]
     end
 
     local function updateEditor()
-        freezeB.Text = draftFreeze and "FREEZE  |  ON" or "FREEZE  |  OFF"
-        gymB.Text = draftGym and "GYM BAN, VOID  |  ON"
-            or "GYM BAN, VOID  |  OFF"
+        freezeB.Text = draftFreeze and "FREEZE     |     ON" or "FREEZE     |     OFF"
+        gymB.Text = draftGym and "GYM BAN / VOID     |     ON"
+            or "GYM BAN / VOID     |     OFF"
         freezeB.BackgroundColor3 = draftFreeze
-            and Color3.fromRGB(51, 116, 99) or Color3.fromRGB(53, 59, 73)
+            and Color3.fromRGB(224, 243, 236) or Color3.fromRGB(241, 244, 249)
         gymB.BackgroundColor3 = draftGym
-            and Color3.fromRGB(51, 116, 99) or Color3.fromRGB(53, 59, 73)
+            and Color3.fromRGB(224, 243, 236) or Color3.fromRGB(241, 244, 249)
+        freezeB.TextColor3 = draftFreeze and goodTint or muted
+        gymB.TextColor3 = draftGym and goodTint or muted
         editorMessage.Text = isProtected(selected)
-            and "Protected by whitelist: turn off that protection before targeting."
-            or "Save applies immediately; settings persist across rejoins."
+            and "Protected by whitelist: remove that protection before targeting."
+            or "Saved settings follow this username when they rejoin."
+        editorMessage.TextColor3 = isProtected(selected)
+            and Color3.fromRGB(160, 82, 45) or muted
     end
     local function editPlayer(player)
         if not player or player == Player or player.Parent ~= Players then return end
@@ -12165,32 +12211,57 @@ end]====]
         for i, entry in ipairs(entries) do
             local profile = profiles[entry.id]
             local row = make("Frame", "Player_" .. entry.id,
-                scroll, 0, 0, 841, 52, 47)
+                scroll, 0, 0, 841, 68, 47)
             row.LayoutOrder = i
-            row.BackgroundColor3 = Color3.fromRGB(47, 52, 65)
-            round(row, 8)
-            local nameB = button(row, "ChoosePlayer",
-                entry.display .. " (" .. entry.name .. ")",
-                10, 5, 256, 40, 49)
+            row.BackgroundColor3 = surface
+            round(row, 9)
+            outline(row)
+            local avatar = make("Frame", "Avatar", row, 12, 11, 43, 43, 48)
+            avatar.BackgroundColor3 = softBlue
+            round(avatar, 10)
+            local initial = text(avatar, "Initial",
+                (entry.display or entry.name):sub(1, 1):upper(),
+                0, 0, 43, 43, 18, 49)
+            initial.TextXAlignment = Enum.TextXAlignment.Center
+            initial.Font = Enum.Font.GothamBold
+            initial.TextColor3 = accent
+            local nameB = button(row, "ChoosePlayer", entry.display,
+                66, 8, 247, 28, 49)
             nameB.BackgroundTransparency = 1
+            nameB.TextColor3 = themeWhite
+            nameB.Font = Enum.Font.GothamBold
+            nameB.TextSize = 14
             nameB.TextXAlignment = Enum.TextXAlignment.Left
             nameB.TextTruncate = Enum.TextTruncate.AtEnd
+            local username = text(row, "Username", "@" .. entry.name,
+                66, 35, 246, 22, 11, 49)
+            username.TextColor3 = muted
             nameB.Activated:Connect(function()
                 if entry.user then editPlayer(entry.user)
-                else note.Text = "Player offline; settings are saved for their return." end
+                else note.Text = "Player offline; settings will remain saved." end
             end)
             local f, g = actualText(profile, entry.user)
-            local stateLabel = text(row, "Actions",
-                "Freeze | " .. f .. "     Gym Ban, Void | " .. g,
-                273, 7, 490, 38, 12, 49)
-            stateLabel.TextColor3 = (f == "ON" or g == "ON")
-                and Color3.fromRGB(170, 244, 203) or muted
-            if profile and not entry.user then
-                stateLabel.Text = stateLabel.Text .. "  (offline)"
-            end
+            local freezeChip = button(row, "FreezeStatus",
+                "FREEZE  |  " .. f, 329, 17, 154, 34, 49)
+            freezeChip.BackgroundColor3 = f == "ON"
+                and Color3.fromRGB(222, 241, 233) or Color3.fromRGB(242, 245, 249)
+            freezeChip.TextColor3 = f == "ON" and goodTint or muted
+            freezeChip.Activated:Connect(function()
+                if entry.user then editPlayer(entry.user) end
+            end)
+            local gymChip = button(row, "GymStatus",
+                "GYM BAN / VOID  |  " .. g, 492, 17, 250, 34, 49)
+            gymChip.BackgroundColor3 = g == "ON"
+                and Color3.fromRGB(222, 241, 233) or Color3.fromRGB(242, 245, 249)
+            gymChip.TextColor3 = g == "ON" and goodTint or muted
+            gymChip.Activated:Connect(function()
+                if entry.user then editPlayer(entry.user) end
+            end)
             if type(profile) == "table" and not profile.hidden then
-                local x = button(row, "StopAll", "X", 789, 9, 40, 34, 50)
-                x.BackgroundColor3 = Color3.fromRGB(123, 58, 65)
+                local x = button(row, "StopAll", "×", 788, 17, 40, 34, 50)
+                x.BackgroundColor3 = Color3.fromRGB(251, 232, 234)
+                x.TextColor3 = Color3.fromRGB(152, 54, 63)
+                x.TextSize = 20
                 x.Activated:Connect(function()
                     profiles[entry.id] = {
                         name = entry.name,
@@ -12205,7 +12276,9 @@ end]====]
                     note.Text = "All panel-managed actions disabled for " .. entry.name
                 end)
             else
-                local add = button(row, "AddPlayer", "EDIT", 770, 9, 59, 34, 50)
+                local add = button(row, "AddPlayer", "SET UP", 768, 17, 60, 34, 50)
+                add.BackgroundColor3 = accent
+                add.TextColor3 = surface
                 add.Activated:Connect(function()
                     if entry.user then editPlayer(entry.user) end
                 end)
