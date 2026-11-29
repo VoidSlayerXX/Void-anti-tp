@@ -13069,6 +13069,180 @@ do
 end
 
 
+-- V86: EXACT EARLIEST V1 TP WALK RESTORATION (V2 ONLY)
+-- Source: VoidHubV1Shareshare.lua (blob 608a3103122428edf2c42ae7caefc85b81cf2010).
+-- Restore the 120-500 extra-studs/s Heartbeat CFrame TP Walk byte-for-byte
+-- from early V1, after all V2 TP Walk V8-V84 transformations have run.
+-- No adaptive speed cap, velocity movement, WalkSpeed override or rollback
+-- pause from later versions. Actual server correction is still possible.
+-- Only replace the original TP Walk module and its syncNoSlowSpeedBaseline
+-- declaration. V1 itself, all other V2 modules and the GUI remain unchanged.
+do
+    local first = [==[-- TP WALK V8: AIR + HELD KEYS + NEAR PLAYER PASS]==]
+    local last = [==[-- MOVEMENT: NO SLOW (V68)]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    local original = [====[-- TP WALK â ground + air movement boost without locking character yaw.
+-- Movement direction comes from the player's Humanoid, not camera input.
+-- Doesn't edit WalkSpeed, Grab or Anti-Void modules.
+-- =====================================================================
+do
+    local page = pages["Movement"]
+    local card = makeFeatureCard(page, "TP Walk", 0)
+    card.Size = UDim2.fromOffset(520, 238)
+
+    local enabled = false
+    local extraSpeed = 120 -- additional studs/second above normal walking (120â500)
+    local alive = true
+
+    local toggle = Instance.new("TextButton")
+    toggle.Name = "TPWalkToggle"
+    toggle.Position = UDim2.fromOffset(16, 44)
+    toggle.Size = UDim2.fromOffset(190, 36)
+    toggle.Font = Enum.Font.GothamBold
+    toggle.TextSize = 12
+    toggle.AutoButtonColor = false
+    toggle.Parent = card
+    corner(toggle, 8)
+
+    local speedTitle = Instance.new("TextLabel")
+    speedTitle.Position = UDim2.fromOffset(225, 44)
+    speedTitle.Size = UDim2.fromOffset(118, 34)
+    speedTitle.BackgroundTransparency = 1
+    speedTitle.Text = "Extra speed:"
+    speedTitle.TextColor3 = Color3.fromRGB(40, 42, 55)
+    speedTitle.Font = Enum.Font.GothamBold
+    speedTitle.TextSize = 12
+    speedTitle.Parent = card
+
+    local speedBox = Instance.new("TextBox")
+    speedBox.Name = "TPWalkSpeed"
+    speedBox.Position = UDim2.fromOffset(345, 44)
+    speedBox.Size = UDim2.fromOffset(60, 36)
+    speedBox.BackgroundColor3 = Color3.fromRGB(237, 239, 246)
+    speedBox.TextColor3 = Color3.fromRGB(35, 38, 47)
+    speedBox.Font = Enum.Font.GothamBold
+    speedBox.TextSize = 12
+    speedBox.Text = tostring(extraSpeed)
+    speedBox.ClearTextOnFocus = false
+    speedBox.Parent = card
+    corner(speedBox, 8)
+
+    local apply = Instance.new("TextButton")
+    apply.Name = "TPWalkApply"
+    apply.Position = UDim2.fromOffset(415, 44)
+    apply.Size = UDim2.fromOffset(90, 36)
+    apply.Font = Enum.Font.GothamBold
+    apply.TextSize = 12
+    apply.Text = "APPLY"
+    apply.AutoButtonColor = false
+    apply.Parent = card
+    corner(apply, 8)
+    animateToggle(apply, false)
+
+    local info = Instance.new("TextLabel")
+    info.Position = UDim2.fromOffset(16, 101)
+    info.Size = UDim2.fromOffset(489, 119)
+    info.BackgroundTransparency = 1
+    info.TextColor3 = Color3.fromRGB(40, 42, 55)
+    info.Font = Enum.Font.Gotham
+    info.TextSize = 12
+    info.TextWrapped = true
+    info.TextXAlignment = Enum.TextXAlignment.Left
+    info.TextYAlignment = Enum.TextYAlignment.Top
+    info.Parent = card
+
+    local function render(note)
+        toggle.Text = enabled and "TP WALK: ON" or "TP WALK: OFF"
+        animateToggle(toggle, enabled)
+        info.Text = "Adds " .. extraSpeed .. " studs/sec on the ground and while jumping. " ..
+            "Press WASD / move normally; stops when you stop moving.\n" ..
+            "Doesn't modify normal WalkSpeed. Server movement rules may override it." ..
+            (note and ("\n" .. note) or "")
+    end
+
+    local function setSpeed()
+        local value = tonumber(speedBox.Text)
+        if not value then
+            speedBox.Text = tostring(extraSpeed)
+            render("Enter a number from 120 to 500.")
+            return
+        end
+        extraSpeed = math.clamp(math.floor(value + 0.5), 120, 500)
+        speedBox.Text = tostring(extraSpeed)
+        render("Speed applied.")
+        print("[VOID HUB TP WALK] Extra speed:", extraSpeed)
+    end
+
+    persistentToggle(toggle, function()
+        enabled = not enabled
+        render()
+        print("[VOID HUB TP WALK] " .. (enabled and "ON" or "OFF"))
+    end)
+    apply.Activated:Connect(setSpeed)
+    speedBox.FocusLost:Connect(setSpeed)
+    savedApply[#savedApply + 1] = setSpeed
+
+    -- Heartbeat runs after physics. Short delta-based moves avoid frame-rate
+    -- dependent teleport jumps; character checks avoid ragdoll/grab conflicts.
+    bindGlobal(RunService.Heartbeat, function(dt)
+        if not alive or not enabled or not Gui.Parent or MovementOrbitActive then return end
+        local character = Player.Character
+        if not character then return end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        local root = character:FindFirstChild("HumanoidRootPart")
+        if not humanoid or not root or humanoid.Health <= 0 or root.Anchored then return end
+        if humanoid.PlatformStand or humanoid.Sit then return end
+        -- Allow the boost during Jumping and Freefall too. Preserve normal
+        -- gravity/jump velocity by applying only horizontal movement below.
+        local direction = humanoid.MoveDirection
+        local horizontal = Vector3.new(direction.X, 0, direction.Z)
+        if horizontal.Magnitude < 0.05 then return end
+        local step = horizontal.Unit * (extraSpeed * math.min(math.max(dt, 0), 0.06))
+        if step.Magnitude <= 0 then return end
+        -- Move the root in the current direction without repeatedly pivoting
+        -- the entire rig. The current CFrame rotation (yaw) stays unchanged,
+        -- so Humanoid.AutoRotate and the game's camera/turn controls can work.
+        -- This is still a client-side request; game-zone rules may override it.
+        root.CFrame = root.CFrame + step
+    end)
+
+    Gui.Destroying:Connect(function()
+        alive = false
+        enabled = false
+    end)
+    render()
+end
+
+-- =====================================================================
+local syncNoSlowSpeedBaseline = nil -- optional coordination with Movement Walk Speed
+
+]====]
+    local valid = a and b and a < b
+        and not string.find(_body, first, a + #first, true)
+        and not string.find(_body, last, b + #last, true)
+        and string.find(original, "root.CFrame = root.CFrame + step", 1, true)
+        and string.find(original, "local extraSpeed = 120", 1, true)
+        and string.find(original, "local syncNoSlowSpeedBaseline = nil", 1, true)
+        and string.find(original, "math.clamp(math.floor(value + 0.5), 120, 500)", 1, true)
+    if valid then
+        local candidate = string.sub(_body, 1, a - 1)
+            .. original .. string.sub(_body, b)
+        local ok, compiled = pcall(loadstring, candidate)
+        if ok and type(compiled) == "function" then
+            _body = candidate
+            print("[VOID HUB TP Walk V86] Original early V1 TP Walk restored "
+                .. "exactly, 120-500 extra studs/s, no later speed patches")
+        else
+            warn("[VOID HUB TP Walk V86] Compile preflight failed; "
+                .. "V85 preserved: " .. tostring(compiled))
+        end
+    else
+        warn("[VOID HUB TP Walk V86] Source signature mismatch; V85 preserved")
+    end
+end
+
+
 -- V79: ANTI-GRAB FASTER VERIFIED REACTIONS (V2 ONLY)
 -- V69 already runs its independent carrier observer every Heartbeat, so
 -- reducing a nominal timer further cannot beat the engine's frame rate.
@@ -14797,7 +14971,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V85 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V86 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -14835,5 +15009,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V85] Current GitHub build started successfully.")
+print("[VOID HUB V86] Current GitHub build started successfully.")
 return _runtimeResult
