@@ -8793,6 +8793,108 @@ do
     })
 end
 
+-- COUNTER TP V30: RESTORE RELIABLE HIT SIGNALS
+-- V29's HP-only gate dropped animation-only hits. Its strict local
+-- connected-parts requirement rejected carried targets when welds
+-- did not replicate. Restore close, direction-checked attack signals.
+-- Use a SINGLE bounded fallback for a still-nearby live target.
+-- Retain one target per impact, fixed 13 studs, single Carry/Event/Stop,
+-- the existing self-return guard, and all shared teleport ownership.
+do
+    local startMark = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local endMark = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, startMark, 1, true)
+    local b = a and string.find(_body, endMark, a + #startMark, true)
+    if a and b then
+        local counter = string.sub(_body, a, b - 1)
+        local edits = {
+        { [====[            -- Animation/state changes alone are not independent hits.
+            -- Only a genuine HP-loss event and its bounded retries can
+            -- enqueue a Counter TP; this removes outgoing-carry echoes.
+            if not actualDamage and not retry then return end]====], [====[            -- Allow a strongly evidenced attack animation even when
+            -- the game's punch causes no replicated HP loss.
+            -- Never trigger just because somebody is standing nearby.
+            if not actualDamage and not retry then
+                if signal ~= "Nearby attack" or not explicitAttacker
+                    or not nearby(explicitAttacker, root) then return end
+                local attackerChar = explicitAttacker.Character
+                local attackerRoot = attackerChar
+                    and attackerChar:FindFirstChild("HumanoidRootPart")
+                local ownRoot = character:FindFirstChild("HumanoidRootPart")
+                if not attackerRoot or not ownRoot then return end
+                local towardSelf = ownRoot.Position - attackerRoot.Position
+                local distance = towardSelf.Magnitude
+                if distance > math.min(radius, 6.5) then return end
+                -- Within arm's reach a side-on punch may still connect;
+                -- farther away require the attacker roughly facing us.
+                if distance > 2.8 and distance > 0.05
+                    and attackerRoot.CFrame.LookVector:Dot(
+                        towardSelf.Unit) < 0.05 then return end
+            end]====] },
+        { [====[            if not verifiedCarry then
+                f9HitTracker("V29_CARRY_UNCONFIRMED", target,
+                    "skipped classroom event to protect local avatar")
+            end
+            if verifiedCarry
+                and alive and enabled and revision == generation]====], [====[            if not verifiedCarry then
+                -- Client-side connected parts can lag or omit the
+                -- server's temporary carry joint entirely. Do not make
+                -- that a permanent false negative for genuine hits.
+                -- Accept one fallback ONLY when the identified attacker
+                -- is still within our fixed hit radius and all guards hold.
+                local liveTarget = target.Character == targetChar
+                    and targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+                local liveTargetHum = targetChar
+                    and targetChar:FindFirstChildOfClass("Humanoid")
+                local safeNear = liveTarget
+                    and liveTargetHum and liveTargetHum.Health > 0
+                    and root and root.Parent
+                    and (liveTarget.Position - root.Position).Magnitude <= radius + 1
+                verifiedCarry = safeNear and true or false
+                if verifiedCarry then
+                    f9HitTracker("V30_CARRY_FALLBACK", target,
+                        "target nearby; server link unobservable, one request")
+                else
+                    f9HitTracker("V30_CARRY_ABORT", target,
+                        "target lost / too far; classroom event blocked")
+                end
+            end
+            if verifiedCarry
+                and alive and enabled and revision == generation]====] },
+        { [====[                local combat = name:find("punch", 1, true)
+                    or name:find("jab", 1, true)]====], [====[                local combat = name:find("punch", 1, true)
+                    or name:find("jab", 1, true)
+                    or name:find("fist", 1, true)
+                    or name:find("hit", 1, true)
+                    or name:find("combo", 1, true)]====] }
+        }
+        local ready = true
+        for _, entry in ipairs(edits) do
+            local x, y = string.find(counter, entry[1], 1, true)
+            if not x or string.find(counter, entry[1], y + 1, true) then
+                warn("[VOID HUB Counter TP V30] source mismatch: "
+                    .. string.sub(entry[1], 1, 80))
+                ready = false
+                break
+            end
+        end
+        if ready then
+            for _, entry in ipairs(edits) do
+                local x, y = string.find(counter, entry[1], 1, true)
+                counter = string.sub(counter, 1, x - 1)
+                    .. entry[2] .. string.sub(counter, y + 1)
+            end
+            _body = string.sub(_body, 1, a - 1)
+                .. counter .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V30] close attack signals and carry fallback enabled")
+        else
+            warn("[VOID HUB Counter TP V30] preserving earlier counter")
+        end
+    else
+        warn("[VOID HUB Counter TP V30] module not found")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
