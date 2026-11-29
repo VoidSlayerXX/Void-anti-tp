@@ -11824,6 +11824,11 @@ do
 end
 
 
+-- V72: EXPLICIT K + B BUTTONS ON HEAD MENU
+-- K toggles Freeze and B toggles Gymban for the currently selected
+-- player. Both route to the same saved per-user callbacks as their rows.
+-- Red V one-shot VOID action and V70 compact distance scaling preserved.
+-- No keyboard shortcut changes; no combat or defense code touched.
 -- V71: DEDICATED V BUTTON ON OVERHEAD PLAYER MENU
 -- The new red V action sends the selected player through the existing
 -- whitelist-aware and bounded V62VoidCommand. No new server loops or events,
@@ -12443,7 +12448,7 @@ end]====]
     local topShine = make("Frame", "SilverAccent", card, 16, 98, 320, 1)
     topShine.BackgroundColor3 = Color3.fromRGB(218, 227, 238)
 
-    local function actionRow(name, y, letter, title, subtitle)
+    local function actionRow(name, y, letter, title, subtitle, shortcutLetter)
         local b = make("TextButton", name .. "Row", card, 14, y, 324, 55)
         b.BackgroundColor3 = white
         b.Text = ""
@@ -12459,21 +12464,48 @@ end]====]
         iconText.TextXAlignment = Enum.TextXAlignment.Center
         iconText.TextColor3 = Color3.fromRGB(66, 87, 110)
 
-        local heading = text(b, "Title", title, 57, 8, 189, 21, 13, true)
-        local sub = text(b, "Description", subtitle, 58, 29, 190, 15, 10)
+        local heading = text(b, "Title", title, 57, 8, 184, 21, 13, true)
+        local sub = text(b, "Description", subtitle, 58, 29, 151, 15, 10)
         sub.TextColor3 = muted
 
-        local state = text(b, "State", "OFF", 267, 14, 45, 27, 10, true)
+        -- ON/OFF status stays visible beside the new shortcut.
+        local state = text(b, "State", "OFF", 215, 28, 43, 18, 9, true)
         state.BackgroundTransparency = 0
         state.BackgroundColor3 = silver
         state.TextColor3 = muted
         state.TextXAlignment = Enum.TextXAlignment.Center
-        corner(state, 9)
-        return { button = b, border = bStroke, status = state, icon = iconBox }
+        corner(state, 7)
+
+        -- V72: separate sibling TextButtons, exactly like the V shortcut.
+        -- Each shortcut shares the underlying saved row toggle.
+        local shortcut = make("TextButton",
+            name .. "Shortcut", card, 279, y + 7, 51, 40)
+        shortcut.Text = shortcutLetter
+        shortcut.TextSize = 21
+        shortcut.Font = Enum.Font.GothamBold
+        shortcut.TextColor3 = white
+        shortcut.Active = true
+        shortcut.AutoButtonColor = true
+        local offColor = name == "Freeze"
+            and Color3.fromRGB(55, 97, 146)
+            or Color3.fromRGB(151, 104, 48)
+        local onColor = name == "Freeze"
+            and Color3.fromRGB(40, 129, 196)
+            or Color3.fromRGB(194, 134, 48)
+        shortcut.BackgroundColor3 = offColor
+        corner(shortcut, 11)
+        stroke(shortcut,
+            name == "Freeze" and Color3.fromRGB(171, 215, 245)
+                or Color3.fromRGB(243, 209, 155), 0.35, 1)
+        return {
+            button = b, border = bStroke, status = state,
+            icon = iconBox, shortcut = shortcut,
+            shortcutOn = onColor, shortcutOff = offColor
+        }
     end
 
-    local freeze = actionRow("Freeze", 106, "F", "FREEZE", "Persistent target lock")
-    local gymban = actionRow("Gymban", 167, "G", "GYMBAN", "Persistent target action")
+    local freeze = actionRow("Freeze", 106, "F", "FREEZE", "Persistent target lock", "K")
+    local gymban = actionRow("Gymban", 167, "G", "GYMBAN", "Persistent target action", "B")
 
     local void = make("TextButton", "VoidOneShot", card, 14, 228, 324, 52)
     void.Text = ""
@@ -12552,6 +12584,9 @@ end]====]
             BackgroundColor3 = enabled and accent or Color3.fromRGB(230, 237, 245)
         }, 0.14)
         animate(ui.border, { Color = enabled and accent or borderColor }, 0.14)
+        animate(ui.shortcut, {
+            BackgroundColor3 = enabled and ui.shortcutOn or ui.shortcutOff
+        }, 0.14)
     end
 
     local function paint()
@@ -12643,8 +12678,13 @@ end]====]
         setFeedback("Saved for @" .. current.Name, "ok")
     end
 
-    freeze.button.Activated:Connect(function() toggle("freeze") end)
-    gymban.button.Activated:Connect(function() toggle("gym") end)
+    -- Full rows and K/B buttons share one persisted toggle per feature.
+    local function toggleFreeze() toggle("freeze") end
+    local function toggleGymban() toggle("gym") end
+    freeze.button.Activated:Connect(toggleFreeze)
+    freeze.shortcut.Activated:Connect(toggleFreeze)
+    gymban.button.Activated:Connect(toggleGymban)
+    gymban.shortcut.Activated:Connect(toggleGymban)
     closeButton.Activated:Connect(hide)
 
     -- Both the full VOID row and the red V shortcut use ONE guarded action.
@@ -12766,7 +12806,7 @@ end]====]
         if Gui.Parent and not shuttingDown then updateWorkers() end
     end)
 
-    print("[VOID HUB V71] Compact head menu with dedicated clickable V -> VOID")
+    print("[VOID HUB V72] K=Freeze, B=Gymban, V=Void head menu buttons; E select")
 end)()
 
 ]========]
@@ -12887,7 +12927,7 @@ local function _showUpdatedHubError(message)
         textLabel.TextSize = 14
         textLabel.TextWrapped = true
         textLabel.TextXAlignment = Enum.TextXAlignment.Center
-        textLabel.Text = "VOID HUB NEW BUILD V71 ERROR - No fallback used.\n"
+        textLabel.Text = "VOID HUB NEW BUILD V72 ERROR - No fallback used.\n"
             .. string.sub(tostring(message), 1, 390)
             .. "\nSend this error text or a screenshot to fix the exact line."
         textLabel.Parent = statusGui
@@ -12925,5 +12965,5 @@ if not _ok then
     _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))
     return
 end
-print("[VOID HUB V71] Current GitHub build started successfully.")
+print("[VOID HUB V72] Current GitHub build started successfully.")
 return _runtimeResult
