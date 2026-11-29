@@ -9991,6 +9991,235 @@ do
     end
 end
 
+-- ANTI GRAB V205: ISOLATED INCOMING GRAB COORDINATION
+-- The old AntiGrab callbacks intentionally ignore the outgoing CounterTP
+-- carry echo. Unfortunately they also ignore a DIFFERENT player's incoming
+-- grab within the same ~0.75 second window. Register this observer OUTSIDE
+-- AntiGrab's almost-full Luau local scope, never inside its do-block.
+-- Only confirmed real incoming victim/carrier evidence can arm a release.
+-- The outgoing CounterTP Carry/Event/Stop must finish before StopCarry.
+-- No extra EventTeleportEvent, no global position pin, no toggle change.
+do
+    local anchor = [==[-- DEFENSE: ANTI TP (SELF ONLY)]==]
+    local x = string.find(_body, anchor, 1, true)
+    if x and not string.find(_body, anchor, x + 1, true) then
+        local injection = [====[
+-- V205: Independent real incoming grab arbiter, scoped AFTER AntiGrab end.
+-- The task callback has its own registers (no 200-local AntiGrab overflow).
+task.defer(function()
+    local players = game:GetService("Players")
+    local localPlayer = players.LocalPlayer
+    local rs = game:GetService("ReplicatedStorage")
+    local hb = game:GetService("RunService")
+    local state = {
+        character = nil, incoming = nil, evidenceUntil = 0,
+        pendingUntil = 0, outboundId = nil, outboundUntil = 0,
+        lastLocal = -math.huge, lastServer = -math.huge,
+        lastNotice = -math.huge, elapsed = 0,
+    }
+    local function parts()
+        local c = localPlayer.Character
+        if not c then return end
+        local h = c:FindFirstChildOfClass("Humanoid")
+        local r = c:FindFirstChild("HumanoidRootPart")
+        if not h or not r or h.Health <= 0 then return end
+        return c, h, r
+    end
+    local function actor(value)
+        if typeof(value) == "Instance" then
+            if value:IsA("Player") then return value end
+            if value:IsA("Model") then
+                return players:GetPlayerFromCharacter(value)
+            end
+            if value:IsA("BasePart") then
+                local model = value:FindFirstAncestorOfClass("Model")
+                return model and players:GetPlayerFromCharacter(model)
+            end
+        elseif typeof(value) == "number" and value % 1 == 0 then
+            return players:GetPlayerByUserId(value)
+        elseif typeof(value) == "string" then
+            return players:FindFirstChild(value)
+        end
+        return nil
+    end
+    local function held(h, r)
+        return h.PlatformStand or (h.Sit and not h.SeatPart)
+            or (r.Anchored
+                and Gui:GetAttribute("BringSelfLockActive") ~= true)
+            or (h:GetState() == Enum.HumanoidStateType.Physics
+                and h.WalkSpeed < 0.5)
+    end
+    local function actualLinkedCarrier(r, now)
+        local ok, arr = pcall(function()
+            return r:GetConnectedParts(true)
+        end)
+        if not ok or type(arr) ~= "table" then return nil end
+        local found = nil
+        for _, part in ipairs(arr) do
+            if part:IsA("BasePart") then
+                local model = part:FindFirstAncestorOfClass("Model")
+                local p = model and players:GetPlayerFromCharacter(model)
+                if p and p ~= localPlayer
+                    and not (p.UserId == state.outboundId
+                        and now < state.outboundUntil) then
+                    if found and found ~= p then return nil end
+                    found = p
+                end
+            end
+        end
+        return found
+    end
+    local function enabled()
+        return Gui.Parent ~= nil
+            and Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+    end
+    local function markCandidate(candidate, now)
+        if not candidate or candidate == localPlayer
+            or candidate.Parent ~= players
+            or (candidate.UserId == state.outboundId
+                and now < state.outboundUntil) then return end
+        state.incoming = candidate
+        state.evidenceUntil = now + 0.48
+    end
+    local function scan(source)
+        if not enabled() then
+            state.incoming = nil
+            state.pendingUntil = 0
+            state.evidenceUntil = 0
+            return
+        end
+        local c, h, r = parts()
+        if not c then return end
+        if state.character ~= c then
+            state.character = c
+            state.incoming = nil
+            state.pendingUntil = 0
+            state.evidenceUntil = 0
+        end
+        local now = os.clock()
+        local outgoing = tonumber(Gui:GetAttribute(
+            "CounterTPOutgoingTargetUserId"))
+        if outgoing then
+            state.outboundId = outgoing
+            state.outboundUntil = now + 0.50
+        end
+        if Gui:GetAttribute("BringAllQueueActive") == true
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true then
+            return
+        end
+        local remoteOwner = SharedTeleportOwner
+        local outgoingActive = Gui:GetAttribute(
+            "OutgoingCounterTPActive") == true
+        local linked = actualLinkedCarrier(r, now)
+        if linked then markCandidate(linked, now) end
+        local candidate = linked
+        if not candidate and now < state.evidenceUntil then
+            candidate = state.incoming
+        end
+        -- CarryStarted is not automatically an incoming grab: the
+        -- caller's own hit counter also generates carry echoes.
+        local realIncoming = candidate
+            and (held(h, r) or linked == candidate)
+        if realIncoming then
+            state.pendingUntil = now + 0.70
+            Gui:SetAttribute("AntiGrabIndependentCarryUntil",
+                now + 0.48)
+            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)
+            if now - state.lastLocal >= 0.10 then
+                state.lastLocal = now
+                -- No StopCarry during an active CounterTP handoff.
+                pcall(function()
+                    if h.PlatformStand then h.PlatformStand = false end
+                    if h.Sit and not h.SeatPart then h.Sit = false end
+                    if r.Anchored and not outgoingActive then
+                        r.Anchored = false
+                    end
+                    if h:GetState() == Enum.HumanoidStateType.Physics
+                        or h:GetState() == Enum.HumanoidStateType.Ragdoll
+                        or h:GetState() ==
+                            Enum.HumanoidStateType.FallingDown then
+                        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+                    end
+                end)
+            end
+            if now - state.lastNotice >= 0.75 then
+                state.lastNotice = now
+                print("[VOID HUB AntiGrab V205] Incoming carrier="
+                    .. candidate.Name .. "; owner="
+                    .. tostring(remoteOwner) .. "; deferred release")
+            end
+        end
+        -- The remote is shared. A StopCarry while CounterTP owns it
+        -- would cancel the hit counter instead of the incoming attacker.
+        if remoteOwner ~= nil or outgoingActive then return end
+        if now >= state.pendingUntil
+            or now - state.lastServer < 0.19 then return end
+        local stillCandidate = state.incoming
+        if not stillCandidate or stillCandidate.Parent ~= players
+            or (stillCandidate.UserId == state.outboundId
+                and now < state.outboundUntil) then return end
+        state.lastServer = now
+        local stop = rs:FindFirstChild("StopCarry")
+        local decline = rs:FindFirstChild("DeclineRequest")
+        if stop and stop:IsA("RemoteEvent") then
+            pcall(function() stop:FireServer() end)
+        end
+        if decline and decline:IsA("RemoteEvent") then
+            pcall(function() decline:FireServer() end)
+        end
+        print("[VOID HUB AntiGrab V205] Incoming grab release sent "
+            .. "after CounterTP handoff")
+    end
+    local startedRemote = rs:FindFirstChild("CarryStarted")
+    if startedRemote and startedRemote:IsA("RemoteEvent") then
+        bindGlobal(startedRemote.OnClientEvent, function(...)
+            if not enabled() then return end
+            local c, h, r = parts()
+            if not c then return end
+            local now = os.clock()
+            local outgoing = tonumber(Gui:GetAttribute(
+                "CounterTPOutgoingTargetUserId"))
+            if outgoing then
+                state.outboundId = outgoing
+                state.outboundUntil = now + 0.50
+            end
+            local candidate = nil
+            for i = 1, select("#", ...) do
+                local p = actor(select(i, ...))
+                if p and p ~= localPlayer then
+                    if candidate and candidate ~= p then
+                        candidate = nil
+                        break
+                    end
+                    candidate = p
+                end
+            end
+            if candidate then
+                markCandidate(candidate, now)
+            end
+            scan("CarryStarted")
+        end)
+    end
+    bindGlobal(hb.Heartbeat, function(dt)
+        state.elapsed += math.min(tonumber(dt) or 0, 0.1)
+        if state.elapsed < 0.025 then return end
+        state.elapsed = 0
+        scan("Heartbeat")
+    end)
+    print("[VOID HUB AntiGrab V205] Independent incoming-grab arbiter ready")
+end)
+
+]====]
+        _body = string.sub(_body, 1, x - 1)
+            .. injection .. string.sub(_body, x)
+        print("[VOID HUB AntiGrab V205] Safe isolated module injected "
+            .. "after AntiGrab; no existing defense toggles modified")
+    else
+        warn("[VOID HUB AntiGrab V205] Module boundary changed; "
+            .. "existing V204 preserved")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
