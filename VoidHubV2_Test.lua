@@ -8087,6 +8087,163 @@ do
     end
 end
 
+-- COUNTER TP V28: CROWDED COMBAT HIT ATTRIBUTION
+-- Only refines probable attacker selection for real health-loss events.
+-- Keep Combat V196, 13-stud range, independent impact queues, whitelist,
+-- Forcefield, AntiGrab, TP Walk, and one-classroom/one-return behavior.
+-- A client cannot identify a simultaneous attacker with certainty.
+do
+    local first = [==[-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)]==]
+    local last = [==[-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT]==]
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local section = string.sub(_body, a, b - 1)
+        local old = [====[                elseif #matched > 1 then
+                    table.sort(matched, function(a, b)
+                        return a.timingDelta < b.timingDelta
+                    end)
+                    -- Multi-hit is accepted only for a real health-loss
+                    -- impact with closely synchronized, individually
+                    -- observed known-style animations. A nearby idle player
+                    -- does not qualify. Limit each impact to four identities.
+                    local strong = {}
+                    if impactContext then
+                        for _, candidate in ipairs(matched) do
+                            if candidate.timingDelta <= 0.11
+                                and candidate.player ~= Player
+                                and candidate.player.Parent == Players
+                                and candidate.character == candidate.player.Character
+                                and not inPlayerList(State.Whitelist, candidate.player) then
+                                strong[#strong + 1] = candidate
+                                if #strong >= 4 then break end
+                            end
+                        end
+                    end
+                    if #strong >= 2 then
+                        simultaneousTargets = strong
+                        target = strong[1].player
+                        reason = "V18 multiple close attack animations + real HP loss"
+                        if not retry then
+                            f9HitTracker("V18_MULTI_EVIDENCE", target,
+                                tostring(#strong) .. " individually animated candidates;"
+                                .. " attribution probable, not confirmed")
+                        end
+                    else
+                        local best, second = matched[1], matched[2]
+                        if best.timingDelta <= 0.18
+                            and second.timingDelta - best.timingDelta >= 0.11 then
+                            target = best.player
+                            reason = "one uniquely closest animation-to-damage"
+                            f9HitTracker("V15_TIMING_MATCH", target,
+                                ("delta=%.3fs gap=%.3fs"):format(best.timingDelta,
+                                    second.timingDelta - best.timingDelta))
+                        else
+                            target = nil
+                            reason = "multiple attackers' animations are indistinguishable"
+                            if not retry then
+                                f9HitTracker("V18_AMBIGUOUS", nil,
+                                    tostring(#matched) .. " candidates; no blind targeting")
+                            end
+                        end
+                    end
+                end]====]
+        local updated = [====[                elseif #matched > 1 then
+                    table.sort(matched, function(a, b)
+                        return a.timingDelta < b.timingDelta
+                    end)
+                    -- Multi-hit is accepted only for a real health-loss
+                    -- impact with closely synchronized, individually
+                    -- observed known-style animations. A nearby idle player
+                    -- does not qualify. Limit each impact to four identities.
+                    -- V28: A punch near us is not proof that it hit us.
+                    -- Only consider animated candidates close enough to
+                    -- connect and facing us, allowing overlapping melee.
+                    local function v28CanHit(candidate)
+                        if not candidate or not candidate.player
+                            or candidate.character ~= candidate.player.Character then
+                            return false
+                        end
+                        local theirRoot = candidate.character
+                            and candidate.character:FindFirstChild("HumanoidRootPart")
+                        if not theirRoot then return false end
+                        local offset = root.Position - theirRoot.Position
+                        local flatOffset = Vector3.new(offset.X, 0, offset.Z)
+                        local distance = flatOffset.Magnitude
+                        if distance > math.min(radius, 13) then return false end
+                        if distance <= 3.25 then return true end
+                        local look = theirRoot.CFrame.LookVector
+                        local flatLook = Vector3.new(look.X, 0, look.Z)
+                        if flatLook.Magnitude < 0.01 then return false end
+                        local alignment = flatLook.Unit:Dot(flatOffset.Unit)
+                        return (distance <= 6 and alignment >= 0.18)
+                            or alignment >= 0.65
+                    end
+                    local strong = {}
+                    if impactContext then
+                        for _, candidate in ipairs(matched) do
+                            if candidate.timingDelta <= 0.22
+                                and v28CanHit(candidate)
+                                and candidate.player ~= Player
+                                and candidate.player.Parent == Players
+                                and candidate.character == candidate.player.Character
+                                and not inPlayerList(State.Whitelist, candidate.player) then
+                                strong[#strong + 1] = candidate
+                                if #strong >= 4 then break end
+                            end
+                        end
+                    end
+                    if #strong == 1 then
+                        target = strong[1].player
+                        reason = "V28 focused damage + known attack animation"
+                        if not retry then
+                            f9HitTracker("V28_FOCUSED_MATCH", target,
+                                "single plausible hitter despite nearby players")
+                        end
+                    elseif #strong >= 2 then
+                        simultaneousTargets = strong
+                        target = strong[1].player
+                        reason = "V18 multiple close attack animations + real HP loss"
+                        if not retry then
+                            f9HitTracker("V18_MULTI_EVIDENCE", target,
+                                tostring(#strong) .. " individually animated candidates;"
+                                .. " attribution probable, not confirmed")
+                        end
+                    else
+                        local best, second = matched[1], matched[2]
+                        if best.timingDelta <= 0.18
+                            and v28CanHit(best)
+                            and second.timingDelta - best.timingDelta >= 0.11 then
+                            target = best.player
+                            reason = "one uniquely closest animation-to-damage"
+                            f9HitTracker("V15_TIMING_MATCH", target,
+                                ("delta=%.3fs gap=%.3fs"):format(best.timingDelta,
+                                    second.timingDelta - best.timingDelta))
+                        else
+                            target = nil
+                            reason = "multiple attackers' animations are indistinguishable"
+                            if not retry then
+                                f9HitTracker("V18_AMBIGUOUS", nil,
+                                    tostring(#matched) .. " candidates; no blind targeting")
+                            end
+                        end
+                    end
+                end]====]
+        local p, q = string.find(section, old, 1, true)
+        if p and not string.find(section, old, q + 1, true) then
+            section = string.sub(section, 1, p - 1)
+                .. updated .. string.sub(section, q + 1)
+            _body = string.sub(_body, 1, a - 1)
+                .. section .. string.sub(_body, b)
+            print("[VOID HUB Counter TP V28] crowded melee tracking active")
+        else
+            warn("[VOID HUB Counter TP V28] source changed: original tracker preserved")
+        end
+    else
+        warn("[VOID HUB Counter TP V28] tracker section missing: original preserved")
+    end
+end
+
 local _compiled, _compileErr = loadstring(_body)
 local _startupFinished = false
 local function _showUpdatedHubError(message)
