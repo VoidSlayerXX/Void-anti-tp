@@ -3424,11 +3424,12 @@ do
                 and Gui:GetAttribute("OutgoingCounterTPActive")~=true
                 and SharedTeleportOwner==nil
             if idle and (classroomSeparated or ordinarySeparated) then
-                classroomIncidentFreeSince=classroomIncidentFreeSince or now
-                if now-classroomIncidentFreeSince>=0.22 then
+                v112SeparationSince=v112SeparationSince or now
+                if now-v112SeparationSince>=0.22 then
                     local completed=classroomLastQueuedPlayer
                     classroomIncidentActive=false
                     classroomIncidentFreeSince=nil
+                    v112SeparationSince=nil
                     classroomLastQueuedPlayer=nil
                     classroomLastQueuedAt=-math.huge
                     print("[VOID HUB V112 REARM] Previous grab closed: "
@@ -3438,13 +3439,19 @@ do
                         .."; AntiGrab ready for a NEW verified grab")
                 end
             else
-                classroomIncidentFreeSince=nil
+                v112SeparationSince=nil
             end
         end
         -- Original fallback retained for other verified releases.
         -- A late echo from the same continuous grab cannot send a second TP.
         if classroomIncidentActive then]====]
         local nextAg=once(ag,oldLatch,newLatch)
+        if nextAg then
+            nextAg=once(nextAg,
+                "    local classroomIncidentFreeSince = nil",
+                "    local classroomIncidentFreeSince = nil\n"
+                .."    local v112SeparationSince = nil")
+        end
         if not nextAg then
             warn("[VOID HUB V112] Incident-latch signature mismatch; "
                 .. "preserving V111; no partial rearm applied")
@@ -3471,7 +3478,7 @@ do
         local carrier=Players:GetPlayerByUserId(v108QueuedCarrier)
         local carrierRoot=carrier and carrier.Character
             and carrier.Character:FindFirstChild("HumanoidRootPart")
-        if not char or char~=currentCharacter or not root or not carrierRoot then
+        if not char or char~=currentCharacter or not hum or not root or not carrierRoot then
             v112BridgeSeparatedSince=nil
             return
         end
