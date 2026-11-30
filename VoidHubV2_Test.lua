@@ -2889,6 +2889,7 @@ do
 
         local counterAnchor=[====[        local ev, carry, stop = remotes()]====]
         local counterAdd=[========[
+        do
         -- V130: Use the exact same INSTA target move as the Bring module.
         -- Do not fire the original Counter TP classroom event/offset;
         -- that code remains below only as an intact rollback fallback.
@@ -3009,6 +3010,7 @@ do
         end
         finish()
         return
+        end
 ]========]
         local updatedCounter=replaceOne(counter,counterAnchor,
             counterAdd..counterAnchor)
