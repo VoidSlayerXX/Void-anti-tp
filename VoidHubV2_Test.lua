@@ -3689,9 +3689,8 @@ end
 
 
 
--- V143 FREEZE V6 PRIORITY: widen visual proximity priority and shorten
--- the existing target requeue gaps. The Heartbeat rate and hard maximum
--- four outgoing requests per Heartbeat remain unchanged to avoid flooding.
+-- V144 FREEZE V6 PRIORITY: 100-stud prioritization and faster target refresh.
+-- Preserve 4 outgoing requests per Heartbeat and continuous Freeze behavior.
 do
     local startMark="local function StartAutoSendAccept()"
     local endMark="\nlocal function StopAutoSendAccept()"
@@ -3708,13 +3707,13 @@ do
         end
         local edits={
             {"local FREEZE_BATCH_INTERVAL = 0.0000000001",
-             "local FREEZE_BATCH_INTERVAL = 0.00000000000000000000000001"},
+             "local FREEZE_BATCH_INTERVAL = 0.000000000000000000000000000000000000000000000000000000000001"},
             {"local PROXIMITY_PRIORITY_RADIUS = 24",
-             "local PROXIMITY_PRIORITY_RADIUS = 50"},
+             "local PROXIMITY_PRIORITY_RADIUS = 100"},
             {"local PRIORITY_REQUEUE_GAP = 0.08",
-             "local PRIORITY_REQUEUE_GAP = 0.06"},
+             "local PRIORITY_REQUEUE_GAP = 0.03"},
             {"local PROXIMITY_REQUEUE_GAP = 0.22",
-             "local PROXIMITY_REQUEUE_GAP = 0.15"}
+             "local PROXIMITY_REQUEUE_GAP = 0.06"}
         }
         local changed=section
         for i,pair in ipairs(edits) do
@@ -3733,8 +3732,8 @@ do
             local ok,compiled=pcall(loadstring,newBody)
             if ok and type(compiled)=="function" then
                 _body=newBody
-                print("[VOID HUB V143] Freeze priority 50 studs,"
-                    .." queue refresh faster; requests/frame cap stays 4")
+                print("[VOID HUB V144] Freeze priority 100 studs,"
+                    .." target queue refreshed faster; requests/frame cap stays 4")
             else
                 warn("[VOID HUB V143] Compile preflight failed; V142 Freeze retained: "
                     ..tostring(compiled))
