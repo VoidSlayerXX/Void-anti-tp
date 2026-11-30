@@ -2943,11 +2943,13 @@ do
                 status.Text = ("LOCKER: %d player(s) -> saved position."):]====]},
             {[====[                    running = false
                     if Gui.Parent then
-                        status.Text = ("LOCKER: %d requests sent, %d skipped. Server decides actual movement."):]====],
+                        status.Text = ("LOCKER: %d requests sent, %d skipped. Server decides actual movement.")
+]====],
              [====[                    running = false
                     if Gui.Parent then Gui:SetAttribute("LockerQueueActive",false) end
                     if Gui.Parent then
-                        status.Text = ("LOCKER: %d requests sent, %d skipped. Server decides actual movement."):]====]}
+                        status.Text = ("LOCKER: %d requests sent, %d skipped. Server decides actual movement.")
+]====]}
         }
         local candidateBlock=uniqueReplace(block,oldHook,newHook)
         for _,pair in ipairs(edits) do
