@@ -1954,6 +1954,41 @@ end
 if #_buffer>0 then _result[#_result+1]=table.concat(_buffer) end
 local _source=table.concat(_result)
 
+-- V120 QUIET F9 applies to BOTH packed Lua layers. Other Roblox scripts
+-- keep their own print/warn functions, and actual runtime errors still show.
+local _vhQuietSource = [====[
+-- V120 QUIET F9: local to VoidHub, never alters global Roblox logging.
+-- Routine prints and noncritical warnings are silent; errors remain visible.
+local __vhOriginalWarn = warn
+local __vhSeenWarnings = {}
+local print = function(...) end
+local warn = function(...)
+    local first = tostring(select(1, ...))
+    local low = string.lower(first)
+    local important = string.find(low, "error", 1, true)
+        or string.find(low, "failed", 1, true)
+        or string.find(low, "compile", 1, true)
+        or string.find(low, "exception", 1, true)
+    if not important then return end
+    -- At most one repeated warning per message every thirty seconds.
+    local key = string.sub(first, 1, 200)
+    local now = os.clock()
+    if now - (__vhSeenWarnings[key] or -math.huge) < 30 then return end
+    __vhSeenWarnings[key] = now
+    __vhOriginalWarn(...)
+end
+]====]
+local _vhInnerCompile = "local _compiled, _compileErr = loadstring(_body)"
+local _vhAt = string.find(_source, _vhInnerCompile, 1, true)
+if not _vhAt or string.find(_source, _vhInnerCompile, _vhAt+1, true) then
+    error("[VOID HUB V120] Inner compile location missing or ambiguous")
+end
+local _vhBodyShim = "_body = [========[" .. _vhQuietSource
+    .. "]========] .. _body\n"
+_source = _vhQuietSource .. string.sub(_source, 1, _vhAt-1)
+    .. _vhBodyShim .. string.sub(_source, _vhAt)
+
+
 -- V116 MAIN AUTO-SWITCH (inside existing packed source, no new remotes)
 do
     local anchor="local _compiled, _compileErr = loadstring(_body)"
