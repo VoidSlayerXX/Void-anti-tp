@@ -1929,7 +1929,7 @@ for i=1,#_packed do
             local byte=bit32.bxor(coded,(_byteIndex*43+17)%256)
             for shift=7,0,-1 do
                 if _written>=_expected then break end
-                if math.floor(byte/(2^shift))%2==0 then
+                if bit32.extract(byte,shift)==0 then
                     _node=_left[_node]
                 else
                     _node=_right[_node]
@@ -1953,6 +1953,92 @@ if _written~=_expected or _node~=1 then
 end
 if #_buffer>0 then _result[#_result+1]=table.concat(_buffer) end
 local _source=table.concat(_result)
+
+-- V116 MAIN AUTO-SWITCH (inside existing packed source, no new remotes)
+do
+    local anchor="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,anchor,1,true)
+    if not at or string.find(_source,anchor,at+1,true) then
+        error("[VOID HUB V116] Auto-switch insertion anchor missing or ambiguous")
+    end
+    local patch=[==========[
+-- V116 MAIN: Counter TP ON turns AntiGrab OFF; Counter TP OFF turns it ON.
+do
+    local first="    -- Anti Grab V181:"
+    local last="-- DEFENSE: ANTI TP"
+    local cfirst="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local clast="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    local c=string.find(_body,cfirst,1,true)
+    local d=c and string.find(_body,clast,c+#cfirst,true)
+    if not (a and b and c and d and b<c) then
+        warn("[VOID HUB V116] Section markers missing; original V100 preserved")
+    else
+        local ag=string.sub(_body,a,b-1)
+        local ct=string.sub(_body,c,d-1)
+        local oldToggle=[====[    persistentToggle(Toggle, function()
+        setAntiGrabEnabled(not enabled)
+    end)]====]
+        local newToggle=[====[    persistentToggle(Toggle, function()
+        -- CounterTP ON locks AntiGrab OFF, even after manual clicks.
+        if Gui:GetAttribute("CounterTPEnabled") == true then
+            if enabled then setAntiGrabEnabled(false) end
+            return
+        end
+        setAntiGrabEnabled(not enabled)
+    end)]====]
+        local oldRestore=[====[    setAntiGrabEnabled(restoreAntiGrab == true)
+
+    bindGlobal(Player.CharacterAdded, function(character)]====]
+        local newRestore=[====[    setAntiGrabEnabled(restoreAntiGrab == true)
+
+    -- Use the real setter: listeners and pending jobs follow the switch.
+    local function syncAntiGrabWithCounter()
+        if not alive or not Gui.Parent then return end
+        local counterOn=Gui:GetAttribute("CounterTPEnabled")==true
+        local desired=not counterOn
+        if enabled~=desired then
+            setAntiGrabEnabled(desired)
+            print("[VOID HUB V116] Counter TP "..(counterOn and "ON" or "OFF")
+                .." -> Anti Grab "..(desired and "ON" or "OFF"))
+        end
+    end
+    bindGlobal(Gui:GetAttributeChangedSignal("CounterTPEnabled"),
+        syncAntiGrabWithCounter)
+    syncAntiGrabWithCounter()
+
+    bindGlobal(Player.CharacterAdded, function(character)]====]
+        local function replaceOnce(src,old,new)
+            local i,j=string.find(src,old,1,true)
+            if not i or string.find(src,old,j+1,true) then return nil end
+            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+        end
+        if not string.find(ct,'Gui:SetAttribute("CounterTPEnabled", enabled)',1,true)
+            or not string.find(ct,'Gui:SetAttribute("CounterTPEnabled", false)',1,true) then
+            warn("[VOID HUB V116] Counter TP signal unavailable; original V100 preserved")
+        else
+            local updated=replaceOnce(ag,oldToggle,newToggle)
+            updated=updated and replaceOnce(updated,oldRestore,newRestore)
+            if not updated then
+                warn("[VOID HUB V116] Anti Grab toggle markers changed; original V100 preserved")
+            else
+                local candidate=string.sub(_body,1,a-1)..updated..string.sub(_body,b)
+                local ok,fn=pcall(loadstring,candidate)
+                if ok and type(fn)=="function" then
+                    _body=candidate
+                    print("[VOID HUB V116 MAIN] Auto-switch ready (Counter TP ON => Anti Grab OFF; OFF => ON)")
+                else
+                    warn("[VOID HUB V116] Compile preflight failed; original V100 retained: "..tostring(fn))
+                end
+            end
+        end
+    end
+end
+]==========]
+    _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then
     error("VOID HUB packed compilation failed: "..tostring(_err))
