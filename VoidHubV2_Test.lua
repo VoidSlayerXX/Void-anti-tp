@@ -1962,6 +1962,305 @@ do
         error("[VOID HUB V116] Auto-switch insertion anchor missing or ambiguous")
     end
     local patch=[==========[
+
+-- V117: FIXED SCREEN-SIZE HEAD PROFILE + COMPACT DOCKED MINI PROFILE.
+-- Reuse the same four action callbacks and saved player profiles: no new
+-- teleport requests, target loops, or separate freeze/gym workers.
+do
+    local marker = "    local current = nil\n    local thumbnailVersion = 0"
+    local function editOnce(src,old,new)
+        local i,j=string.find(src,old,1,true)
+        if not i or string.find(src,old,j+1,true) then return nil end
+        return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+    end
+    local changes = {
+        {
+            [====[    local current = nil
+    local thumbnailVersion = 0]====],
+            [====[    local current = nil
+    -- V117: Keep the docked selection even after the overhead menu closes.
+    local dockTarget = nil
+    local dockRefresh = function() end
+    local headCloseRevision = 0
+    local thumbnailVersion = 0]====]
+        },
+        {
+            [====[    local function hide()
+        thumbnailVersion += 1
+        current = nil
+        menu.Enabled = false
+        menu.Adornee = nil
+    end]====],
+            [====[    local function hide()
+        thumbnailVersion += 1
+        current = nil
+        headCloseRevision += 1
+        local closing = headCloseRevision
+        -- V117: short visual shrink before detaching the head BillboardGui.
+        animate(cardScale, {Scale = 0.43}, 0.17)
+        animate(shadowScale, {Scale = 0.43}, 0.17)
+        task.delay(0.18, function()
+            if closing ~= headCloseRevision or not menu.Parent then return end
+            menu.Enabled = false
+            menu.Adornee = nil
+            applyMenuScale()
+        end)
+    end]====]
+        },
+        {
+            [====[        current = p
+        menu.Adornee = head]====],
+            [====[        headCloseRevision += 1
+        current = p
+        dockTarget = p
+        menu.Adornee = head]====]
+        },
+        {
+            [====[        setThumbnail(p)
+        paint()
+    end]====],
+            [====[        setThumbnail(p)
+        paint()
+        dockRefresh()
+    end]====]
+        },
+        {
+            [====[    voidV.Activated:Connect(requestVoid)
+
+    bindGlobal(Gui:GetAttributeChangedSignal("V62VoidFeedback")]====],
+            [========[    voidV.Activated:Connect(requestVoid)
+
+    -- V117: Compact, persistent mini copy of the existing V99 silver card.
+    -- It is a child of Main, so it follows VoidHub size and visibility.
+    -- Cloned Roblox buttons carry no connections: wire them ONLY to the
+    -- existing selected-player controls; do not duplicate any worker.
+    Main.ClipsDescendants = false
+    Holder.ClipsDescendants = false
+    local dock = card:Clone()
+    dock.Name = "VoidHubV117_DockedPlayerProfile"
+    dock.Size = UDim2.fromOffset(352, 466)
+    dock.Position = UDim2.fromOffset(948, 62)
+    dock.Visible = true
+    dock.Active = true
+    dock.Parent = Main
+    local dockScale = dock:FindFirstChildOfClass("UIScale")
+    if not dockScale then
+        dockScale = Instance.new("UIScale")
+        dockScale.Parent = dock
+    end
+    local DOCK_SCALE = 0.48 -- 169x224 px at 100% hub scale
+    local DOCK_POS = UDim2.fromOffset(948, 62)
+    dockScale.Scale = DOCK_SCALE
+
+    local tab = Instance.new("TextButton")
+    tab.Name = "OpenDockedPlayerProfile"
+    tab.Size = UDim2.fromOffset(83, 32)
+    tab.Position = DOCK_POS
+    tab.BackgroundColor3 = ink
+    tab.Text = "PLAYER +"
+    tab.TextColor3 = white
+    tab.Font = Enum.Font.GothamBold
+    tab.TextSize = 11
+    tab.AutoButtonColor = true
+    tab.ZIndex = 30
+    tab.Visible = false
+    tab.Parent = Main
+    corner(tab, 9)
+    stroke(tab, Color3.fromRGB(180, 190, 205), 0.40, 1)
+
+    local closingDock = false
+    local closingRevision = 0
+    local dockClose = dock:FindFirstChild("Close", true)
+    local dockAvatar = dock:FindFirstChild("PlayerHeadshot", true)
+    local dockName = dock:FindFirstChild("DisplayName", true)
+    local dockUser = dock:FindFirstChild("Username", true)
+    local dockBadge = dock:FindFirstChild("ProtectionBadge", true)
+    local dockHP = dock:FindFirstChild("HealthText", true)
+    local dockDist = dock:FindFirstChild("DistanceText", true)
+    local dockFill = dock:FindFirstChild("HealthFill", true)
+    local dockFeedback = dock:FindFirstChild("Feedback", true)
+    local dockFreeze = dock:FindFirstChild("FreezeRow", true)
+    local dockGym = dock:FindFirstChild("GymbanRow", true)
+    local dockSafe = dock:FindFirstChild("WhitelistRow", true)
+
+    local function paintDockRow(row, isOn, stateText, accent)
+        if not row then return end
+        local state = row:FindFirstChild("State")
+        if state and state:IsA("TextLabel") then
+            state.Text = stateText
+            state.BackgroundColor3 = isOn and accent
+                or Color3.fromRGB(224, 227, 233)
+            state.TextColor3 = isOn and white or ink
+        end
+    end
+
+    dockRefresh = function()
+        if not dock.Parent or not dock.Visible then return end
+        local p = dockTarget
+        if not p or p.Parent ~= Players then
+            if dockName then dockName.Text = "SELECT PLAYER" end
+            if dockUser then dockUser.Text = "Aim + E / Tap" end
+            if dockBadge then dockBadge.Text = "NO TARGET" end
+            if dockHP then dockHP.Text = "HP  -- / --" end
+            if dockDist then dockDist.Text = "DIST --" end
+            if dockFill then dockFill.Size = UDim2.fromScale(0, 1) end
+            if dockAvatar then dockAvatar.Image = "" end
+            if dockFeedback then dockFeedback.Text = "Choose a player with E" end
+            paintDockRow(dockFreeze, false, "OFF", emerald)
+            paintDockRow(dockGym, false, "OFF", amber)
+            paintDockRow(dockSafe, false, "OPEN", emerald)
+            return
+        end
+
+        if dockName then dockName.Text = p.DisplayName or p.Name end
+        if dockUser then dockUser.Text = "@"..p.Name end
+        if dockAvatar and current == p and avatar.Image ~= "" then
+            dockAvatar.Image = avatar.Image
+        end
+        local safe = protected(p)
+        if dockBadge then
+            dockBadge.Text = safe and "PROTECTED" or "NOT PROTECTED"
+            dockBadge.BackgroundColor3 = safe
+                and Color3.fromRGB(36,95,82) or Color3.fromRGB(96,54,74)
+        end
+        local profile = profiles[tostring(p.UserId)]
+        local fOn = type(profile)=="table" and not profile.hidden
+            and profile.freeze==true
+        local gOn = type(profile)=="table" and not profile.hidden
+            and profile.gym==true
+        paintDockRow(dockFreeze, fOn and not safe,
+            fOn and not safe and "ON" or "OFF", iceBlue)
+        paintDockRow(dockGym, gOn and not safe,
+            gOn and not safe and "ON" or "OFF", amber)
+        paintDockRow(dockSafe, safe, safe and "SAFE" or "OPEN", emerald)
+
+        local char = p.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local own = Player.Character
+            and Player.Character:FindFirstChild("HumanoidRootPart")
+        if dockHP then
+            dockHP.Text = hum and string.format("HP %d / %d",
+                math.floor(hum.Health+0.5),math.floor(hum.MaxHealth+0.5))
+                or "HP -- / --"
+        end
+        if dockFill then
+            dockFill.Size = UDim2.fromScale(hum and hum.MaxHealth>0
+                and math.clamp(hum.Health/hum.MaxHealth,0,1) or 0, 1)
+        end
+        if dockDist then
+            dockDist.Text = root and own and string.format("DIST %d",
+                math.floor((root.Position-own.Position).Magnitude+0.5))
+                or "DIST --"
+        end
+        if dockFeedback then
+            dockFeedback.Text = current==p and feedback.Text
+                or "Controls for @"..p.Name
+        end
+    end
+
+    local function runDockAction(action)
+        local p = dockTarget
+        if not p or p==Player or p.Parent ~= Players then
+            if dockFeedback then dockFeedback.Text = "Aim at a player and press E" end
+            return
+        end
+        -- The old V99 functions already validate whitelist, save and send.
+        current = p
+        action()
+        dockRefresh()
+    end
+    local function wire(name, action)
+        local button = dock:FindFirstChild(name, true)
+        if button and button:IsA("GuiButton") then
+            button.Activated:Connect(function() runDockAction(action) end)
+        end
+    end
+    wire("FreezeRow", toggleFreeze)
+    wire("FreezeShortcut", toggleFreeze)
+    wire("GymbanRow", toggleGymban)
+    wire("GymbanShortcut", toggleGymban)
+    wire("WhitelistRow", toggleWhitelist)
+    wire("WhitelistShortcut", toggleWhitelist)
+    wire("VoidOneShot", requestVoid)
+    wire("VoidVAction", requestVoid)
+
+    if dockClose and dockClose:IsA("GuiButton") then
+        dockClose.Activated:Connect(function()
+            if closingDock then return end
+            closingDock = true
+            closingRevision += 1
+            local revision = closingRevision
+            animate(dockScale, {Scale = 0.10}, 0.20)
+            animate(dock, {Position=UDim2.fromOffset(972,62),
+                BackgroundTransparency=1}, 0.20)
+            task.delay(0.21, function()
+                if revision ~= closingRevision or not dock.Parent then return end
+                dock.Visible = false
+                dock.Position = DOCK_POS
+                dock.BackgroundTransparency = 0
+                tab.Visible = true
+                closingDock = false
+            end)
+        end)
+    end
+    tab.Activated:Connect(function()
+        if closingDock then return end
+        closingRevision += 1
+        tab.Visible = false
+        dock.Visible = true
+        dock.Position = UDim2.fromOffset(972,62)
+        dockScale.Scale = 0.12
+        dock.BackgroundTransparency = 0.45
+        animate(dockScale, {Scale = DOCK_SCALE}, 0.22)
+        animate(dock, {Position=DOCK_POS, BackgroundTransparency=0}, 0.22)
+        dockRefresh()
+    end)
+
+    local dockClock = 0
+    bindGlobal(RunService.Heartbeat,function(dt)
+        if not Gui.Parent or shuttingDown or not dock.Visible then return end
+        dockClock += math.min(tonumber(dt) or 0, 0.2)
+        if dockClock < 0.45 then return end
+        dockClock = 0
+        dockRefresh()
+    end)
+    dockRefresh()
+
+    bindGlobal(Gui:GetAttributeChangedSignal("V62VoidFeedback")]========]
+        },
+        {
+            [====[    bindGlobal(Players.PlayerRemoving, function(p)
+        if p == current then hide() end
+    end)]====],
+            [====[    bindGlobal(Players.PlayerRemoving, function(p)
+        if p == current then hide() end
+        if p == dockTarget then
+            dockTarget = nil
+            dockRefresh()
+        end
+    end)]====]
+        }
+    }
+
+    local oldSource=_body
+    local result=_body
+    for n,edit in ipairs(changes) do
+        result=editOnce(result,edit[1],edit[2])
+        if not result then
+            warn("[VOID HUB V117] UI signature mismatch at "..n..
+                "; original player profile retained")
+            break
+        end
+    end
+    if result then
+        _body=result
+        print("[VOID HUB V117] Fixed 55% head card + 169x224 docked profile injected")
+    else
+        _body=oldSource
+    end
+end
+
 -- V116 MAIN: Counter TP ON turns AntiGrab OFF; Counter TP OFF turns it ON.
 do
     local first="    -- Anti Grab V181:"
