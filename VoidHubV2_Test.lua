@@ -2184,6 +2184,113 @@ do
     end
 end
 
+
+-- V103 TEST: verified incoming grab gets FIRST right to the shared remote.
+-- A normal hit does not create grab priority. CT's confirmed-hit queue stays
+-- intact; only a genuinely verified grab may temporarily defer its send.
+do
+    local agStart = "    -- Anti Grab V181:"
+    local agStop = "-- DEFENSE: ANTI TP"
+    local ctStart = "-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local ctStop = "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a = string.find(_body, agStart, 1, true)
+    local b = a and string.find(_body, agStop, a + #agStart, true)
+    local c = string.find(_body, ctStart, 1, true)
+    local d = c and string.find(_body, ctStop, c + #ctStart, true)
+    local function replaceOnce(block, old, new)
+        local i, j = string.find(block, old, 1, true)
+        if not i or string.find(block, old, j + 1, true) then return nil end
+        return string.sub(block, 1, i - 1)
+            .. new .. string.sub(block, j + 1)
+    end
+    if not (a and b and c and d and a < b and b < c and c < d) then
+        warn("[VOID HUB V103] Source boundaries unavailable, keeping V102")
+    else
+        local ag = string.sub(_body, a, b - 1)
+        local ct = string.sub(_body, c, d - 1)
+        local grabQueueOld = [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- V102: Allow an independently verified incoming grab even if CounterTP
+        -- is enabled; keep V49 carrier verification and shared owner guards.
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]====]
+        local grabQueueNew = [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- V103: Queue a TRUE, independently verified inbound grab even
+        -- while CounterTP is handling a DIFFERENT hit. Do not confuse our
+        -- own outgoing carry with an inbound grab.
+        local v103CarrierId = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedCarrierUserId"))
+        local v103Verified = incidentSource == "verified"
+            and v103CarrierId ~= nil
+            and Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and os.clock() < (tonumber(Gui:GetAttribute(
+                "AntiGrabVerifiedHoldUntil")) or 0)
+            and not (Gui:GetAttribute("OutgoingCounterTPActive") == true
+                and tonumber(Gui:GetAttribute(
+                    "CounterTPOutgoingTargetUserId")) == v103CarrierId)
+        if isOwnOutgoingBringWindow()
+            or (isOwnCounterTPWindow() and not v103Verified) then return end
+        if v103Verified then
+            -- Short arbitration token; only a verified carrier gets one.
+            -- The existing V49 target-id check and safe outbound joint
+            -- checks remain mandatory before a Classroom event.
+            Gui:SetAttribute("AntiGrabV103PriorityTargetUserId", v103CarrierId)
+            Gui:SetAttribute("AntiGrabV103PriorityUntil", os.clock() + 1.0)
+        end]====]
+        local workerOld = [====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then]====]
+        local workerNew = [====[                elseif Gui:GetAttribute("CounterTPHitPending") == true
+                    and not (first and first.player
+                        and Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                        and tonumber(Gui:GetAttribute(
+                            "AntiGrabV103PriorityTargetUserId")) == first.player.UserId
+                        and os.clock() < (tonumber(Gui:GetAttribute(
+                            "AntiGrabV103PriorityUntil")) or 0)) then]====]
+        local waitOld = [====[and (busy or SharedTeleportOwner ~= nil]====]
+        local priority = [====[Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                                and Gui:GetAttribute("AntiGrabClassroomPending") == true
+                                and tonumber(Gui:GetAttribute(
+                                    "AntiGrabV103PriorityTargetUserId")) ~= nil
+                                and os.clock() < (tonumber(Gui:GetAttribute(
+                                    "AntiGrabV103PriorityUntil")) or 0)]====]
+        local waitNew = [====[and (busy or SharedTeleportOwner ~= nil
+                            -- V103: A verified grab, not an ordinary hit,
+                            -- may temporarily reserve the shared handoff.
+                            or (]====] .. priority .. [====[)]====]
+        local startOld = [====[and not busy and SharedTeleportOwner == nil
+                        and os.clock() >= SharedTeleportCooldownUntil]====]
+        local startNew = [====[and not busy and SharedTeleportOwner == nil
+                        and not (]====] .. priority .. [====[)
+                        and os.clock() >= SharedTeleportCooldownUntil]====]
+        local nextAg = replaceOnce(ag, grabQueueOld, grabQueueNew)
+        if nextAg then nextAg = replaceOnce(nextAg, workerOld, workerNew) end
+        local nextCt = replaceOnce(ct, waitOld, waitNew)
+        if nextCt then nextCt = replaceOnce(nextCt, startOld, startNew) end
+        if not nextAg or not nextCt then
+            warn("[VOID HUB V103] Grab/Hit arbitration signature mismatch; "
+                .. "V102 unchanged (no partial edits)")
+        else
+            local candidate = string.sub(_body, 1, c - 1)
+                .. nextCt .. string.sub(_body, d)
+            candidate = string.sub(candidate, 1, a - 1)
+                .. nextAg .. string.sub(candidate, b)
+            -- V100's old read-only message describes V98 before V102/V103.
+            local oldReport = "event remains disabled by V98; local release active."
+            local newReport = "verified grab gets priority in V103; target is server-controlled."
+            local changedReport
+            candidate, changedReport = string.gsub(candidate,
+                oldReport, newReport, 1)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB V103] Verified grab priority active; "
+                    .. "CounterTP yields only to independently verified grabs; "
+                    .. "full GUI, one-outgoing-owner and safety gates retained.")
+            else
+                warn("[VOID HUB V103] Compile preflight failed; "
+                    .. "V102 unchanged: " .. tostring(compiled))
+            end
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
