@@ -3174,9 +3174,9 @@ end]========]
 end
 
 
--- V136 COUNTER TP CUSTOM DESTINATION: retain the native hit worker,
--- using the screenshot's world coordinates rather than INSTA sky.
--- No separate Bindable/remote owner handoff.
+-- V137 COUNTER TP BRING-STYLE CLASSROOM TARGET: use the same
+-- EVENT_CFRAME minus desired world-position offset calculation as Bring.
+-- Keep the hit worker, safety guards, and native remote sequence.
 do
     local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
@@ -3195,10 +3195,11 @@ do
         end
         local oldOffset=[====[        local offset = Vector3.new(53.5, 8.298911, 118.149994)
             - CLASSROOM_POSITION]====]
-        local newOffset=[====[        -- V136: use the specified WORLD position, converted to
-        -- the relative CarryRequest offset expected by this worker.
-        local offset = Vector3.new(-35.580326080322266, 26.854944229125977, 132.61927795410156)
-            - CLASSROOM_POSITION]====]
+        local newOffset=[====[        -- V137: mirror the working Bring method: event location MINUS
+        -- desired destination, not Insta's raw sky offset.
+        local desiredClassroom = Vector3.new(-35.580326080322266, 26.854944229125977, 132.61927795410156)
+        local offset = Vector3.new(53.5, 8.298911, 118.149994)
+            - desiredClassroom]====]
         local changed=unique(section,oldOffset,newOffset)
         if not changed then
             warn("[VOID HUB V133] Counter offset anchor changed; V131 preserved")
@@ -3232,7 +3233,7 @@ do
             if repaired then changed=repaired end
 
             local oldStatus=[====[render("ON. Hit an attacker -> targeted classroom carry sequence.")]====]
-            local newStatus=[====[render("ON. Hit an attacker -> custom XYZ (-35.58, 26.85, 132.62).")]====]
+            local newStatus=[====[render("ON. Hit an attacker -> Bring-style classroom (-35.58, 26.85, 132.62).")]====]
             local status=unique(changed,oldStatus,newStatus)
             if status then changed=status end
 
@@ -3242,7 +3243,7 @@ do
             if ok and type(compiled)=="function" then
                 _body=candidate
                 print("[VOID HUB V133] Counter TP restored native hit worker; "
-                    .."custom coordinates -35.58/26.85/132.62 active, no bridge")
+                    .."Bring-style classroom coordinates active; Insta removed")
             else
                 warn("[VOID HUB V133] Compile preflight failed; V131 retained: "
                     ..tostring(compiled))
