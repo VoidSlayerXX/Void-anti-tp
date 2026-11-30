@@ -3034,6 +3034,326 @@ do
     end
 end
 
+
+-- V131 ANTI VOID: faster supported-ground sampling, predictive deep fall
+-- rescue, and bounded post-rescue corrections. Self only; no new remotes.
+do
+    local beginMark="-- Anti Void supplied by the user, integrated as a private module with panel lifecycle cleanup."
+    local endMark="-- SHARED CLASSROOM LOOP CIRCUIT BREAKER"
+    local a=string.find(_body,beginMark,1,true)
+    local b=a and string.find(_body,endMark,a+#beginMark,true)
+    if not a or not b then
+        warn("[VOID HUB V131] Anti Void module missing; V130 preserved")
+    else
+        local region=string.sub(_body,a,b-1)
+        local function replaceUnique(src,old,new)
+            local i,j=string.find(src,old,1,true)
+            if not i or string.find(src,old,j+1,true) then return nil end
+            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+        end
+        local oldTuning=[====[local SAMPLE_INTERVAL = 0.12
+local CHECK_INTERVAL = 0.06
+local VOID_MARGIN = 65             -- earlier than V81's +15
+local PREDICTION_SECONDS = 0.45   -- anticipate fast downward movement
+local FAST_FALL_DURATION = 0.85   -- avoid rescuing on ordinary jumps
+local FAST_FALL_DISTANCE = 38
+local FAST_FALL_SPEED = -65
+local RESCUE_COOLDOWN = 0.35      -- bounded retry if the server moves us back down]====]
+        local newTuning=[====[local SAMPLE_INTERVAL = 0.08
+local CHECK_INTERVAL = 0.025     -- ~40Hz when frame rate allows
+local VOID_MARGIN = 100          -- early danger zone over the kill plane
+local PREDICTION_SECONDS = 0.62
+local FAST_FALL_DURATION = 0.28 -- distinguish a fall from a normal jump
+local FAST_FALL_DISTANCE = 30
+local FAST_FALL_SPEED = -43
+local RESCUE_COOLDOWN = 0.18
+local RESCUE_MAX_CORRECTIONS = 4
+local rescueCorrectionCount, rescueWindowUntil = 0, -math.huge]====]
+        local oldClear=[====[    fallStartedAt = nil
+    lastRescueAt = -math.huge
+    emergencyUsed = false
+end
+
+local function raycastDown]====]
+        local newClear=[====[    fallStartedAt = nil
+    lastRescueAt = -math.huge
+    emergencyUsed = false
+    rescueCorrectionCount, rescueWindowUntil = 0, -math.huge
+end
+
+local function raycastDown]====]
+        local oldGround=[====[    if humanoid.Health <= 0 or humanoid.PlatformStand or humanoid.Sit then return false end
+    if humanoid.FloorMaterial == Enum.Material.Air or root.Anchored then return false end]====]
+        local newGround=[====[    if humanoid.Health <= 0 or humanoid.PlatformStand or humanoid.Sit then return false end
+    -- Do not overwrite a valid checkpoint in the middle of an intentional
+    -- Bring/Counter/Anti-Ragdoll teleport. They own their own recoveries.
+    if Gui:GetAttribute("OutgoingBringActive") == true
+        or Gui:GetAttribute("CounterTPInstaInProgress") == true
+        or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true
+        or Gui:GetAttribute("BringAllQueueActive") == true then
+        return false
+    end
+    if humanoid.FloorMaterial == Enum.Material.Air or root.Anchored then return false end]====]
+        local oldRescue=[====[local function rescue(character, root, voidLimit)
+    local now = os.clock()
+    if now - lastRescueAt < RESCUE_COOLDOWN then return end
+    lastRescueAt = now
+
+    local destination
+    if lastGroundedPivot and lastGroundedRootPosition then
+        -- A saved platform may have moved or disappeared; validate before returning.
+        local hit = raycastDown(character, lastGroundedRootPosition + Vector3.new(0, 1.5, 0), 11)
+        if hit then
+            destination = lastGroundedPivot * CFrame.new(0, 3, 0)
+        end
+    end
+
+    if not destination then
+        -- When enabled mid-fall, no valid grounded position may have been captured.
+        -- A real spawn pad is preferable to repeatedly bouncing over empty space.
+        local spawnPad = findEmergencySpawn(root)
+        if spawnPad then
+            destination = spawnPad.CFrame * CFrame.new(0, 6, 0)
+        elseif not emergencyUsed then
+            -- One last-chance lift only; this is NOT a guaranteed landing spot.
+            emergencyUsed = true
+            destination = CFrame.new(root.Position.X, math.max(root.Position.Y + 45, voidLimit + 65), root.Position.Z)
+        else
+            return
+        end
+    end
+
+    pcall(function()
+        character:PivotTo(destination)
+        stopDownwardMotion(character)
+    end)
+    fallStartedAt = nil
+end]====]
+        local newRescue=[====[local function rescue(character, root, voidLimit)
+    local now=os.clock()
+    if now-lastRescueAt<RESCUE_COOLDOWN
+        or rescueCorrectionCount>=RESCUE_MAX_CORRECTIONS
+        or not root or not root.Parent or root.Anchored
+        or not character or character~=me.Character then return end
+
+    local destination=nil
+    if lastGroundedPivot and lastGroundedRootPosition then
+        -- Keep the validated platform, not a midair or void teleport.
+        local hit=raycastDown(character,
+            lastGroundedRootPosition+Vector3.new(0,4,0),15)
+        if hit then destination=lastGroundedPivot*CFrame.new(0,3,0) end
+    end
+    if not destination then
+        -- A real spawn is safer than forcing endless airborne rescues.
+        local spawnPad=findEmergencySpawn(root)
+        if spawnPad then
+            destination=spawnPad.CFrame*CFrame.new(0,6,0)
+        elseif not emergencyUsed then
+            emergencyUsed=true
+            destination=CFrame.new(root.Position.X,
+                math.max(root.Position.Y+55,voidLimit+115),
+                root.Position.Z)
+        else
+            return
+        end
+    end
+
+    -- Never hard-pin CFrame; a single guarded PivotTo plus velocity
+    -- reset follows Anti-Ragdoll's non-fling return pattern.
+    local succeeded=pcall(function()
+        character:PivotTo(destination)
+        stopDownwardMotion(character)
+    end)
+    if succeeded then
+        lastRescueAt=now
+        rescueCorrectionCount+=1
+        rescueWindowUntil=now+1.60
+        fallStartedAt=nil
+    end
+end]====]
+        local oldSetup=[========[local function setupCharacter(character, generation)
+    if not antiVoidEnabled or not character or generation ~= setupGeneration then return end
+    local humanoid = character:WaitForChild("Humanoid", 10)
+    local root = character:WaitForChild("HumanoidRootPart", 10)
+    if not antiVoidEnabled or generation ~= setupGeneration or me.Character ~= character
+        or not humanoid or not root then return end
+
+    disconnectHeartbeat()
+    clearSavedSpot()
+    local checkElapsed, saveElapsed = 0, SAMPLE_INTERVAL
+
+    heartbeatConn = RunService.Heartbeat:Connect(function(dt)
+        if not antiVoidEnabled or generation ~= setupGeneration
+            or me.Character ~= character or not character.Parent or not root.Parent then return end
+        if humanoid.Health <= 0 or DeathTPIsEscaping then return end
+        checkElapsed += dt
+        saveElapsed += dt
+        if checkElapsed < CHECK_INTERVAL then return end
+        checkElapsed = 0
+
+        local voidLimit = Workspace.FallenPartsDestroyHeight
+        local grounded = validGround(character, humanoid, root, voidLimit)
+        if grounded then
+            fallStartedAt = nil
+            if saveElapsed >= SAMPLE_INTERVAL then
+                lastGroundedPivot = character:GetPivot()
+                lastGroundedRootPosition = root.Position
+                saveElapsed = 0
+            end
+            return
+        end
+
+        local vy = root.AssemblyLinearVelocity.Y
+        local y = root.Position.Y
+        local now = os.clock()
+        if vy < -12 then
+            fallStartedAt = fallStartedAt or now
+        elseif vy >= -2 then
+            fallStartedAt = nil
+        end
+
+        -- Predict crossing of the void boundary before Roblox destroys the parts.
+        local predictedY = y + math.min(vy, 0) * PREDICTION_SECONDS
+            - 0.5 * Workspace.Gravity * (PREDICTION_SECONDS ^ 2)
+        local nearVoid = y <= voidLimit + VOID_MARGIN
+            or predictedY <= voidLimit + VOID_MARGIN
+
+        -- Recover a sustained, fast fall well above the actual void boundary.
+        -- Skip recovery if a solid floor is directly below us.
+        local fallingIntoGap = false
+        if lastGroundedRootPosition and fallStartedAt
+            and now - fallStartedAt >= FAST_FALL_DURATION
+            and vy < FAST_FALL_SPEED
+            and y < lastGroundedRootPosition.Y - FAST_FALL_DISTANCE then
+            fallingIntoGap = raycastDown(character, root.Position, 48) == nil
+        end
+
+        if nearVoid or fallingIntoGap then
+            rescue(character, root, voidLimit)
+        end
+    end)
+end]========]
+        local newSetup=[========[local function setupCharacter(character, generation)
+    if not antiVoidEnabled or not character
+        or generation~=setupGeneration then return end
+    local humanoid=character:WaitForChild("Humanoid",10)
+    local root=character:WaitForChild("HumanoidRootPart",10)
+    if not antiVoidEnabled or generation~=setupGeneration
+        or me.Character~=character or not humanoid or not root then return end
+
+    disconnectHeartbeat()
+    clearSavedSpot()
+    local checkElapsed,saveElapsed=0,SAMPLE_INTERVAL
+    local prevPosition,prevAt=nil,-math.huge
+
+    heartbeatConn=RunService.Heartbeat:Connect(function(dt)
+        if not antiVoidEnabled or generation~=setupGeneration
+            or me.Character~=character or not character.Parent
+            or not root.Parent then return end
+        if humanoid.Health<=0 or DeathTPIsEscaping then return end
+        local step=math.max(0,math.min(tonumber(dt) or 0,0.15))
+        checkElapsed+=step
+        saveElapsed+=step
+        if checkElapsed<CHECK_INTERVAL then return end
+        checkElapsed=0
+
+        local now=os.clock()
+        local pos=root.Position
+        local y=pos.Y
+        local vy=root.AssemblyLinearVelocity.Y
+        local voidLimit=Workspace.FallenPartsDestroyHeight
+        local suddenDrop=prevPosition
+            and now-prevAt<=0.20
+            and prevPosition.Y-y>=42
+            and lastGroundedRootPosition
+            and y<lastGroundedRootPosition.Y-32
+        prevPosition,prevAt=pos,now
+
+        if validGround(character,humanoid,root,voidLimit) then
+            fallStartedAt=nil
+            rescueCorrectionCount=0
+            rescueWindowUntil=-math.huge
+            if saveElapsed>=SAMPLE_INTERVAL then
+                lastGroundedPivot=character:GetPivot()
+                lastGroundedRootPosition=pos
+                saveElapsed=0
+            end
+            return
+        end
+
+        if vy< -12 then
+            fallStartedAt=fallStartedAt or now
+        elseif vy>= -2 then
+            fallStartedAt=nil
+        end
+
+        -- Keep deliberate teleport handoffs and ordinary jumps free.
+        -- Actual proximity to the kill plane takes priority over the hint.
+        local deliberateTeleport =
+            Gui:GetAttribute("OutgoingBringActive")==true
+            or Gui:GetAttribute("CounterTPInstaInProgress")==true
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
+            or Gui:GetAttribute("BringAllQueueActive")==true
+        local predictedY=y+math.min(vy,0)*PREDICTION_SECONDS
+            -0.5*Workspace.Gravity*(PREDICTION_SECONDS^2)
+        local nearVoid=y<=voidLimit+VOID_MARGIN
+            or (vy< -12 and predictedY<=voidLimit+VOID_MARGIN)
+
+        local fallenFar=lastGroundedRootPosition
+            and y<lastGroundedRootPosition.Y-FAST_FALL_DISTANCE
+        local fastFall=fallenFar and fallStartedAt
+            and now-fallStartedAt>=FAST_FALL_DURATION
+            and vy<FAST_FALL_SPEED
+        local delayedRebound=now<=rescueWindowUntil
+            and lastGroundedRootPosition
+            and y<lastGroundedRootPosition.Y-28 and vy< -20
+        local fallingWithoutGround=false
+        if fastFall or suddenDrop or delayedRebound then
+            -- Run the expensive ray only for a likely dangerous fall.
+            fallingWithoutGround=raycastDown(character,
+                pos+Vector3.new(0,1,0),60)==nil
+        end
+        local danger=nearVoid
+            or (fallingWithoutGround
+                and (fastFall or suddenDrop or delayedRebound))
+
+        if danger and (not deliberateTeleport or nearVoid) then
+            rescue(character,root,voidLimit)
+        end
+    end)
+end]========]
+        local oldDescription=[====[    description.Text = "Checks solid ground every 0.12s. Predicts deep falls early, then returns to the last safe spot and stops falling speed. Respawn-safe; server corrections may still override."]====]
+        local newDescription=[====[    description.Text = "V131 STRONG: fast 0.025s checks, predictive fall rescue, safe ground checkpoints and bounded retry against late drops. Normal jumping is free; server authority still applies."]====]
+
+        local changes={
+            {oldTuning,newTuning},
+            {oldClear,newClear},
+            {oldGround,newGround},
+            {oldRescue,newRescue},
+            {oldSetup,newSetup},
+            {oldDescription,newDescription},
+        }
+        local updated=region
+        for _,edit in ipairs(changes) do
+            updated=updated and replaceUnique(updated,edit[1],edit[2])
+        end
+        if not updated then
+            warn("[VOID HUB V131] Anti Void source changed; V130 preserved")
+        else
+            local candidate=string.sub(_body,1,a-1)
+                ..updated..string.sub(_body,b)
+            local ok,compiled=pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V131] Strong Anti Void recovery installed")
+            else
+                warn("[VOID HUB V131] Compile preflight failed; V130 preserved: "
+                    ..tostring(compiled))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
