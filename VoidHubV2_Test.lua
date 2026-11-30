@@ -2876,6 +2876,123 @@ end
     end
 end
 
+
+-- V108: FIX FALSE V42 ANTI-GRAB DEDUP / VERIFIED CARRIER ROUTING
+-- Both ON only. Do not assume a recent CounterTP event means its target
+-- actually reached the Classroom. Queue only independently linked carriers.
+-- Existing outbound carry verification, shared owner and wrong-self-room
+-- recovery remain mandatory. No new unguarded remote or generic TP calls.
+do
+    local first = "    -- Anti Grab V181:"
+    local last = "-- DEFENSE: ANTI TP"
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    local function once(src, old, new)
+        local i, j = string.find(src, old, 1, true)
+        if not i or string.find(src, old, j + 1, true) then return nil end
+        return string.sub(src, 1, i - 1) .. new .. string.sub(src, j + 1)
+    end
+    if not a or not b then
+        warn("[VOID HUB V108] AntiGrab module not found; V107 kept")
+    else
+        local ag = string.sub(_body, a, b - 1)
+        -- V42's <0.30s check deduped on REQUEST, even when the
+        -- CounterTP request did not teleport the target.
+        local oldDedup = [====[                local alreadyCountered = counterTarget == target.UserId
+                    and os.clock() - counterWhen < 0.30]====]
+        local newDedup = [====[                -- V108: A sent CounterTP remote is not proof of success.
+                -- Suppress a duplicate only if the server actually appears
+                -- to have moved this same attacker into Classroom.
+                local counterJustRequested = counterTarget == target.UserId
+                    and os.clock() - counterWhen < 0.30
+                local tChar = target.Character
+                local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+                local actuallyInRoom = tRoot ~= nil
+                    and (tRoot.Position - CLASSROOM_TARGET_POS).Magnitude < 28
+                local alreadyCountered = counterJustRequested and actuallyInRoom
+                if counterJustRequested and not actuallyInRoom then
+                    print("[VOID HUB V108] Recent CounterTP request for "
+                        .. target.Name .. " was NOT a confirmed Classroom "
+                        .. "arrival; allowing verified AntiGrab to proceed")
+                end]====]
+        local updated = once(ag, oldDedup, newDedup)
+        if not updated then
+            warn("[VOID HUB V108] V42 duplicate-rule signature missing; "
+                .. "V107 preserved (no partial patch)")
+        else
+            ag = updated
+            -- V49 serial was absent in in-game V104 logs despite V44
+            -- verified carrier ID/expiry being fresh. Bridge V44 directly
+            -- to the EXISTING queue, but only with a unique real physical
+            -- carrier, no outgoing player-carry owner, and one per incident.
+            local oldEvent = [====[    local function onIncomingCarryEvent(eventName, ...)
+]====]
+            local newEvent = [====[    -- V108: Recover missing V49 serial routing from the already
+    -- verified V44 carrier signal. This does not create new remotes.
+    local v108QueuedCarrier, v108LastEvidenceAt = nil, -math.huge
+    local function v108VerifyCarrierSignal()
+        if not alive or not enabled
+            or Gui:GetAttribute("ClassicAntiGrabEnabled") ~= true
+            or Gui:GetAttribute("CounterTPEnabled") ~= true then return end
+        local now = os.clock()
+        if now - v108LastEvidenceAt >= 0.30 then
+            v108QueuedCarrier = nil
+        end
+        local userId = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedCarrierUserId"))
+        local untilAt = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedHoldUntil")) or -math.huge
+        if not userId or now >= untilAt then return end
+        v108LastEvidenceAt = now
+        if v108QueuedCarrier == userId
+            or Gui:GetAttribute("CounterTPUnsafeEventBlocked") == true
+            or Gui:GetAttribute("AntiGrabClassroomPending") == true
+            or Gui:GetAttribute("OutgoingCounterTPActive") == true
+            or SharedTeleportOwner ~= nil
+            or isOwnOutgoingBringWindow() or isOwnCounterTPWindow()
+            or isManualGrabWindow() or DeathTPIsEscaping then return end
+        local char, hum, root = getParts()
+        local carrier = Players:GetPlayerByUserId(userId)
+        if not char or char ~= currentCharacter or not hum or not root
+            or not carrier or not carrier.Parent
+            or not carrier.Character or not carrier.Character.Parent
+            or isForcefieldOutgoingTarget(carrier)
+            or linkedIncomingCarrier(root) ~= carrier then return end
+        -- Queue only one request per continuous linked-carrier episode;
+        -- a fresh separate grab rearms after the evidence disappears.
+        v108QueuedCarrier = userId
+        print("[VOID HUB V108] Independently linked grabber routed to "
+            .. "existing AntiGrab queue: " .. carrier.Name)
+        queueClassroomCounter(char, root, "verified", carrier)
+    end
+    bindGlobal(Gui:GetAttributeChangedSignal(
+        "AntiGrabVerifiedHoldUntil"), v108VerifyCarrierSignal)
+    bindGlobal(Gui:GetAttributeChangedSignal(
+        "CounterTPEnabled"), v108VerifyCarrierSignal)
+    local function onIncomingCarryEvent(eventName, ...)
+]====]
+            updated = once(ag, oldEvent, newEvent)
+            if not updated then
+                warn("[VOID HUB V108] Carrier signal bridge signature missing; "
+                    .. "V107 preserved (no partial patch)")
+            else
+                local candidate = string.sub(_body, 1, a - 1)
+                    .. updated .. string.sub(_body, b)
+                local ok, compiled = pcall(loadstring, candidate)
+                if ok and type(compiled) == "function" then
+                    _body = candidate
+                    print("[VOID HUB V108] Verified carrier bridge and "
+                        .. "arrival-aware CounterTP dedup installed; "
+                        .. "unmodified shared owner and safety checks")
+                else
+                    warn("[VOID HUB V108] Compile preflight failed; V107 retained: "
+                        .. tostring(compiled))
+                end
+            end
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
