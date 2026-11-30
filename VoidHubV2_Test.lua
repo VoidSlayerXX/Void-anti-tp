@@ -2994,102 +2994,112 @@ do
 end
 
 
--- V109: PRECISE READ-ONLY ANTI-GRAB HANDOFF TRACE
--- Never removes outgoing ownership, never adds FireServer calls,
--- and never assumes a send means successful Classroom arrival.
+-- V109 REVISION: ROBUST READ-ONLY ATTRIBUTE / TARGET-ARRIVAL TRACE
+-- No fragile replacement of earlier V42/V49/V52 module text.
+-- Does NOT send any remotes, modify defense rules, or move a character.
 do
-    local a = string.find(_body, "    -- Anti Grab V181:", 1, true)
-    local b = a and string.find(_body, "-- DEFENSE: ANTI TP", a + 1, true)
-    local function once(s, old, new)
-        local i, j = string.find(s, old, 1, true)
-        if not i or string.find(s, old, j+1, true) then return nil end
-        return string.sub(s, 1, i-1) .. new .. string.sub(s, j+1)
-    end
-    if not a or not b then
-        warn("[VOID HUB V109] AntiGrab boundaries unavailable; V108 kept")
+    local anchor = "\nfinishPersistentRestore(Main)"
+    local at = string.find(_body, anchor, 1, true)
+    if not at or string.find(_body, anchor, at+1, true) then
+        warn("[VOID HUB V109] Diagnostic insertion anchor missing; V108 retained")
     else
-        local ag = string.sub(_body, a, b-1)
-        local marker1 = [====[                if confirmedLink and not alreadyCountered
-                    and SharedTeleportOwner == "AntiGrabCounter"]====]
-        local logged1 = [====[                -- V109: Why did the V42/V49 handoff skip the request?
-                print("[VOID HUB V109 GATE] target=" .. target.Name
-                    .. " confirmedLink=" .. tostring(confirmedLink)
-                    .. " alreadyCountered=" .. tostring(alreadyCountered)
-                    .. " owner=" .. tostring(SharedTeleportOwner)
-                    .. " ctOutgoing=" .. tostring(
-                        Gui:GetAttribute("OutgoingCounterTPActive"))
-                    .. " selfNearRoom=" .. tostring(
-                        (root.Position - CLASSROOM_TARGET_POS).Magnitude < 35)
-                    .. " charValid=" .. tostring(Player.Character == ownCharacter)
-                    .. " verifiedId=" .. tostring(
-                        Gui:GetAttribute("AntiGrabVerifiedCarrierUserId"))
-                    .. " verifiedRemaining=" .. string.format("%.2f",
-                        (tonumber(Gui:GetAttribute(
-                            "AntiGrabVerifiedHoldUntil")) or 0)-os.clock()))
-                if confirmedLink and not alreadyCountered
-                    and SharedTeleportOwner == "AntiGrabCounter"]====]
-        local marker2 = [====[                if verifiedOutbound and outboundLink()
-                    and not hum.PlatformStand and not hum.Sit
-                    and not root.Anchored then
-                    ev:FireServer()
-                    didEvent = true
-                else
-                    warn("[VOID HUB AntiGrab V49] Unsafe or unverified "
-                        .. "outbound carry; Classroom event skipped")
-                end]====]
-        local logged2 = [====[                local linkStillOutbound = outboundLink()
-                local canSend = verifiedOutbound and linkStillOutbound
-                    and not hum.PlatformStand and not hum.Sit
-                    and not root.Anchored
-                print("[VOID HUB V109 OUTBOUND] target=" .. target.Name
-                    .. " verifiedOutbound=" .. tostring(verifiedOutbound)
-                    .. " outboundNow=" .. tostring(linkStillOutbound)
-                    .. " platform=" .. tostring(hum.PlatformStand)
-                    .. " sit=" .. tostring(hum.Sit)
-                    .. " anchored=" .. tostring(root.Anchored)
-                    .. " canSend=" .. tostring(canSend))
-                if canSend then
-                    -- An event send is NOT server confirmation.
-                    ev:FireServer()
-                    didEvent = true
-                    print("[VOID HUB V109 SENT] EventTeleportEvent called for "
-                        .. target.Name .. " (server decides target)")
-                    local watchedCharacter = ownCharacter
-                    task.delay(0.30, function()
-                        if Player.Character ~= watchedCharacter then return end
-                        local theirChar = target.Character
-                        local theirRoot = theirChar
-                            and theirChar:FindFirstChild("HumanoidRootPart")
-                        local mine = watchedCharacter
-                            and watchedCharacter:FindFirstChild("HumanoidRootPart")
-                        local targetInRoom = theirRoot ~= nil
-                            and (theirRoot.Position - CLASSROOM_TARGET_POS).Magnitude < 28
-                        local selfInRoom = mine ~= nil
-                            and (mine.Position - CLASSROOM_TARGET_POS).Magnitude < 28
-                        print("[VOID HUB V109 RESULT] target=" .. target.Name
-                            .. " targetInRoom=" .. tostring(targetInRoom)
-                            .. " selfInRoom=" .. tostring(selfInRoom))
-                    end)
-                else
-                    warn("[VOID HUB AntiGrab V49] Unsafe or unverified "
-                        .. "outbound carry; Classroom event skipped")
-                end]====]
-        local nextAg = once(ag, marker1, logged1)
-        if nextAg then nextAg = once(nextAg, marker2, logged2) end
-        if not nextAg then
-            warn("[VOID HUB V109] Handoff signatures differed; keeping V108")
-        else
-            local candidate = string.sub(_body, 1, a-1)
-                .. nextAg .. string.sub(_body,b)
-            local ok, compiled = pcall(loadstring, candidate)
-            if ok and type(compiled) == "function" then
-                _body = candidate
-                print("[VOID HUB V109] Trace enabled for AntiGrab V42/V49 "
-                    .. "handoff gates and real target arrival. No extra remotes.")
-            else
-                warn("[VOID HUB V109] Compile failed; V108 retained: "
-                    .. tostring(compiled))
+        local diagnostics = [========[
+-- V109: Track verified grab, outgoing request, and actual result.
+do
+    local players109 = game:GetService("Players")
+    local me109 = players109.LocalPlayer
+    local recent109 = {}
+    local function currentlyBoth109()
+        return Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and Gui:GetAttribute("CounterTPEnabled") == true
+    end
+    local function currentInfo109()
+        local id = tonumber(Gui:GetAttribute("AntiGrabRecentEventTargetUserId"))
+            or tonumber(Gui:GetAttribute("AntiGrabVerifiedCarrierUserId"))
+        local p = id and players109:GetPlayerByUserId(id) or nil
+        local c = p and p.Character
+        local targetRoot = c and c:FindFirstChild("HumanoidRootPart")
+        local myChar = me109 and me109.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local room = Vector3.new(52,4,120)
+        local targetDist = targetRoot and
+            (targetRoot.Position - room).Magnitude or -1
+        local myDist = myRoot and (myRoot.Position - room).Magnitude or -1
+        return p, targetDist, myDist
+    end
+    local function report109(why)
+        if not Gui.Parent then return end
+        local p, targetDist, myDist = currentInfo109()
+        local now = os.clock()
+        local agWhen = tonumber(Gui:GetAttribute("AntiGrabRecentEventAt")) or 0
+        local ctWhen = tonumber(Gui:GetAttribute("CounterTPRecentEventAt")) or 0
+        local verifiedUntil = tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedHoldUntil")) or 0
+        print("[VOID HUB V109 TRACE] " .. why
+            .. " both=" .. tostring(currentlyBoth109())
+            .. " verified=" .. tostring(
+                Gui:GetAttribute("AntiGrabVerifiedCarrierUserId"))
+            .. " verifiedLeft=" .. string.format("%.2f", verifiedUntil - now)
+            .. " target=" .. (p and p.Name or "-")
+            .. " targetRoomDist=" .. string.format("%.1f",targetDist)
+            .. " selfRoomDist=" .. string.format("%.1f",myDist)
+            .. " pending=" .. tostring(
+                Gui:GetAttribute("AntiGrabClassroomPending"))
+            .. " ctPending=" .. tostring(
+                Gui:GetAttribute("CounterTPHitPending"))
+            .. " ctOutgoing=" .. tostring(
+                Gui:GetAttribute("OutgoingCounterTPActive"))
+            .. " owner=" .. tostring(SharedTeleportOwner)
+            .. " agEventAge=" .. string.format("%.2f",
+                agWhen > 0 and now - agWhen or -1)
+            .. " ctEventAge=" .. string.format("%.2f",
+                ctWhen > 0 and now - ctWhen or -1))
+    end
+    local function watch109(attribute)
+        bindGlobal(Gui:GetAttributeChangedSignal(attribute), function()
+            if not currentlyBoth109() then return end
+            local now = os.clock()
+            if attribute == "AntiGrabVerifiedHoldUntil" then
+                if now - (recent109[attribute] or -math.huge) < 1.00 then
+                    return
+                end
+                recent109[attribute] = now
             end
+            report109("CHANGED:" .. attribute)
+            if attribute == "AntiGrabRecentEventAt" then
+                task.delay(0.35,function()
+                    if Gui.Parent and currentlyBoth109() then
+                        report109("AFTER_350MS_ANTIGRAB_REQUEST")
+                    end
+                end)
+            end
+        end)
+    end
+    for _, name in ipairs({
+        "ClassicAntiGrabEnabled",
+        "CounterTPEnabled",
+        "AntiGrabClassroomPending",
+        "AntiGrabVerifiedCarrierUserId",
+        "AntiGrabVerifiedHoldUntil",
+        "AntiGrabRecentEventAt",
+        "CounterTPRecentEventAt",
+        "OutgoingCounterTPActive",
+        "CounterTPHitPending",
+    }) do watch109(name) end
+    print("[VOID HUB V109] Read-only grab handoff trace ACTIVE. "
+        .. "No code matching of older V42/V49 event snippets required.")
+    task.defer(function() report109("READY") end)
+end
+]========]
+        local candidate = string.sub(_body, 1, at-1) ..
+            "\n" .. diagnostics .. string.sub(_body,at)
+        local ok, compiled = pcall(loadstring, candidate)
+        if ok and type(compiled) == "function" then
+            _body = candidate
+            print("[VOID HUB V109] Read-only trace compiled successfully")
+        else
+            warn("[VOID HUB V109] Diagnostic preflight failed; V108 retained: "
+                .. tostring(compiled))
         end
     end
 end
