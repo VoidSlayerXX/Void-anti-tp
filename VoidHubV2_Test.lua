@@ -2843,7 +2843,7 @@ do
 end
 
 
--- V130 COUNTER TP INSTA BRIDGE: Counter TP uses Bring's actual working INSTA
+-- V132 FIXED COUNTER TP INSTA HANDOFF (V130 bridge): Counter TP uses Bring's actual working INSTA
 -- workflow (CarryRequest 1/700/0 -> EventTeleportEvent -> StopCarry),
 -- NOT the Anti-Grab/Classroom carry offsets. Counter detection is untouched.
 do
@@ -2880,7 +2880,25 @@ do
             or isBringProtected(other) then
             return false,"Counter INSTA target not eligible."
         end
-        return tryBringSequence(other,true,INSTA_BUTTON_CARRY_ARG3)
+        -- V132 FIX: Counter's hit queue reserves the teleport owner
+        -- as "CounterTP" before calling sendCounter(). The working
+        -- INSTA workflow checks that owner and silently rejects it.
+        -- Transfer ownership directly to INSTA in this one synchronous
+        -- call: tryBringSequence takes "Bring" before it first yields.
+        -- Never steal a reservation from AntiGrab/Forcefield/etc.
+        if SharedTeleportOwner=="CounterTP" then
+            SharedTeleportOwner=nil
+        elseif SharedTeleportOwner~=nil then
+            return false,"Another teleport owns the handoff: "
+                ..tostring(SharedTeleportOwner)
+        end
+        local ok,reason=tryBringSequence(
+            other,true,INSTA_BUTTON_CARRY_ARG3)
+        if not ok then
+            warn("[VOID HUB V132] Counter INSTA request rejected for "
+                ..other.Name..": "..tostring(reason))
+        end
+        return ok,reason
     end
     counterInstaBridge.Parent=Gui
 
