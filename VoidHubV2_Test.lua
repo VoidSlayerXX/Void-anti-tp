@@ -2303,6 +2303,35 @@ do
             else selectPlayer(p) end]====]
     }
 
+
+    -- V119: Keep the floating card as an invisible action-state container.
+    -- Only the dock in Main renders; E/tap still selects the same target.
+    changes[#changes+1] = {
+        [====[        menu.Adornee = head
+        menu.Enabled = true]====],
+        [====[        -- V119: no head UI; the dock is the ONLY visible profile.
+        menu.Adornee = nil
+        menu.Enabled = false]====]
+    }
+    -- V118 toggled using menu.Enabled; use dock visibility instead.
+    changes[#changes+1] = {
+        [====[            if p == current and menu.Enabled then
+                dockHide()
+                hide()
+            else selectPlayer(p) end]====],
+        [====[            if p == current and dock.Visible then
+                dockHide()
+                hide()
+            else selectPlayer(p) end]====]
+    }
+    -- The mini card must still receive thumbnails with the head UI hidden.
+    changes[#changes+1] = {
+        [====[            if ok and version == thumbnailVersion and current == p
+                and menu.Enabled and avatar.Parent then]====],
+        [====[            if ok and version == thumbnailVersion and current == p
+                and avatar.Parent then]====]
+    }
+
     local oldSource=_body
     local result=_body
     for n,edit in ipairs(changes) do
@@ -2315,7 +2344,7 @@ do
     end
     if result then
         _body=result
-        print("[VOID HUB V118] Fixed 55% head profile + 260x345 selection-only mini dock injected")
+        print("[VOID HUB V119] ONLY the E/tap player mini dock renders; head UI disabled; keyboard/M retained")
     else
         _body=oldSource
     end
