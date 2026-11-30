@@ -1,4 +1,5 @@
 -- VOID HUB V2 | V100 COMPLETE PACKED DISTRIBUTION
+warn("[VOID HUB V112 LOADER] V112 TEST BRANCH IS RUNNING; V100 main remains unchanged")
 -- Passive diagnostics for EventTeleportEvent, ClassTeleportEvent and TeleportSequence.
 -- No new teleport remotes are fired; V98 guards and V99 fixed head menu preserved.
 local _data = {
@@ -3379,6 +3380,7 @@ end
 
 
 -- V112: REARM CLOSED GRABS AFTER VERIFIED SEPARATION
+warn("[VOID HUB V112 APPLY] V112 compatibility checks started")
 -- Fix only repeated AntiGrab incident accounting and V108 carrier memory.
 -- No changes to CarryRequest/StopCarry/TeleportEvent or CounterTP.
 do
@@ -3557,6 +3559,8 @@ do
         warn("[VOID HUB V112] Tracker marker missing; rearm patch kept")
     end
 end
+
+warn("[VOID HUB V112 APPLY] V112 patch checks completed; inspect messages above for install status")
 
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
