@@ -3620,6 +3620,74 @@ do
 end
 
 
+
+-- V142 ANTI-GRAB REPEATED-GRAB REARM: prevent CounterTPHitPending
+-- (a passive queue flag) from indefinitely blocking genuine grab counters.
+-- Remotes remain serialized using isOwnCounterTPWindow / SharedTeleportOwner;
+-- don't exit the worker when a separate outgoing Bring begins.
+do
+    local beginMark="    -- Anti Grab V181:"
+    local endMark="-- DEFENSE: ANTI TP"
+    local a=string.find(_body,beginMark,1,true)
+    local b=a and string.find(_body,endMark,a+#beginMark,true)
+    if not a or not b then
+        warn("[VOID HUB V142] AntiGrab module missing; retaining V141")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function replaceOnce(src,old,new)
+            local i,j=string.find(src,old,1,true)
+            if not i or string.find(src,old,j+1,true) then return nil end
+            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+        end
+        local changes={
+            {[====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then
+                    -- Counter TP hit first; keep local grab release active.
+                    -- Only defer Anti-Grab's remote until ownership clears.
+                    task.wait(0.015)
+]====], [====[]====]},
+            {[====[            while alive and enabled and workerRevision == classroomCounterRevision
+                and not isOwnOutgoingBringWindow()
+                and #classroomCounterQueue > 0 do]====], [====[            -- V142: Keep the worker alive while a separate outgoing
+            -- Bring briefly owns the remotes. Do not orphan pending grabs.
+            while alive and enabled and workerRevision == classroomCounterRevision
+                and #classroomCounterQueue > 0 do]====]},
+            {[====[                elseif isOwnCounterTPWindow() then
+                    -- Never overlap Counter TP's outgoing teleport.
+                    -- Recheck at the next scheduler frame if possible.
+                    task.wait(0.015)]====], [====[                elseif isOwnOutgoingBringWindow() then
+                    -- V142: Wait for an ACTUAL outgoing Bring, then resume
+                    -- this queued grab without restarting the GUI.
+                    task.wait(0.015)
+                elseif isOwnCounterTPWindow() then
+                    -- Only an ACTUAL Counter TP teleport reserves remotes.
+                    -- Pending hit detection alone must never starve Anti-Grab.
+                    task.wait(0.015)]====]}
+        }
+        local changed=section
+        for i,pair in ipairs(changes) do
+            changed=changed and replaceOnce(changed,pair[1],pair[2])
+            if not changed then
+                warn("[VOID HUB V142] AntiGrab marker "..i
+                    .." missing; keeping previous working script")
+                break
+            end
+        end
+        if changed then
+            local candidate=string.sub(_body,1,a-1)..changed..string.sub(_body,b)
+            local ok,compiled=pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V142] AntiGrab worker rearmed; waits for"
+                    .." active remote ownership only. Counter 1/400/0 untouched")
+            else
+                warn("[VOID HUB V142] Compile failed; V141 kept: "
+                    ..tostring(compiled))
+            end
+        end
+    end
+end
+
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
