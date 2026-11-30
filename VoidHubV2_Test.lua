@@ -3743,6 +3743,105 @@ do
 end
 
 
+
+-- V145 FREEZE PRIORITY: prioritize 5 nearby candidates per Heartbeat,
+-- retaining the 4 server-request budget, 100-stud radius and current interval.
+do
+    local markA="local function StartAutoSendAccept()"
+    local markB="\nlocal function StopAutoSendAccept()"
+    local a=string.find(_body,markA,1,true)
+    local b=a and string.find(_body,markB,a+#markA,true)
+    if not a or not b then
+        warn("[VOID HUB V145] Freeze V6 block unavailable; V144 retained")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function editOnce(text,old,new)
+            local i,j=string.find(text,old,1,true)
+            if not i or string.find(text,old,j+1,true) then return nil end
+            return string.sub(text,1,i-1)..new..string.sub(text,j+1)
+        end
+        local pairs={
+            {[====[    local lastFreezeErrorAt = -math.huge]====], [====[    local lastFreezeErrorAt = -math.huge
+    -- V145: top five nearby target candidates are prioritized each frame.
+    -- This is detection/ordering, not an increase in network requests.
+    local FREEZE_PRIORITY_CANDIDATES_PER_HEARTBEAT = 5]====]},
+            {[====[            local now = os.clock()
+            local targets = {}
+            local myChar = Player.Character]====], [====[            local now = os.clock()
+            local targets = {}
+            local nearPriorityCandidates = {}
+            local myChar = Player.Character]====]},
+            {[====[                    elseif myRoot and candidate.Character then
+                        local theirRoot = candidate.Character:FindFirstChild("HumanoidRootPart")
+                        if theirRoot and
+                            (theirRoot.Position - myRoot.Position).Magnitude
+                                <= PROXIMITY_PRIORITY_RADIUS
+                            and now - (lastNearPriority[candidate] or -math.huge)
+                                >= PROXIMITY_REQUEUE_GAP then
+                            -- Near targets are served promptly, but at least
+                            -- one slot remains for other targets each batch.
+                            promoteFreezeTarget(candidate, now, false)
+                            lastNearPriority[candidate] = now
+                        end
+                    end]====], [====[                    elseif myRoot and candidate.Character then
+                        local theirRoot = candidate.Character:FindFirstChild("HumanoidRootPart")
+                        if theirRoot then
+                            local distance =
+                                (theirRoot.Position - myRoot.Position).Magnitude
+                            if distance <= PROXIMITY_PRIORITY_RADIUS
+                                and not queuedPriority[candidate]
+                                and now - (lastNearPriority[candidate] or -math.huge)
+                                    >= PROXIMITY_REQUEUE_GAP
+                                and now - (lastQueuedPriority[candidate] or -math.huge)
+                                    >= PRIORITY_REQUEUE_GAP then
+                                nearPriorityCandidates[#nearPriorityCandidates + 1] = {
+                                    player = candidate, distance = distance
+                                }
+                            end
+                        end
+                    end]====]},
+            {[====[            if #targets == 0 then
+                table.clear(priorityQueue)]====], [====[            -- V145: check/prioritize the five nearest eligible players.
+            -- All remaining players still receive fair round-robin service.
+            table.sort(nearPriorityCandidates, function(a, b)
+                return a.distance < b.distance
+            end)
+            for i = 1, math.min(FREEZE_PRIORITY_CANDIDATES_PER_HEARTBEAT,
+                    #nearPriorityCandidates) do
+                local candidate = nearPriorityCandidates[i].player
+                promoteFreezeTarget(candidate, now, false)
+                lastNearPriority[candidate] = now
+            end
+            if #targets == 0 then
+                table.clear(priorityQueue)]====]}
+        }
+        local valid=true
+        for index,pair in ipairs(pairs) do
+            local updated=editOnce(section,pair[1],pair[2])
+            if not updated then
+                valid=false
+                warn("[VOID HUB V145] Freeze source changed at "..index
+                    .."; leaving V144 intact")
+                break
+            end
+            section=updated
+        end
+        if valid then
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,b)
+            local ok,compiled=pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V145] Five near-priority candidates"
+                    .." per Heartbeat; four outgoing requests unchanged")
+            else
+                warn("[VOID HUB V145] Compile check failed; V144 retained: "
+                    ..tostring(compiled))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
