@@ -3596,6 +3596,71 @@ do
 end
 
 
+-- V114 TEST: V17/V192-STYLE TARGET-SPECIFIC GRAB/HIT HANDOFF
+-- V103's old one-second verified-grab priority vetoed EVERY CounterTP hit,
+-- including hits from other attackers. This test limits the veto to the
+-- independently verified carrier while that verified hold is still fresh.
+-- Same active remote-owner and local-player safety gates remain in force.
+-- No FireServer changes; no new remotes; no Forcefield/AntiGrab edits.
+do
+    local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,startMark,1,true)
+    local b=a and string.find(_body,endMark,a+#startMark, true)
+    if not (a and b) then
+        warn("[VOID HUB V114 TEST] CounterTP section unavailable; V113 unchanged")
+    else
+        local ct=string.sub(_body,a,b-1)
+        local old=[====[Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                                and Gui:GetAttribute("AntiGrabClassroomPending") == true
+                                and tonumber(Gui:GetAttribute(
+                                    "AntiGrabV103PriorityTargetUserId")) ~= nil
+                                and os.clock() < (tonumber(Gui:GetAttribute(
+                                    "AntiGrabV103PriorityUntil")) or 0)]====]
+        local new=[====[Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                                and Gui:GetAttribute("AntiGrabClassroomPending") == true
+                                -- V114: A verified grab of attacker A does
+                                -- not discard a separate hit from attacker B.
+                                and item.target ~= nil
+                                and tonumber(Gui:GetAttribute(
+                                    "AntiGrabV103PriorityTargetUserId")) == item.target.UserId
+                                -- V192-style: ignore a stale hold marker
+                                -- after the independently verified grab ends.
+                                and os.clock() < (tonumber(Gui:GetAttribute(
+                                    "AntiGrabVerifiedHoldUntil")) or 0)
+                                and os.clock() < (tonumber(Gui:GetAttribute(
+                                    "AntiGrabV103PriorityUntil")) or 0)]====]
+        local occurrences=0
+        local position=1
+        while true do
+            local i,j=string.find(ct,old,position,true)
+            if not i then break end
+            occurrences+=1
+            position=j+1
+        end
+        if occurrences~=2 then
+            warn("[VOID HUB V114 TEST] Expected 2 V103 priority gates; found "
+                ..tostring(occurrences).."; V113 unchanged")
+        else
+            local candidateCt=string.gsub(ct,
+                string.gsub(old,"([^%w])","%%%1"),
+                function() return new end)
+            -- string.gsub's replacement function handles the raw source.
+            local candidate=string.sub(_body,1,a-1)
+                ..candidateCt..string.sub(_body,b)
+            local ok,fn=pcall(loadstring,candidate)
+            if ok and type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V114 TEST] CounterTP priority is per VERIFIED grabber, not all hits")
+                print("[VOID HUB V114 TEST] V112 AntiGrab, V113 coordinates, V17 Forcefield and self-TP guards retained")
+            else
+                warn("[VOID HUB V114 TEST] Compile failed; V113 unchanged: "
+                    ..tostring(fn))
+            end
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
