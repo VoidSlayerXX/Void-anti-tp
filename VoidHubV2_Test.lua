@@ -1953,6 +1953,240 @@ if _written~=_expected or _node~=1 then
 end
 if #_buffer>0 then _result[#_result+1]=table.concat(_buffer) end
 local _source=table.concat(_result)
+
+-- V102 TEST branch: inject a verified defense patch into the fully decoded
+-- intermediate source, not into the Huffman data. This keeps V100 intact.
+local _v102Needle="local _compiled, _compileErr = loadstring(_body)"
+local _v102At=string.find(_source,_v102Needle,1,true)
+if not _v102At or string.find(_source,_v102Needle,_v102At+1,true) then
+    error("VOID HUB V102 intermediate anchor missing or ambiguous")
+end
+local _v102Patch=[==========[
+
+-- V102 TEST BRANCH: restore independently VERIFIED grab counter,
+-- and provide a bounded self-Classroom recovery watchdog.
+-- This cannot force the server to teleport a specific target.
+do
+    local agStart = "    -- Anti Grab V181:"
+    local agEnd = "-- DEFENSE: ANTI TP"
+    local a = string.find(_body, agStart, 1, true)
+    local b = a and string.find(_body, agEnd, a + #agStart, true)
+    local function once(src, old, new)
+        local x, y = string.find(src, old, 1, true)
+        if not x or string.find(src, old, y + 1, true) then return nil end
+        return string.sub(src, 1, x - 1) .. new .. string.sub(src, y + 1)
+    end
+    if a and b then
+        local ag = string.sub(_body, a, b - 1)
+        local replacements = {
+            {
+                [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- V98: Keep grab release; prevent second/untargeted Classroom request.
+        if Gui:GetAttribute("CounterTPEnabled") == true then return end]====],
+                [====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- V102: Allow an independently verified incoming grab even if CounterTP
+        -- is enabled; keep V49 carrier verification and shared owner guards.]====]
+            },
+            {
+                [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        -- Also protect already-queued incidents when CounterTP turns ON.
+        if Gui:GetAttribute("CounterTPEnabled") == true then return false end]====],
+                [====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        -- V102: Only a verified carrier and safe outbound carry may send.
+        -- The existing owner, hold-release and duplicate guards remain.]====]
+            },
+            {
+                [====[            -- V98: If CounterTP was enabled while this async handoff waited,
+            -- cancel AntiGrab's untargeted event (post-carry StopCarry still runs).
+            if Gui:GetAttribute("CounterTPEnabled") == true then return end
+            ev:FireServer()]====],
+                [====[            -- V102: Existing V42/V49 guards permit only a verified
+            -- target carry, no parallel CounterTP owner, and one event.
+            -- A targetless server remote is not guaranteed to hit that target.
+            ev:FireServer()]====]
+            }
+        }
+        local valid = true
+        for i, entry in ipairs(replacements) do
+            local edited = once(ag, entry[1], entry[2])
+            if not edited then
+                valid = false
+                warn("[VOID HUB V102] AntiGrab signature mismatch " .. i
+                    .. "; V100 safe behavior retained")
+                break
+            end
+            ag = edited
+        end
+        if valid then
+            local candidate = string.sub(_body, 1, a - 1)
+                .. ag .. string.sub(_body, b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB V102] Verified AntiGrab Classroom handoff "
+                    .. "restored with CounterTP ON; remote target not guaranteed")
+            else
+                warn("[VOID HUB V102] AntiGrab preflight failed; V100 retained: "
+                    .. tostring(compiled))
+            end
+        end
+    else
+        warn("[VOID HUB V102] AntiGrab unavailable; V100 retained")
+    end
+end
+
+-- V102: Extra safety watcher independent of the V36 per-CounterTP watcher.
+-- Only reacts to a recent outbound Classroom event sending OUR character
+-- into the known room. Keeps previous safe position across repeated hits;
+-- does not send any extra server teleport remote or pin normal movement.
+do
+    local marker = "\nfinishPersistentRestore(Main)"
+    local at = string.find(_body, marker, 1, true)
+    local watchdog = [========[
+-- V102: Self-Classroom recovery for server misrouting during outgoing counters.
+do
+    local rsV102 = game:GetService("RunService")
+    local roomV102 = Vector3.new(52, 4, 120)
+    local safeV102, safeCharV102 = nil, nil
+    local firstSeenV102, lastReturnV102 = nil, -math.huge
+    local attemptsV102, lastIncidentV102 = 0, -math.huge
+    local trippedV102 = false
+    local function linkedV102(root)
+        local ok, parts = pcall(function() return root:GetConnectedParts(true) end)
+        if not ok then return true end
+        for _, part in ipairs(parts) do
+            if part:IsA("BasePart") then
+                local model = part:FindFirstAncestorOfClass("Model")
+                local owner = model and Players:GetPlayerFromCharacter(model)
+                if owner and owner ~= Player then return true end
+            end
+        end
+        return false
+    end
+    bindGlobal(rsV102.Heartbeat, function()
+        if not Gui.Parent then return end
+        local char = Player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+        if not root or not humanoid or humanoid.Health <= 0 then return end
+        if safeCharV102 ~= char then
+            safeCharV102, safeV102 = char, nil
+            firstSeenV102, attemptsV102 = nil, 0
+            trippedV102 = false
+        end
+        local now = os.clock()
+        local pos = root.Position
+        local inRoom = (pos - roomV102).Magnitude < 28
+        local ctEvent = tonumber(Gui:GetAttribute("CounterTPRecentEventAt")) or -math.huge
+        local agEvent = tonumber(Gui:GetAttribute("AntiGrabRecentEventAt")) or -math.huge
+        local incident = math.max(ctEvent, agEvent)
+        local recent = incident > 0 and now - incident >= 0 and now - incident <= 7.0
+        if incident > lastIncidentV102 + 0.001 then
+            lastIncidentV102 = incident
+            attemptsV102, trippedV102 = 0, false
+        end
+        if not inRoom then
+            firstSeenV102 = nil
+            if not root.Anchored and not humanoid.PlatformStand and not humanoid.Sit
+                and Gui:GetAttribute("OutgoingCounterTPActive") ~= true
+                and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+                and Gui:GetAttribute("AntiGrabRecovering") ~= true
+                and not linkedV102(root)
+                and pos.Y > workspace.FallenPartsDestroyHeight + 20
+                and (pos - roomV102).Magnitude > 65 then
+                safeV102 = root.CFrame
+            end
+            return
+        end
+        if not recent or not safeV102 or attemptsV102 >= 8
+            or (safeV102.Position - roomV102).Magnitude < 65
+            or root.Anchored or DeathTPIsEscaping
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true
+            or linkedV102(root) then return end
+        firstSeenV102 = firstSeenV102 or now
+        if now - firstSeenV102 < 0.02
+            or now - lastReturnV102 < 0.12 then return end
+        if not trippedV102 then
+            trippedV102 = true
+            Gui:SetAttribute("CounterTPUnsafeEventBlocked", true)
+            warn("[VOID HUB V102] Self-Classroom misroute detected. "
+                .. "CounterTP outgoing remotes safety-blocked until reload.")
+        end
+        local ok = pcall(function()
+            char:PivotTo(safeV102)
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+        if ok then
+            attemptsV102 += 1
+            firstSeenV102 = nil
+            lastReturnV102 = now
+            AntiTPIntentionalTeleportUntil = math.max(
+                tonumber(AntiTPIntentionalTeleportUntil) or 0, now + 0.30)
+            print("[VOID HUB V102] Returned self from wrong Classroom: "
+                .. tostring(attemptsV102) .. "/8")
+        end
+    end)
+end
+]========]
+    if not at or string.find(_body, marker, at + 1, true) then
+        warn("[VOID HUB V102] Recovery insertion point missing; retained V100")
+    else
+        local candidate = string.sub(_body, 1, at - 1)
+            .. "\n" .. watchdog .. string.sub(_body, at)
+        local ok, compiled = pcall(loadstring, candidate)
+        if ok and type(compiled) == "function" then
+            _body = candidate
+            print("[VOID HUB V102] Bounded wrong-room recovery watchdog installed")
+        else
+            warn("[VOID HUB V102] Recovery preflight failed; retained V100: "
+                .. tostring(compiled))
+        end
+    end
+end
+
+-- V102: Respect a detected wrong-target trip before another outgoing hit.
+do
+    local a = string.find(_body,
+        "-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)", 1, true)
+    local b = a and string.find(_body,
+        "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT", a + 1, true)
+    if a and b then
+        local ct = string.sub(_body, a, b - 1)
+        local old = [====[    local function sendCounter(target, ownChar, revision)
+        -- Never issue another unaddressed server classroom event after
+        -- a confirmed self-teleport. The safety stop is session-long.
+        if counterUnsafeEventBlocked then]====]
+        local new = [====[    local function sendCounter(target, ownChar, revision)
+        -- V102: The independent watchdog can detect a late wrong-target snap
+        -- after the V36 observer expired or skipped a stale AntiGrab flag.
+        if Gui:GetAttribute("CounterTPUnsafeEventBlocked") == true then
+            counterUnsafeEventBlocked = true
+        end
+        -- Never issue another unaddressed server classroom event after
+        -- a confirmed self-teleport. The safety stop is session-long.
+        if counterUnsafeEventBlocked then]====]
+        local x, y = string.find(ct, old, 1, true)
+        if x and not string.find(ct, old, y + 1, true) then
+            ct = string.sub(ct, 1, x - 1) .. new .. string.sub(ct, y + 1)
+            local candidate = string.sub(_body, 1, a - 1) ..
+                ct .. string.sub(_body, b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB V102] CounterTP respects independent safety stop")
+            else
+                warn("[VOID HUB V102] CounterTP safety patch compile failed")
+            end
+        else
+            warn("[VOID HUB V102] CounterTP safety signature mismatch")
+        end
+    end
+end
+
+]==========]
+_source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then
     error("VOID HUB packed compilation failed: "..tostring(_err))
