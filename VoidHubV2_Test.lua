@@ -3104,6 +3104,123 @@ end
     end
 end
 
+
+-- V110: REARM AFTER DISTINCT VERIFIED GRABS, NOT DURING A SINGLE HOLD
+-- V108 remembers the carrier and the V2 classroom incident can stay
+-- locked after a successful server teleport. Rearm only after physical
+-- separation and release. Never issue an extra remote or self teleport.
+do
+    local beginTag = "    -- Anti Grab V181:"
+    local endTag = "-- DEFENSE: ANTI TP"
+    local a = string.find(_body, beginTag, 1, true)
+    local b = a and string.find(_body, endTag, a + #beginTag, true)
+    local function uniqueReplace(src, old, new)
+        local i, j = string.find(src, old, 1, true)
+        if not i or string.find(src, old, j+1, true) then return nil end
+        return string.sub(src, 1, i-1) .. new .. string.sub(src, j+1)
+    end
+    if not a or not b then
+        warn("[VOID HUB V110] AntiGrab module not found; V109 retained")
+    else
+        local ag = string.sub(_body, a, b-1)
+        local oldBridge = [====[    local v108QueuedCarrier, v108LastEvidenceAt = nil, -math.huge
+    local function v108VerifyCarrierSignal()]====]
+        local newBridge = [====[    local v108QueuedCarrier, v108LastEvidenceAt = nil, -math.huge
+    -- V110: The V108 bridge's memory is one continuous grab, not a
+    -- permanent same-attacker lockout. Rearm ONLY after the previously
+    -- identified carrier is physically separate and the local avatar
+    -- is released. The worker/remote safety gates are unchanged.
+    local v110SeparatedSince = nil
+    bindGlobal(RunService.Heartbeat, function()
+        if not alive or not enabled
+            or Gui:GetAttribute("ClassicAntiGrabEnabled") ~= true then
+            v110SeparatedSince = nil
+            v108QueuedCarrier = nil
+            return
+        end
+        if not v108QueuedCarrier then
+            v110SeparatedSince = nil
+            return
+        end
+        local char, hum, root = getParts()
+        local previous = Players:GetPlayerByUserId(v108QueuedCarrier)
+        local otherRoot = previous and previous.Character
+            and previous.Character:FindFirstChild("HumanoidRootPart")
+        if not char or not root or not hum or not otherRoot
+            or char ~= currentCharacter then
+            v110SeparatedSince = nil
+            return
+        end
+        local isSeparate = (root.Position - otherRoot.Position).Magnitude >= 18
+            and linkedIncomingCarrier(root) ~= previous
+            and not hum.PlatformStand and not hum.Sit
+            and not root.Anchored
+            and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+            and Gui:GetAttribute("OutgoingCounterTPActive") ~= true
+            and SharedTeleportOwner == nil
+        if isSeparate then
+            local now = os.clock()
+            v110SeparatedSince = v110SeparatedSince or now
+            if now - v110SeparatedSince >= 0.35 then
+                local resetId = v108QueuedCarrier
+                v108QueuedCarrier = nil
+                v108LastEvidenceAt = -math.huge
+                v110SeparatedSince = nil
+                print("[VOID HUB V110 REARM] Previous carrier "
+                    .. tostring(resetId)
+                    .. " separated; a NEW verified grab can queue.")
+            end
+        else
+            v110SeparatedSince = nil
+        end
+    end)
+    local function v108VerifyCarrierSignal()]====]
+        local oldIncident = [====[        -- Rearm counter only after the player is stably released.
+        -- A late echo from the same continuous grab cannot send a second TP.
+        if classroomIncidentActive then]====]
+        local newIncident = [====[        -- V110: If the previously queued carrier is observed in the
+        -- Classroom and no longer physically linked to us, that grab
+        -- has ended. Rearm after release, not on a repeated carry echo.
+        if classroomIncidentActive and classroomLastQueuedPlayer then
+            local priorChar = classroomLastQueuedPlayer.Character
+            local priorRoot = priorChar
+                and priorChar:FindFirstChild("HumanoidRootPart")
+            local farEnough = priorRoot and
+                (priorRoot.Position - CLASSROOM_TARGET_POS).Magnitude < 28
+            if farEnough and linkedIncomingCarrier(r)
+                    ~= classroomLastQueuedPlayer
+                and not h.PlatformStand and not h.Sit
+                and not r.Anchored
+                and now - lastIncomingCarryAt >= 0.20 then
+                classroomIncidentActive = false
+                classroomIncidentFreeSince = nil
+                print("[VOID HUB V110 REARM] Previous target arrived "
+                    .. "in Classroom, and victim released: new grab armed.")
+            end
+        end
+        -- Existing stable-release logic also rearms when the target is
+        -- not observed in the room, without bypassing held-state checks.
+        if classroomIncidentActive then]====]
+        local c1 = uniqueReplace(ag,oldBridge,newBridge)
+        local c2 = c1 and uniqueReplace(c1,oldIncident,newIncident)
+        if not c2 then
+            warn("[VOID HUB V110] Rearm marker mismatch; V109 preserved")
+        else
+            local candidate = string.sub(_body,1,a-1)
+                .. c2 .. string.sub(_body,b)
+            local ok,compiled = pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V110] Distinct-grab rearm installed; "
+                    .. "CounterTP and shared remote guards unchanged.")
+            else
+                warn("[VOID HUB V110] Compile preflight failed; V109 preserved: "
+                    .. tostring(compiled))
+            end
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
