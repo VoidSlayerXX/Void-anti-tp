@@ -3104,6 +3104,279 @@ end
     end
 end
 
+
+-- V111 ANTIGRAB TRACKER: runtime event trace for repeated grabs with both ON.
+-- This release is TRACKING ONLY. It does not fire remotes, teleport players,
+-- or modify the decision/priority/queue/cooldown logic.
+do
+    local marker = "\nfinishPersistentRestore(Main)"
+    local at = string.find(_body, marker, 1, true)
+    if not at or string.find(_body, marker, at+1, true) then
+        warn("[VOID HUB V111] Main insertion point unavailable; V109 retained")
+    else
+        local tracker = [========[
+-- V111: track grab incidents from replicated evidence + existing GUI flags.
+do
+    local rs111 = game:GetService("RunService")
+    local ps111 = game:GetService("Players")
+    local me111 = ps111.LocalPlayer
+    local room111 = Vector3.new(52, 4, 120)
+    local step111 = 0
+    local nextId111 = 0
+    local incident111 = nil
+    local lastNear111 = -math.huge
+    local lastEnabled111 = false
+    local function both111()
+        return Gui.Parent ~= nil
+            and Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and Gui:GetAttribute("CounterTPEnabled") == true
+    end
+    local function flag111(name)
+        return Gui:GetAttribute(name)
+    end
+    local function emit111(phase, detail)
+        print(("[VOID HUB GRAB TRACKER] #%d %s | %s")
+            :format(incident111 and incident111.number or nextId111,
+                phase, detail or "-"))
+    end
+    local function get111(id)
+        local p = id and ps111:GetPlayerByUserId(id)
+        local r = p and p.Character
+            and p.Character:FindFirstChild("HumanoidRootPart")
+        return p,r
+    end
+    bindGlobal(rs111.Heartbeat, function(dt)
+        if not both111() then
+            if lastEnabled111 then
+                print("[VOID HUB GRAB TRACKER] PAUSED: both defenses not ON")
+            end
+            lastEnabled111=false
+            incident111=nil
+            step111=0
+            return
+        end
+        if not lastEnabled111 then
+            lastEnabled111=true
+            print("[VOID HUB GRAB TRACKER] READY: AntiGrab + CounterTP ON. "
+                .. "Awaiting a distinct incoming grab.")
+        end
+        step111 += math.min(tonumber(dt) or 0, 0.12)
+        if step111 < 0.12 then return end
+        step111=0
+        local now=os.clock()
+        local id=tonumber(flag111("AntiGrabVerifiedCarrierUserId"))
+        local expiry=tonumber(flag111("AntiGrabVerifiedHoldUntil")) or 0
+        local fresh=(id~=nil and expiry>now)
+        local pending=flag111("AntiGrabClassroomPending")==true
+        local outgoing=flag111("OutgoingCounterTPActive")==true
+        local ctPending=flag111("CounterTPHitPending")==true
+        local agEvent=tonumber(flag111("AntiGrabRecentEventAt")) or 0
+        local agTarget=tonumber(flag111("AntiGrabRecentEventTargetUserId"))
+        local myChar=me111 and me111.Character
+        local myRoot=myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local myInRoom=myRoot
+            and (myRoot.Position-room111).Magnitude < 28 or false
+        -- A new verified carrier identity starts an incident only once.
+        -- A repeated grab by that same carrier starts after a verified
+        -- release/separation, not during continuously refreshed evidence.
+        if fresh and (not incident111 or incident111.closed)
+            and not outgoing and SharedTeleportOwner ~= "CounterTP" then
+            nextId111+=1
+            local p=get111(id)
+            incident111={
+                number=nextId111, userId=id, started=now,
+                verified=true, pending=false, requested=false,
+                arrival=false, ctBusy=false, closed=false,
+                lastSummary=now, releaseSince=nil
+            }
+            emit111("VERIFIED",
+                "carrier=" .. (p and p.Name or tostring(id))
+                .. " ctPending=" .. tostring(ctPending)
+                .. " owner=" .. tostring(SharedTeleportOwner))
+        end
+        local incident=incident111
+        if incident and not incident.closed then
+            local player, theirRoot=get111(incident.userId)
+            local theirDistance=theirRoot and
+                (theirRoot.Position-room111).Magnitude or -1
+            local separation=(theirRoot and myRoot) and
+                (theirRoot.Position-myRoot.Position).Magnitude or -1
+            local sameFresh=fresh and id==incident.userId
+            if pending and not incident.pending then
+                incident.pending=true
+                emit111("QUEUED",
+                    "AntiGrabClassroomPending=true target="
+                    .. (player and player.Name or tostring(incident.userId)))
+            end
+            if ctPending and not incident.ctBusy then
+                incident.ctBusy=true
+                emit111("COUNTER_TP_PENDING",
+                    "hit queue active during this grab; owner="
+                    .. tostring(SharedTeleportOwner))
+            end
+            if agEvent>0 and agEvent>=incident.started-0.10
+                and agTarget==incident.userId
+                and not incident.requested then
+                incident.requested=true
+                emit111("REQUEST_SENT",
+                    "AntiGrab recently invoked classroom request; "
+                    .. "server arrival not yet confirmed")
+            end
+            if theirDistance>=0 and theirDistance<28
+                and not incident.arrival then
+                incident.arrival=true
+                emit111("TARGET_IN_CLASSROOM",
+                    "targetRoomDistance="
+                    .. string.format("%.1f",theirDistance)
+                    .. " selfInRoom=" .. tostring(myInRoom))
+            end
+            if myInRoom and not incident.warnedSelf then
+                incident.warnedSelf=true
+                warn("[VOID HUB GRAB TRACKER] #" .. incident.number
+                    .. " SELF_IN_CLASSROOM: stop this test; "
+                    .. "an outgoing remote may have targeted you")
+            end
+            local released=not sameFresh
+                and not pending and not outgoing
+                and SharedTeleportOwner==nil
+                and separation>=0 and separation>12
+            if released then
+                incident.releaseSince=incident.releaseSince or now
+                if now-incident.releaseSince>=0.30 then
+                    emit111("REARM_READY",
+                        "previous grab separated; next verified grab "
+                        .. "will be counted independently")
+                    incident.closed=true
+                end
+            else
+                incident.releaseSince=nil
+            end
+            if now-incident.lastSummary>=1.5 then
+                incident.lastSummary=now
+                emit111("STATUS",
+                    "verified="..tostring(sameFresh)
+                    .. " pending="..tostring(pending)
+                    .. " request="..tostring(incident.requested)
+                    .. " arrived="..tostring(incident.arrival)
+                    .. " ctPending="..tostring(ctPending)
+                    .. " owner="..tostring(SharedTeleportOwner)
+                    .. " separation="..string.format("%.1f",separation))
+            end
+        elseif not fresh and not pending and not outgoing
+            and now-lastNear111>=4 then
+            local closeCount,nearName=0,nil
+            if myRoot then
+                for _,p in ipairs(ps111:GetPlayers()) do
+                    if p~=me111 then
+                        local c=p.Character
+                        local r=c and c:FindFirstChild("HumanoidRootPart")
+                        if r and (r.Position-myRoot.Position).Magnitude<=4 then
+                            closeCount+=1
+                            nearName=p.Name
+                            if closeCount>1 then break end
+                        end
+                    end
+                end
+            end
+            if closeCount==1 then
+                lastNear111=now
+                emit111("NEAR_NO_GRAB_PROOF",
+                    "near="..tostring(nearName)
+                    .. " but no fresh verified carry signal; "
+                    .. "proximity alone cannot trigger a teleport")
+            end
+        end
+    end)
+    print("[VOID HUB V111] AntiGrab Grab Tracker ACTIVE "
+        .. "(F9: [VOID HUB GRAB TRACKER]; no teleport logic changed)")
+end
+]========]
+        local candidate=string.sub(_body,1,at-1)
+            .. "\n" .. tracker .. string.sub(_body,at)
+        local ok, compiled=pcall(loadstring,candidate)
+        if ok and type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V111] Grab state observer compiled")
+        else
+            warn("[VOID HUB V111] Tracker preflight failed; V109 retained: "
+                .. tostring(compiled))
+        end
+    end
+end
+
+-- V111 optional read-only probes at the exact AntiGrab queue/handoff
+-- boundaries. The tracker above stays active if any probe signature differs.
+do
+    local a=string.find(_body,"    -- Anti Grab V181:",1,true)
+    local b=a and string.find(_body,"-- DEFENSE: ANTI TP",a+1,true)
+    local function once(s,old,new)
+        local i,j=string.find(s,old,1,true)
+        if not i or string.find(s,old,j+1,true) then return nil end
+        return string.sub(s,1,i-1)..new..string.sub(s,j+1)
+    end
+    if not a or not b then
+        warn("[VOID HUB V111] Internal queue probes unavailable; observer only")
+    else
+        local ag=string.sub(_body,a,b-1)
+        local queueOld=[====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+]====]
+        local queueNew=[====[    local v111LastQueueCallAt=-math.huge
+    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- Diagnostic only: this runs BEFORE any V102/V103 guard returns.
+        local v111Now=os.clock()
+        if Gui:GetAttribute("ClassicAntiGrabEnabled")==true
+            and Gui:GetAttribute("CounterTPEnabled")==true
+            and v111Now-v111LastQueueCallAt>0.25 then
+            v111LastQueueCallAt=v111Now
+            print("[VOID HUB GRAB TRACKER] QUEUE_CALLED"
+                .. " source="..tostring(incidentSource)
+                .. " verifiedId="..tostring(
+                    Gui:GetAttribute("AntiGrabVerifiedCarrierUserId"))
+                .. " ctOutgoing="..tostring(
+                    Gui:GetAttribute("OutgoingCounterTPActive"))
+                .. " owner="..tostring(SharedTeleportOwner))
+        end
+]====]
+        local handoffOld=[====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+]====]
+        local handoffNew=[====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        if Gui:GetAttribute("CounterTPEnabled")==true then
+            print("[VOID HUB GRAB TRACKER] HANDOFF_CALLED target="
+                ..(target and target.Name or "nil")
+                .." owner="..tostring(SharedTeleportOwner))
+        end
+]====]
+        local finishOld=[====[        return ok and didEvent
+    end]====]
+        local finishNew=[====[        if Gui:GetAttribute("CounterTPEnabled")==true then
+            print("[VOID HUB GRAB TRACKER] HANDOFF_FINISHED target="
+                .. (target and target.Name or "nil")
+                .. " sendAttempted="..tostring(didEvent)
+                .. " runtimeOK="..tostring(ok))
+        end
+        return ok and didEvent
+    end]====]
+        local nextAg=once(ag,queueOld,queueNew)
+        if nextAg then nextAg=once(nextAg,handoffOld,handoffNew) end
+        if nextAg then nextAg=once(nextAg,finishOld,finishNew) end
+        if not nextAg then
+            warn("[VOID HUB V111] Internal probe signature mismatch; "
+                .. "standalone tracker remains active")
+        else
+            local candidate=string.sub(_body,1,a-1)
+                ..nextAg..string.sub(_body,b)
+            local ok,fn=pcall(loadstring,candidate)
+            if ok and type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V111] AntiGrab queue/handoff probes installed")
+            else
+                warn("[VOID HUB V111] Internal probes failed preflight; "
+                    .. "standalone tracker retained: "..tostring(fn))
+            end
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
