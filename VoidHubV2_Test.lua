@@ -2993,6 +2993,107 @@ do
     end
 end
 
+
+-- V109: PRECISE READ-ONLY ANTI-GRAB HANDOFF TRACE
+-- Never removes outgoing ownership, never adds FireServer calls,
+-- and never assumes a send means successful Classroom arrival.
+do
+    local a = string.find(_body, "    -- Anti Grab V181:", 1, true)
+    local b = a and string.find(_body, "-- DEFENSE: ANTI TP", a + 1, true)
+    local function once(s, old, new)
+        local i, j = string.find(s, old, 1, true)
+        if not i or string.find(s, old, j+1, true) then return nil end
+        return string.sub(s, 1, i-1) .. new .. string.sub(s, j+1)
+    end
+    if not a or not b then
+        warn("[VOID HUB V109] AntiGrab boundaries unavailable; V108 kept")
+    else
+        local ag = string.sub(_body, a, b-1)
+        local marker1 = [====[                if confirmedLink and not alreadyCountered
+                    and SharedTeleportOwner == "AntiGrabCounter"]====]
+        local logged1 = [====[                -- V109: Why did the V42/V49 handoff skip the request?
+                print("[VOID HUB V109 GATE] target=" .. target.Name
+                    .. " confirmedLink=" .. tostring(confirmedLink)
+                    .. " alreadyCountered=" .. tostring(alreadyCountered)
+                    .. " owner=" .. tostring(SharedTeleportOwner)
+                    .. " ctOutgoing=" .. tostring(
+                        Gui:GetAttribute("OutgoingCounterTPActive"))
+                    .. " selfNearRoom=" .. tostring(
+                        (root.Position - CLASSROOM_TARGET_POS).Magnitude < 35)
+                    .. " charValid=" .. tostring(Player.Character == ownCharacter)
+                    .. " verifiedId=" .. tostring(
+                        Gui:GetAttribute("AntiGrabVerifiedCarrierUserId"))
+                    .. " verifiedRemaining=" .. string.format("%.2f",
+                        (tonumber(Gui:GetAttribute(
+                            "AntiGrabVerifiedHoldUntil")) or 0)-os.clock()))
+                if confirmedLink and not alreadyCountered
+                    and SharedTeleportOwner == "AntiGrabCounter"]====]
+        local marker2 = [====[                if verifiedOutbound and outboundLink()
+                    and not hum.PlatformStand and not hum.Sit
+                    and not root.Anchored then
+                    ev:FireServer()
+                    didEvent = true
+                else
+                    warn("[VOID HUB AntiGrab V49] Unsafe or unverified "
+                        .. "outbound carry; Classroom event skipped")
+                end]====]
+        local logged2 = [====[                local linkStillOutbound = outboundLink()
+                local canSend = verifiedOutbound and linkStillOutbound
+                    and not hum.PlatformStand and not hum.Sit
+                    and not root.Anchored
+                print("[VOID HUB V109 OUTBOUND] target=" .. target.Name
+                    .. " verifiedOutbound=" .. tostring(verifiedOutbound)
+                    .. " outboundNow=" .. tostring(linkStillOutbound)
+                    .. " platform=" .. tostring(hum.PlatformStand)
+                    .. " sit=" .. tostring(hum.Sit)
+                    .. " anchored=" .. tostring(root.Anchored)
+                    .. " canSend=" .. tostring(canSend))
+                if canSend then
+                    -- An event send is NOT server confirmation.
+                    ev:FireServer()
+                    didEvent = true
+                    print("[VOID HUB V109 SENT] EventTeleportEvent called for "
+                        .. target.Name .. " (server decides target)")
+                    local watchedCharacter = ownCharacter
+                    task.delay(0.30, function()
+                        if Player.Character ~= watchedCharacter then return end
+                        local theirChar = target.Character
+                        local theirRoot = theirChar
+                            and theirChar:FindFirstChild("HumanoidRootPart")
+                        local mine = watchedCharacter
+                            and watchedCharacter:FindFirstChild("HumanoidRootPart")
+                        local targetInRoom = theirRoot ~= nil
+                            and (theirRoot.Position - CLASSROOM_TARGET_POS).Magnitude < 28
+                        local selfInRoom = mine ~= nil
+                            and (mine.Position - CLASSROOM_TARGET_POS).Magnitude < 28
+                        print("[VOID HUB V109 RESULT] target=" .. target.Name
+                            .. " targetInRoom=" .. tostring(targetInRoom)
+                            .. " selfInRoom=" .. tostring(selfInRoom))
+                    end)
+                else
+                    warn("[VOID HUB AntiGrab V49] Unsafe or unverified "
+                        .. "outbound carry; Classroom event skipped")
+                end]====]
+        local nextAg = once(ag, marker1, logged1)
+        if nextAg then nextAg = once(nextAg, marker2, logged2) end
+        if not nextAg then
+            warn("[VOID HUB V109] Handoff signatures differed; keeping V108")
+        else
+            local candidate = string.sub(_body, 1, a-1)
+                .. nextAg .. string.sub(_body,b)
+            local ok, compiled = pcall(loadstring, candidate)
+            if ok and type(compiled) == "function" then
+                _body = candidate
+                print("[VOID HUB V109] Trace enabled for AntiGrab V42/V49 "
+                    .. "handoff gates and real target arrival. No extra remotes.")
+            else
+                warn("[VOID HUB V109] Compile failed; V108 retained: "
+                    .. tostring(compiled))
+            end
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
