@@ -3252,6 +3252,128 @@ do
     end
 end
 
+
+-- V135 FAST TRACKER: lower latency only for evidence already detected.
+-- V134 simultaneous defense, hit attribution safety and teleport routing
+-- remain unchanged. No new remotes, movement pinning or speculative targets.
+do
+    local agStart="    -- Anti Grab V181:"
+    local agEnd="-- DEFENSE: ANTI TP"
+    local ctStart="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local ctEnd="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,agStart,1,true)
+    local b=a and string.find(_body,agEnd,a+#agStart,true)
+    local c=string.find(_body,ctStart,1,true)
+    local d=c and string.find(_body,ctEnd,c+#ctStart,true)
+    if not (a and b and c and d and a<b and b<c and c<d) then
+        warn("[VOID HUB V135] Tracker boundaries not found; V134 retained")
+    else
+        local ag=string.sub(_body,a,b-1)
+        local ct=string.sub(_body,c,d-1)
+        local function replaceOnce(text,old,new)
+            local i,j=string.find(text,old,1,true)
+            if not i or string.find(text,old,j+1,true) then return nil end
+            return string.sub(text,1,i-1)..new..string.sub(text,j+1)
+        end
+        -- An incoming CarryStarted often replicates a frame before
+        -- PlatformStand / the physical joint. Sample earlier AND retain
+        -- a bounded later check for lagged servers. Dedupe remains active.
+        local grabEdits={
+            {
+                [====[for _, delaySeconds in ipairs({0, 0.016, 0.04, 0.08, 0.15}) do]====],
+                [====[for _, delaySeconds in ipairs({0, 0.012, 0.025, 0.05, 0.085, 0.145, 0.23, 0.34}) do]====]
+            },
+            {
+                [====[                elseif isOwnCounterTPWindow() then
+                    -- Never overlap Counter TP's own CarryRequest/teleport
+                    -- echo or cancel its target before StopCarry completes.
+                    task.wait(0.03)]====],
+                [====[                elseif isOwnCounterTPWindow() then
+                    -- Never overlap Counter TP's outgoing teleport.
+                    -- Recheck at the next scheduler frame if possible.
+                    task.wait(0.015)]====]
+            },
+            {
+                [====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then
+                    -- Yield only the classroom REMOTE queue while CounterTP
+                    -- is servicing a hit. Anti-Grab's local self-release
+                    -- remains active for genuine incoming grabs.
+                    task.wait(0.03)]====],
+                [====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then
+                    -- Counter TP hit first; keep local grab release active.
+                    -- Only defer Anti-Grab's remote until ownership clears.
+                    task.wait(0.015)]====]
+            },
+        }
+        -- Retry missing attacker evidence sooner, while never choosing
+        -- a random person from a crowd. Existing dedup/queue limits stay.
+        local hitEdits={
+            {
+                [====[for _, delaySeconds in ipairs({0.07, 0.19, 0.33}) do]====],
+                [====[for _, delaySeconds in ipairs({0.025, 0.085, 0.17, 0.31}) do]====]
+            },
+            {
+                [====[                        task.wait(0.025)
+                    end
+                    if alive and enabled and not counterSafetyPaused()]====],
+                [====[                        task.wait(0.012)
+                    end
+                    if alive and enabled and not counterSafetyPaused()]====]
+            },
+            {
+                [====[            local root = character:FindFirstChild("HumanoidRootPart")
+            if not root then return end
+            local target, reason
+            if explicitAttacker and nearby(explicitAttacker, root) then]====],
+                [====[            local root = character:FindFirstChild("HumanoidRootPart")
+            if not root then return end
+            -- Refresh nearby animation listeners/attacker evidence on
+            -- the same real impact, not just the periodic Heartbeat.
+            sample()
+            local target, reason
+            if explicitAttacker and nearby(explicitAttacker, root) then]====]
+            }
+        }
+        local valid=true
+        for _,pair in ipairs(grabEdits) do
+            local updated=replaceOnce(ag,pair[1],pair[2])
+            if not updated then
+                valid=false
+                warn("[VOID HUB V135] Grab tracker signature changed; V134 retained")
+                break
+            end
+            ag=updated
+        end
+        if valid then
+            for _,pair in ipairs(hitEdits) do
+                local updated=replaceOnce(ct,pair[1],pair[2])
+                if not updated then
+                    valid=false
+                    warn("[VOID HUB V135] Hit tracker signature changed; V134 retained")
+                    break
+                end
+                ct=updated
+            end
+        end
+        if valid then
+            -- Replace Counter later in source BEFORE replacing Anti-Grab.
+            local candidate=string.sub(_body,1,c-1)..ct
+                ..string.sub(_body,d)
+            candidate=string.sub(candidate,1,a-1)..ag
+                ..string.sub(candidate,b)
+            local ok,compiled=pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V135] FAST tracker ready: quicker"
+                    .." hit evidence and incoming grab checks (V134 both ON)")
+            else
+                warn("[VOID HUB V135] Compile preflight failed; V134 retained: "
+                    ..tostring(compiled))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
