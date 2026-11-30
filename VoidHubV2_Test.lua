@@ -3374,6 +3374,115 @@ do
     end
 end
 
+
+-- V140 NEXT ATTACKER FAST PATH: observe a different attacker even while
+-- Counter TP's first carry is active. Per-player debounce and distinct
+-- target priority in the existing serialized queue; no teleport changes.
+do
+    local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,startMark,1,true)
+    local b=a and string.find(_body,endMark,a+#startMark,true)
+    if not a or not b then
+        warn("[VOID HUB V140] Counter module not found; original kept")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function editOnce(source,oldText,newText)
+            local i,j=string.find(source,oldText,1,true)
+            if not i or string.find(source,oldText,j+1,true) then return nil end
+            return string.sub(source,1,i-1)..newText..string.sub(source,j+1)
+        end
+        local edits={
+            {[====[    local nearTimes = {}]====], [====[    local nearTimes = {}
+    -- V140: Per-attacker animation debounce. No global block for a new player.
+    local lastExplicitAttackByUserId = {}]====]},
+            {[====[        table.clear(nearTimes)
+    end
+    local function attach(character, revision)]====], [====[        table.clear(nearTimes)
+        table.clear(lastExplicitAttackByUserId)
+    end
+    local function attach(character, revision)]====]},
+            {[====[                if not alive or not enabled or revision ~= generation
+                    or Player.Character ~= character or other.Character ~= c
+                    or isOwnCounterTPWindow() then return end]====], [====[                -- V140: Another player's genuine attack animation must
+                -- remain observable while Counter TP is finishing the first.
+                if not alive or not enabled or revision ~= generation
+                    or Player.Character ~= character or other.Character ~= c then return end]====]},
+            {[====[            if not actualDamage and isOwnCounterTPWindow() then return end]====], [====[            -- Own carry echoes still cannot fake damage/knockdown, but
+            -- another player's explicit combat animation is independent.
+            if not actualDamage and not explicitAttacker
+                and isOwnCounterTPWindow() then return end]====]},
+            {[====[                else
+                    -- State/animation signals for a single impact coalesce.
+                    if now - lastDamageAt <= 0.18
+                        or now - lastStateHitAt <= 0.20 then return end
+                    hitsDetected += 1
+                    lastStateHitAt = now
+                end]====], [====[                elseif explicitAttacker then
+                    -- V140: do not merge two different players' attacks.
+                    -- Debounce only repeated animations from the SAME player.
+                    local uid = explicitAttacker.UserId
+                    if now - (lastExplicitAttackByUserId[uid] or -math.huge)
+                        <= 0.09 then return end
+                    lastExplicitAttackByUserId[uid] = now
+                    hitsDetected += 1
+                else
+                    -- Unattributed state/impact echoes still coalesce safely.
+                    if now - lastDamageAt <= 0.18
+                        or now - lastStateHitAt <= 0.20 then return end
+                    hitsDetected += 1
+                    lastStateHitAt = now
+                end]====]},
+            {[====[            if #hitQueue >= MAX_HIT_QUEUE then
+                render("Counter TP queue full; refusing excessive overlapping requests.")
+                return
+            end
+            table.insert(hitQueue, {target = target, at = now, signal = signal})]====], [====[            -- V140: One pending entry per attacker prevents one player
+            -- from burying a NEW attacker behind duplicate animations.
+            -- A fresh explicit attack is placed first; an active dispatch
+            -- is never interrupted and SharedTeleportOwner is respected.
+            for i = #hitQueue, 1, -1 do
+                if hitQueue[i].target == target then
+                    table.remove(hitQueue, i)
+                end
+            end
+            if #hitQueue >= MAX_HIT_QUEUE then
+                render("Counter TP queue full; refusing excessive overlapping requests.")
+                return
+            end
+            local entry = {target = target, at = now, signal = signal}
+            if explicitAttacker then
+                table.insert(hitQueue, 1, entry)
+            else
+                table.insert(hitQueue, entry)
+            end]====]}
+        }
+        local valid=true
+        for i,pair in ipairs(edits) do
+            local changed=editOnce(section,pair[1],pair[2])
+            if not changed then
+                valid=false
+                warn("[VOID HUB V140] Expected counter anchor missing at "..i
+                    .."; previous build retained")
+                break
+            end
+            section=changed
+        end
+        if valid then
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local ok,compiled=pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V140] Next attacker prioritized; independent "
+                    .."animation debounce. Insta 1/400/0 unchanged")
+            else
+                warn("[VOID HUB V140] Compile failed; previous code kept: "
+                    ..tostring(compiled))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
