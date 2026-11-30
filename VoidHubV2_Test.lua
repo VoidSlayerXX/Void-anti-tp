@@ -2371,7 +2371,8 @@ do
                 if cleaned == lastText and now - lastTime < 0.8 then return end
                 lastText, lastTime = cleaned, now
 
-                if running or sendingAll or gymbanRunning then
+                if running or sendingAll or gymbanRunning
+                    or Gui:GetAttribute("V128ChatQueueActive")==true then
                     status.Text = "LOCKER: Stop Bring ALL / Gymban or previous Locker first."
                     return
                 end
@@ -2425,16 +2426,191 @@ do
                 end)
             end
 
-            -- Legacy chat and modern TextChatService, with short echo dedupe.
-            bindGlobal(Player.Chatted, onLockerMessage)
+            -- V128: single chat dispatcher built beside the working Locker
+            -- handler; use existing server request functions and safe returns.
+            local jailPoint=Vector3.new(
+                -9.670867919921875,4.304945468902588,49.68714141845703)
+            local chatQueueRunning=false
+            local lastExtraText,lastExtraAt="",-math.huge
+
+            local function resolveChatTargets(name,all)
+                local targets={}
+                if all then
+                    for _,other in ipairs(Players:GetPlayers()) do
+                        if other~=Player and other.Parent==Players
+                            and not isBringProtected(other) then
+                            targets[#targets+1]=other
+                        end
+                    end
+                    table.sort(targets,function(x,y)
+                        return x.UserId<y.UserId
+                    end)
+                    return targets
+                end
+                local target,reason=resolveBringTarget(name)
+                if not target then return targets,reason end
+                if isBringProtected(target) then
+                    return targets,"Player is whitelisted."
+                end
+                targets[1]=target
+                return targets
+            end
+
+            local function observedNear(target,location)
+                if not location then return false end
+                local char=target and target.Character
+                local root=char and char:FindFirstChild("HumanoidRootPart")
+                return root and (root.Position-location).Magnitude<=15
+            end
+
+            local function restoreAfterVoid(saved,own)
+                if not saved or Player.Character~=own then return end
+                local root=own:FindFirstChild("HumanoidRootPart")
+                local hum=own:FindFirstChildOfClass("Humanoid")
+                if root and hum and hum.Health>0 and not root.Anchored
+                    and not hum.Sit and not hum.PlatformStand
+                    and (root.Position-saved.Position).Magnitude>12 then
+                    pcall(function()
+                        root.CFrame=CFrame.new(saved.Position)*root.CFrame.Rotation
+                        root.AssemblyLinearVelocity=Vector3.zero
+                        root.AssemblyAngularVelocity=Vector3.zero
+                    end)
+                end
+                -- Existing bounded Heartbeat return watcher handles delayed
+                -- Classroom/void snaps. Never pin the character indefinitely.
+                startBringReturnHold(saved,own,2.0,true)
+            end
+
+            local function onOtherChatCommand(message)
+                if type(message)~="string" or shuttingDown or not Gui.Parent then
+                    return
+                end
+                local cleaned=string.lower(message:match("^%s*(.-)%s*$"))
+                local cmd,raw=cleaned:match("^%.([%a]+)%s+(.+)$")
+                if cmd~="bring" and cmd~="jail" and cmd~="void" then
+                    return
+                end
+                local name=raw:match("^%s*(.-)%s*$"):gsub("^@","")
+                if name=="" or #name>64 then return end
+                local now=os.clock()
+                if cleaned==lastExtraText and now-lastExtraAt<0.8 then
+                    return
+                end
+                lastExtraText,lastExtraAt=cleaned,now
+                if chatQueueRunning or running or sendingAll or gymbanRunning
+                    or bringBusy or SharedTeleportOwner~=nil
+                    or Gui:GetAttribute("BringAllQueueActive")==true then
+                    status.Text=string.upper(cmd)..": Another teleport is running."
+                    return
+                end
+                local own=Player.Character
+                local ownRoot=own and own:FindFirstChild("HumanoidRootPart")
+                if not ownRoot then
+                    status.Text=string.upper(cmd)..": Your character is not ready."
+                    return
+                end
+                local saved=ownRoot.CFrame
+                local all=(name=="all")
+                local targets,reason=resolveChatTargets(name,all)
+                if #targets==0 then
+                    status.Text=string.upper(cmd)..": "..tostring(
+                        reason or "No eligible players (whitelist excluded).")
+                    return
+                end
+
+                chatQueueRunning=true
+                Gui:SetAttribute("V128ChatQueueActive",true)
+                task.spawn(function()
+                    local worked,err=pcall(function()
+                        local sent,failed=0,0
+                        local tries=(all and cmd~="void") and 2 or 1
+                        local location=(cmd=="jail" and jailPoint)
+                            or (cmd=="bring" and saved.Position) or nil
+                        status.Text=string.upper(cmd)..": Processing "..#targets
+                            .." player(s)..."
+                        for pass=1,tries do
+                            if shuttingDown or not Gui.Parent
+                                or Player.Character~=own then break end
+                            -- Refresh the roster on ALL second pass.
+                            if pass>1 and all then
+                                targets=resolveChatTargets(name,true)
+                            end
+                            for _,other in ipairs(targets) do
+                                if shuttingDown or not Gui.Parent
+                                    or Player.Character~=own then break end
+                                if other~=Player and other.Parent==Players
+                                    and not isBringProtected(other)
+                                    and not observedNear(other,location) then
+                                    local deadline=os.clock()+3.5
+                                    while Gui.Parent and not shuttingDown
+                                        and (bringBusy or SharedTeleportOwner~=nil
+                                            or os.clock()<SharedTeleportCooldownUntil
+                                            or isManualGrabWindow()
+                                            or DeathTPIsEscaping
+                                            or sendingAll or gymbanRunning)
+                                        and os.clock()<deadline do
+                                        task.wait(0.04)
+                                    end
+                                    if other.Parent==Players
+                                        and not isBringProtected(other)
+                                        and not bringBusy
+                                        and SharedTeleportOwner==nil
+                                        and os.clock()>=SharedTeleportCooldownUntil
+                                        and not isManualGrabWindow()
+                                        and not DeathTPIsEscaping
+                                        and not sendingAll and not gymbanRunning then
+                                        local ok,detail
+                                        if cmd=="void" then
+                                            ok,detail=tryBringSequence(
+                                                other,true,INSTA_BUTTON_CARRY_ARG3)
+                                            restoreAfterVoid(saved,own)
+                                        else
+                                            ok,detail=tryBringSequence(
+                                                other,false,nil,location)
+                                        end
+                                        if ok then sent+=1 else failed+=1 end
+                                    else
+                                        failed+=1
+                                    end
+                                end
+                            end
+                            if pass<tries then task.wait(0.30) end
+                        end
+                        if cmd=="void" then
+                            restoreAfterVoid(saved,own)
+                        end
+                        if Gui.Parent and not shuttingDown then
+                            status.Text=string.upper(cmd)..": "..sent
+                                .." server requests sent, "..failed
+                                .." skipped/failed. Server decides arrival."
+                        end
+                    end)
+                    chatQueueRunning=false
+                    if Gui.Parent then
+                        Gui:SetAttribute("V128ChatQueueActive",false)
+                        if not worked then
+                            status.Text="Chat command error: check F9."
+                            warn("[VOID HUB V128] "..tostring(err))
+                        end
+                    end
+                end)
+            end
+
+            -- Both chat APIs are supported; duplicate echoes are filtered.
+            bindGlobal(Player.Chatted,function(message)
+                onLockerMessage(message)
+                onOtherChatCommand(message)
+            end)
             pcall(function()
                 local chat=game:GetService("TextChatService")
                 bindGlobal(chat.SendingMessage,function(packet)
-                    if packet and type(packet.Text) == "string" then
+                    if packet and type(packet.Text)=="string" then
                         onLockerMessage(packet.Text)
+                        onOtherChatCommand(packet.Text)
                     end
                 end)
             end)
+            print("[VOID HUB V128] Chat commands: Locker / Bring / Jail / Void ready")
         end)()
     end
 
@@ -2460,518 +2636,8 @@ do
 end
 
 
--- V125 CHAT BRING: route chat into the existing BRING button handler.
--- Keeps ALL's guarded multi-pass queue, single-target behavior and whitelist.
-do
-    local moduleStart = '    local card = makeFeatureCard(page, "Bring / Carry", 0)'
-    local moduleEnd = '    -- Anti Grab V181:'
-    local a=string.find(_body,moduleStart,1,true)
-    local b=a and string.find(_body,moduleEnd,a+#moduleStart,true)
-    if not a or not b then
-        warn("[VOID HUB V125] Bring module not found; V124 kept intact")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function replaceUnique(source,old,new)
-            local i,j=string.find(source,old,1,true)
-            if not i or string.find(source,old,j+1,true) then
-                return nil
-            end
-            return string.sub(source,1,i-1)..new..string.sub(source,j+1)
-        end
-        local oldStart=[====[    bring.Activated:Connect(function()]====]
-        local newStart=[====[    local function invokeBringRequest()]====]
-        local oldFinish=[====[    end)
 
-    instantSky.Activated:Connect(function()]====]
-        local newFinish=[====[    end
-    bring.Activated:Connect(invokeBringRequest)
-
-    instantSky.Activated:Connect(function()]====]
-        local oldChat=[======[            -- Legacy chat and modern TextChatService, with short echo dedupe.
-            bindGlobal(Player.Chatted, onLockerMessage)
-            pcall(function()
-                local chat=game:GetService("TextChatService")
-                bindGlobal(chat.SendingMessage,function(packet)
-                    if packet and type(packet.Text) == "string" then
-                        onLockerMessage(packet.Text)
-                    end
-                end)
-            end)]======]
-        local newChat=[======[            -- V125: send .Bring through the SAME handler as the BRING button.
-            -- Reuse its full ALL queue and per-target bring implementation.
-            -- Keep whitelisted players protected from chat commands.
-            local recentBringText, recentBringAt = "", -math.huge
-            local function onBringMessage(message)
-                if not Gui.Parent or shuttingDown
-                    or type(message) ~= "string" then return end
-                local cleaned=string.lower(message:match("^%s*(.-)%s*$"))
-                local raw=cleaned:match("^%.bring%s+(.+)$")
-                if not raw then return end
-                local key=raw:match("^%s*(.-)%s*$"):gsub("^@", "")
-                if key == "" or #key > 64 then return end
-                local now=os.clock()
-                if cleaned == recentBringText
-                    and now - recentBringAt < 0.8 then return end
-                recentBringText, recentBringAt = cleaned, now
-
-                if key ~= "all" then
-                    local target,reason=resolveBringTarget(key)
-                    if not target then
-                        status.Text="BRING: "..tostring(reason
-                            or "No unique matching player.")
-                        return
-                    end
-                    if isBringProtected(target) then
-                        status.Text="BRING: "..target.Name
-                            .." is whitelisted; skipped."
-                        return
-                    end
-                    -- Pass exact unique name to the existing single handler.
-                    key=target.Name
-                end
-                -- Only the input is temporarily borrowed; the GUI stays
-                -- exactly as it was and no Bring toggle is required.
-                local previous=input.Text
-                input.Text=key
-                local ok,err=pcall(invokeBringRequest)
-                input.Text=previous
-                if not ok then
-                    status.Text="BRING chat error: "..tostring(err)
-                    warn("[VOID HUB V125] "..tostring(err))
-                end
-            end
-
-            -- Legacy and TextChatService both supported, no double send.
-            bindGlobal(Player.Chatted,function(message)
-                onLockerMessage(message)
-                onBringMessage(message)
-            end)
-            pcall(function()
-                local chat=game:GetService("TextChatService")
-                bindGlobal(chat.SendingMessage,function(packet)
-                    if packet and type(packet.Text) == "string" then
-                        onLockerMessage(packet.Text)
-                        onBringMessage(packet.Text)
-                    end
-                end)
-            end)]======]
-        local candidateSection=replaceUnique(section,oldStart,newStart)
-        candidateSection=candidateSection
-            and replaceUnique(candidateSection,oldFinish,newFinish)
-        candidateSection=candidateSection
-            and replaceUnique(candidateSection,oldChat,newChat)
-        if not candidateSection then
-            warn("[VOID HUB V125] Bring anchors changed; keeping V124")
-        else
-            local candidate=string.sub(_body,1,a-1)
-                ..candidateSection..string.sub(_body,b)
-            local ok,fn=pcall(loadstring,candidate)
-            if ok and type(fn)=="function" then
-                _body=candidate
-                print("[VOID HUB V125] .Bring <player> and .Bring all chat commands installed")
-            else
-                warn("[VOID HUB V125] Compile preflight failed; V124 kept: "
-                    ..tostring(fn))
-            end
-        end
-    end
-end
-
-
--- V126 JAIL CHAT: reuse the proven Bring/Carry request sequence and
--- V125's local chat wiring. Existing Locker, Bring and GUI are unchanged.
-do
-    local moduleStart='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
-    local moduleEnd='    -- Anti Grab V181:'
-    local a=string.find(_body,moduleStart,1,true)
-    local b=a and string.find(_body,moduleEnd,a+#moduleStart,true)
-    if not a or not b then
-        warn("[VOID HUB V126] Bring module boundaries missing; V125 retained")
-    else
-        local block=string.sub(_body,a,b-1)
-        local function replaceOne(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then return nil end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        local oldHook=[====[            -- Legacy and TextChatService both supported, no double send.]====]
-        local newHook=[========[
-            -- V126 .Jail <player> / .Jail all sends the same existing
-            -- Bring remote sequence, but to the user's fixed Jail point.
-            -- The command is independent of the Bring toggle and never
-            -- targets a whitelisted player.
-            local jailPoint=Vector3.new(
-                -9.670867919921875, 4.304945468902588, 49.68714141845703)
-            local jailRunning=false
-            local jailLastMessage,jailLastAt="",-math.huge
-            local function jailIsNearby(other)
-                local c=other and other.Character
-                local r=c and c:FindFirstChild("HumanoidRootPart")
-                return r and (r.Position-jailPoint).Magnitude<=18
-            end
-            local function onJailMessage(message)
-                if not Gui.Parent or shuttingDown
-                    or type(message)~="string" then return end
-                local cleaned=string.lower(message:match("^%s*(.-)%s*$"))
-                local raw=cleaned:match("^%.jail%s+(.+)$")
-                if not raw then return end
-                local name=raw:match("^%s*(.-)%s*$"):gsub("^@","")
-                if name=="" or #name>64 then return end
-                local now=os.clock()
-                if cleaned==jailLastMessage
-                    and now-jailLastAt<0.8 then return end
-                jailLastMessage,jailLastAt=cleaned,now
-
-                if jailRunning or sendingAll or gymbanRunning or bringBusy
-                    or Gui:GetAttribute("BringAllQueueActive")==true then
-                    status.Text="JAIL: Another Bring / Jail / Gymban queue is busy."
-                    return
-                end
-                local all=(name=="all")
-                local chosen=nil
-                if not all then
-                    local reason
-                    chosen,reason=resolveBringTarget(name)
-                    if not chosen then
-                        status.Text="JAIL: "..tostring(reason or "No unique player found.")
-                        return
-                    end
-                    if isBringProtected(chosen) then
-                        status.Text="JAIL: "..chosen.Name.." is whitelisted; skipped."
-                        return
-                    end
-                end
-                local own=Player.Character
-                local ownRoot=own and own:FindFirstChild("HumanoidRootPart")
-                if not ownRoot then
-                    status.Text="JAIL: Your character is not ready."
-                    return
-                end
-                local function collect()
-                    if not all then
-                        if chosen.Parent==Players and not isBringProtected(chosen) then
-                            return {chosen}
-                        end
-                        return {}
-                    end
-                    local targets={}
-                    for _,other in ipairs(Players:GetPlayers()) do
-                        if other~=Player and other.Parent==Players
-                            and not isBringProtected(other) then
-                            targets[#targets+1]=other
-                        end
-                    end
-                    table.sort(targets,function(x,y)
-                        return x.UserId<y.UserId
-                    end)
-                    return targets
-                end
-                if #collect()==0 then
-                    status.Text="JAIL: No eligible players (whitelist excluded)."
-                    return
-                end
-                jailRunning=true
-                Gui:SetAttribute("JailQueueActive",true)
-                task.spawn(function()
-                    local worked,err=pcall(function()
-                        local sent,failed=0,0
-                        -- One request per available player; a second bounded
-                        -- ALL pass revisits only players not seen at the Jail.
-                        for pass=1,(all and 2 or 1) do
-                            if shuttingDown or not Gui.Parent or not jailRunning
-                                or Player.Character~=own then break end
-                            local targets=collect()
-                            for _,other in ipairs(targets) do
-                                if shuttingDown or not Gui.Parent or not jailRunning
-                                    or Player.Character~=own then break end
-                                if other.Parent==Players
-                                    and not isBringProtected(other)
-                                    and not jailIsNearby(other) then
-                                    local deadline=os.clock()+3.0
-                                    while Gui.Parent and not shuttingDown
-                                        and (bringBusy
-                                            or SharedTeleportOwner~=nil
-                                            or os.clock()<SharedTeleportCooldownUntil
-                                            or isManualGrabWindow()
-                                            or DeathTPIsEscaping)
-                                        and os.clock()<deadline do
-                                        task.wait(0.04)
-                                    end
-                                    if other.Parent==Players
-                                        and not isBringProtected(other)
-                                        and not bringBusy
-                                        and SharedTeleportOwner==nil
-                                        and os.clock()>=SharedTeleportCooldownUntil
-                                        and not DeathTPIsEscaping
-                                        and not isManualGrabWindow() then
-                                        local ok,detail=tryBringSequence(
-                                            other,false,nil,jailPoint)
-                                        if ok then sent+=1 else failed+=1 end
-                                    else
-                                        failed+=1
-                                    end
-                                end
-                            end
-                            if all and pass==1 and Gui.Parent
-                                and not shuttingDown then task.wait(0.35) end
-                        end
-                        local observed=0
-                        for _,other in ipairs(collect()) do
-                            if jailIsNearby(other) then observed+=1 end
-                        end
-                        if Gui.Parent and not shuttingDown then
-                            status.Text=("JAIL: %d requests, %d skipped/failed, %d observed near Jail. Server controls movement.")
-                                :format(sent,failed,observed)
-                        end
-                    end)
-                    jailRunning=false
-                    if Gui.Parent then Gui:SetAttribute("JailQueueActive",false) end
-                    if not worked then
-                        warn("[VOID HUB V126] Jail queue: "..tostring(err))
-                        if Gui.Parent then
-                            status.Text="JAIL: Queue error; check F9."
-                        end
-                    end
-                end)
-            end
-
-            -- Legacy and TextChatService both supported, no double send.]========]
-        local oldPc=[====[                onLockerMessage(message)
-                onBringMessage(message)]====]
-        local newPc=[====[                onLockerMessage(message)
-                onBringMessage(message)
-                onJailMessage(message)]====]
-        local oldModern=[====[                        onLockerMessage(packet.Text)
-                        onBringMessage(packet.Text)]====]
-        local newModern=[====[                        onLockerMessage(packet.Text)
-                        onBringMessage(packet.Text)
-                        onJailMessage(packet.Text)]====]
-        local oldBringGuard=[====[    local function invokeBringRequest()
-        if gymbanRunning then]====]
-        local newBringGuard=[====[    local function invokeBringRequest()
-        if Gui:GetAttribute("JailQueueActive")==true then
-            status.Text="JAIL queue is active; Bring is temporarily busy."
-            return
-        end
-        if gymbanRunning then]====]
-        local oldLockerGuard=[====[                if running or sendingAll or gymbanRunning then]====]
-        local newLockerGuard=[====[                if running or sendingAll or gymbanRunning
-                    or Gui:GetAttribute("JailQueueActive")==true then]====]
-
-        local changed=replaceOne(block,oldHook,newHook)
-        changed=changed and replaceOne(changed,oldPc,newPc)
-        changed=changed and replaceOne(changed,oldModern,newModern)
-        changed=changed and replaceOne(changed,oldBringGuard,newBringGuard)
-        changed=changed and replaceOne(changed,oldLockerGuard,newLockerGuard)
-        if not changed then
-            warn("[VOID HUB V126] Chat patch markers not unique; V125 retained")
-        else
-            local candidate=string.sub(_body,1,a-1)
-                ..changed..string.sub(_body,b)
-            local ok,fn=pcall(loadstring,candidate)
-            if ok and type(fn)=="function" then
-                _body=candidate
-                print("[VOID HUB V126] .Jail <player> / .Jail all ready")
-            else
-                warn("[VOID HUB V126] Compile preflight failed; V125 retained: "
-                    ..tostring(fn))
-            end
-        end
-    end
-end
-
-
--- V127: add .Void <player> and .Void all using the existing INSTA path.
-do
-    local startMark='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
-    local endMark='    -- Anti Grab V181:'
-    local a=string.find(_body,startMark,1,true)
-    local b=a and string.find(_body,endMark,a+#startMark,true)
-    if not a or not b then
-        warn("[VOID HUB V127] Bring boundaries not found; V126 kept")
-    else
-        local block=string.sub(_body,a,b-1)
-        local function uniqueReplace(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then return nil end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        local oldHook=[====[            -- Legacy and TextChatService both supported, no double send.]====]
-        local newHook=[========[
-            -- The INSTA button uses tryBringSequence(target,true,INSTA_BUTTON_CARRY_ARG3).
-            -- Reuse that exact route/offset for both chat commands.
-            local voidBusy=false
-            local lastVoidText,lastVoidAt="",-math.huge
-            local function onVoidMessage(message)
-                if shuttingDown or not Gui.Parent or type(message)~="string" then return end
-                local cleaned=string.lower(message:match("^%s*(.-)%s*$"))
-                local raw=cleaned:match("^%.void%s+(.+)$")
-                if not raw then return end
-                local name=raw:match("^%s*(.-)%s*$"):gsub("^@","")
-                if name=="" or #name>64 then return end
-                local now=os.clock()
-                if cleaned==lastVoidText and now-lastVoidAt<0.8 then return end
-                lastVoidText,lastVoidAt=cleaned,now
-                if voidBusy or sendingAll or gymbanRunning or bringBusy
-                    or Gui:GetAttribute("JailQueueActive")==true
-                    or Gui:GetAttribute("LockerQueueActive")==true
-                    or Gui:GetAttribute("BringAllQueueActive")==true then
-                    status.Text="VOID: Another teleport queue is busy."
-                    return
-                end
-                local own=Player.Character
-                if not own or not own:FindFirstChild("HumanoidRootPart") then
-                    status.Text="VOID: Your character is not ready."
-                    return
-                end
-                local all=name=="all"
-                local targets={}
-                if all then
-                    for _,other in ipairs(Players:GetPlayers()) do
-                        if other~=Player and other.Parent==Players
-                            and not isBringProtected(other) then
-                            targets[#targets+1]=other
-                        end
-                    end
-                    table.sort(targets,function(x,y) return x.UserId<y.UserId end)
-                else
-                    local target,reason=resolveBringTarget(name)
-                    if not target then
-                        status.Text="VOID: "..tostring(reason or "No unique player.")
-                        return
-                    end
-                    if isBringProtected(target) then
-                        status.Text="VOID: "..target.Name.." is whitelisted; skipped."
-                        return
-                    end
-                    targets[1]=target
-                end
-                if #targets==0 then
-                    status.Text="VOID: No eligible players."
-                    return
-                end
-                voidBusy=true
-                Gui:SetAttribute("VoidQueueActive",true)
-                task.spawn(function()
-                    local okay,err=pcall(function()
-                        local sent,skipped=0,0
-                        status.Text=("VOID: processing %d player(s)..."):format(#targets)
-                        for _,target in ipairs(targets) do
-                            if not voidBusy or not Gui.Parent or shuttingDown
-                                or Player.Character~=own then break end
-                            if target.Parent==Players and not isBringProtected(target) then
-                                local deadline=os.clock()+3
-                                while Gui.Parent and not shuttingDown
-                                    and (bringBusy or SharedTeleportOwner~=nil
-                                        or os.clock()<SharedTeleportCooldownUntil
-                                        or isManualGrabWindow() or DeathTPIsEscaping)
-                                    and os.clock()<deadline do
-                                    task.wait(0.04)
-                                end
-                                if not bringBusy and SharedTeleportOwner==nil
-                                    and os.clock()>=SharedTeleportCooldownUntil
-                                    and not isManualGrabWindow()
-                                    and not DeathTPIsEscaping
-                                    and target.Parent==Players then
-                                    local ok,reason=tryBringSequence(
-                                        target,true,INSTA_BUTTON_CARRY_ARG3)
-                                    if ok then sent+=1 else skipped+=1 end
-                                else
-                                    skipped+=1
-                                end
-                            else
-                                skipped+=1
-                            end
-                            if all then task.wait(0.10) end
-                        end
-                        if Gui.Parent and not shuttingDown then
-                            status.Text=("VOID: %d INSTA requests sent, %d skipped. Server result unconfirmed.")
-                                :format(sent,skipped)
-                        end
-                    end)
-                    voidBusy=false
-                    if Gui.Parent then Gui:SetAttribute("VoidQueueActive",false) end
-                    if not okay then
-                        warn("[VOID HUB V127] "..tostring(err))
-                        if Gui.Parent then status.Text="VOID: Queue error; check F9." end
-                    end
-                end)
-            end
-
-            -- Legacy and TextChatService both supported, no double send.]========]
-        local edits={
-            {[====[                onBringMessage(message)
-                onJailMessage(message)]====],
-             [====[                onBringMessage(message)
-                onJailMessage(message)
-                onVoidMessage(message)]====]},
-            {[====[                        onBringMessage(packet.Text)
-                        onJailMessage(packet.Text)]====],
-             [====[                        onBringMessage(packet.Text)
-                        onJailMessage(packet.Text)
-                        onVoidMessage(packet.Text)]====]},
-            {[====[    local function invokeBringRequest()
-        if Gui:GetAttribute("JailQueueActive")==true then]====],
-             [====[    local function invokeBringRequest()
-        if Gui:GetAttribute("VoidQueueActive")==true then
-            status.Text="VOID queue is active."
-            return
-        end
-        if Gui:GetAttribute("JailQueueActive")==true then]====]},
-            {[====[    instantSky.Activated:Connect(function()
-        if gymbanRunning then]====],
-             [====[    instantSky.Activated:Connect(function()
-        if Gui:GetAttribute("VoidQueueActive")==true then
-            status.Text="VOID queue is active."
-            return
-        end
-        if gymbanRunning then]====]},
-            {[====[                if jailRunning or sendingAll or gymbanRunning or bringBusy
-                    or Gui:GetAttribute("BringAllQueueActive")==true then]====],
-             [====[                if jailRunning or sendingAll or gymbanRunning or bringBusy
-                    or Gui:GetAttribute("BringAllQueueActive")==true
-                    or Gui:GetAttribute("VoidQueueActive")==true then]====]},
-            {[====[                if running or sendingAll or gymbanRunning
-                    or Gui:GetAttribute("JailQueueActive")==true then]====],
-             [====[                if running or sendingAll or gymbanRunning
-                    or Gui:GetAttribute("JailQueueActive")==true
-                    or Gui:GetAttribute("VoidQueueActive")==true then]====]},
-            {[====[                running = true
-                status.Text = ("LOCKER: %d player(s) -> saved position."):]====],
-             [====[                running = true
-                Gui:SetAttribute("LockerQueueActive",true)
-                status.Text = ("LOCKER: %d player(s) -> saved position."):]====]},
-            {[====[                    running = false
-                    if Gui.Parent then
-                        status.Text = ("LOCKER: %d requests sent, %d skipped. Server decides actual movement.")
-]====],
-             [====[                    running = false
-                    if Gui.Parent then Gui:SetAttribute("LockerQueueActive",false) end
-                    if Gui.Parent then
-                        status.Text = ("LOCKER: %d requests sent, %d skipped. Server decides actual movement.")
-]====]}
-        }
-        local candidateBlock=uniqueReplace(block,oldHook,newHook)
-        for _,pair in ipairs(edits) do
-            if not candidateBlock then break end
-            candidateBlock=uniqueReplace(candidateBlock,pair[1],pair[2])
-        end
-        if not candidateBlock then
-            warn("[VOID HUB V127] Chat anchors changed; V126 kept")
-        else
-            local candidate=string.sub(_body,1,a-1)..candidateBlock..string.sub(_body,b)
-            local ok,fn=pcall(loadstring,candidate)
-            if ok and type(fn)=="function" then
-                _body=candidate
-                print("[VOID HUB V127] .Void <player> / .Void all installed with INSTA path")
-            else
-                warn("[VOID HUB V127] Compile check failed; V126 kept: "..tostring(fn))
-            end
-        end
-    end
-end
-
-
+-- V128 consolidated: supersedes separate V125-V127 optional chat patches.
 -- V116 MAIN: Counter TP ON turns AntiGrab OFF; Counter TP OFF turns it ON.
 do
     local first="    -- Anti Grab V181:"
