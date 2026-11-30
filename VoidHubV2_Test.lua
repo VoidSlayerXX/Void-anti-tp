@@ -2711,6 +2711,137 @@ do
         end
     end
 end
+
+-- V129 COUNTER TP: borrow Anti-Ragdoll's bounded self-return physics cleanup.
+-- Only wrong-room server snaps or implausible new vertical launch are
+-- corrected; no extra outgoing remotes, jump toggle or movement pin.
+do
+    local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,startMark,1,true)
+    local b=a and string.find(_body,endMark,a+#startMark,true)
+    if not a or not b then
+        warn("[VOID HUB V129] Counter module missing; preserving V128")
+    else
+        local ct=string.sub(_body,a,b-1)
+        local function once(src,old,new)
+            local i,j=string.find(src,old,1,true)
+            if not i or string.find(src,old,j+1,true) then return nil end
+            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+        end
+        local edits={
+            {
+                [====[    local recoveryAttempts = 0
+    local function recoveryLinkedToAnotherPlayer(root)]====],
+                [====[    local recoveryAttempts = 0
+    local recoveryWasGrounded = false
+    local recoveryStartedAt = -math.huge
+    local function recoveryLinkedToAnotherPlayer(root)]====]
+            },
+            {
+                [====[            recoveryHome = originalCFrame
+            recoveryCharacter = ownChar]====],
+                [====[            recoveryHome = originalCFrame
+            recoveryCharacter = ownChar
+            -- Keep intentional jumps free. Only a grounded snapshot may
+            -- trigger the anti-fling return after an unnatural launch.
+            recoveryWasGrounded =
+                hum.FloorMaterial ~= Enum.Material.Air
+                and hum:GetState() ~= Enum.HumanoidStateType.Jumping
+                and not hum.Jump
+            recoveryStartedAt = os.clock()]====]
+            },
+            {
+                [====[        local actualClassroomSnap = (position - CLASSROOM_POSITION).Magnitude < 28
+            and (position - recoveryHome.Position).Magnitude > 35
+            and (recoveryHome.Position - CLASSROOM_POSITION).Magnitude > 50
+        if not actualClassroomSnap then
+            recoveryRoomFirstSeen = nil
+            return -- never pin real walking or jumping
+        end]====],
+                [====[        local actualClassroomSnap = (position - CLASSROOM_POSITION).Magnitude < 28
+            and (position - recoveryHome.Position).Magnitude > 35
+            and (recoveryHome.Position - CLASSROOM_POSITION).Magnitude > 50
+        -- Anti-Ragdoll-style impulse check: an ordinary Roblox jump
+        -- cannot usually create this much upward physics velocity.
+        -- Only observe a short window after our actual Counter TP handoff.
+        local verticalFling = recoveryWasGrounded
+            and now - recoveryStartedAt >= 0
+            and now - recoveryStartedAt <= 0.85
+            and (position.Y - recoveryHome.Position.Y) > 7
+            and root.AssemblyLinearVelocity.Y > 110
+        if not actualClassroomSnap and not verticalFling then
+            recoveryRoomFirstSeen = nil
+            return -- never pin real walking, running or jumping
+        end]====]
+            },
+            {
+                [====[        local targetHome = recoveryHome
+        local success = pcall(function()
+            recoveryCharacter:PivotTo(targetHome)
+            root.AssemblyLinearVelocity = Vector3.new(
+                planar.X, math.clamp(velocity.Y, -70, 70), planar.Z)
+        end)]====],
+                [====[        local targetHome = recoveryHome
+        -- Anti-Ragdoll's safe return acts on the WHOLE character and
+        -- clears spin. Preserve planar travel if genuinely moving, but
+        -- never retain an upward impulse after a grounded wrong-room snap.
+        if planar.Magnitude > 95
+            and hum.MoveDirection.Magnitude < 0.05 then
+            planar = Vector3.zero
+        end
+        local returnY = math.clamp(velocity.Y, -70, 70)
+        if recoveryWasGrounded and not hum.Jump then
+            returnY = math.min(0, returnY)
+        end
+        local success = pcall(function()
+            recoveryCharacter:PivotTo(targetHome)
+            root.AssemblyLinearVelocity =
+                Vector3.new(planar.X,returnY,planar.Z)
+            root.AssemblyAngularVelocity = Vector3.zero
+            if hum.PlatformStand and not recoveryLinkedToAnotherPlayer(root) then
+                hum.PlatformStand = false
+            end
+            local state = hum:GetState()
+            if state==Enum.HumanoidStateType.Physics
+                or state==Enum.HumanoidStateType.Ragdoll
+                or state==Enum.HumanoidStateType.FallingDown then
+                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+            end
+        end)]====]
+            },
+        }
+        local changed=ct
+        for _,edit in ipairs(edits) do
+            changed=changed and once(changed,edit[1],edit[2])
+        end
+        if not changed then
+            warn("[VOID HUB V129] Recovery markers changed; preserving V128")
+        else
+            -- Optional: tidy the immediate per-hit return too, without
+            -- changing the normal jump or horizontal TP Walk momentum.
+            local oldImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
+                    flat.X, returnVertical, flat.Z)]====]
+            local newImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
+                    flat.X, groundedBeforeCounter and not hum.Jump
+                        and math.min(0,returnVertical) or returnVertical, flat.Z)
+                root.AssemblyAngularVelocity = Vector3.zero]====]
+            local amended=once(changed,oldImmediate,newImmediate)
+            if amended then changed=amended end
+            local candidate=string.sub(_body,1,a-1)..changed
+                ..string.sub(_body,b)
+            local ok,fn=pcall(loadstring,candidate)
+            if ok and type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V129] Counter TP bounded anti-fling self-return ready")
+            else
+                warn("[VOID HUB V129] Compile preflight failed; V128 preserved: "
+                    ..tostring(fn))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
