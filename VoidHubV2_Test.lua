@@ -3631,6 +3631,89 @@ do
     end
 end
 
+-- V116 TEST: AUTOMATIC MUTUAL SWITCH BETWEEN COUNTER TP AND ANTI GRAB
+-- CounterTP ON => AntiGrab OFF; CounterTP OFF => AntiGrab ON.
+-- Only changes the AntiGrab UI/enable controller. No combat remotes changed.
+do
+    local agMarker="    -- Anti Grab V181:"
+    local agEnd="-- DEFENSE: ANTI TP"
+    local ctMarker="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local ctEnd="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,agMarker,1,true)
+    local b=a and string.find(_body,agEnd,a+#agMarker,true)
+    local c=string.find(_body,ctMarker,1,true)
+    local d=c and string.find(_body,ctEnd,c+#ctMarker,true)
+    if not (a and b and c and d and b<c) then
+        warn("[VOID HUB V116] Module markers missing; V115 unchanged")
+    else
+        local ag=string.sub(_body,a,b-1)
+        local ct=string.sub(_body,c,d-1)
+        local oldToggle=[====[    persistentToggle(Toggle, function()
+        setAntiGrabEnabled(not enabled)
+    end)]====]
+        local newToggle=[====[    persistentToggle(Toggle, function()
+        -- CounterTP ON locks AntiGrab OFF, including manual clicks.
+        if Gui:GetAttribute("CounterTPEnabled") == true then
+            if enabled then setAntiGrabEnabled(false) end
+            return
+        end
+        setAntiGrabEnabled(not enabled)
+    end)]====]
+        local oldRestore=[====[    setAntiGrabEnabled(restoreAntiGrab == true)
+
+    bindGlobal(Player.CharacterAdded, function(character)]====]
+        local newRestore=[====[    setAntiGrabEnabled(restoreAntiGrab == true)
+
+    -- V116: Call the real AntiGrab setter, never just change button text.
+    -- The CounterTP module owns CounterTPEnabled as its authoritative
+    -- state; V42 updates it on each real toggle and saved-toggle restore.
+    local function syncAntiGrabForCounterTP()
+        if not alive or not Gui.Parent then return end
+        local counterOn = Gui:GetAttribute("CounterTPEnabled") == true
+        local desiredAntiGrab = not counterOn
+        if enabled ~= desiredAntiGrab then
+            setAntiGrabEnabled(desiredAntiGrab)
+            print("[VOID HUB V116] CounterTP "..(counterOn and "ON" or "OFF")
+                .." => AntiGrab "..(desiredAntiGrab and "ON" or "OFF"))
+        end
+    end
+    bindGlobal(Gui:GetAttributeChangedSignal("CounterTPEnabled"),
+        syncAntiGrabForCounterTP)
+    -- Enforce the requested default when Counter TP starts OFF.
+    -- The same observer also handles the delayed saved-toggle restore.
+    syncAntiGrabForCounterTP()
+
+    bindGlobal(Player.CharacterAdded, function(character)]====]
+        local function exactReplace(section,old,new)
+            local i,j=string.find(section,old,1,true)
+            if not i or string.find(section,old,j+1,true) then return nil end
+            return string.sub(section,1,i-1)..new..string.sub(section,j+1)
+        end
+        if not string.find(ct,'Gui:SetAttribute("CounterTPEnabled", enabled)',1,true)
+            or not string.find(ct,'Gui:SetAttribute("CounterTPEnabled", false)',1,true) then
+            warn("[VOID HUB V116] CounterTP state signal missing; V115 unchanged")
+        else
+            local edit=exactReplace(ag,oldToggle,newToggle)
+            edit=edit and exactReplace(edit,oldRestore,newRestore)
+            if not edit then
+                warn("[VOID HUB V116] AntiGrab setter markers changed; V115 unchanged")
+            else
+                local candidate=string.sub(_body,1,a-1)
+                    ..edit..string.sub(_body,b)
+                local ok,compiled=pcall(loadstring,candidate)
+                if ok and type(compiled)=="function" then
+                    _body=candidate
+                    print("[VOID HUB V116] Auto-switch INSTALLED: CounterTP ON -> AntiGrab OFF, CounterTP OFF -> AntiGrab ON")
+                    print("[VOID HUB V116] Coordinates restored; V114 handoff and Forcefield unchanged")
+                else
+                    warn("[VOID HUB V116] Compile preflight failed; V115 retained: "
+                        ..tostring(compiled))
+                end
+            end
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
