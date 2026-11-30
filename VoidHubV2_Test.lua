@@ -2423,6 +2423,193 @@ end
     end
 end
 
+
+-- V105: Read-only evidence probe for grabs that cause neither PlatformStand
+-- nor a GetConnectedParts link. Never guesses a grabber or fires a remote.
+do
+    local marker = "\nfinishPersistentRestore(Main)"
+    local at = string.find(_body, marker, 1, true)
+    if not at or string.find(_body, marker, at + 1, true) then
+        warn("[VOID HUB V105] Safe diagnostic anchor unavailable")
+    else
+        local probe = [========[
+-- V105: Diagnose invisible grabs with server events, motion and attributes.
+do
+    local p105 = game:GetService("Players")
+    local rs105 = game:GetService("ReplicatedStorage")
+    local run105 = game:GetService("RunService")
+    local own105 = p105.LocalPlayer
+    local last105 = -math.huge
+    local snapshotCount105 = 0
+    local lastBoth105 = false
+    local lastPosition105 = nil
+    local remoteConnections105 = 0
+    local function both105()
+        return Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+           and Gui:GetAttribute("CounterTPEnabled") == true
+    end
+    local function value105(v)
+        local k = typeof(v)
+        if k == "Instance" then
+            local model = v:IsA("Model") and v
+                or v:FindFirstAncestorOfClass("Model")
+            local player = v:IsA("Player") and v
+                or (model and p105:GetPlayerFromCharacter(model))
+            if player then
+                return k .. ":" .. player.Name
+            end
+            return k .. ":" .. v.Name
+        end
+        if k == "Vector3" or k == "CFrame" then
+            return k
+        end
+        return k .. ":" .. string.sub(tostring(v), 1, 60)
+    end
+    -- Only observe existing receive-side events; never FireServer.
+    local seen105 = {}
+    local function attach105(instance)
+        if not instance:IsA("RemoteEvent") then return end
+        local lower = string.lower(instance.Name)
+        if not (string.find(lower, "carry", 1, true)
+            or string.find(lower, "grab", 1, true)
+            or string.find(lower, "lift", 1, true)
+            or string.find(lower, "hold", 1, true)
+            or string.find(lower, "invite", 1, true)) then
+            return
+        end
+        if seen105[instance] or remoteConnections105 >= 24 then return end
+        seen105[instance] = true
+        remoteConnections105 += 1
+        print("[VOID HUB V105 REMOTE] Observing " .. instance:GetFullName())
+        bindGlobal(instance.OnClientEvent, function(...)
+            if not both105() then return end
+            local args = {}
+            for i = 1, math.min(select("#", ...), 5) do
+                args[i] = value105(select(i, ...))
+            end
+            print("[VOID HUB V105 EVENT] " .. instance.Name .. " -> "
+                .. (#args > 0 and table.concat(args, " | ") or "(no args)"))
+        end)
+    end
+    for _, obj in ipairs(rs105:GetDescendants()) do
+        attach105(obj)
+    end
+    bindGlobal(rs105.DescendantAdded, attach105)
+    local function summary105(character, root, humanoid)
+        local desc = {}
+        for _, obj in ipairs(character:GetDescendants()) do
+            local cls = obj.ClassName
+            local name = string.lower(obj.Name)
+            if cls == "AlignPosition" or cls == "LinearVelocity"
+                or cls == "VectorForce" or cls == "BodyPosition"
+                or cls == "BodyVelocity" or cls == "RigidConstraint"
+                or (cls == "WeldConstraint"
+                    and (string.find(name, "carry", 1, true)
+                        or string.find(name, "grab", 1, true))) then
+                if #desc < 6 then
+                    desc[#desc+1] = obj.Name .. ":" .. cls
+                end
+            end
+        end
+        local attrs = {}
+        local function addAttrs(instance)
+            if not instance then return end
+            for name, val in pairs(instance:GetAttributes()) do
+                local lower = string.lower(name)
+                if string.find(lower, "carry", 1, true)
+                    or string.find(lower, "grab", 1, true)
+                    or string.find(lower, "held", 1, true)
+                    or string.find(lower, "ragdoll", 1, true) then
+                    if #attrs < 6 then
+                        attrs[#attrs+1] = name .. "="
+                            .. string.sub(tostring(val), 1, 24)
+                    end
+                end
+            end
+        end
+        addAttrs(character)
+        addAttrs(humanoid)
+        addAttrs(root)
+        return (#desc > 0 and table.concat(desc, ",") or "-"),
+            (#attrs > 0 and table.concat(attrs, ",") or "-")
+    end
+    local function snapshot105()
+        local c = own105.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local root = c and c:FindFirstChild("HumanoidRootPart")
+        if not root or not h then return end
+        local recent = {}
+        for _, other in ipairs(p105:GetPlayers()) do
+            if other ~= own105 and other.Character then
+                local r = other.Character:FindFirstChild("HumanoidRootPart")
+                if r then
+                    recent[#recent + 1] = {
+                        who = other.Name,
+                        meters = (r.Position - root.Position).Magnitude,
+                        root = r
+                    }
+                end
+            end
+        end
+        table.sort(recent, function(a,b) return a.meters < b.meters end)
+        local nearest = {}
+        for i=1,math.min(3,#recent) do
+            nearest[i] = recent[i].who .. ":"
+                .. string.format("%.1f", recent[i].meters)
+        end
+        local moved = lastPosition105
+            and (root.Position - lastPosition105).Magnitude or 0
+        lastPosition105 = root.Position
+        local forces, attrs = summary105(c,root,h)
+        snapshotCount105 += 1
+        print("[VOID HUB V105 SNAP] #" .. snapshotCount105
+            .. " state=" .. h:GetState().Name
+            .. " stand=" .. tostring(h.PlatformStand)
+            .. " sit=" .. tostring(h.Sit)
+            .. " anchor=" .. tostring(root.Anchored)
+            .. " walkSpeed=" .. string.format("%.1f",h.WalkSpeed)
+            .. " moveInput=" .. string.format("%.2f",h.MoveDirection.Magnitude)
+            .. " posDelta=" .. string.format("%.1f",moved)
+            .. " velocity=" .. string.format("%.1f",root.AssemblyLinearVelocity.Magnitude)
+            .. " closePlayers=" .. (#nearest > 0 and table.concat(nearest,",") or "-")
+            .. " actuators=" .. forces
+            .. " attrs=" .. attrs
+            .. " verifiedId=" .. tostring(Gui:GetAttribute("AntiGrabVerifiedCarrierUserId"))
+            .. " ctOwner=" .. tostring(SharedTeleportOwner))
+    end
+    bindGlobal(run105.Heartbeat, function()
+        local enabled = both105()
+        if enabled and not lastBoth105 then
+            last105 = -math.huge
+            snapshotCount105 = 0
+            lastPosition105 = nil
+            print("[VOID HUB V105] Both toggles ON: movement evidence collection started")
+        end
+        lastBoth105 = enabled
+        if not enabled then return end
+        local now = os.clock()
+        local interval = snapshotCount105 < 80 and 0.45 or 3
+        if now - last105 < interval then return end
+        last105 = now
+        local ok,why = pcall(snapshot105)
+        if not ok then warn("[VOID HUB V105] Snapshot error: "..tostring(why)) end
+    end)
+    print("[VOID HUB V105] Read-only remote and motion diagnostics active")
+end
+]========]
+        local candidate = string.sub(_body, 1, at - 1)
+            .. "\n" .. probe .. string.sub(_body, at)
+        local ok, compiled = pcall(loadstring, candidate)
+        if ok and type(compiled) == "function" then
+            _body = candidate
+            print("[VOID HUB V105] Extended grab observability compiled")
+        else
+            warn("[VOID HUB V105] Diagnostic compile failed; V104 retained: "
+                .. tostring(compiled))
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
