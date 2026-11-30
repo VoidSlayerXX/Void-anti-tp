@@ -2459,6 +2459,125 @@ do
     end
 end
 
+
+-- V125 CHAT BRING: route chat into the existing BRING button handler.
+-- Keeps ALL's guarded multi-pass queue, single-target behavior and whitelist.
+do
+    local moduleStart = '    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+    local moduleEnd = '    -- Anti Grab V181:'
+    local a=string.find(_body,moduleStart,1,true)
+    local b=a and string.find(_body,moduleEnd,a+#moduleStart,true)
+    if not a or not b then
+        warn("[VOID HUB V125] Bring module not found; V124 kept intact")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function replaceUnique(source,old,new)
+            local i,j=string.find(source,old,1,true)
+            if not i or string.find(source,old,j+1,true) then
+                return nil
+            end
+            return string.sub(source,1,i-1)..new..string.sub(source,j+1)
+        end
+        local oldStart=[====[    bring.Activated:Connect(function()]====]
+        local newStart=[====[    local function invokeBringRequest()]====]
+        local oldFinish=[====[    end)
+
+    instantSky.Activated:Connect(function()]====]
+        local newFinish=[====[    end
+    bring.Activated:Connect(invokeBringRequest)
+
+    instantSky.Activated:Connect(function()]====]
+        local oldChat=[======[            -- Legacy chat and modern TextChatService, with short echo dedupe.
+            bindGlobal(Player.Chatted, onLockerMessage)
+            pcall(function()
+                local chat=game:GetService("TextChatService")
+                bindGlobal(chat.SendingMessage,function(packet)
+                    if packet and type(packet.Text) == "string" then
+                        onLockerMessage(packet.Text)
+                    end
+                end)
+            end)]======]
+        local newChat=[======[            -- V125: send .Bring through the SAME handler as the BRING button.
+            -- Reuse its full ALL queue and per-target bring implementation.
+            -- Keep whitelisted players protected from chat commands.
+            local recentBringText, recentBringAt = "", -math.huge
+            local function onBringMessage(message)
+                if not Gui.Parent or shuttingDown
+                    or type(message) ~= "string" then return end
+                local cleaned=string.lower(message:match("^%s*(.-)%s*$"))
+                local raw=cleaned:match("^%.bring%s+(.+)$")
+                if not raw then return end
+                local key=raw:match("^%s*(.-)%s*$"):gsub("^@", "")
+                if key == "" or #key > 64 then return end
+                local now=os.clock()
+                if cleaned == recentBringText
+                    and now - recentBringAt < 0.8 then return end
+                recentBringText, recentBringAt = cleaned, now
+
+                if key ~= "all" then
+                    local target,reason=resolveBringTarget(key)
+                    if not target then
+                        status.Text="BRING: "..tostring(reason
+                            or "No unique matching player.")
+                        return
+                    end
+                    if isBringProtected(target) then
+                        status.Text="BRING: "..target.Name
+                            .." is whitelisted; skipped."
+                        return
+                    end
+                    -- Pass exact unique name to the existing single handler.
+                    key=target.Name
+                end
+                -- Only the input is temporarily borrowed; the GUI stays
+                -- exactly as it was and no Bring toggle is required.
+                local previous=input.Text
+                input.Text=key
+                local ok,err=pcall(invokeBringRequest)
+                input.Text=previous
+                if not ok then
+                    status.Text="BRING chat error: "..tostring(err)
+                    warn("[VOID HUB V125] "..tostring(err))
+                end
+            end
+
+            -- Legacy and TextChatService both supported, no double send.
+            bindGlobal(Player.Chatted,function(message)
+                onLockerMessage(message)
+                onBringMessage(message)
+            end)
+            pcall(function()
+                local chat=game:GetService("TextChatService")
+                bindGlobal(chat.SendingMessage,function(packet)
+                    if packet and type(packet.Text) == "string" then
+                        onLockerMessage(packet.Text)
+                        onBringMessage(packet.Text)
+                    end
+                end)
+            end)]======]
+        local candidateSection=replaceUnique(section,oldStart,newStart)
+        candidateSection=candidateSection
+            and replaceUnique(candidateSection,oldFinish,newFinish)
+        candidateSection=candidateSection
+            and replaceUnique(candidateSection,oldChat,newChat)
+        if not candidateSection then
+            warn("[VOID HUB V125] Bring anchors changed; keeping V124")
+        else
+            local candidate=string.sub(_body,1,a-1)
+                ..candidateSection..string.sub(_body,b)
+            local ok,fn=pcall(loadstring,candidate)
+            if ok and type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V125] .Bring <player> and .Bring all chat commands installed")
+            else
+                warn("[VOID HUB V125] Compile preflight failed; V124 kept: "
+                    ..tostring(fn))
+            end
+        end
+    end
+end
+
+
 -- V116 MAIN: Counter TP ON turns AntiGrab OFF; Counter TP OFF turns it ON.
 do
     local first="    -- Anti Grab V181:"
