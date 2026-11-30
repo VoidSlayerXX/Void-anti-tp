@@ -3483,6 +3483,143 @@ do
     end
 end
 
+
+-- V141 CLOSE-RANGE + CROWD-SAFE COUNTER TP: keep Insta (1,400,0) while
+-- attributing actual damage/hurt in crowds to a uniquely recent attacker.
+-- Isolated attacks still fast; never pick a random bystander from two players.
+do
+    local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,startMark,1,true)
+    local b=a and string.find(_body,endMark,a+#startMark,true)
+    if not a or not b then
+        warn("[VOID HUB V141] Counter module missing; V140 kept")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function replaceOnce(source,old,new)
+            local i,j=string.find(source,old,1,true)
+            if not i or string.find(source,old,j+1,true) then return nil end
+            return string.sub(source,1,i-1)..new..string.sub(source,j+1)
+        end
+        local edits={
+            {[====[    local nearTimes = {}
+    -- V140: Per-attacker animation debounce. No global block for a new player.
+    local lastExplicitAttackByUserId = {}]====], [====[    local nearTimes = {}
+    -- V140: Per-attacker animation debounce. No global block for a new player.
+    local lastExplicitAttackByUserId = {}
+    -- V141: Brief, per-player strike evidence for close-range crowd attribution.
+    local recentAttackAtByUserId = {}]====]},
+            {[====[        return r ~= nil and h ~= nil and h.Health > 0
+            and (r.Position - root.Position).Magnitude <= radius]====], [====[        if not r or not h or h.Health <= 0 then return false end
+        local delta = r.Position - root.Position
+        -- V141: close character contact may have an HRP vertical offset.
+        -- Check full distance first, then horizontal contact with a bounded
+        -- vertical difference. This includes true 0-3 stud proximity.
+        local flat = Vector3.new(delta.X, 0, delta.Z).Magnitude
+        return delta.Magnitude <= radius + 1.25
+            or (flat <= radius + 1.25 and math.abs(delta.Y) <= 8)]====]},
+            {[====[        local one, count = nil, 0
+        for _, other in ipairs(Players:GetPlayers()) do
+            if close(other) then
+                count += 1
+                one = other
+                if count > 1 then return nil, "multiple close players" end
+            end
+        end
+        return one, one and "recent contact" or "no unique attacker within 9 studs (or target whitelisted)"]====], [====[        -- V141: if several players are beside us, a health/reaction event
+        -- can still identify one attacker from a *recent* combat animation.
+        -- Multiple recent attackers are ambiguous: never choose randomly.
+        local recentAttacker, recentCount = nil, 0
+        for _, other in ipairs(Players:GetPlayers()) do
+            local strikeAt = recentAttackAtByUserId[other.UserId]
+            if close(other) and strikeAt and now - strikeAt <= 0.45 then
+                recentCount += 1
+                recentAttacker = other
+            end
+        end
+        if recentCount == 1 then
+            return recentAttacker, "recent attack correlated with my hit"
+        end
+        if recentCount > 1 then
+            return nil, "multiple recent attackers; cannot confirm target"
+        end
+        local one, count = nil, 0
+        for _, other in ipairs(Players:GetPlayers()) do
+            if close(other) then
+                count += 1
+                one = other
+                if count > 1 then return nil, "multiple close players, no hit tag" end
+            end
+        end
+        return one, one and "recent contact" or "no nearby validated attacker"]====]},
+            {[====[        table.clear(nearTimes)
+        table.clear(lastExplicitAttackByUserId)
+    end
+    local function attach(character, revision)]====], [====[        table.clear(nearTimes)
+        table.clear(lastExplicitAttackByUserId)
+        table.clear(recentAttackAtByUserId)
+    end
+    local function attach(character, revision)]====]},
+            {[====[                if combat and hit then hit("Nearby attack", 0, nil, other) end]====], [====[                if combat then
+                    -- V141: Always record the exact person who attacked.
+                    -- In a crowd, an attack animation might hit another
+                    -- player, so wait for our OWN damage/hurt signal.
+                    recentAttackAtByUserId[other.UserId] = os.clock()
+                    local closeCount = 0
+                    for _, candidate in ipairs(Players:GetPlayers()) do
+                        if nearby(candidate, root) then
+                            closeCount += 1
+                            if closeCount > 1 then break end
+                        end
+                    end
+                    if closeCount == 1 and hit then
+                        -- Isolated contact remains fast, including 0-3 studs.
+                        hit("Nearby attack", 0, nil, other)
+                    end
+                end]====]},
+            {[====[                    for _, delaySeconds in ipairs({0.025, 0.085, 0.17, 0.31}) do]====], [====[                    -- V141: One more bounded retry for delayed animations
+                    -- or attacker tags without guessing in a crowd.
+                    for _, delaySeconds in ipairs({0.025, 0.085, 0.17, 0.31, 0.45}) do]====]},
+            {[====[            if explicitAttacker then
+                table.insert(hitQueue, 1, entry)
+            else
+                table.insert(hitQueue, entry)
+            end]====], [====[            -- V141: Real damage or a uniquely correlated hit goes ahead
+            -- of unrelated nearby animation requests.
+            if explicitAttacker or actualDamage
+                or reason == "recent attack correlated with my hit" then
+                table.insert(hitQueue, 1, entry)
+            else
+                table.insert(hitQueue, entry)
+            end]====]}
+        }
+        local valid=true
+        for i,pair in ipairs(edits) do
+            local updated=replaceOnce(section,pair[1],pair[2])
+            if not updated then
+                valid=false
+                warn("[VOID HUB V141] Unexpected hit tracker shape at "..i
+                    .."; keeping previous build")
+                break
+            end
+            section=updated
+        end
+        if valid then
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local ok,compiled=pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V141] Close-contact and crowd attribution"
+                    .." active; INSTA 1/400/0 retained")
+            else
+                warn("[VOID HUB V141] Compile check failed; V140 kept: "
+                    ..tostring(compiled))
+            end
+        end
+    end
+end
+
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
