@@ -3642,10 +3642,12 @@ do
             warn("[VOID HUB V114 TEST] Expected 2 V103 priority gates; found "
                 ..tostring(occurrences).."; V113 unchanged")
         else
-            local candidateCt=string.gsub(ct,
-                string.gsub(old,"([^%w])","%%%1"),
-                function() return new end)
-            -- string.gsub's replacement function handles the raw source.
+            -- Plain-text replacement, not a Lua pattern: exactly two gates.
+            local i1,j1=string.find(ct,old,1,true)
+            local first=string.sub(ct,1,i1-1)..new..string.sub(ct,j1+1)
+            local i2,j2=string.find(first,old,1,true)
+            local candidateCt=string.sub(first,1,i2-1)
+                ..new..string.sub(first,j2+1)
             local candidate=string.sub(_body,1,a-1)
                 ..candidateCt..string.sub(_body,b)
             local ok,fn=pcall(loadstring,candidate)
