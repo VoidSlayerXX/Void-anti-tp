@@ -3174,9 +3174,9 @@ end]========]
 end
 
 
--- V138 COUNTER TP BRING-STYLE CLASSROOM TARGET: use the screenshot
--- coordinates and hand off hit targets to the existing Bring routine.
--- Keep the hit tracker, Anti-Grab coordination, and self-return protections.
+-- V139 COUNTER TP INSTA-STYLE OFFSET (1,400,0): restore the native on-hit worker/teleport
+-- sequence and swap ONLY its CarryRequest offset to the INSTA button's
+-- configured (1,400,0). No separate Bindable/remote owner handoff.
 do
     local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
@@ -3195,20 +3195,20 @@ do
         end
         local oldOffset=[====[        local offset = Vector3.new(53.5, 8.298911, 118.149994)
             - CLASSROOM_POSITION]====]
-        local newOffset=[====[        -- V137: mirror the working Bring method: event location MINUS
-        -- desired destination, not Insta's raw sky offset.
-        local desiredClassroom = Vector3.new(-56.009544372558594, 4.304945468902588, 124.38162994384766)
-        local offset = Vector3.new(53.5, 8.298911, 118.149994)
-            - desiredClassroom]====]
+        local newOffset=[====[        -- V133: same CarryRequest coordinates as INSTA, but through
+        -- the existing native Counter TP worker, no ownership deadlock.
+        local offset = Vector3.new(1, 400, 0)]====]
         local changed=unique(section,oldOffset,newOffset)
         if not changed then
             warn("[VOID HUB V133] Counter offset anchor changed; V131 preserved")
         else
             -- Existing incoming hit detection and outgoing owner remain
-            -- untouched. Count arrival at the requested world coordinates
-            -- instead of the previous classroom / sky positions.
+            -- untouched. Teach the observer that a sky departure is also
+            -- a successful remote target movement, not an expired event.
             local oldArrival=[====[(liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28]====]
-            local newArrival=[====[(liveRoot.Position - Vector3.new(-56.009544372558594, 4.304945468902588, 124.38162994384766)).Magnitude < 28]====]
+            local newArrival=[====[((liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28)
+                        or (targetBefore and
+                            math.abs(liveRoot.Position.Y-targetBefore.Y)>90)]====]
             local arrived=unique(changed,oldArrival,newArrival)
             if arrived then changed=arrived end
 
@@ -3233,7 +3233,7 @@ do
             if repaired then changed=repaired end
 
             local oldStatus=[====[render("ON. Hit an attacker -> targeted classroom carry sequence.")]====]
-            local newStatus=[====[render("ON. Hit an attacker -> Bring-style classroom (-56.01, 4.30, 124.38).")]====]
+            local newStatus=[====[render("ON. Hit an attacker -> INSTA sky CarryRequest (1,400,0).")]====]
             local status=unique(changed,oldStatus,newStatus)
             if status then changed=status end
 
@@ -3243,7 +3243,7 @@ do
             if ok and type(compiled)=="function" then
                 _body=candidate
                 print("[VOID HUB V133] Counter TP restored native hit worker; "
-                    .."Bring-style classroom coordinates active; Insta removed")
+                    .."INSTA coordinates 1/400/0 active, no bridge")
             else
                 warn("[VOID HUB V133] Compile preflight failed; V131 retained: "
                     ..tostring(compiled))
@@ -3373,120 +3373,6 @@ do
         end
     end
 end
-
-
--- V138: Use the actual working Bring routine for Counter TP's hit target.
--- Replacing coordinates in Counter's old remote call was not equivalent
--- to Bring: Bring owns its own handoff, return hold and cleanup.
--- This single BindableFunction reuses that exact function within the
--- same GUI and never sends an INSTA or sky-offset request.
-do
-    local bridgeAnchor="    local function doInstaOne("
-    local n=string.find(_body,bridgeAnchor,1,true)
-    if not n or string.find(_body,bridgeAnchor,n+1,true) then
-        warn("[VOID HUB V138] Bring anchor unavailable; not patched")
-    else
-        local bridgeSource=[====[
-    -- V138 Counter TP handoff to normal Bring (NOT INSTA/Gymban).
-    local counterBringBridge=Instance.new("BindableFunction")
-    counterBringBridge.Name="V138CounterBringBridge"
-    counterBringBridge.OnInvoke=function(target, desiredPosition)
-        if not Gui.Parent or shuttingDown then
-            return false, "GUI shutting down"
-        end
-        return doUploadedBring(target, desiredPosition, false)
-    end
-    counterBringBridge.Parent=Gui
-
-]====]
-        local bridgeCandidate=string.sub(_body,1,n-1)
-            ..bridgeSource..string.sub(_body,n)
-        local ctBegin="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-        local ctFinish="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-        local c=string.find(bridgeCandidate,ctBegin,1,true)
-        local d=c and string.find(bridgeCandidate,ctFinish,c+#ctBegin,true)
-        if not c or not d then
-            warn("[VOID HUB V138] Counter module unavailable; no changes")
-        else
-            local section=string.sub(bridgeCandidate,c,d-1)
-            local function editOne(src,old,new)
-                local a,b=string.find(src,old,1,true)
-                if not a or string.find(src,old,b+1,true) then
-                    return nil
-                end
-                return string.sub(src,1,a-1)..new..string.sub(src,b+1)
-            end
-            local oldDispatch=[====[        local ok, err = pcall(function()
-            carry:FireServer(target, round(offset.X), round(offset.Y),
-                round(offset.Z), 0, 0, 0)
-            didCarry = true
-            task.wait(0.035)
-            if alive and enabled and revision == generation
-                and Player.Character == ownChar and hum.Health > 0
-                and target.Parent == Players
-                and not inPlayerList(State.Whitelist, target)
-                and not isManualGrabWindow()
-                and not DeathTPIsEscaping then
-                ev:FireServer()
-                didEvent = true
-            end
-        end)
-        if didCarry then
-            task.wait(0.015)
-            if Player.Character == ownChar and not isManualGrabWindow() then
-                pcall(function() stop:FireServer() end)
-            end
-        end]====]
-            local newDispatch=[====[        -- V138: Let the SAME Bring implementation manage all remotes,
-        -- SharedTeleportOwner, StopCarry and original-position recovery.
-        -- Never fall back to Counter's old Insta-like remote sequence.
-        local ok, err = pcall(function()
-            local bridge=Gui:FindFirstChild("V138CounterBringBridge")
-            if not bridge or not bridge:IsA("BindableFunction") then
-                error("normal Bring callback unavailable")
-            end
-            local sent,reason=bridge:Invoke(target,
-                Vector3.new(-56.009544372558594, 4.304945468902588, 124.38162994384766))
-            if not sent then
-                error("normal Bring refused: "..tostring(reason))
-            end
-            didCarry=true
-            didEvent=true
-        end)]====]
-            local updated=editOne(section,oldDispatch,newDispatch)
-            if not updated then
-                warn("[VOID HUB V138] Counter send pattern differs; no changes")
-            else
-                local oldNear=[====[        local targetWasAway = targetBefore and
-            (targetBefore - CLASSROOM_POSITION).Magnitude > 30]====]
-                local newNear=[====[        local targetWasAway = targetBefore and
-            (targetBefore - Vector3.new(-56.009544372558594, 4.304945468902588, 124.38162994384766)).Magnitude > 30]====]
-                updated=editOne(updated,oldNear,newNear)
-                if updated then
-                    local oldLate=[====[                        and (otherRoot.Position - CLASSROOM_POSITION).Magnitude < 28)]====]
-                    local newLate=[====[                        and (otherRoot.Position - Vector3.new(-56.009544372558594, 4.304945468902588, 124.38162994384766)).Magnitude < 28)]====]
-                    updated=editOne(updated,oldLate,newLate)
-                end
-                if not updated then
-                    warn("[VOID HUB V138] Target observer changed; original kept")
-                else
-                    local candidate=string.sub(bridgeCandidate,1,c-1)
-                        ..updated..string.sub(bridgeCandidate,d)
-                    local okCompile,compiled=pcall(loadstring,candidate)
-                    if okCompile and type(compiled)=="function" then
-                        _body=candidate
-                        print("[VOID HUB V138] Counter TP uses NORMAL BRING"
-                            .." to classroom XYZ -56.01/4.30/124.38; no INSTA")
-                    else
-                        warn("[VOID HUB V138] Compile rejected; earlier build retained: "
-                            ..tostring(compiled))
-                    end
-                end
-            end
-        end
-    end
-end
-
 
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
