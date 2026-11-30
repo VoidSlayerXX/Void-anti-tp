@@ -3377,6 +3377,180 @@ do
     end
 end
 
+
+-- V112: REARM CLOSED GRABS AFTER VERIFIED SEPARATION
+-- Fix only repeated AntiGrab incident accounting and V108 carrier memory.
+-- No changes to CarryRequest/StopCarry/TeleportEvent or CounterTP.
+do
+    local a=string.find(_body,"    -- Anti Grab V181:",1,true)
+    local b=a and string.find(_body,"-- DEFENSE: ANTI TP",a+1,true)
+    local function once(src,old,new)
+        local i,j=string.find(src,old,1,true)
+        if not i or string.find(src,old,j+1,true) then return nil end
+        return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+    end
+    if not a or not b then
+        warn("[VOID HUB V112] AntiGrab section unavailable; V111 retained")
+    else
+        local ag=string.sub(_body,a,b-1)
+        -- Stable separation rearm uses the *prior queued carrier*, never
+        -- a nearby stranger or an unverified fresh hit. This avoids a new
+        -- outgoing Classroom event during one continuous hold.
+        local oldLatch=[====[        -- Rearm counter only after the player is stably released.
+        -- A late echo from the same continuous grab cannot send a second TP.
+        if classroomIncidentActive then]====]
+        local newLatch=[====[        -- V112: A successful Classroom request can leave a fresh incoming
+        -- signal every heartbeat, so the old lastIncomingCarryAt quiet
+        -- period never passes. Count the prior incident as closed ONLY
+        -- after the old carrier has actually separated, and the queue,
+        -- worker and shared teleport owner are fully idle.
+        if classroomIncidentActive and classroomLastQueuedPlayer then
+            local otherChar=classroomLastQueuedPlayer.Character
+            local otherRoot=otherChar
+                and otherChar:FindFirstChild("HumanoidRootPart")
+            local distance=otherRoot
+                and (otherRoot.Position-r.Position).Magnitude or -1
+            local targetRoom=otherRoot and
+                (otherRoot.Position-CLASSROOM_TARGET_POS).Magnitude or math.huge
+            local selfRoom=(r.Position-CLASSROOM_TARGET_POS).Magnitude
+            local classroomSeparated=distance>55 and
+                targetRoom<28 and selfRoom>55
+            local ordinarySeparated=distance>35 and
+                linkedIncomingCarrier(r)~=classroomLastQueuedPlayer
+                and not h.PlatformStand and not h.Sit and not r.Anchored
+            local idle=#classroomCounterQueue==0
+                and not classroomCounterWorking
+                and Gui:GetAttribute("AntiGrabClassroomPending")~=true
+                and Gui:GetAttribute("OutgoingCounterTPActive")~=true
+                and SharedTeleportOwner==nil
+            if idle and (classroomSeparated or ordinarySeparated) then
+                classroomIncidentFreeSince=classroomIncidentFreeSince or now
+                if now-classroomIncidentFreeSince>=0.22 then
+                    local completed=classroomLastQueuedPlayer
+                    classroomIncidentActive=false
+                    classroomIncidentFreeSince=nil
+                    classroomLastQueuedPlayer=nil
+                    classroomLastQueuedAt=-math.huge
+                    print("[VOID HUB V112 REARM] Previous grab closed: "
+                        ..completed.Name
+                        .. " separated="..string.format("%.1f",distance)
+                        .. " targetRoom="..string.format("%.1f",targetRoom)
+                        .."; AntiGrab ready for a NEW verified grab")
+                end
+            else
+                classroomIncidentFreeSince=nil
+            end
+        end
+        -- Original fallback retained for other verified releases.
+        -- A late echo from the same continuous grab cannot send a second TP.
+        if classroomIncidentActive then]====]
+        local nextAg=once(ag,oldLatch,newLatch)
+        if not nextAg then
+            warn("[VOID HUB V112] Incident-latch signature mismatch; "
+                .. "preserving V111; no partial rearm applied")
+        else
+            -- V108 keeps remembered carrier alive as long as holdUntil
+            -- refreshes. The same physical separation also clears that
+            -- single-incident memory independently of heartbeat refresh.
+            local oldBridge=[====[    local v108QueuedCarrier, v108LastEvidenceAt = nil, -math.huge
+    local function v108VerifyCarrierSignal()]====]
+            local newBridge=[====[    local v108QueuedCarrier, v108LastEvidenceAt = nil, -math.huge
+    local v112BridgeSeparatedSince=nil
+    bindGlobal(RunService.Heartbeat, function()
+        if not alive or not enabled
+            or Gui:GetAttribute("ClassicAntiGrabEnabled")~=true then
+            v108QueuedCarrier=nil
+            v112BridgeSeparatedSince=nil
+            return
+        end
+        if not v108QueuedCarrier then
+            v112BridgeSeparatedSince=nil
+            return
+        end
+        local char,hum,root=getParts()
+        local carrier=Players:GetPlayerByUserId(v108QueuedCarrier)
+        local carrierRoot=carrier and carrier.Character
+            and carrier.Character:FindFirstChild("HumanoidRootPart")
+        if not char or char~=currentCharacter or not root or not carrierRoot then
+            v112BridgeSeparatedSince=nil
+            return
+        end
+        local distance=(carrierRoot.Position-root.Position).Magnitude
+        local targetRoom=(carrierRoot.Position-CLASSROOM_TARGET_POS).Magnitude
+        local selfRoom=(root.Position-CLASSROOM_TARGET_POS).Magnitude
+        local clearlyInRoom=targetRoom<28 and selfRoom>55 and distance>55
+        local otherwiseSeparated=distance>35
+            and linkedIncomingCarrier(root)~=carrier
+            and not hum.PlatformStand and not hum.Sit and not root.Anchored
+        if (clearlyInRoom or otherwiseSeparated)
+            and Gui:GetAttribute("AntiGrabClassroomPending")~=true
+            and Gui:GetAttribute("OutgoingCounterTPActive")~=true
+            and SharedTeleportOwner==nil then
+            local now=os.clock()
+            v112BridgeSeparatedSince=v112BridgeSeparatedSince or now
+            if now-v112BridgeSeparatedSince>=0.22 then
+                print("[VOID HUB V112 BRIDGE] Prior carrier "
+                    ..carrier.Name.." separated; new grab can route")
+                v108QueuedCarrier=nil
+                v108LastEvidenceAt=-math.huge
+                v112BridgeSeparatedSince=nil
+            end
+        else
+            v112BridgeSeparatedSince=nil
+        end
+    end)
+    local function v108VerifyCarrierSignal()]====]
+            nextAg=once(nextAg,oldBridge,newBridge)
+            if not nextAg then
+                warn("[VOID HUB V112] V108 memory signature mismatch; "
+                    .."V111 retained; no partial rearm applied")
+            else
+                local candidate=string.sub(_body,1,a-1)
+                    ..nextAg..string.sub(_body,b)
+                local ok,compiled=pcall(loadstring,candidate)
+                if ok and type(compiled)=="function" then
+                    _body=candidate
+                    print("[VOID HUB V112] Safe separation rearm INSTALLED "
+                        .."for incident latch and verified carrier memory")
+                else
+                    warn("[VOID HUB V112] Compile preflight failed; "
+                        .."V111 preserved: "..tostring(compiled))
+                end
+            end
+        end
+    end
+end
+-- Correct the V111 tracker false positive: a player left in Classroom
+-- by incident #1 must not count as a successful NEW request in #2.
+do
+    local old=[====[            if theirDistance>=0 and theirDistance<28
+                and not incident.arrival then]====]
+    local new=[====[            -- V112 tracker: prior room occupancy is not new arrival.
+            -- Require a fresh AntiGrab request or an observed approach
+            -- from outside the room during THIS incident.
+            if theirDistance>45 then
+                incident.targetWasOutside=true
+            end
+            if theirDistance>=0 and theirDistance<28
+                and (incident.requested or incident.targetWasOutside)
+                and not incident.arrival then]====]
+    local i,j=string.find(_body,old,1,true)
+    if i and not string.find(_body,old,j+1,true) then
+        local candidate=string.sub(_body,1,i-1)
+            ..new..string.sub(_body,j+1)
+        local ok,fn=pcall(loadstring,candidate)
+        if ok and type(fn)=="function" then
+            _body=candidate
+            print("[VOID HUB V112] Tracker arrival validation FIXED")
+        else
+            warn("[VOID HUB V112] Tracker preflight failed, state fix retained: "
+                ..tostring(fn))
+        end
+    else
+        warn("[VOID HUB V112] Tracker marker missing; rearm patch kept")
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
