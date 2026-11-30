@@ -2291,6 +2291,138 @@ do
     end
 end
 
+
+-- V104: NONINVASIVE both-ON grab trace. Do NOT send any new remotes,
+-- change a safety gate, interrupt CounterTP, or move a character.
+do
+    local anchor = "\nfinishPersistentRestore(Main)"
+    local at = string.find(_body, anchor, 1, true)
+    if not at or string.find(_body, anchor, at + 1, true) then
+        warn("[VOID HUB V104] Diagnostic anchor unavailable; no other changes")
+    else
+        local trace = [========[
+-- V104: read-only reason trace for verified inbound grabs in both-ON mode.
+do
+    local players104 = game:GetService("Players")
+    local run104 = game:GetService("RunService")
+    local me104 = players104.LocalPlayer
+    local last104 = {}
+    local function read104(name)
+        return Gui:GetAttribute(name)
+    end
+    local function both104()
+        return read104("ClassicAntiGrabEnabled") == true
+            and read104("CounterTPEnabled") == true
+    end
+    local function capture104(kind, force)
+        if not Gui.Parent then return end
+        local now = os.clock()
+        if not force and now - (last104[kind] or -math.huge) < 0.65 then
+            return
+        end
+        last104[kind] = now
+        local character = me104 and me104.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local held = humanoid and (humanoid.PlatformStand
+            or (humanoid.Sit and humanoid.SeatPart == nil)
+            or humanoid:GetState() == Enum.HumanoidStateType.Physics)
+            or (root and root.Anchored) or false
+        local names, seen = {}, {}
+        if root then
+            local ok, list = pcall(function()
+                return root:GetConnectedParts(true)
+            end)
+            if ok and type(list) == "table" then
+                for _, part in ipairs(list) do
+                    if part:IsA("BasePart") then
+                        local model = part:FindFirstAncestorOfClass("Model")
+                        local p = model and players104:GetPlayerFromCharacter(model)
+                        if p and p ~= me104 and not seen[p] then
+                            seen[p] = true
+                            names[#names + 1] = p.Name
+                            if #names >= 3 then break end
+                        end
+                    end
+                end
+            end
+        end
+        local verifiedExpiry = tonumber(
+            read104("AntiGrabVerifiedHoldUntil")) or -math.huge
+        local priorityExpiry = tonumber(
+            read104("AntiGrabV103PriorityUntil")) or -math.huge
+        local verifiedRemaining = math.max(-1,
+            math.min(3, verifiedExpiry - now))
+        local priorityRemaining = math.max(-1,
+            math.min(3, priorityExpiry - now))
+        print("[VOID HUB V104 GRAB TRACE] " .. kind
+            .. " both=" .. tostring(both104())
+            .. " held=" .. tostring(held)
+            .. " links=" .. (#names > 0 and table.concat(names,",") or "-")
+            .. " verifiedId=" .. tostring(read104("AntiGrabVerifiedCarrierUserId"))
+            .. " verifiedLeft=" .. string.format("%.2f",verifiedRemaining)
+            .. " serial=" .. tostring(read104("AntiGrabV49VerifiedSerial"))
+            .. " pending=" .. tostring(read104("AntiGrabClassroomPending"))
+            .. " ctPending=" .. tostring(read104("CounterTPHitPending"))
+            .. " ctOutgoing=" .. tostring(read104("OutgoingCounterTPActive"))
+            .. " owner=" .. tostring(SharedTeleportOwner)
+            .. " priorityId=" .. tostring(read104("AntiGrabV103PriorityTargetUserId"))
+            .. " priorityLeft=" .. string.format("%.2f",priorityRemaining))
+    end
+    local watch = {
+        "AntiGrabV49VerifiedSerial", "AntiGrabClassroomPending",
+        "CounterTPHitPending", "OutgoingCounterTPActive",
+        "CounterTPRecentEventAt", "AntiGrabRecentEventAt",
+        "ClassicAntiGrabEnabled", "CounterTPEnabled",
+        "AntiGrabV103PriorityTargetUserId",
+        "AntiGrabV103PriorityUntil",
+    }
+    for _, attribute in ipairs(watch) do
+        bindGlobal(Gui:GetAttributeChangedSignal(attribute), function()
+            if both104() or attribute == "ClassicAntiGrabEnabled"
+                or attribute == "CounterTPEnabled" then
+                capture104("ATTR:" .. attribute, true)
+            end
+        end)
+    end
+    local interval = 0
+    bindGlobal(run104.Heartbeat, function(dt)
+        if not both104() then interval = 0 return end
+        interval += math.min(tonumber(dt) or 0, 0.12)
+        if interval < 0.20 then return end
+        interval = 0
+        local c = me104 and me104.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        if not h or not r then return end
+        local held = h.PlatformStand
+            or (h.Sit and h.SeatPart == nil) or r.Anchored
+            or h:GetState() == Enum.HumanoidStateType.Physics
+        local verified = os.clock() < (tonumber(
+            read104("AntiGrabVerifiedHoldUntil")) or 0)
+        local pending = read104("AntiGrabClassroomPending") == true
+        if held or verified or pending then
+            capture104("OBSERVED_GRAB_STATE", false)
+        end
+    end)
+    print("[VOID HUB V104] Read-only grab event tracing enabled. "
+        .. "When both toggles are ON, try one incoming grab and read F9.")
+    task.defer(function() capture104("INITIAL", true) end)
+end
+]========]
+        local candidate = string.sub(_body, 1, at - 1)
+            .. "\n" .. trace .. string.sub(_body, at)
+        local ok, compiled = pcall(loadstring, candidate)
+        if ok and type(compiled) == "function" then
+            _body = candidate
+            print("[VOID HUB V104] Diagnostics inserted without gameplay changes")
+        else
+            warn("[VOID HUB V104] Diagnostics could not compile; V103 kept: "
+                .. tostring(compiled))
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
