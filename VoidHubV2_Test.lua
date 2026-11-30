@@ -2711,6 +2711,72 @@ do
                 "CounterTPRecentEventAt")) or -math.huge) < now - 0.45
             and (tonumber(Gui:GetAttribute(
                 "AntiGrabRecentEventAt")) or -math.huge) < now - 0.45
+        -- V107: periodic READ-ONLY reporting of exact V106 rejection criteria.
+        -- This is not a grab detector; it only diagnoses co-motion evidence.
+        if now - lastReport106 >= 0.80 then
+            lastReport106 = now
+            local step = selfPos - previous.position
+            local ownFlat = Vector3.new(step.X, 0, step.Z)
+            local nearest, distance, partnerStep = nil, math.huge, 0
+            local alignment, driftError = 0, math.huge
+            for id, other in pairs(others) do
+                local d = (other.position - selfPos).Magnitude
+                if d < distance then
+                    nearest, distance = other.player, d
+                    local previousOther = previous.players[id]
+                    if previousOther then
+                        local delta = other.position - previousOther.position
+                        local flat = Vector3.new(delta.X, 0, delta.Z)
+                        partnerStep = flat.Magnitude
+                        driftError = (flat - ownFlat).Magnitude
+                        alignment = flat.Magnitude > 0.01
+                            and ownFlat.Magnitude > 0.01
+                            and flat:Dot(ownFlat) /
+                                (flat.Magnitude * ownFlat.Magnitude) or 0
+                    else
+                        partnerStep, driftError, alignment = 0, math.huge, 0
+                    end
+                end
+            end
+            local veto = {}
+            local function vetoIf(flag, label)
+                if flag then veto[#veto + 1] = label end
+            end
+            vetoIf(SharedTeleportOwner ~= nil, "OWNER")
+            vetoIf(Gui:GetAttribute("OutgoingCounterTPActive") == true,
+                "CT_OUT")
+            vetoIf(Gui:GetAttribute("AntiGrabClassroomPending") == true,
+                "AG_PENDING")
+            vetoIf(Gui:GetAttribute("AntiGrabRecovering") == true,
+                "AG_RECOVERY")
+            vetoIf(Gui:GetAttribute("BringSelfLockActive") == true,
+                "BRING_LOCK")
+            vetoIf(DeathTPIsEscaping, "DEATH")
+            vetoIf(isManualGrabWindow(), "MANUAL_G")
+            vetoIf(hum.MoveDirection.Magnitude >= 0.06, "MOVE_INPUT")
+            vetoIf(hum.PlatformStand or hum.Sit or root.Anchored, "HELD_STATE")
+            vetoIf(MovementOrbitActive, "ORBIT")
+            vetoIf((tonumber(AntiTPIntentionalTeleportUntil) or 0) >= now,
+                "INTENTIONAL_TP")
+            vetoIf((tonumber(Gui:GetAttribute(
+                "CounterTPRecentEventAt")) or -math.huge) >= now - 0.45,
+                "CT_RECENT")
+            vetoIf((tonumber(Gui:GetAttribute(
+                "AntiGrabRecentEventAt")) or -math.huge) >= now - 0.45,
+                "AG_RECENT")
+            print(("[VOID HUB V107 GATE] safe=%s veto=%s "
+                .. "selfStep=%.2f nearest=%s dist=%.2f theirStep=%.2f "
+                .. "align=%.2f drift=%.2f moveInput=%.2f")
+                :format(tostring(safeWindow),
+                    #veto > 0 and table.concat(veto, "+") or "none",
+                    ownFlat.Magnitude,
+                    nearest and nearest.Name or "NONE",
+                    distance,
+                    partnerStep,
+                    alignment,
+                    driftError,
+                    hum.MoveDirection.Magnitude))
+        end
         local matched = nil
         local matchCount = 0
         local drift = 0
