@@ -2610,6 +2610,206 @@ end
     end
 end
 
+
+-- V106: passive-co-motion evidence for games which carry victims by
+-- server movement rather than PlatformStand / replicated physical joints.
+-- NO added FireServer calls, no nearest-player guessing, no local teleport.
+-- Only a sustained, unique, close matched-motion incident can signal V49's
+-- existing safely serialized and target-carry-verified AntiGrab worker.
+do
+    local anchor = "\nfinishPersistentRestore(Main)"
+    local at = string.find(_body, anchor, 1, true)
+    if not at or string.find(_body, anchor, at + 1, true) then
+        warn("[VOID HUB V106] Missing safe integration anchor; V105 preserved")
+    else
+        local module = [========[
+-- V106: Passive-motion carrier proof for AntiGrab + CounterTP together.
+do
+    local run106 = game:GetService("RunService")
+    local players106 = game:GetService("Players")
+    local me106 = players106.LocalPlayer
+    local elapsed106 = 0
+    local lastChar106 = nil
+    local prior106 = nil
+    local consecutive106 = 0
+    local candidate106 = nil
+    local incident106 = nil
+    local quietSince106 = nil
+    local lastReport106 = -math.huge
+    local function enabled106()
+        return Gui.Parent ~= nil
+            and Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+            and Gui:GetAttribute("CounterTPEnabled") == true
+    end
+    local function reset106()
+        prior106 = nil
+        consecutive106 = 0
+        candidate106 = nil
+        quietSince106 = nil
+        incident106 = nil
+        Gui:SetAttribute("AntiGrabV106MotionCarrierId", nil)
+        Gui:SetAttribute("AntiGrabV106MotionUntil", nil)
+    end
+    bindGlobal(run106.Heartbeat, function(dt)
+        if not enabled106() then
+            if prior106 or incident106 then reset106() end
+            return
+        end
+        elapsed106 += math.clamp(tonumber(dt) or 0, 0, 0.12)
+        if elapsed106 < 0.18 then return end
+        elapsed106 = 0
+        local char = me106.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not char or not hum or not root or hum.Health <= 0 then
+            prior106 = nil
+            consecutive106, candidate106 = 0, nil
+            return
+        end
+        if char ~= lastChar106 then
+            lastChar106 = char
+            reset106()
+        end
+        local now = os.clock()
+        local selfPos = root.Position
+        local others = {}
+        for _, player in ipairs(players106:GetPlayers()) do
+            if player ~= me106 and player.Parent == players106
+                and not inPlayerList(State.Whitelist, player) then
+                local otherChar = player.Character
+                local otherHum = otherChar
+                    and otherChar:FindFirstChildOfClass("Humanoid")
+                local otherRoot = otherChar
+                    and otherChar:FindFirstChild("HumanoidRootPart")
+                if otherRoot and otherHum and otherHum.Health > 0 then
+                    others[player.UserId] = {
+                        player = player,
+                        position = otherRoot.Position
+                    }
+                end
+            end
+        end
+        local sample = {position=selfPos, players=others}
+        local previous = prior106
+        prior106 = sample
+        if not previous then return end
+        -- Do not reclassify a hit/counter, self-defense recovery, manual
+        -- carry, TP Walk, active remote owner or intentional self teleport.
+        local safeWindow = SharedTeleportOwner == nil
+            and Gui:GetAttribute("OutgoingCounterTPActive") ~= true
+            and Gui:GetAttribute("AntiGrabClassroomPending") ~= true
+            and Gui:GetAttribute("AntiGrabRecovering") ~= true
+            and Gui:GetAttribute("BringSelfLockActive") ~= true
+            and not DeathTPIsEscaping
+            and not isManualGrabWindow()
+            and hum.MoveDirection.Magnitude < 0.06
+            and not hum.PlatformStand and not hum.Sit
+            and not root.Anchored
+            and not MovementOrbitActive
+            and (tonumber(AntiTPIntentionalTeleportUntil) or 0) < now
+            and (tonumber(Gui:GetAttribute(
+                "CounterTPRecentEventAt")) or -math.huge) < now - 0.45
+            and (tonumber(Gui:GetAttribute(
+                "AntiGrabRecentEventAt")) or -math.huge) < now - 0.45
+        local matched = nil
+        local matchCount = 0
+        local drift = 0
+        if safeWindow then
+            local ownDelta = selfPos - previous.position
+            local planarOwn = Vector3.new(ownDelta.X, 0, ownDelta.Z)
+            local ownDistance = planarOwn.Magnitude
+            -- Reject stationary frames, teleports, and violent flings.
+            if ownDistance >= 1.20 and ownDistance <= 11 then
+                for id, current in pairs(others) do
+                    local earlier = previous.players[id]
+                    if earlier then
+                        local distance = (current.position - selfPos).Magnitude
+                        local oldDistance = (
+                            earlier.position - previous.position).Magnitude
+                        if distance <= 4.5 and oldDistance <= 4.5 then
+                            local change = current.position - earlier.position
+                            local otherDelta = Vector3.new(
+                                change.X, 0, change.Z)
+                            local otherDistance = otherDelta.Magnitude
+                            local errorMagnitude = (
+                                planarOwn - otherDelta).Magnitude
+                            local alignment = otherDistance >= 0.01
+                                and planarOwn:Dot(otherDelta)
+                                    / (ownDistance * otherDistance) or 0
+                            local offsetChange = math.abs(distance - oldDistance)
+                            if otherDistance >= 1.20
+                                and otherDistance <= 11
+                                and alignment >= 0.91
+                                and errorMagnitude <= 0.95
+                                and offsetChange <= 0.75 then
+                                matchCount += 1
+                                matched = current.player
+                                drift = errorMagnitude
+                                if matchCount > 1 then break end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if matchCount == 1 and matched then
+            quietSince106 = nil
+            if candidate106 == matched then
+                consecutive106 += 1
+            else
+                candidate106 = matched
+                consecutive106 = 1
+            end
+            if consecutive106 >= 3
+                and incident106 ~= matched.UserId then
+                -- Movement evidence is not a server-confirmed carry!
+                -- Existing V49 remote owner, whitelist, outbound target
+                -- joint and self-safety checks remain fully required.
+                incident106 = matched.UserId
+                local untilAt = now + 0.75
+                Gui:SetAttribute("AntiGrabV106MotionCarrierId", matched.UserId)
+                Gui:SetAttribute("AntiGrabV106MotionUntil", untilAt)
+                Gui:SetAttribute("AntiGrabVerifiedCarrierUserId", matched.UserId)
+                Gui:SetAttribute("AntiGrabVerifiedHoldUntil", untilAt)
+                Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.70)
+                local previousSerial = tonumber(Gui:GetAttribute(
+                    "AntiGrabV49VerifiedSerial")) or 0
+                Gui:SetAttribute("AntiGrabV49VerifiedSerial", previousSerial + 1)
+                warn("[VOID HUB V106 MOTION] Co-moving possible carrier "
+                    .. matched.Name
+                    .. " (" .. tostring(matched.UserId)
+                    .. "); motion drift=" .. string.format("%.2f", drift)
+                    .. "; V49 verified-target safeguards still apply.")
+                lastReport106 = now
+            end
+        else
+            consecutive106 = 0
+            candidate106 = nil
+            if not quietSince106 then quietSince106 = now end
+            if incident106 and now - quietSince106 > 0.65 then
+                -- Rearm only once a continuous transport episode ended.
+                incident106 = nil
+            end
+        end
+    end)
+    print("[VOID HUB V106] Both-ON passive co-motion detector installed "
+        .. "(requires unique matched carrier motion; no extra remote sends)")
+end
+]========]
+        local candidate = string.sub(_body, 1, at - 1)
+            .. "\n" .. module .. string.sub(_body, at)
+        local ok, compiled = pcall(loadstring, candidate)
+        if ok and type(compiled) == "function" then
+            _body = candidate
+            print("[VOID HUB V106] Motion evidence routes into existing V49 "
+                .. "verified-grab queue; full CounterTP and safety kept")
+        else
+            warn("[VOID HUB V106] Compile preflight failed; V105 kept: "
+                .. tostring(compiled))
+        end
+    end
+end
+
 ]==========]
 _source=string.sub(_source,1,_v102At-1).._v102Patch.."\n"..string.sub(_source,_v102At)
 
