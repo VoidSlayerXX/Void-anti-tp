@@ -2843,216 +2843,6 @@ do
 end
 
 
--- V132 FIXED COUNTER TP INSTA HANDOFF (V130 bridge): Counter TP uses Bring's actual working INSTA
--- workflow (CarryRequest 1/700/0 -> EventTeleportEvent -> StopCarry),
--- NOT the Anti-Grab/Classroom carry offsets. Counter detection is untouched.
-do
-    local bringMark='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
-    local bringEnd='    -- Anti Grab V181:'
-    local counterMark='-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)'
-    local counterEnd='-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT'
-    local a=string.find(_body,bringMark,1,true)
-    local b=a and string.find(_body,bringEnd,a+#bringMark,true)
-    local c=string.find(_body,counterMark,1,true)
-    local d=c and string.find(_body,counterEnd,c+#counterMark,true)
-    if not (a and b and c and d and a<b and b<c and c<d) then
-        warn("[VOID HUB V130] Bring/Counter section missing; V129 preserved")
-    else
-        local function replaceOne(source,old,new)
-            local i,j=string.find(source,old,1,true)
-            if not i or string.find(source,old,j+1,true) then
-                return nil
-            end
-            return string.sub(source,1,i-1)..new..string.sub(source,j+1)
-        end
-        local bring=string.sub(_body,a,b-1)
-        local counter=string.sub(_body,c,d-1)
-        local bridgeAnchor=[====[    instantSky.Activated:Connect(function()]====]
-        local bridgeAdd=[======[
-    -- V130: local-only bridge; never expose a new server remote.
-    -- The INSTA button and this bridge share tryBringSequence's owner,
-    -- cooldown, target whitelist, server handoff and self-return watcher.
-    local counterInstaBridge=Instance.new("BindableFunction")
-    counterInstaBridge.Name="VoidHubV130CounterInsta"
-    counterInstaBridge.OnInvoke=function(other)
-        if shuttingDown or not Gui.Parent
-            or not other or other==Player or other.Parent~=Players
-            or isBringProtected(other) then
-            return false,"Counter INSTA target not eligible."
-        end
-        -- V132 FIX: Counter's hit queue reserves the teleport owner
-        -- as "CounterTP" before calling sendCounter(). The working
-        -- INSTA workflow checks that owner and silently rejects it.
-        -- Transfer ownership directly to INSTA in this one synchronous
-        -- call: tryBringSequence takes "Bring" before it first yields.
-        -- Never steal a reservation from AntiGrab/Forcefield/etc.
-        if SharedTeleportOwner=="CounterTP" then
-            SharedTeleportOwner=nil
-        elseif SharedTeleportOwner~=nil then
-            return false,"Another teleport owns the handoff: "
-                ..tostring(SharedTeleportOwner)
-        end
-        local ok,reason=tryBringSequence(
-            other,true,INSTA_BUTTON_CARRY_ARG3)
-        if not ok then
-            warn("[VOID HUB V132] Counter INSTA request rejected for "
-                ..other.Name..": "..tostring(reason))
-        end
-        return ok,reason
-    end
-    counterInstaBridge.Parent=Gui
-
-]======]
-        local updatedBring=replaceOne(bring,bridgeAnchor,bridgeAdd..bridgeAnchor)
-
-        local counterAnchor=[====[        local ev, carry, stop = remotes()]====]
-        local counterAdd=[========[
-        do
-        -- V130: Use the exact same INSTA target move as the Bring module.
-        -- Do not fire the original Counter TP classroom event/offset;
-        -- that code remains below only as an intact rollback fallback.
-        local bridge=Gui:FindFirstChild("VoidHubV130CounterInsta")
-        if not bridge or not bridge:IsA("BindableFunction") then
-            render("V130 INSTA bridge missing; reload VoidHub V2.")
-            finish()
-            return
-        end
-        local selfRoot=ownChar
-            and ownChar:FindFirstChild("HumanoidRootPart")
-        local selfHum=ownChar
-            and ownChar:FindFirstChildOfClass("Humanoid")
-        if not alive or not enabled or revision~=generation
-            or not selfRoot or not selfHum or selfHum.Health<=0
-            or Player.Character~=ownChar or target.Parent~=Players
-            or inPlayerList(State.Whitelist,target)
-            or DeathTPIsEscaping or isManualGrabWindow() then
-            finish()
-            return
-        end
-        local checkpoint=selfRoot.CFrame
-        -- Preserve the current frame's own position, not the attacker's.
-        local targetBefore=target.Character
-            and target.Character:FindFirstChild("HumanoidRootPart")
-        local targetStartY=targetBefore and targetBefore.Position.Y
-        Gui:SetAttribute("CounterTPInstaInProgress",true)
-        local invoked,accepted,detail=pcall(function()
-            return bridge:Invoke(target)
-        end)
-        Gui:SetAttribute("CounterTPInstaInProgress",false)
-        if alive and enabled and revision==generation then
-            if invoked and accepted then
-                attempts+=1
-                render("INSTA Counter sent for "..target.Name
-                    .." (sky/void destination; server result unconfirmed).")
-            else
-                render("INSTA Counter skipped: "..tostring(
-                    invoked and detail or accepted))
-            end
-        end
-
-        if invoked and accepted and Player.Character==ownChar then
-            -- INSTA already owns a bounded saved-position return watcher.
-            -- Add only a few post-handoff observations for exceptionally
-            -- late vertical sky snaps; never pin walking or normal jumping.
-            local untilAt=os.clock()+1.80
-            local lastCorrection=-math.huge
-            local corrections=0
-            local function safeSkyReturn()
-                local now=os.clock()
-                if now>untilAt or corrections>=3
-                    or not alive or not enabled or revision~=generation
-                    or Player.Character~=ownChar or not Gui.Parent
-                    or DeathTPIsEscaping or isManualGrabWindow()
-                    or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
-                    or Gui:GetAttribute("AntiGrabClassroomPending")==true then
-                    return
-                end
-                local root=ownChar:FindFirstChild("HumanoidRootPart")
-                local hum=ownChar:FindFirstChildOfClass("Humanoid")
-                if not root or not hum or hum.Health<=0
-                    or root.Anchored or hum.Sit or hum.PlatformStand then
-                    return
-                end
-                local diff=root.Position-checkpoint.Position
-                local obviousSkySnap=math.abs(diff.Y)>=70
-                local violentVerticalLaunch=math.abs(diff.Y)>=20
-                    and math.abs(root.AssemblyLinearVelocity.Y)>=120
-                if not obviousSkySnap and not violentVerticalLaunch then
-                    return -- normal movement and genuine jump remain free
-                end
-                if now-lastCorrection<0.13 then return end
-                -- Never pull the user while attached to another player.
-                local checked,links=pcall(function()
-                    return root:GetConnectedParts(true)
-                end)
-                if not checked then return end
-                for _,part in ipairs(links) do
-                    local model=part:FindFirstAncestorOfClass("Model")
-                    local other=model and Players:GetPlayerFromCharacter(model)
-                    if other and other~=Player then return end
-                end
-                local ok=pcall(function()
-                    ownChar:PivotTo(checkpoint)
-                    root.AssemblyLinearVelocity=Vector3.zero
-                    root.AssemblyAngularVelocity=Vector3.zero
-                    AntiTPIntentionalTeleportUntil=math.max(
-                        tonumber(AntiTPIntentionalTeleportUntil) or 0,now+0.20)
-                end)
-                if ok then
-                    lastCorrection=now
-                    corrections+=1
-                end
-            end
-            task.defer(safeSkyReturn)
-            task.delay(0.18,safeSkyReturn)
-            task.delay(0.50,safeSkyReturn)
-            task.delay(1.10,safeSkyReturn)
-            task.delay(1.70,safeSkyReturn)
-            -- Read-only arrival evidence; the request itself is not proof.
-            if targetStartY then
-                task.delay(0.28,function()
-                    if not Gui.Parent or not alive or not enabled
-                        or revision~=generation or target.Parent~=Players then
-                        return
-                    end
-                    local otherRoot=target.Character
-                        and target.Character:FindFirstChild("HumanoidRootPart")
-                    if otherRoot and math.abs(
-                        otherRoot.Position.Y-targetStartY)>=90 then
-                        confirmedClassroomArrivals+=1
-                        render(target.Name
-                            .." moved vertically after INSTA Counter.")
-                    end
-                end)
-            end
-        end
-        finish()
-        return
-        end
-]========]
-        local updatedCounter=replaceOne(counter,counterAnchor,
-            counterAdd..counterAnchor)
-        if not updatedBring or not updatedCounter then
-            warn("[VOID HUB V130] INSTA bridge anchors changed; V129 preserved")
-        else
-            -- Counter is after Bring; replace from the end to keep indices.
-            local candidate=string.sub(_body,1,c-1)
-                ..updatedCounter..string.sub(_body,d)
-            candidate=string.sub(candidate,1,a-1)
-                ..updatedBring..string.sub(candidate,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V130] Counter TP now uses INSTA Bring target route")
-            else
-                warn("[VOID HUB V130] Compile failed; V129 preserved: "
-                    ..tostring(compiled))
-            end
-        end
-    end
-end
-
-
 -- V131 ANTI VOID: faster supported-ground sampling, predictive deep fall
 -- rescue, and bounded post-rescue corrections. Self only; no new remotes.
 do
@@ -3366,6 +3156,85 @@ end]========]
                 print("[VOID HUB V131] Strong Anti Void recovery installed")
             else
                 warn("[VOID HUB V131] Compile preflight failed; V130 preserved: "
+                    ..tostring(compiled))
+            end
+        end
+    end
+end
+
+
+-- V133 COUNTER TP DIRECT INSTA: restore the native on-hit worker/teleport
+-- sequence and swap ONLY its CarryRequest offset to the INSTA button's
+-- proven (1,700,0). No separate Bindable/remote owner handoff.
+do
+    local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,startMark,1,true)
+    local b=a and string.find(_body,endMark,a+#startMark,true)
+    if not a or not b then
+        warn("[VOID HUB V133] Counter module missing; V131 preserved")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function unique(src,old,new)
+            local i,j=string.find(src,old,1,true)
+            if not i or string.find(src,old,j+1,true) then
+                return nil
+            end
+            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+        end
+        local oldOffset=[====[        local offset = Vector3.new(53.5, 8.298911, 118.149994)
+            - CLASSROOM_POSITION]====]
+        local newOffset=[====[        -- V133: same CarryRequest coordinates as INSTA, but through
+        -- the existing native Counter TP worker, no ownership deadlock.
+        local offset = Vector3.new(1, 700, 0)]====]
+        local changed=unique(section,oldOffset,newOffset)
+        if not changed then
+            warn("[VOID HUB V133] Counter offset anchor changed; V131 preserved")
+        else
+            -- Existing incoming hit detection and outgoing owner remain
+            -- untouched. Teach the observer that a sky departure is also
+            -- a successful remote target movement, not an expired event.
+            local oldArrival=[====[(liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28]====]
+            local newArrival=[====[((liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28)
+                        or (targetBefore and
+                            math.abs(liveRoot.Position.Y-targetBefore.Y)>90)]====]
+            local arrived=unique(changed,oldArrival,newArrival)
+            if arrived then changed=arrived end
+
+            -- The V129 Anti-Ragdoll-style observer normally corrects
+            -- wrong-room snaps. Include an actual unexpected sky snap
+            -- during this short incoming Counter window, but never pin
+            -- normal walking/jumping or create another server event.
+            local oldRecovery=[====[        if not actualClassroomSnap and not verticalFling then
+            recoveryRoomFirstSeen = nil
+            return -- never pin real walking, running or jumping
+        end]====]
+            local newRecovery=[====[        local wrongSkySnap=recoveryHome
+            and now-recoveryStartedAt>=0
+            and now-recoveryStartedAt<=2.2
+            and (position.Y-recoveryHome.Position.Y)>=90
+            and (position-recoveryHome.Position).Magnitude>=110
+        if not actualClassroomSnap and not verticalFling and not wrongSkySnap then
+            recoveryRoomFirstSeen=nil
+            return -- never pin normal walking or genuine jumps
+        end]====]
+            local repaired=unique(changed,oldRecovery,newRecovery)
+            if repaired then changed=repaired end
+
+            local oldStatus=[====[render("ON. Hit an attacker -> targeted classroom carry sequence.")]====]
+            local newStatus=[====[render("ON. Hit an attacker -> INSTA sky CarryRequest (1,700,0).")]====]
+            local status=unique(changed,oldStatus,newStatus)
+            if status then changed=status end
+
+            local candidate=string.sub(_body,1,a-1)
+                ..changed..string.sub(_body,b)
+            local ok,compiled=pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V133] Counter TP restored native hit worker; "
+                    .."INSTA coordinates 1/700/0 active, no bridge")
+            else
+                warn("[VOID HUB V133] Compile preflight failed; V131 retained: "
                     ..tostring(compiled))
             end
         end
