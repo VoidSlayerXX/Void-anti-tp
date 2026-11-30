@@ -1954,41 +1954,6 @@ end
 if #_buffer>0 then _result[#_result+1]=table.concat(_buffer) end
 local _source=table.concat(_result)
 
--- V120 QUIET F9 applies to BOTH packed Lua layers. Other Roblox scripts
--- keep their own print/warn functions, and actual runtime errors still show.
-local _vhQuietSource = [====[
--- V120 QUIET F9: local to VoidHub, never alters global Roblox logging.
--- Routine prints and noncritical warnings are silent; errors remain visible.
-local __vhOriginalWarn = warn
-local __vhSeenWarnings = {}
-local print = function(...) end
-local warn = function(...)
-    local first = tostring(select(1, ...))
-    local low = string.lower(first)
-    local important = string.find(low, "error", 1, true)
-        or string.find(low, "failed", 1, true)
-        or string.find(low, "compile", 1, true)
-        or string.find(low, "exception", 1, true)
-    if not important then return end
-    -- At most one repeated warning per message every thirty seconds.
-    local key = string.sub(first, 1, 200)
-    local now = os.clock()
-    if now - (__vhSeenWarnings[key] or -math.huge) < 30 then return end
-    __vhSeenWarnings[key] = now
-    __vhOriginalWarn(...)
-end
-]====]
-local _vhInnerCompile = "local _compiled, _compileErr = loadstring(_body)"
-local _vhAt = string.find(_source, _vhInnerCompile, 1, true)
-if not _vhAt or string.find(_source, _vhInnerCompile, _vhAt+1, true) then
-    error("[VOID HUB V120] Inner compile location missing or ambiguous")
-end
--- V122 REGISTER FIX: do NOT prepend _vhQuietSource to the compiled _body.
--- That added four top-level locals and exceeded Luau's 200-register limit
--- at makeBubble. Keep Quiet-F9 only in the outer patch/loader scope.
-_source = _vhQuietSource .. _source
-
-
 -- V116 MAIN AUTO-SWITCH (inside existing packed source, no new remotes)
 do
     local anchor="local _compiled, _compileErr = loadstring(_body)"
@@ -2047,11 +2012,14 @@ do
         },
         {
             [====[        current = p
-        menu.Adornee = head]====],
+        menu.Adornee = head
+        menu.Enabled = true]====],
             [====[        headCloseRevision += 1
         current = p
         dockTarget = p
-        menu.Adornee = head]====]
+        -- V123: keep only the dock visible. Never show the head billboard.
+        menu.Adornee = nil
+        menu.Enabled = false]====]
         },
         {
             [====[        setThumbnail(p)
@@ -2332,34 +2300,14 @@ do
     changes[#changes+1] = {
         [====[            if p == current and menu.Enabled then hide()
             else selectPlayer(p) end]====],
-        [====[            if p == current and menu.Enabled then
-                dockHide()
-                hide()
-            else selectPlayer(p) end]====]
-    }
-
-
-    -- V119: Keep the floating card as an invisible action-state container.
-    -- Only the dock in Main renders; E/tap still selects the same target.
-    changes[#changes+1] = {
-        [====[        menu.Adornee = head
-        menu.Enabled = true]====],
-        [====[        -- V119: no head UI; the dock is the ONLY visible profile.
-        menu.Adornee = nil
-        menu.Enabled = false]====]
-    }
-    -- V118 toggled using menu.Enabled; use dock visibility instead.
-    changes[#changes+1] = {
-        [====[            if p == current and menu.Enabled then
-                dockHide()
-                hide()
-            else selectPlayer(p) end]====],
         [====[            if p == current and dock.Visible then
                 dockHide()
                 hide()
             else selectPlayer(p) end]====]
     }
-    -- The mini card must still receive thumbnails with the head UI hidden.
+
+    -- V123: thumbnail loads even though the overhead BillboardGui is OFF.
+    -- This is a replacement INSIDE the existing UI function, not a new worker.
     changes[#changes+1] = {
         [====[            if ok and version == thumbnailVersion and current == p
                 and menu.Enabled and avatar.Parent then]====],
@@ -2379,7 +2327,7 @@ do
     end
     if result then
         _body=result
-        print("[VOID HUB V119] ONLY the E/tap player mini dock renders; head UI disabled; keyboard/M retained")
+        print("[VOID HUB V123] Mini-only player profile: head Billboard disabled; E/M/K/B/P/V retained")
     else
         _body=oldSource
     end
@@ -2457,62 +2405,6 @@ do
             end
         end
     end
--- V121: GUARANTEED MINI-ONLY PLAYER PROFILE.  No overhead menu is allowed
--- to stay enabled, even if an older VoidHub loader is still present.
-do
-    local anchor="\nfinishPersistentRestore(Main)"
-    local at=string.find(_body,anchor,1,true)
-    if not at or string.find(_body,anchor,at+1,true) then
-        warn("[VOID HUB V121] Error: dock guard anchor missing; no other changes")
-    else
-        local guard=[========[
--- V121: Suppress ONLY old VoidHub head-profile BillboardGuis.  This leaves
--- Roblox chat, nameplates, and other scripts' BillboardGuis completely alone.
-do
-    local watched=setmetatable({}, {__mode="k"})
-    local function isVoidHubHeadProfile(child)
-        if not child or not child:IsA("BillboardGui") then return false end
-        return child.Name == "VoidHubV99_Fixed55HeadMenu"
-            or child.Name == "VoidHubV65_LuxuryHeadMenu"
-    end
-    local function suppressHeadProfile(child)
-        if not isVoidHubHeadProfile(child) then return end
-        child.Enabled=false
-        child.Adornee=nil
-        if watched[child] then return end
-        watched[child]=true
-        -- Older still-live UI handlers may re-enable these; immediately undo.
-        bindGlobal(child:GetPropertyChangedSignal("Enabled"), function()
-            if Gui.Parent and child.Parent and child.Enabled then
-                child.Enabled=false
-                child.Adornee=nil
-            end
-        end)
-        bindGlobal(child:GetPropertyChangedSignal("Adornee"),function()
-            if Gui.Parent and child.Parent and child.Adornee then
-                child.Adornee=nil
-            end
-        end)
-    end
-    for _, child in ipairs(PlayerGui:GetChildren()) do
-        suppressHeadProfile(child)
-    end
-    bindGlobal(PlayerGui.ChildAdded, suppressHeadProfile)
-end
-]========]
-        -- Keep this guard AFTER the V59/V117-V119 UI has been created.
-        local candidate=string.sub(_body,1,at-1)
-            .. "\n" .. guard .. string.sub(_body,at)
-        local ok,compiled=pcall(loadstring,candidate)
-        if ok and type(compiled)=="function" then
-            _body=candidate
-        else
-            warn("[VOID HUB V121] Error: profile guard preflight failed: "
-                ..tostring(compiled))
-        end
-    end
-end
-
 end
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
