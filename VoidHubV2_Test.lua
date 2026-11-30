@@ -2638,75 +2638,86 @@ end
 
 
 -- V128 consolidated: supersedes separate V125-V127 optional chat patches.
--- V116 MAIN: Counter TP ON turns AntiGrab OFF; Counter TP OFF turns it ON.
+-- V134 BOTH ON: Independent Anti-Grab and Counter TP toggles.
+-- Confirmed grabs are handled by Anti-Grab; hit events are handled
+-- by Counter TP. Existing shared remote ownership prevents overlap.
 do
-    local first="    -- Anti Grab V181:"
-    local last="-- DEFENSE: ANTI TP"
-    local cfirst="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local clast="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,first,1,true)
-    local b=a and string.find(_body,last,a+#first,true)
-    local c=string.find(_body,cfirst,1,true)
-    local d=c and string.find(_body,clast,c+#cfirst,true)
-    if not (a and b and c and d and b<c) then
-        warn("[VOID HUB V116] Section markers missing; original V100 preserved")
+    local agStart="    -- Anti Grab V181:"
+    local agEnd="-- DEFENSE: ANTI TP"
+    local ctStart="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local ctEnd="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,agStart,1,true)
+    local b=a and string.find(_body,agEnd,a+#agStart,true)
+    local c=string.find(_body,ctStart,1,true)
+    local d=c and string.find(_body,ctEnd,c+#ctStart,true)
+    if not (a and b and c and d and a<b and b<c and c<d) then
+        warn("[VOID HUB V134] Defense modules not found; original state kept")
     else
-        local ag=string.sub(_body,a,b-1)
-        local ct=string.sub(_body,c,d-1)
-        local oldToggle=[====[    persistentToggle(Toggle, function()
-        setAntiGrabEnabled(not enabled)
-    end)]====]
-        local newToggle=[====[    persistentToggle(Toggle, function()
-        -- CounterTP ON locks AntiGrab OFF, even after manual clicks.
-        if Gui:GetAttribute("CounterTPEnabled") == true then
-            if enabled then setAntiGrabEnabled(false) end
-            return
-        end
-        setAntiGrabEnabled(not enabled)
-    end)]====]
-        local oldRestore=[====[    setAntiGrabEnabled(restoreAntiGrab == true)
-
-    bindGlobal(Player.CharacterAdded, function(character)]====]
-        local newRestore=[====[    setAntiGrabEnabled(restoreAntiGrab == true)
-
-    -- Use the real setter: listeners and pending jobs follow the switch.
-    local function syncAntiGrabWithCounter()
-        if not alive or not Gui.Parent then return end
-        local counterOn=Gui:GetAttribute("CounterTPEnabled")==true
-        local desired=not counterOn
-        if enabled~=desired then
-            setAntiGrabEnabled(desired)
-            print("[VOID HUB V116] Counter TP "..(counterOn and "ON" or "OFF")
-                .." -> Anti Grab "..(desired and "ON" or "OFF"))
-        end
-    end
-    bindGlobal(Gui:GetAttributeChangedSignal("CounterTPEnabled"),
-        syncAntiGrabWithCounter)
-    syncAntiGrabWithCounter()
-
-    bindGlobal(Player.CharacterAdded, function(character)]====]
+        local section=string.sub(_body,a,b-1)
         local function replaceOnce(src,old,new)
             local i,j=string.find(src,old,1,true)
             if not i or string.find(src,old,j+1,true) then return nil end
             return string.sub(src,1,i-1)..new..string.sub(src,j+1)
         end
-        if not string.find(ct,'Gui:SetAttribute("CounterTPEnabled", enabled)',1,true)
-            or not string.find(ct,'Gui:SetAttribute("CounterTPEnabled", false)',1,true) then
-            warn("[VOID HUB V116] Counter TP signal unavailable; original V100 preserved")
-        else
-            local updated=replaceOnce(ag,oldToggle,newToggle)
-            updated=updated and replaceOnce(updated,oldRestore,newRestore)
-            if not updated then
-                warn("[VOID HUB V116] Anti Grab toggle markers changed; original V100 preserved")
+        -- V98 previously made Anti-Grab release only whenever CounterTP
+        -- was merely toggled ON. Its safe in-flight guards already check
+        -- isOwnCounterTPWindow, CounterTPHitPending and SharedTeleportOwner;
+        -- let the queued confirmed grab finish when the remotes are free.
+        local oldQueue=[====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- V98: Keep grab release; prevent second/untargeted Classroom request.
+        if Gui:GetAttribute("CounterTPEnabled") == true then return end]====]
+        local newQueue=[====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+        -- V134: Confirmed incoming grabs can queue with Counter TP ON.
+        -- Existing isOwnCounterTPWindow() prevents outgoing hit echoes.]====]
+        local oldRun=[====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        -- Also protect already-queued incidents when CounterTP turns ON.
+        if Gui:GetAttribute("CounterTPEnabled") == true then return false end]====]
+        local newRun=[====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+        -- V134: Counter TP's toggle is not a reason to cancel a real grab.
+        -- The worker serializes the remote and verifies release first.]====]
+        local oldEvent=[====[            -- V98: If CounterTP was enabled while this async handoff waited,
+            -- cancel AntiGrab's untargeted event (post-carry StopCarry still runs).
+            if Gui:GetAttribute("CounterTPEnabled") == true then return end
+            ev:FireServer()]====]
+        local newEvent=[====[            -- V134: Only the active AntiGrabCounter owner can send this
+            -- event. Counter's own outgoing Carry/Event is independent.
+            -- This prevents an overlapping untargeted teleport request.
+            if SharedTeleportOwner ~= "AntiGrabCounter"
+                or isOwnCounterTPWindow() then return end
+            ev:FireServer()]====]
+        local changed=replaceOnce(section,oldQueue,newQueue)
+        changed=changed and replaceOnce(changed,oldRun,newRun)
+        changed=changed and replaceOnce(changed,oldEvent,newEvent)
+        if not changed then
+            -- If V98 was unavailable, this module already has independent
+            -- original grab handling. Never disable either toggle.
+            local hasV98=string.find(section,
+                'if Gui:GetAttribute("CounterTPEnabled") == true then return',1,true)
+            if hasV98 then
+                warn("[VOID HUB V134] V98 guard shape changed; preserving V133")
+                changed=nil
             else
-                local candidate=string.sub(_body,1,a-1)..updated..string.sub(_body,b)
-                local ok,fn=pcall(loadstring,candidate)
-                if ok and type(fn)=="function" then
-                    _body=candidate
-                    print("[VOID HUB V116 MAIN] Auto-switch ready (Counter TP ON => Anti Grab OFF; OFF => ON)")
-                else
-                    warn("[VOID HUB V116] Compile preflight failed; original V100 retained: "..tostring(fn))
-                end
+                changed=section
+                print("[VOID HUB V134] Original AntiGrab grab counter intact")
+            end
+        end
+        if changed then
+            local candidate=string.sub(_body,1,a-1)
+                ..changed..string.sub(_body,b)
+            -- Fix the stale passive F9 diagnostic message if V100 added it.
+            local oldInfo=[====[print("[VOID HUB V100 REMOTES] AntiGrab's own Classroom "
+                    .. "event remains disabled by V98; local release active.")]====]
+            local newInfo=[====[print("[VOID HUB V134] BOTH ON: Anti-Grab owns confirmed grabs; "
+                    .. "Counter TP owns hits; remote handoffs serialized.")]====]
+            local withInfo=replaceOnce(candidate,oldInfo,newInfo)
+            if withInfo then candidate=withInfo end
+            local ok,fn=pcall(loadstring,candidate)
+            if ok and type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V134] Both toggles independent; grab/hit routes enabled")
+            else
+                warn("[VOID HUB V134] Compile preflight failed; V133 retained: "
+                    ..tostring(fn))
             end
         end
     end
