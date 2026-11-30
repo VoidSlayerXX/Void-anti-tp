@@ -1981,6 +1981,9 @@ do
     -- V117: Keep the docked selection even after the overhead menu closes.
     local dockTarget = nil
     local dockRefresh = function() end
+    -- V118: callbacks are filled after the mini GUI is built.
+    local dockOpen = function() end
+    local dockHide = function() end
     local headCloseRevision = 0
     local thumbnailVersion = 0]====]
         },
@@ -2021,6 +2024,7 @@ do
     end]====],
             [====[        setThumbnail(p)
         paint()
+        dockOpen()
         dockRefresh()
     end]====]
         },
@@ -2040,7 +2044,7 @@ do
     dock.Name = "VoidHubV117_DockedPlayerProfile"
     dock.Size = UDim2.fromOffset(352, 466)
     dock.Position = UDim2.fromOffset(948, 62)
-    dock.Visible = true
+    dock.Visible = false -- V118: only show after E / mobile player selection.
     dock.Active = true
     dock.Parent = Main
     local dockScale = dock:FindFirstChildOfClass("UIScale")
@@ -2048,25 +2052,11 @@ do
         dockScale = Instance.new("UIScale")
         dockScale.Parent = dock
     end
-    local DOCK_SCALE = 0.48 -- 169x224 px at 100% hub scale
+    local DOCK_SCALE = 0.74 -- V118: readable ~260x345 px at 100% hub scale
     local DOCK_POS = UDim2.fromOffset(948, 62)
     dockScale.Scale = DOCK_SCALE
 
-    local tab = Instance.new("TextButton")
-    tab.Name = "OpenDockedPlayerProfile"
-    tab.Size = UDim2.fromOffset(83, 32)
-    tab.Position = DOCK_POS
-    tab.BackgroundColor3 = ink
-    tab.Text = "PLAYER +"
-    tab.TextColor3 = white
-    tab.Font = Enum.Font.GothamBold
-    tab.TextSize = 11
-    tab.AutoButtonColor = true
-    tab.ZIndex = 30
-    tab.Visible = false
-    tab.Parent = Main
-    corner(tab, 9)
-    stroke(tab, Color3.fromRGB(180, 190, 205), 0.40, 1)
+    -- V118: no idle PLAYER+ tab; the dock is opened exclusively by E/tap.
 
     local closingDock = false
     local closingRevision = 0
@@ -2185,37 +2175,43 @@ do
     wire("VoidOneShot", requestVoid)
     wire("VoidVAction", requestVoid)
 
-    if dockClose and dockClose:IsA("GuiButton") then
-        dockClose.Activated:Connect(function()
-            if closingDock then return end
-            closingDock = true
-            closingRevision += 1
-            local revision = closingRevision
-            animate(dockScale, {Scale = 0.10}, 0.20)
-            animate(dock, {Position=UDim2.fromOffset(972,62),
-                BackgroundTransparency=1}, 0.20)
-            task.delay(0.21, function()
-                if revision ~= closingRevision or not dock.Parent then return end
-                dock.Visible = false
-                dock.Position = DOCK_POS
-                dock.BackgroundTransparency = 0
-                tab.Visible = true
-                closingDock = false
-            end)
+    -- V118: show only after selecting a player, with a short scale/slide reveal.
+    dockOpen = function()
+        if not Gui.Parent or shuttingDown or not dockTarget then return end
+        closingRevision += 1 -- cancel any pending hide callback
+        closingDock = false
+        dock.Visible = true
+        dock.Position = UDim2.fromOffset(972, 62)
+        dock.BackgroundTransparency = 0.30
+        dockScale.Scale = 0.22
+        animate(dock, {Position = DOCK_POS, BackgroundTransparency = 0}, 0.22)
+        animate(dockScale, {Scale = DOCK_SCALE}, 0.22)
+        dockRefresh()
+    end
+
+    -- V118: M and the X both shrink + slide the dock away.
+    dockHide = function()
+        if not dock.Parent or not dock.Visible or closingDock then return end
+        closingDock = true
+        closingRevision += 1
+        local revision = closingRevision
+        animate(dockScale, {Scale = 0.17}, 0.19)
+        animate(dock, {
+            Position = UDim2.fromOffset(972, 62),
+            BackgroundTransparency = 1
+        }, 0.19)
+        task.delay(0.20, function()
+            if revision ~= closingRevision or not dock.Parent then return end
+            dock.Visible = false
+            dock.Position = DOCK_POS
+            dock.BackgroundTransparency = 0
+            dockScale.Scale = DOCK_SCALE
+            closingDock = false
         end)
     end
-    tab.Activated:Connect(function()
-        if closingDock then return end
-        closingRevision += 1
-        tab.Visible = false
-        dock.Visible = true
-        dock.Position = UDim2.fromOffset(972,62)
-        dockScale.Scale = 0.12
-        dock.BackgroundTransparency = 0.45
-        animate(dockScale, {Scale = DOCK_SCALE}, 0.22)
-        animate(dock, {Position=DOCK_POS, BackgroundTransparency=0}, 0.22)
-        dockRefresh()
-    end)
+    if dockClose and dockClose:IsA("GuiButton") then
+        dockClose.Activated:Connect(dockHide)
+    end
 
     local dockClock = 0
     bindGlobal(RunService.Heartbeat,function(dt)
@@ -2237,10 +2233,74 @@ do
         if p == current then hide() end
         if p == dockTarget then
             dockTarget = nil
+            dockHide()
             dockRefresh()
         end
     end)]====]
         }
+    }
+
+    -- V118: M closes both views. K/B/P/V work for the dock's saved target,
+    -- even when the target's Head streams out and the head menu disappears.
+    changes[#changes+1] = {
+        [====[        if key.KeyCode == Enum.KeyCode.M and menu.Enabled then
+            hide()
+            return
+        end]====],
+        [====[        if key.KeyCode == Enum.KeyCode.M
+            and (menu.Enabled or dock.Visible) then
+            dockHide()
+            hide()
+            return
+        end]====]
+    }
+    changes[#changes+1] = {
+        [====[        if menu.Enabled and current and current.Parent == Players then
+            if key.KeyCode == Enum.KeyCode.K then
+                toggleFreeze()
+                return
+            elseif key.KeyCode == Enum.KeyCode.B then
+                toggleGymban()
+                return
+            elseif key.KeyCode == Enum.KeyCode.V then
+                requestVoid()
+                return
+            elseif key.KeyCode == Enum.KeyCode.P then
+                toggleWhitelist()
+                return
+            end
+        end]====],
+        [====[        local shortcutTarget = (dock.Visible and not closingDock
+            and dockTarget and dockTarget.Parent == Players and dockTarget)
+            or (menu.Enabled and current and current.Parent == Players and current)
+        if shortcutTarget then
+            current = shortcutTarget
+            if key.KeyCode == Enum.KeyCode.K then
+                toggleFreeze()
+                dockRefresh()
+                return
+            elseif key.KeyCode == Enum.KeyCode.B then
+                toggleGymban()
+                dockRefresh()
+                return
+            elseif key.KeyCode == Enum.KeyCode.V then
+                requestVoid()
+                dockRefresh()
+                return
+            elseif key.KeyCode == Enum.KeyCode.P then
+                toggleWhitelist()
+                dockRefresh()
+                return
+            end
+        end]====]
+    }
+    changes[#changes+1] = {
+        [====[            if p == current and menu.Enabled then hide()
+            else selectPlayer(p) end]====],
+        [====[            if p == current and menu.Enabled then
+                dockHide()
+                hide()
+            else selectPlayer(p) end]====]
     }
 
     local oldSource=_body
@@ -2255,7 +2315,7 @@ do
     end
     if result then
         _body=result
-        print("[VOID HUB V117] Fixed 55% head card + 169x224 docked profile injected")
+        print("[VOID HUB V118] Fixed 55% head profile + 260x345 selection-only mini dock injected")
     else
         _body=oldSource
     end
