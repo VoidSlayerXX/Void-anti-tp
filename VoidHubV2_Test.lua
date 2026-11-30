@@ -2457,6 +2457,62 @@ do
             end
         end
     end
+-- V121: GUARANTEED MINI-ONLY PLAYER PROFILE.  No overhead menu is allowed
+-- to stay enabled, even if an older VoidHub loader is still present.
+do
+    local anchor="\nfinishPersistentRestore(Main)"
+    local at=string.find(_body,anchor,1,true)
+    if not at or string.find(_body,anchor,at+1,true) then
+        warn("[VOID HUB V121] Error: dock guard anchor missing; no other changes")
+    else
+        local guard=[========[
+-- V121: Suppress ONLY old VoidHub head-profile BillboardGuis.  This leaves
+-- Roblox chat, nameplates, and other scripts' BillboardGuis completely alone.
+do
+    local watched=setmetatable({}, {__mode="k"})
+    local function isVoidHubHeadProfile(child)
+        if not child or not child:IsA("BillboardGui") then return false end
+        return child.Name == "VoidHubV99_Fixed55HeadMenu"
+            or child.Name == "VoidHubV65_LuxuryHeadMenu"
+    end
+    local function suppressHeadProfile(child)
+        if not isVoidHubHeadProfile(child) then return end
+        child.Enabled=false
+        child.Adornee=nil
+        if watched[child] then return end
+        watched[child]=true
+        -- Older still-live UI handlers may re-enable these; immediately undo.
+        bindGlobal(child:GetPropertyChangedSignal("Enabled"), function()
+            if Gui.Parent and child.Parent and child.Enabled then
+                child.Enabled=false
+                child.Adornee=nil
+            end
+        end)
+        bindGlobal(child:GetPropertyChangedSignal("Adornee"),function()
+            if Gui.Parent and child.Parent and child.Adornee then
+                child.Adornee=nil
+            end
+        end)
+    end
+    for _, child in ipairs(PlayerGui:GetChildren()) do
+        suppressHeadProfile(child)
+    end
+    bindGlobal(PlayerGui.ChildAdded, suppressHeadProfile)
+end
+]========]
+        -- Keep this guard AFTER the V59/V117-V119 UI has been created.
+        local candidate=string.sub(_body,1,at-1)
+            .. "\n" .. guard .. string.sub(_body,at)
+        local ok,compiled=pcall(loadstring,candidate)
+        if ok and type(compiled)=="function" then
+            _body=candidate
+        else
+            warn("[VOID HUB V121] Error: profile guard preflight failed: "
+                ..tostring(compiled))
+        end
+    end
+end
+
 end
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
