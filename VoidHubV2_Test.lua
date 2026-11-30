@@ -3174,9 +3174,9 @@ end]========]
 end
 
 
--- V133 COUNTER TP DIRECT INSTA: restore the native on-hit worker/teleport
--- sequence and swap ONLY its CarryRequest offset to the INSTA button's
--- proven (1,700,0). No separate Bindable/remote owner handoff.
+-- V136 COUNTER TP CUSTOM DESTINATION: retain the native hit worker,
+-- using the screenshot's world coordinates rather than INSTA sky.
+-- No separate Bindable/remote owner handoff.
 do
     local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
@@ -3195,20 +3195,19 @@ do
         end
         local oldOffset=[====[        local offset = Vector3.new(53.5, 8.298911, 118.149994)
             - CLASSROOM_POSITION]====]
-        local newOffset=[====[        -- V133: same CarryRequest coordinates as INSTA, but through
-        -- the existing native Counter TP worker, no ownership deadlock.
-        local offset = Vector3.new(1, 700, 0)]====]
+        local newOffset=[====[        -- V136: use the specified WORLD position, converted to
+        -- the relative CarryRequest offset expected by this worker.
+        local offset = Vector3.new(-35.580326080322266, 26.854944229125977, 132.61927795410156)
+            - CLASSROOM_POSITION]====]
         local changed=unique(section,oldOffset,newOffset)
         if not changed then
             warn("[VOID HUB V133] Counter offset anchor changed; V131 preserved")
         else
             -- Existing incoming hit detection and outgoing owner remain
-            -- untouched. Teach the observer that a sky departure is also
-            -- a successful remote target movement, not an expired event.
+            -- untouched. Count arrival at the requested world coordinates
+            -- instead of the previous classroom / sky positions.
             local oldArrival=[====[(liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28]====]
-            local newArrival=[====[((liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28)
-                        or (targetBefore and
-                            math.abs(liveRoot.Position.Y-targetBefore.Y)>90)]====]
+            local newArrival=[====[(liveRoot.Position - Vector3.new(-35.580326080322266, 26.854944229125977, 132.61927795410156)).Magnitude < 28]====]
             local arrived=unique(changed,oldArrival,newArrival)
             if arrived then changed=arrived end
 
@@ -3233,7 +3232,7 @@ do
             if repaired then changed=repaired end
 
             local oldStatus=[====[render("ON. Hit an attacker -> targeted classroom carry sequence.")]====]
-            local newStatus=[====[render("ON. Hit an attacker -> INSTA sky CarryRequest (1,700,0).")]====]
+            local newStatus=[====[render("ON. Hit an attacker -> custom XYZ (-35.58, 26.85, 132.62).")]====]
             local status=unique(changed,oldStatus,newStatus)
             if status then changed=status end
 
@@ -3243,7 +3242,7 @@ do
             if ok and type(compiled)=="function" then
                 _body=candidate
                 print("[VOID HUB V133] Counter TP restored native hit worker; "
-                    .."INSTA coordinates 1/700/0 active, no bridge")
+                    .."custom coordinates -35.58/26.85/132.62 active, no bridge")
             else
                 warn("[VOID HUB V133] Compile preflight failed; V131 retained: "
                     ..tostring(compiled))
