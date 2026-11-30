@@ -2333,6 +2333,132 @@ do
     end
 end
 
+
+-- V124 LOCKER CHAT COMMAND: reuse Bring's existing server-request workflow.
+-- No new top-level compiled locals; no extra remotes; whitelist remains safe.
+do
+    local moduleMark = '    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+    local endMark = '    -- Anti Grab V181:'
+    local a=string.find(_body,moduleMark,1,true)
+    local b=a and string.find(_body,endMark,a+#moduleMark,true)
+    if not a or not b then
+        warn("[VOID HUB V124] Locker module boundary not found; keeping V123")
+    else
+        local section=string.sub(_body,a,b-1)
+        local old=[====[    Gui.Destroying:Connect(function()
+        stopGymban()
+        activeRevision += 1]====]
+        local add=[========[
+    -- V124: only LOCAL chat messages beginning with .Locker initiate a move.
+    -- This independent closure uses the existing tryBringSequence and its
+    -- shared owner / self-return protections, never another remote protocol.
+    do
+        (function()
+            local destination = Vector3.new(
+                81.0669937133789, 4.828463077545166, 73.2466812133789)
+            local running = false
+            local lastText, lastTime = "", -math.huge
+            local function onLockerMessage(message)
+                if not Gui.Parent or shuttingDown or type(message) ~= "string" then
+                    return
+                end
+                local cleaned = string.lower(message:match("^%s*(.-)%s*$"))
+                local raw = cleaned:match("^%.locker%s+(.+)$")
+                if not raw then return end
+                local name = raw:match("^%s*(.-)%s*$"):gsub("^@", "")
+                if name == "" or #name > 45 then return end
+                local now = os.clock()
+                if cleaned == lastText and now - lastTime < 0.8 then return end
+                lastText, lastTime = cleaned, now
+
+                if running or sendingAll or gymbanRunning then
+                    status.Text = "LOCKER: Stop Bring ALL / Gymban or previous Locker first."
+                    return
+                end
+                local targets = {}
+                for _,other in ipairs(Players:GetPlayers()) do
+                    if other ~= Player and other.Parent == Players
+                        and not isBringProtected(other) then
+                        local user = string.lower(other.Name)
+                        local display = string.lower(other.DisplayName)
+                        if string.find(user, name, 1, true)
+                            or string.find(display, name, 1, true) then
+                            targets[#targets+1] = other
+                        end
+                    end
+                end
+                table.sort(targets,function(a,b)
+                    return a.Name:lower() < b.Name:lower()
+                end)
+                if #targets == 0 then
+                    status.Text = "LOCKER: No eligible players match '"..name.."'."
+                    return
+                end
+                running = true
+                status.Text = ("LOCKER: %d player(s) -> saved position."):format(#targets)
+                task.spawn(function()
+                    local sent, rejected = 0, 0
+                    for _,target in ipairs(targets) do
+                        if shuttingDown or not Gui.Parent or not running then break end
+                        local deadline = os.clock()+2.5
+                        while Gui.Parent and not shuttingDown
+                            and (bringBusy or SharedTeleportOwner ~= nil
+                                or os.clock() < SharedTeleportCooldownUntil)
+                            and os.clock() < deadline do
+                            task.wait(0.05)
+                        end
+                        if target.Parent == Players and not isBringProtected(target)
+                            and not bringBusy and SharedTeleportOwner == nil
+                            and os.clock() >= SharedTeleportCooldownUntil then
+                            local ok, reason = tryBringSequence(
+                                target, false, nil, destination)
+                            if ok then sent += 1 else rejected += 1 end
+                        else
+                            rejected += 1
+                        end
+                    end
+                    running = false
+                    if Gui.Parent then
+                        status.Text = ("LOCKER: %d requests sent, %d skipped. Server decides actual movement.")
+                            :format(sent,rejected)
+                    end
+                end)
+            end
+
+            -- Legacy chat and modern TextChatService, with short echo dedupe.
+            bindGlobal(Player.Chatted, onLockerMessage)
+            pcall(function()
+                local chat=game:GetService("TextChatService")
+                bindGlobal(chat.SendingMessage,function(packet)
+                    if packet and type(packet.Text) == "string" then
+                        onLockerMessage(packet.Text)
+                    end
+                end)
+            end)
+        end)()
+    end
+
+]========];
+        local i,j=string.find(section,old,1,true)
+        if not i or string.find(section,old,j+1,true) then
+            warn("[VOID HUB V124] Bring cleanup anchor not unique; keeping V123")
+        else
+            local newSection=string.sub(section,1,i-1)
+                ..add..string.sub(section,i)
+            local candidate=string.sub(_body,1,a-1)
+                ..newSection..string.sub(_body,b)
+            local ok,fn=pcall(loadstring,candidate)
+            if ok and type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V124] .Locker <name> chat command installed")
+            else
+                warn("[VOID HUB V124] Locker compile failed; keeping V123: "
+                    ..tostring(fn))
+            end
+        end
+    end
+end
+
 -- V116 MAIN: Counter TP ON turns AntiGrab OFF; Counter TP OFF turns it ON.
 do
     local first="    -- Anti Grab V181:"
