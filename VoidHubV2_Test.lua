@@ -1983,10 +1983,10 @@ local _vhAt = string.find(_source, _vhInnerCompile, 1, true)
 if not _vhAt or string.find(_source, _vhInnerCompile, _vhAt+1, true) then
     error("[VOID HUB V120] Inner compile location missing or ambiguous")
 end
-local _vhBodyShim = "_body = [========[" .. _vhQuietSource
-    .. "]========] .. _body\n"
-_source = _vhQuietSource .. string.sub(_source, 1, _vhAt-1)
-    .. _vhBodyShim .. string.sub(_source, _vhAt)
+-- V122 REGISTER FIX: do NOT prepend _vhQuietSource to the compiled _body.
+-- That added four top-level locals and exceeded Luau's 200-register limit
+-- at makeBubble. Keep Quiet-F9 only in the outer patch/loader scope.
+_source = _vhQuietSource .. _source
 
 
 -- V116 MAIN AUTO-SWITCH (inside existing packed source, no new remotes)
