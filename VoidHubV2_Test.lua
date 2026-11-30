@@ -2781,6 +2781,195 @@ do
 end
 
 
+-- V127: add .Void <player> and .Void all using the existing INSTA path.
+do
+    local startMark='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+    local endMark='    -- Anti Grab V181:'
+    local a=string.find(_body,startMark,1,true)
+    local b=a and string.find(_body,endMark,a+#startMark,true)
+    if not a or not b then
+        warn("[VOID HUB V127] Bring boundaries not found; V126 kept")
+    else
+        local block=string.sub(_body,a,b-1)
+        local function uniqueReplace(src,old,new)
+            local i,j=string.find(src,old,1,true)
+            if not i or string.find(src,old,j+1,true) then return nil end
+            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+        end
+        local oldHook=[====[            -- Legacy and TextChatService both supported, no double send.]====]
+        local newHook=[========[
+            -- The INSTA button uses tryBringSequence(target,true,INSTA_BUTTON_CARRY_ARG3).
+            -- Reuse that exact route/offset for both chat commands.
+            local voidBusy=false
+            local lastVoidText,lastVoidAt="",-math.huge
+            local function onVoidMessage(message)
+                if shuttingDown or not Gui.Parent or type(message)~="string" then return end
+                local cleaned=string.lower(message:match("^%s*(.-)%s*$"))
+                local raw=cleaned:match("^%.void%s+(.+)$")
+                if not raw then return end
+                local name=raw:match("^%s*(.-)%s*$"):gsub("^@","")
+                if name=="" or #name>64 then return end
+                local now=os.clock()
+                if cleaned==lastVoidText and now-lastVoidAt<0.8 then return end
+                lastVoidText,lastVoidAt=cleaned,now
+                if voidBusy or sendingAll or gymbanRunning or bringBusy
+                    or Gui:GetAttribute("JailQueueActive")==true
+                    or Gui:GetAttribute("LockerQueueActive")==true
+                    or Gui:GetAttribute("BringAllQueueActive")==true then
+                    status.Text="VOID: Another teleport queue is busy."
+                    return
+                end
+                local own=Player.Character
+                if not own or not own:FindFirstChild("HumanoidRootPart") then
+                    status.Text="VOID: Your character is not ready."
+                    return
+                end
+                local all=name=="all"
+                local targets={}
+                if all then
+                    for _,other in ipairs(Players:GetPlayers()) do
+                        if other~=Player and other.Parent==Players
+                            and not isBringProtected(other) then
+                            targets[#targets+1]=other
+                        end
+                    end
+                    table.sort(targets,function(x,y) return x.UserId<y.UserId end)
+                else
+                    local target,reason=resolveBringTarget(name)
+                    if not target then
+                        status.Text="VOID: "..tostring(reason or "No unique player.")
+                        return
+                    end
+                    if isBringProtected(target) then
+                        status.Text="VOID: "..target.Name.." is whitelisted; skipped."
+                        return
+                    end
+                    targets[1]=target
+                end
+                if #targets==0 then
+                    status.Text="VOID: No eligible players."
+                    return
+                end
+                voidBusy=true
+                Gui:SetAttribute("VoidQueueActive",true)
+                task.spawn(function()
+                    local okay,err=pcall(function()
+                        local sent,skipped=0,0
+                        status.Text=("VOID: processing %d player(s)..."):format(#targets)
+                        for _,target in ipairs(targets) do
+                            if not voidBusy or not Gui.Parent or shuttingDown
+                                or Player.Character~=own then break end
+                            if target.Parent==Players and not isBringProtected(target) then
+                                local deadline=os.clock()+3
+                                while Gui.Parent and not shuttingDown
+                                    and (bringBusy or SharedTeleportOwner~=nil
+                                        or os.clock()<SharedTeleportCooldownUntil
+                                        or isManualGrabWindow() or DeathTPIsEscaping)
+                                    and os.clock()<deadline do
+                                    task.wait(0.04)
+                                end
+                                if not bringBusy and SharedTeleportOwner==nil
+                                    and os.clock()>=SharedTeleportCooldownUntil
+                                    and not isManualGrabWindow()
+                                    and not DeathTPIsEscaping
+                                    and target.Parent==Players then
+                                    local ok,reason=tryBringSequence(
+                                        target,true,INSTA_BUTTON_CARRY_ARG3)
+                                    if ok then sent+=1 else skipped+=1 end
+                                else
+                                    skipped+=1
+                                end
+                            else
+                                skipped+=1
+                            end
+                            if all then task.wait(0.10) end
+                        end
+                        if Gui.Parent and not shuttingDown then
+                            status.Text=("VOID: %d INSTA requests sent, %d skipped. Server result unconfirmed.")
+                                :format(sent,skipped)
+                        end
+                    end)
+                    voidBusy=false
+                    if Gui.Parent then Gui:SetAttribute("VoidQueueActive",false) end
+                    if not okay then
+                        warn("[VOID HUB V127] "..tostring(err))
+                        if Gui.Parent then status.Text="VOID: Queue error; check F9." end
+                    end
+                end)
+            end
+
+            -- Legacy and TextChatService both supported, no double send.]========]
+        local edits={
+            {[====[                onBringMessage(message)
+                onJailMessage(message)]====],
+             [====[                onBringMessage(message)
+                onJailMessage(message)
+                onVoidMessage(message)]====]},
+            {[====[                        onBringMessage(packet.Text)
+                        onJailMessage(packet.Text)]====],
+             [====[                        onBringMessage(packet.Text)
+                        onJailMessage(packet.Text)
+                        onVoidMessage(packet.Text)]====]},
+            {[====[    local function invokeBringRequest()
+        if Gui:GetAttribute("JailQueueActive")==true then]====],
+             [====[    local function invokeBringRequest()
+        if Gui:GetAttribute("VoidQueueActive")==true then
+            status.Text="VOID queue is active."
+            return
+        end
+        if Gui:GetAttribute("JailQueueActive")==true then]====]},
+            {[====[    instantSky.Activated:Connect(function()
+        if gymbanRunning then]====],
+             [====[    instantSky.Activated:Connect(function()
+        if Gui:GetAttribute("VoidQueueActive")==true then
+            status.Text="VOID queue is active."
+            return
+        end
+        if gymbanRunning then]====]},
+            {[====[                if jailRunning or sendingAll or gymbanRunning or bringBusy
+                    or Gui:GetAttribute("BringAllQueueActive")==true then]====],
+             [====[                if jailRunning or sendingAll or gymbanRunning or bringBusy
+                    or Gui:GetAttribute("BringAllQueueActive")==true
+                    or Gui:GetAttribute("VoidQueueActive")==true then]====]},
+            {[====[                if running or sendingAll or gymbanRunning
+                    or Gui:GetAttribute("JailQueueActive")==true then]====],
+             [====[                if running or sendingAll or gymbanRunning
+                    or Gui:GetAttribute("JailQueueActive")==true
+                    or Gui:GetAttribute("VoidQueueActive")==true then]====]},
+            {[====[                running = true
+                status.Text = ("LOCKER: %d player(s) -> saved position."):]====],
+             [====[                running = true
+                Gui:SetAttribute("LockerQueueActive",true)
+                status.Text = ("LOCKER: %d player(s) -> saved position."):]====]},
+            {[====[                    running = false
+                    if Gui.Parent then
+                        status.Text = ("LOCKER: %d requests sent, %d skipped. Server decides actual movement."):]====],
+             [====[                    running = false
+                    if Gui.Parent then Gui:SetAttribute("LockerQueueActive",false) end
+                    if Gui.Parent then
+                        status.Text = ("LOCKER: %d requests sent, %d skipped. Server decides actual movement."):]====]}
+        }
+        local candidateBlock=uniqueReplace(block,oldHook,newHook)
+        for _,pair in ipairs(edits) do
+            if not candidateBlock then break end
+            candidateBlock=uniqueReplace(candidateBlock,pair[1],pair[2])
+        end
+        if not candidateBlock then
+            warn("[VOID HUB V127] Chat anchors changed; V126 kept")
+        else
+            local candidate=string.sub(_body,1,a-1)..candidateBlock..string.sub(_body,b)
+            local ok,fn=pcall(loadstring,candidate)
+            if ok and type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V127] .Void <player> / .Void all installed with INSTA path")
+            else
+                warn("[VOID HUB V127] Compile check failed; V126 kept: "..tostring(fn))
+            end
+        end
+    end
+end
+
+
 -- V116 MAIN: Counter TP ON turns AntiGrab OFF; Counter TP OFF turns it ON.
 do
     local first="    -- Anti Grab V181:"
