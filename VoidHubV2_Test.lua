@@ -3562,39 +3562,7 @@ end
 
 warn("[VOID HUB V112 APPLY] V112 patch checks completed; inspect messages above for install status")
 
--- V113: CUSTOM COUNTER TP DESTINATION EXPERIMENT (V112 PRESERVED)
--- Test only the CarryRequest coordinate arguments, not the classroom event,
--- the self-return watchdog, the AntiGrab code, or the old classroom checks.
-do
-    local moduleStart="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local moduleEnd="-- DEFENSE: "
-    local a=string.find(_body,moduleStart,1,true)
-    local b=a and string.find(_body,moduleEnd,a+#moduleStart,1)
-    if not a then
-        warn("[VOID HUB V113 TEST] CounterTP module not found; original behavior retained")
-    else
-        if not b then b=#_body+1 end
-        local section=string.sub(_body,a,b-1)
-        local old=[==[local offset = Vector3.new(53.5, 8.298911, 118.149994)]==]
-        local new=[==[local offset = Vector3.new(51, 28, -145) -- V113 coordinate test; server authoritative]==]
-        local i,j=string.find(section,old,1,true)
-        if i and not string.find(section,old,j+1,true) then
-            local edited=string.sub(section,1,i-1)..new..string.sub(section,j+1)
-            local candidate=string.sub(_body,1,a-1)..edited..string.sub(_body,b)
-            local ok,fn=pcall(loadstring,candidate)
-            if ok and type(fn)=="function" then
-                _body=candidate
-                print("[VOID HUB V113 TEST] CounterTP CarryRequest coordinates = (51, 28, -145)")
-                print("[VOID HUB V113 TEST] Original classroom safety and V112 AntiGrab retained; server chooses actual teleport")
-            else
-                warn("[VOID HUB V113 TEST] Preflight failed; V112 retained: "..tostring(fn))
-            end
-        else
-            warn("[VOID HUB V113 TEST] Coordinate marker not unique or changed; V112 retained")
-        end
-    end
-end
-
+-- V115: REVERT V113 COORDINATE EXPERIMENT. Original packed CounterTP offset retained.
 
 -- V114 TEST: V17/V192-STYLE TARGET-SPECIFIC GRAB/HIT HANDOFF
 -- V103's old one-second verified-grab priority vetoed EVERY CounterTP hit,
@@ -3654,7 +3622,7 @@ do
             if ok and type(fn)=="function" then
                 _body=candidate
                 print("[VOID HUB V114 TEST] CounterTP priority is per VERIFIED grabber, not all hits")
-                print("[VOID HUB V114 TEST] V112 AntiGrab, V113 coordinates, V17 Forcefield and self-TP guards retained")
+                print("[VOID HUB V114 TEST] V112 AntiGrab, ORIGINAL CounterTP coordinates, V17 Forcefield and self-TP guards retained")
             else
                 warn("[VOID HUB V114 TEST] Compile failed; V113 unchanged: "
                     ..tostring(fn))
