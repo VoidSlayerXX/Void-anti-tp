@@ -2998,12 +2998,13 @@ local badge=rep([==[dockBadge.BackgroundColor3 = safe
                 and Color3.fromRGB(66,66,69) or Color3.fromRGB(30,30,32)]==])
 local scale=rep("local DOCK_SCALE = 0.74 -- V118: readable ~260x345 px at 100% hub scale",
  "local DOCK_SCALE = 0.80 -- V169: readable black/white mini")
--- V170 white / black status badges over players
+-- V171 smaller head tags
 local tw=rep('updateHeadLabel(plr, "WHITELISTED", Color3.fromRGB(95, 242, 142))',
 'updateHeadLabel(plr, "WHITELISTED", Color3.fromRGB(248, 248, 248))')
 local tb=rep('updateHeadLabel(plr, "BLACKLISTED", Color3.fromRGB(255, 85, 85))',
 'updateHeadLabel(plr, "BLACKLISTED", Color3.fromRGB(9, 9, 10))')
-local ts=rep('bb.Size = UDim2.fromOffset(176, 30)','bb.Size = UDim2.fromOffset(186, 32)')
+local ts=rep('bb.Size = UDim2.fromOffset(176, 30)','bb.Size = UDim2.fromOffset(115, 20)')
+local td=rep('bb.MaxDistance = 170','bb.MaxDistance = 95')
 local tu=rep('if lbl.TextColor3 ~= color then lbl.TextColor3 = color end',
 [==[lbl.BackgroundColor3=color
             lbl.TextColor3=color.R>0.5 and Color3.new(0,0,0) or Color3.new(1,1,1)
@@ -3016,8 +3017,8 @@ local tn=rep([==[	lbl.TextColor3 = color
 	lbl.TextColor3=color.R>0.5 and Color3.new(0,0,0) or Color3.new(1,1,1)
 	local rc=Instance.new("UICorner",lbl);rc.CornerRadius=UDim.new(0,9)
 	local edge=Instance.new("UIStroke",lbl);edge.Color=lbl.TextColor3;edge.Thickness=1.4;edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
-	lbl.TextStrokeTransparency=1]==])
-if not (tw and tb and ts and tu and tn) then warn("[VOID HUB V170] Head tag style not patched") end
+	lbl.TextStrokeTransparency=1;lbl.TextSize=10]==])
+if not (tw and tb and ts and td and tu and tn) then warn("V171 tag style failed") end
 ok=ok and rep("finishPersistentRestore(Main)",[==[
 do
  local W=Color3.fromRGB(246,246,246)
