@@ -1,3 +1,6 @@
+-- VOID HUB V2 | V100 COMPLETE PACKED DISTRIBUTION
+-- Passive diagnostics for EventTeleportEvent, ClassTeleportEvent and TeleportSequence.
+-- No new teleport remotes are fired; V98 guards and V99 fixed head menu preserved.
 local _data = {
     "JFahjhodcG/2fcyjvw9AHpBGeqJXmQ2/OG0JeZu0tPBWL4siMsJmgFfRpEZLWaeiVLctE3dcJ+rixdrj1jEr4WORjZL7ZAdr4IMQ8u4YpVcUPuxfA5wbCm0A+XxOEkA9EGpf/IUp/4Mw1Vs47TRQlfLx441s5SsbVQ94oOCP4/hFjGXI2BxF0c6C+Wue+QodgAOiKS+B8yddNMCHpXWKgOM6971Tj03mW7gvSdSpWXcEhBFyWEcv8nH53k7KLbvSnTOyOpHmBXyRC+SNhAot6wazt8OnZNjtaFhw4c92/v9D3e/1JUktmVQYj0uyqHoNGNcknbyfn0I14NeCccUb7kDPQbW3vZreSNglzj+m2b81OMtYJ3wdqxrXTofQD9G221o6Et0nzQ9WZcDMn69B/DCLepoCprUqmvDaO3DQNScQH6/9z167OQG2UZ+qArXQkZJesunaoE/xOij7fbTN5QlOScYPLaIH",
     "iWTfJy6l++RIYo0/uQEEgFvtCPkowjPfr57710J3Q2PcSC5rLVS/bBtgJLhJDHQQK7oNl645aL7E6/Wrxs7nVQ/oYNG8F+avqpDGUeSCpE/w0hn/A0tXo9Y79UB8DArmO9WA+voDaG0FqXfEPCMQDNHxbDjEG78IT0E4fU41kuTZP77wGtDK3OFNhZGl36qBXf51CuoTWO/q+gyoVexeinHqF+zXnHK9UXs5hRiwnT/Ie9tI/IKdq1yHPKG2vORkQeE2KIc+Ey09fCYmlmmGDT45JEwTjHKENE2Og2kUNQHz8u4t+vx2JvKF0UMN01/ThKpdYUGf8fdrRfxjkaL6YTMvUez+edioK5B2jXjIpE3TL/ksn52Yn2DHy+KDgbg1PEJUZqKOUOAkRi2jBKsVcEM5hRfT2KsI9U1KfHbvYwknffNveXOBwh5VRSXWASiD0ae0kPaWDk8GkoKsW2JZhv9cFXPkmrP7",
@@ -1912,24 +1915,6 @@ local _packed=table.concat(_data)
 local _bitBuffer,_bitCount,_byteIndex=0,0,0
 local _node,_written=1,0
 local _buffer,_result={},{}
-local _fastNext,_fastOut={},{}
-for state=1,#_left do
- local ns,cs={},{}
- for b=0,255 do
-  local node=state
-  local chars={}
-  for bit=7,0,-1 do
-   node=bit32.extract(b,bit)==0 and _left[node] or _right[node]
-   if not node then error("V154 decode") end
-   if node<0 then
-    chars[#chars+1]=string.char(-node-1)
-    node=1
-   end
-  end
-  ns[b],cs[b]=node,table.concat(chars)
- end
- _fastNext[state],_fastOut[state]=ns,cs
-end
 for i=1,#_packed do
     if _written>=_expected then break end
     local value=_map[string.byte(_packed,i)]
@@ -1942,27 +1927,21 @@ for i=1,#_packed do
             _bitBuffer=_bitBuffer%(2^_bitCount)
             _byteIndex=_byteIndex+1
             local byte=bit32.bxor(coded,(_byteIndex*43+17)%256)
-            local chars=_fastOut[_node][byte]
-            if _written+#chars<=_expected then
-                _node=_fastNext[_node][byte]
-                if #chars>0 then
-                    _buffer[#_buffer+1]=chars
-                    _written=_written+#chars
+            for shift=7,0,-1 do
+                if _written>=_expected then break end
+                if bit32.extract(byte,shift)==0 then
+                    _node=_left[_node]
+                else
+                    _node=_right[_node]
+                end
+                if not _node then error("VOID HUB decode table error") end
+                if _node<0 then
+                    _buffer[#_buffer+1]=string.char(-_node-1)
+                    _written=_written+1
+                    _node=1
                     if #_buffer>=4096 then
                         _result[#_result+1]=table.concat(_buffer)
                         _buffer={}
-                    end
-                end
-            else
-                for shift=7,0,-1 do
-                    if _written>=_expected then break end
-                    _node=bit32.extract(byte,shift)==0
-                        and _left[_node] or _right[_node]
-                    if not _node then error("VOID HUB decode table error") end
-                    if _node<0 then
-                        _buffer[#_buffer+1]=string.char(-_node-1)
-                        _written=_written+1
-                        _node=1
                     end
                 end
             end
@@ -1974,56 +1953,6 @@ if _written~=_expected or _node~=1 then
 end
 if #_buffer>0 then _result[#_result+1]=table.concat(_buffer) end
 local _source=table.concat(_result)
-do
- local base="local _body = table.concat(_decoded)"
- local at=string.find(_source,base,1,true)
- if not at then error("V154 body") end
- local fast=[==[
-local _v154count,_v154good=0,_body
-local function _v154check(s)
- _v154count+=1
- if _v154count%6~=0 then return function() end end
- local fn,why=loadstring(s)
- if fn then _v154good=s end
- return fn,why
-end
-]==]
- _source=string.sub(_source,1,at+#base-1)
-  .."\n"..fast..string.sub(_source,at+#base)
- _source=string.gsub(_source,
-  "pcall%(loadstring,%s*([%a_][%w_]*)%)",
-  "pcall(_v154check,%1)")
- local last="local _compiled, _compileErr = loadstring(_body)"
- local finish=string.find(_source,last,1,true)
- if not finish then error("V154 compile") end
- local quiet=[==[
-local _quietCore=[=[
-local _rawPrint,_rawWarn=print,warn
-local _recent={}
-local function _quiet(s,isWarn)
- s=tostring(s)
- if string.find(s,"[VOID HUB TP TRACE]",1,true) then return true end
- local key
- if isWarn then
-  if string.find(s,"[VOID HUB",1,true) then key=s end
- elseif string.find(s,"[VOID HUB ANTI GRAB]",1,true) then key="grab"
- elseif string.find(s,"[VOID HUB TP WALK]",1,true) then key="walk"
- end
- if key then
-  local now=os.clock()
-  if now-(_recent[key] or -1e9)<(isWarn and 6 or 3) then return true end
-  _recent[key]=now
- end
- return false
-end
-local function print(...) if not _quiet(select(1,...),false) then _rawPrint(...) end end
-local function warn(...) if not _quiet(select(1,...),true) then _rawWarn(...) end end
-]=]
-_body=_quietCore.._body
-]==]
- _source=string.sub(_source,1,finish-1)
-   ..quiet.."\n"..string.sub(_source,finish)
-end
 
 do
     local anchor="local _compiled, _compileErr = loadstring(_body)"
@@ -2310,6 +2239,8 @@ do
         }
     }
 
+    -- V118: M closes both views. K/B/P/V work for the dock's saved target,
+    -- even when the target's Head streams out and the head menu disappears.
     changes[#changes+1] = {
         [====[        if key.KeyCode == Enum.KeyCode.M and menu.Enabled then
             hide()
@@ -2371,6 +2302,8 @@ do
             else selectPlayer(p) end]====]
     }
 
+    -- V123: thumbnail loads even though the overhead BillboardGui is OFF.
+    -- This is a replacement INSIDE the existing UI function, not a new worker.
     changes[#changes+1] = {
         [====[            if ok and version == thumbnailVersion and current == p
                 and menu.Enabled and avatar.Parent then]====],
@@ -2716,6 +2649,10 @@ do
             if not i or string.find(src,old,j+1,true) then return nil end
             return string.sub(src,1,i-1)..new..string.sub(src,j+1)
         end
+        -- V98 previously made Anti-Grab release only whenever CounterTP
+        -- was merely toggled ON. Its safe in-flight guards already check
+        -- isOwnCounterTPWindow, CounterTPHitPending and SharedTeleportOwner;
+        -- let the queued confirmed grab finish when the remotes are free.
         local oldQueue=[====[    local function queueClassroomCounter(character, root, incidentSource, ...)
         -- V98: Keep grab release; prevent second/untargeted Classroom request.
         if Gui:GetAttribute("CounterTPEnabled") == true then return end]====]
@@ -2742,6 +2679,8 @@ do
         changed=changed and replaceOnce(changed,oldRun,newRun)
         changed=changed and replaceOnce(changed,oldEvent,newEvent)
         if not changed then
+            -- If V98 was unavailable, this module already has independent
+            -- original grab handling. Never disable either toggle.
             local hasV98=string.find(section,
                 'if Gui:GetAttribute("CounterTPEnabled") == true then return',1,true)
             if hasV98 then
@@ -2755,6 +2694,7 @@ do
         if changed then
             local candidate=string.sub(_body,1,a-1)
                 ..changed..string.sub(_body,b)
+            -- Fix the stale passive F9 diagnostic message if V100 added it.
             local oldInfo=[====[print("[VOID HUB V100 REMOTES] AntiGrab's own Classroom "
                     .. "event remains disabled by V98; local release active.")]====]
             local newInfo=[====[print("[VOID HUB V134] BOTH ON: Anti-Grab owns confirmed grabs; "
@@ -2876,6 +2816,8 @@ do
         if not changed then
             warn("[VOID HUB V129] Recovery markers changed; preserving V128")
         else
+            -- Optional: tidy the immediate per-hit return too, without
+            -- changing the normal jump or horizontal TP Walk momentum.
             local oldImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
                     flat.X, returnVertical, flat.Z)]====]
             local newImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
@@ -3242,6 +3184,9 @@ do
         if not changed then
             warn("[VOID HUB V133] Counter offset anchor changed; V131 preserved")
         else
+            -- Existing incoming hit detection and outgoing owner remain
+            -- untouched. Teach the observer that a sky departure is also
+            -- a successful remote target movement, not an expired event.
             local oldArrival=[====[(liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28]====]
             local newArrival=[====[((liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28)
                         or (targetBefore and
@@ -3249,6 +3194,10 @@ do
             local arrived=unique(changed,oldArrival,newArrival)
             if arrived then changed=arrived end
 
+            -- The V129 Anti-Ragdoll-style observer normally corrects
+            -- wrong-room snaps. Include an actual unexpected sky snap
+            -- during this short incoming Counter window, but never pin
+            -- normal walking/jumping or create another server event.
             local oldRecovery=[====[        if not actualClassroomSnap and not verticalFling then
             recoveryRoomFirstSeen = nil
             return -- never pin real walking, running or jumping
@@ -3305,6 +3254,9 @@ do
             if not i or string.find(text,old,j+1,true) then return nil end
             return string.sub(text,1,i-1)..new..string.sub(text,j+1)
         end
+        -- An incoming CarryStarted often replicates a frame before
+        -- PlatformStand / the physical joint. Sample earlier AND retain
+        -- a bounded later check for lagged servers. Dedupe remains active.
         local grabEdits={
             {
                 [====[for _, delaySeconds in ipairs({0, 0.016, 0.04, 0.08, 0.15}) do]====],
@@ -3332,6 +3284,8 @@ do
                     task.wait(0.015)]====]
             },
         }
+        -- Retry missing attacker evidence sooner, while never choosing
+        -- a random person from a crowd. Existing dedup/queue limits stay.
         local hitEdits={
             {
                 [====[for _, delaySeconds in ipairs({0.07, 0.19, 0.33}) do]====],
@@ -3381,6 +3335,7 @@ do
             end
         end
         if valid then
+            -- Replace Counter later in source BEFORE replacing Anti-Grab.
             local candidate=string.sub(_body,1,c-1)..ct
                 ..string.sub(_body,d)
             candidate=string.sub(candidate,1,a-1)..ag
@@ -3733,6 +3688,9 @@ do
             end
         end
         if changed then
+            -- V6 already scans on Heartbeat: no actual faster-than-frame
+            -- execution is possible. Preserve the four-request server cap,
+            -- round-robin fairness, whitelist, respawn and continuous mode.
             local newBody=string.sub(_body,1,a-1)..changed..string.sub(_body,b)
             local ok,compiled=pcall(loadstring,newBody)
             if ok and type(compiled)=="function" then
