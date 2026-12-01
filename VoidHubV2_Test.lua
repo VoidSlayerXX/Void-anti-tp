@@ -1954,7 +1954,6 @@ end
 if #_buffer>0 then _result[#_result+1]=table.concat(_buffer) end
 local _source=table.concat(_result)
 
--- V116 MAIN AUTO-SWITCH (inside existing packed source, no new remotes)
 do
     local anchor="local _compiled, _compileErr = loadstring(_body)"
     local at=string.find(_source,anchor,1,true)
@@ -1963,9 +1962,6 @@ do
     end
     local patch=[==========[
 
--- V117: FIXED SCREEN-SIZE HEAD PROFILE + COMPACT DOCKED MINI PROFILE.
--- Reuse the same four action callbacks and saved player profiles: no new
--- teleport requests, target loops, or separate freeze/gym workers.
 do
     local marker = "    local current = nil\n    local thumbnailVersion = 0"
     local function editOnce(src,old,new)
@@ -2334,8 +2330,6 @@ do
 end
 
 
--- V124 LOCKER CHAT COMMAND: reuse Bring's existing server-request workflow.
--- No new top-level compiled locals; no extra remotes; whitelist remains safe.
 do
     local moduleMark = '    local card = makeFeatureCard(page, "Bring / Carry", 0)'
     local endMark = '    -- Anti Grab V181:'
@@ -2637,10 +2631,6 @@ end
 
 
 
--- V128 consolidated: supersedes separate V125-V127 optional chat patches.
--- V134 BOTH ON: Independent Anti-Grab and Counter TP toggles.
--- Confirmed grabs are handled by Anti-Grab; hit events are handled
--- by Counter TP. Existing shared remote ownership prevents overlap.
 do
     local agStart="    -- Anti Grab V181:"
     local agEnd="-- DEFENSE: ANTI TP"
@@ -2723,9 +2713,6 @@ do
     end
 end
 
--- V129 COUNTER TP: borrow Anti-Ragdoll's bounded self-return physics cleanup.
--- Only wrong-room server snaps or implausible new vertical launch are
--- corrected; no extra outgoing remotes, jump toggle or movement pin.
 do
     local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
@@ -2854,8 +2841,6 @@ do
 end
 
 
--- V131 ANTI VOID: faster supported-ground sampling, predictive deep fall
--- rescue, and bounded post-rescue corrections. Self only; no new remotes.
 do
     local beginMark="-- Anti Void supplied by the user, integrated as a private module with panel lifecycle cleanup."
     local endMark="-- SHARED CLASSROOM LOOP CIRCUIT BREAKER"
@@ -3174,9 +3159,6 @@ end]========]
 end
 
 
--- V139 COUNTER TP INSTA-STYLE OFFSET (1,400,0): restore the native on-hit worker/teleport
--- sequence and swap ONLY its CarryRequest offset to the INSTA button's
--- configured (1,400,0). No separate Bindable/remote owner handoff.
 do
     local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
@@ -3253,9 +3235,6 @@ do
 end
 
 
--- V135 FAST TRACKER: lower latency only for evidence already detected.
--- V134 simultaneous defense, hit attribution safety and teleport routing
--- remain unchanged. No new remotes, movement pinning or speculative targets.
 do
     local agStart="    -- Anti Grab V181:"
     local agEnd="-- DEFENSE: ANTI TP"
@@ -3375,9 +3354,6 @@ do
 end
 
 
--- V140 NEXT ATTACKER FAST PATH: observe a different attacker even while
--- Counter TP's first carry is active. Per-player debounce and distinct
--- target priority in the existing serialized queue; no teleport changes.
 do
     local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
@@ -3484,9 +3460,6 @@ do
 end
 
 
--- V141 CLOSE-RANGE + CROWD-SAFE COUNTER TP: keep Insta (1,400,0) while
--- attributing actual damage/hurt in crowds to a uniquely recent attacker.
--- Isolated attacks still fast; never pick a random bystander from two players.
 do
     local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
@@ -3621,10 +3594,6 @@ end
 
 
 
--- V142 ANTI-GRAB REPEATED-GRAB REARM: prevent CounterTPHitPending
--- (a passive queue flag) from indefinitely blocking genuine grab counters.
--- Remotes remain serialized using isOwnCounterTPWindow / SharedTeleportOwner;
--- don't exit the worker when a separate outgoing Bring begins.
 do
     local beginMark="    -- Anti Grab V181:"
     local endMark="-- DEFENSE: ANTI TP"
@@ -3647,9 +3616,7 @@ do
 ]====], [====[]====]},
             {[====[            while alive and enabled and workerRevision == classroomCounterRevision
                 and not isOwnOutgoingBringWindow()
-                and #classroomCounterQueue > 0 do]====], [====[            -- V142: Keep the worker alive while a separate outgoing
-            -- Bring briefly owns the remotes. Do not orphan pending grabs.
-            while alive and enabled and workerRevision == classroomCounterRevision
+                and #classroomCounterQueue > 0 do]====], [====[            while alive and enabled and workerRevision == classroomCounterRevision
                 and #classroomCounterQueue > 0 do]====]},
             {[====[                elseif isOwnCounterTPWindow() then
                     -- Never overlap Counter TP's outgoing teleport.
@@ -3659,8 +3626,6 @@ do
                     -- this queued grab without restarting the GUI.
                     task.wait(0.015)
                 elseif isOwnCounterTPWindow() then
-                    -- Only an ACTUAL Counter TP teleport reserves remotes.
-                    -- Pending hit detection alone must never starve Anti-Grab.
                     task.wait(0.015)]====]}
         }
         local changed=section
@@ -3689,8 +3654,6 @@ end
 
 
 
--- V147 FREEZE V6 PRIORITY: 500-stud prioritization and requested interval.
--- Preserve 4 outgoing requests per Heartbeat and continuous Freeze behavior.
 do
     local startMark="local function StartAutoSendAccept()"
     local endMark="\nlocal function StopAutoSendAccept()"
@@ -3744,8 +3707,6 @@ end
 
 
 
--- V146 FREEZE PRIORITY: prioritize 8 nearby candidates per Heartbeat,
--- retaining the 4 server-request budget, 500-stud radius and current interval.
 do
     local markA="local function StartAutoSendAccept()"
     local markB="\nlocal function StopAutoSendAccept()"
@@ -3843,8 +3804,6 @@ do
 end
 
 
--- V148 SELF-RETURN: Counter sky snaps + Bring/BringAll/JailAll post-action
--- recovery. Preserve outgoing remote sequences, hit tracker and Freeze.
 do
     local function changeSection(beginMark,endMark,edits,tag)
         local a=string.find(_body,beginMark,1,true)
@@ -3989,10 +3948,6 @@ end
 
 
 
--- V149 COUNTER TP BURST SELF-RETURN:
--- V148's old sky-snap anchor could fail after V139 introduced wrongSkySnap.
--- Keep a single valid caller origin across overlapping hits and watch it
--- independently of each per-hit guard. Never issue an extra remote.
 do
     local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
@@ -4129,10 +4084,6 @@ do
 end
 
 
--- V150 COUNTER TP ONE-HANDOFF SETTLING.
--- Prevent another outgoing Class/INSTA request while the previous one is
--- resolving on the server. Keep the V149 single saved origin and avoid
--- a second outgoing teleport caused by rapid hit echoes. No new remotes.
 do
     local markA="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local markB="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
@@ -4230,12 +4181,6 @@ do
 end
 
 
--- V151 RAPID FREEZE RESILIENCE: Auto Decline Requests and Anti TP
--- Faster local response to repeated freezes, including 26-stud range attacks.
--- One scan each Heartbeat plus existing property-change event callbacks;
--- no artificial sub-frame scheduling or outgoing Freeze modifications.
--- Outgoing decline requests remain rate-limited; preserve normal movement,
--- CounterTP, Bring, AntiGrab, AntiRagdoll and whitelisted players.
 do
     local function updateSection(beginMark,endMark,changes,tag)
         local a=string.find(_body,beginMark,1,true)
@@ -4408,6 +4353,106 @@ do
     else
         warn("[VOID HUB V152] Counter section missing; V151 kept")
     end
+end
+
+
+-- V153 ANTI GRAB + COUNTER TP REARM
+do
+ local a=string.find(_body,"    -- Anti Grab V181:",1,true)
+ local b=a and string.find(_body,"-- DEFENSE: ANTI TP",a+15,true)
+ if a and b then
+ local p=string.sub(_body,a,b-1)
+ local function swap(old,new)
+ local i,j=string.find(p,old,1,true)
+ if not i or string.find(p,old,j+1,true) then return false end
+ p=string.sub(p,1,i-1)..new..string.sub(p,j+1)
+ return true
+ end
+ local ok=swap("    local COUNTER_MAX_AGE = 2.00",
+ "    local COUNTER_MAX_AGE = 3.60")
+ ok=ok and swap("    local classroomCounterWorking = false",
+ "    local classroomCounterWorking = false\n    local classroomWorkerLastBeat = -math.huge")
+ ok=ok and swap(
+ [==[    local function startClassroomCounterWorker()
+        if not alive or not enabled or isOwnOutgoingBringWindow()
+            or Gui:GetAttribute("ClassicAntiGrabEnabled") ~= true
+            or classroomCounterWorking
+            or #classroomCounterQueue == 0 then return end]==],
+ [==[    local function startClassroomCounterWorker()
+        if classroomCounterWorking
+            and os.clock()-classroomWorkerLastBeat > 0.95 then
+            classroomCounterRevision += 1
+            classroomCounterWorking = false
+        end
+        if not alive or not enabled
+            or Gui:GetAttribute("ClassicAntiGrabEnabled") ~= true
+            or classroomCounterWorking
+            or #classroomCounterQueue == 0 then return end]==])
+ ok=ok and swap(
+ [==[        classroomCounterWorking = true
+        local workerRevision = classroomCounterRevision]==],
+ [==[        classroomCounterWorking = true
+        classroomWorkerLastBeat = os.clock()
+        local workerRevision = classroomCounterRevision]==])
+ ok=ok and swap(
+ [==[                local first = classroomCounterQueue[1]
+                local now = os.clock()]==],
+ [==[                local first = classroomCounterQueue[1]
+                local now = os.clock()
+                classroomWorkerLastBeat = now]==])
+ ok=ok and swap(
+ [==[    local function onIncomingCarryEvent(eventName, ...)
+        if not alive or not enabled or DeathTPIsEscaping
+            or isManualGrabWindow() or isOwnCounterTPWindow() then return end]==],
+ [==[    local overlapProbeActive = false
+    local function onIncomingCarryEvent(eventName, ...)
+        if not alive or not enabled or DeathTPIsEscaping
+            or isManualGrabWindow() then return end
+        if isOwnCounterTPWindow() then
+            if eventName == "CarryStarted" and not overlapProbeActive then
+                local c,h,r = getParts()
+                if c and h and r and h.PlatformStand
+                    and linkedIncomingCarrier(r) then
+                    overlapProbeActive = true
+                    task.spawn(function()
+                        local deadline = os.clock()+2.1
+                        while alive and enabled and Player.Character == c
+                            and os.clock() < deadline
+                            and isOwnCounterTPWindow() do
+                            task.wait(0.06)
+                        end
+                        overlapProbeActive = false
+                        local cc,hh,rr = getParts()
+                        if cc == c and hh and rr and hh.PlatformStand
+                            and linkedIncomingCarrier(rr)
+                            and not isOwnCounterTPWindow() then
+                            queueClassroomCounter(cc,rr,"confirmed")
+                            reactToPlatformStand(true)
+                        end
+                    end)
+                end
+            end
+            return
+        end]==])
+ ok=ok and swap(
+ [==[    bindGlobal(RunService.Heartbeat, function(dt)
+        enforceReturnLock()
+        if not alive or not enabled then return end
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]==],
+ [==[    bindGlobal(RunService.Heartbeat, function(dt)
+        enforceReturnLock()
+        if not alive or not enabled then return end
+        if #classroomCounterQueue > 0 then startClassroomCounterWorker() end
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]==])
+ if ok then
+ local c=string.sub(_body,1,a-1)..p..string.sub(_body,b)
+ local valid,fn=pcall(loadstring,c)
+ if valid and type(fn)=="function" then
+ _body=c
+ print("[VOID HUB V153] AntiGrab repeat rearm installed")
+ else warn("[VOID HUB V153] Compile failed") end
+ else warn("[VOID HUB V153] Marker missing") end
+ end
 end
 
 ]==========]
