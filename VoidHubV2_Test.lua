@@ -4317,6 +4317,147 @@ do
     end
 end
 
+
+-- V152 COUNTER TP GROUNDED STABILIZATION
+-- Small downward/sideways carry-physics dips occur below the large teleport
+-- thresholds in V149. Stabilize only briefly when the caller was standing
+-- still on solid ground at the actual CounterTP handoff.
+-- No new remotes, no RenderStepped loop, no movement lock or extra TP attempts.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b then
+        warn("[VOID HUB V152] Counter TP module missing; V151 kept")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function once(src,old,new)
+            local i,j=string.find(src,old,1,true)
+            if not i or string.find(src,old,j+1,true) then return nil end
+            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+        end
+        local edits={
+            {[====[    local burstReturnConnection = nil]====], [====[    local burstReturnConnection = nil
+    -- Local short-lived post-carry physics guard, using the existing
+    -- self-only Heartbeat observer rather than creating more connections.
+    local burstStabilizeUntil = -math.huge
+    local burstWasGrounded, burstWasIdle = false, false
+    local burstStabilizeCorrections = 0
+    local burstStabilizeLastAt = -math.huge]====]},
+            {[====[            local displacement = (position - home.Position).Magnitude
+            local wrongClassroom =]====], [====[            local displacement = (position - home.Position).Magnitude
+            -- Only fix an unexpected small DOWNWARD dip or sideways shove
+            -- during the immediate outgoing CounterTP carry handshake.
+            -- Keep live input, jumps, TP Walk and deliberate movement free.
+            local groundGuard = now <= burstStabilizeUntil
+                and burstWasGrounded and burstWasIdle
+                and not hum.Jump
+                and hum.MoveDirection.Magnitude <= 0.045
+            local horizontalDelta = Vector3.new(
+                position.X - home.Position.X, 0,
+                position.Z - home.Position.Z).Magnitude
+            local downwardDip = home.Position.Y - position.Y
+            local smallSink = groundGuard and downwardDip >= 0.70
+                and downwardDip <= 7.0 and horizontalDelta < 9
+            local smallShove = groundGuard and horizontalDelta >= 1.3
+                and horizontalDelta < 9 and math.abs(downwardDip) <= 7
+            local state = hum:GetState()
+            local physicsDrop = groundGuard and (
+                hum.PlatformStand or state == Enum.HumanoidStateType.Ragdoll
+                or state == Enum.HumanoidStateType.FallingDown
+                or state == Enum.HumanoidStateType.Physics)
+            if (smallSink or smallShove or physicsDrop)
+                and now - burstStabilizeLastAt >= 0.09
+                and burstStabilizeCorrections < 4 then
+                burstStabilizeLastAt = now
+                burstStabilizeCorrections += 1
+                pcall(function()
+                    if hum.PlatformStand then hum.PlatformStand = false end
+                    if physicsDrop then
+                        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                    end
+                    if smallSink or smallShove then
+                        char:PivotTo(home)
+                        root.AssemblyLinearVelocity = Vector3.zero
+                        root.AssemblyAngularVelocity = Vector3.zero
+                    end
+                end)
+            end
+            local wrongClassroom =]====]},
+            {[====[        local originalCFrame = displacedFromHome and previousHome or liveOrigin
+        if burstReturnCharacter ~= ownChar
+            or nowForOrigin > burstReturnUntil then
+            burstReturnCorrections = 0
+        end
+        burstReturnHome = originalCFrame
+        burstReturnCharacter = ownChar
+        -- Server responses may arrive after a short hit burst.
+        burstReturnUntil = nowForOrigin + 4.2
+        watchBurstReturn()]====], [====[        -- Do not re-save a tiny server-induced floor dip as the next
+        -- baseline. The earlier home survives until the brief settle ends.
+        local minorCarryShift = false
+        if previousHome and burstWasGrounded and burstWasIdle
+            and nowForOrigin <= burstStabilizeUntil
+            and hum.MoveDirection.Magnitude <= 0.045
+            and not hum.Jump then
+            local dx = liveOrigin.Position.X - previousHome.Position.X
+            local dz = liveOrigin.Position.Z - previousHome.Position.Z
+            local planar = math.sqrt(dx*dx + dz*dz)
+            local drop = previousHome.Position.Y - liveOrigin.Position.Y
+            minorCarryShift = (drop >= 0.7 and drop <= 7 and planar < 9)
+                or (planar >= 1.3 and planar < 9 and math.abs(drop) <= 7)
+        end
+        local keepHome = displacedFromHome or minorCarryShift
+        local originalCFrame = keepHome and previousHome or liveOrigin
+        if burstReturnCharacter ~= ownChar
+            or nowForOrigin > burstReturnUntil then
+            burstReturnCorrections = 0
+        end
+        if not keepHome then
+            -- Only lock a grounded, idle handoff; moving users can keep
+            -- walking and jumping without any correction/pinning.
+            burstWasGrounded = hum.FloorMaterial ~= Enum.Material.Air
+                and not hum.Jump
+                and hum:GetState() ~= Enum.HumanoidStateType.Jumping
+            burstWasIdle = hum.MoveDirection.Magnitude <= 0.045
+                and root.AssemblyLinearVelocity.Magnitude < 12
+            burstStabilizeCorrections = 0
+        end
+        burstStabilizeUntil = nowForOrigin + 0.55
+        burstReturnHome = originalCFrame
+        burstReturnCharacter = ownChar
+        -- Server responses may arrive after a short hit burst.
+        burstReturnUntil = nowForOrigin + 4.2
+        watchBurstReturn()]====]}
+        }
+        local okAll=true
+        for i,pair in ipairs(edits) do
+            local changed=once(section,pair[1],pair[2])
+            if not changed then
+                warn("[VOID HUB V152] Anchor "..i..
+                    " missing/ambiguous; V151 retained")
+                okAll=false
+                break
+            end
+            section=changed
+        end
+        if okAll then
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,b)
+            local compiled,fn=pcall(loadstring,candidate)
+            if compiled and type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V152] CounterTP grounded micro-dip"
+                    .." and upright physics guard installed")
+            else
+                warn("[VOID HUB V152] Compile failed; V151 kept: "
+                    ..tostring(fn))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
