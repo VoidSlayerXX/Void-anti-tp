@@ -2239,8 +2239,6 @@ do
         }
     }
 
-    -- V118: M closes both views. K/B/P/V work for the dock's saved target,
-    -- even when the target's Head streams out and the head menu disappears.
     changes[#changes+1] = {
         [====[        if key.KeyCode == Enum.KeyCode.M and menu.Enabled then
             hide()
@@ -2302,8 +2300,6 @@ do
             else selectPlayer(p) end]====]
     }
 
-    -- V123: thumbnail loads even though the overhead BillboardGui is OFF.
-    -- This is a replacement INSIDE the existing UI function, not a new worker.
     changes[#changes+1] = {
         [====[            if ok and version == thumbnailVersion and current == p
                 and menu.Enabled and avatar.Parent then]====],
@@ -2649,10 +2645,6 @@ do
             if not i or string.find(src,old,j+1,true) then return nil end
             return string.sub(src,1,i-1)..new..string.sub(src,j+1)
         end
-        -- V98 previously made Anti-Grab release only whenever CounterTP
-        -- was merely toggled ON. Its safe in-flight guards already check
-        -- isOwnCounterTPWindow, CounterTPHitPending and SharedTeleportOwner;
-        -- let the queued confirmed grab finish when the remotes are free.
         local oldQueue=[====[    local function queueClassroomCounter(character, root, incidentSource, ...)
         -- V98: Keep grab release; prevent second/untargeted Classroom request.
         if Gui:GetAttribute("CounterTPEnabled") == true then return end]====]
@@ -2679,8 +2671,6 @@ do
         changed=changed and replaceOnce(changed,oldRun,newRun)
         changed=changed and replaceOnce(changed,oldEvent,newEvent)
         if not changed then
-            -- If V98 was unavailable, this module already has independent
-            -- original grab handling. Never disable either toggle.
             local hasV98=string.find(section,
                 'if Gui:GetAttribute("CounterTPEnabled") == true then return',1,true)
             if hasV98 then
@@ -2694,7 +2684,6 @@ do
         if changed then
             local candidate=string.sub(_body,1,a-1)
                 ..changed..string.sub(_body,b)
-            -- Fix the stale passive F9 diagnostic message if V100 added it.
             local oldInfo=[====[print("[VOID HUB V100 REMOTES] AntiGrab's own Classroom "
                     .. "event remains disabled by V98; local release active.")]====]
             local newInfo=[====[print("[VOID HUB V134] BOTH ON: Anti-Grab owns confirmed grabs; "
@@ -2816,8 +2805,6 @@ do
         if not changed then
             warn("[VOID HUB V129] Recovery markers changed; preserving V128")
         else
-            -- Optional: tidy the immediate per-hit return too, without
-            -- changing the normal jump or horizontal TP Walk momentum.
             local oldImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
                     flat.X, returnVertical, flat.Z)]====]
             local newImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
@@ -3184,9 +3171,6 @@ do
         if not changed then
             warn("[VOID HUB V133] Counter offset anchor changed; V131 preserved")
         else
-            -- Existing incoming hit detection and outgoing owner remain
-            -- untouched. Teach the observer that a sky departure is also
-            -- a successful remote target movement, not an expired event.
             local oldArrival=[====[(liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28]====]
             local newArrival=[====[((liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28)
                         or (targetBefore and
@@ -3194,10 +3178,6 @@ do
             local arrived=unique(changed,oldArrival,newArrival)
             if arrived then changed=arrived end
 
-            -- The V129 Anti-Ragdoll-style observer normally corrects
-            -- wrong-room snaps. Include an actual unexpected sky snap
-            -- during this short incoming Counter window, but never pin
-            -- normal walking/jumping or create another server event.
             local oldRecovery=[====[        if not actualClassroomSnap and not verticalFling then
             recoveryRoomFirstSeen = nil
             return -- never pin real walking, running or jumping
@@ -3254,9 +3234,6 @@ do
             if not i or string.find(text,old,j+1,true) then return nil end
             return string.sub(text,1,i-1)..new..string.sub(text,j+1)
         end
-        -- An incoming CarryStarted often replicates a frame before
-        -- PlatformStand / the physical joint. Sample earlier AND retain
-        -- a bounded later check for lagged servers. Dedupe remains active.
         local grabEdits={
             {
                 [====[for _, delaySeconds in ipairs({0, 0.016, 0.04, 0.08, 0.15}) do]====],
@@ -3284,8 +3261,6 @@ do
                     task.wait(0.015)]====]
             },
         }
-        -- Retry missing attacker evidence sooner, while never choosing
-        -- a random person from a crowd. Existing dedup/queue limits stay.
         local hitEdits={
             {
                 [====[for _, delaySeconds in ipairs({0.07, 0.19, 0.33}) do]====],
@@ -3335,7 +3310,6 @@ do
             end
         end
         if valid then
-            -- Replace Counter later in source BEFORE replacing Anti-Grab.
             local candidate=string.sub(_body,1,c-1)..ct
                 ..string.sub(_body,d)
             candidate=string.sub(candidate,1,a-1)..ag
@@ -3688,9 +3662,6 @@ do
             end
         end
         if changed then
-            -- V6 already scans on Heartbeat: no actual faster-than-frame
-            -- execution is possible. Preserve the four-request server cap,
-            -- round-robin fairness, whitelist, respawn and continuous mode.
             local newBody=string.sub(_body,1,a-1)..changed..string.sub(_body,b)
             local ok,compiled=pcall(loadstring,newBody)
             if ok and type(compiled)=="function" then
@@ -4444,7 +4415,7 @@ do
 end
 
 
--- V156 fix 200 local registers at restoreAntiGrab
+-- V157 COUNTER TP RANGE AND HIT TRACKER (includes V156 register fix)
 do
  local old="    local savedAntiGrab = savedToggles[#savedToggles]"
  local last="    setAntiGrabEnabled(restoreAntiGrab == true)"
@@ -4454,6 +4425,44 @@ do
  local repl="    setAntiGrabEnabled((function(s) return s and s.button == Toggle and savedUI.toggles[s.key] == true end)(savedToggles[#savedToggles]))"
  _body=string.sub(_body,1,a-1)..repl
   ..string.sub(_body,b+#last)
+
+ do
+  local x=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
+  local y=x and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",x+40,true)
+  if not x or not y then
+   warn("[VOID HUB V157] Counter section missing")
+  else
+   local q=string.sub(_body,x,y-1)
+   local edits={
+    {"    label.Text = \"Radius (1-9):\"","    label.Text = \"Radius (1-26):\""},
+    {"    radiusBox.Text = \"9\"","    radiusBox.Text = \"20\""},
+    {"    radiusBox.PlaceholderText = \"1-9\"","    radiusBox.PlaceholderText = \"1-26\""},
+    {"    local radius, attempts = 9, 0","    local radius, attempts = 20, 0"},
+    {"render(\"Please enter 1-9 studs.\")","render(\"Please enter 1-26 studs.\")"},
+    {"math.clamp(math.floor(n + 0.5), 1, 9)","math.clamp(math.floor(n + 0.5), 1, 26)"},
+    {"flat <= radius + 1.25 and math.abs(delta.Y) <= 8","flat <= radius + 1.25 and math.abs(delta.Y) <= 72 and delta.Magnitude <= 96"},
+    {"now - nearTimes[other.UserId] <= 1.25","now - nearTimes[other.UserId] <= 1.60"},
+    {"now - at > 1.25 then nearTimes[uid] = nil","now - at > 1.60 then nearTimes[uid] = nil"},
+    {"now - strikeAt <= 0.45","now - strikeAt <= 0.58"},
+    {"{0.025, 0.085, 0.17, 0.31, 0.45}) do","{0.012, 0.04, 0.085, 0.16, 0.29, 0.45, 0.62}) do"},
+    {"item.at + 1.4,\n                        os.clock() + 1.4","item.at + 2.4,\n                        os.clock() + 2.4"}
+   }
+   local ok=true
+   for i,e in ipairs(edits) do
+    local a,b=string.find(q,e[1],1,true)
+    if not a or string.find(q,e[1],b+1,true) then
+     warn("[VOID HUB V157] Tracker marker "..i.." not unique")
+     ok=false
+     break
+    end
+    q=string.sub(q,1,a-1)..e[2]..string.sub(q,b+1)
+   end
+   if ok then
+    _body=string.sub(_body,1,x-1)..q..string.sub(_body,y)
+    print("[VOID HUB V157] 20 stud default, up to 26; flying attacker tracker improved")
+   end
+  end
+ end
  local fn,why=loadstring(_body)
  if not fn then error("[VOID HUB V156] "..tostring(why)) end
  print("[VOID HUB V156] AntiGrab local register overflow fixed")
