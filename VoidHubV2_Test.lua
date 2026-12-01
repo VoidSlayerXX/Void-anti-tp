@@ -74,17 +74,17 @@ do
     local patch=[==========[
 
 do
-    local marker = "    local current = nil\n    local thumbnailVersion = 0"
-    local function editOnce(src,old,new)
-        local i,j=string.find(src,old,1,true)
-        if not i or string.find(src,old,j+1,true) then return nil end
-        return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-    end
-    local changes = {
-        {
-            [====[    local current = nil
+local marker = "    local current = nil\n    local thumbnailVersion = 0"
+local function editOnce(src,old,new)
+local i,j=string.find(src,old,1,true)
+if not i or string.find(src,old,j+1,true) then return nil end
+return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+end
+local changes = {
+{
+[====[    local current = nil
     local thumbnailVersion = 0]====],
-            [====[    local current = nil
+[====[    local current = nil
     -- V117: Keep the docked selection even after the overhead menu closes.
     local dockTarget = nil
     local dockRefresh = function() end
@@ -93,15 +93,15 @@ do
     local dockHide = function() end
     local headCloseRevision = 0
     local thumbnailVersion = 0]====]
-        },
-        {
-            [====[    local function hide()
+},
+{
+[====[    local function hide()
         thumbnailVersion += 1
         current = nil
         menu.Enabled = false
         menu.Adornee = nil
     end]====],
-            [====[    local function hide()
+[====[    local function hide()
         thumbnailVersion += 1
         current = nil
         headCloseRevision += 1
@@ -116,33 +116,33 @@ do
             applyMenuScale()
         end)
     end]====]
-        },
-        {
-            [====[        current = p
+},
+{
+[====[        current = p
         menu.Adornee = head
         menu.Enabled = true]====],
-            [====[        headCloseRevision += 1
+[====[        headCloseRevision += 1
         current = p
         dockTarget = p
         -- V123: keep only the dock visible. Never show the head billboard.
         menu.Adornee = nil
         menu.Enabled = false]====]
-        },
-        {
-            [====[        setThumbnail(p)
+},
+{
+[====[        setThumbnail(p)
         paint()
     end]====],
-            [====[        setThumbnail(p)
+[====[        setThumbnail(p)
         paint()
         dockOpen()
         dockRefresh()
     end]====]
-        },
-        {
-            [====[    voidV.Activated:Connect(requestVoid)
+},
+{
+[====[    voidV.Activated:Connect(requestVoid)
 
     bindGlobal(Gui:GetAttributeChangedSignal("V62VoidFeedback")]====],
-            [========[    voidV.Activated:Connect(requestVoid)
+[========[    voidV.Activated:Connect(requestVoid)
 
     -- V117: Compact, persistent mini copy of the existing V99 silver card.
     -- It is a child of Main, so it follows VoidHub size and visibility.
@@ -334,12 +334,12 @@ do
     dockRefresh()
 
     bindGlobal(Gui:GetAttributeChangedSignal("V62VoidFeedback")]========]
-        },
-        {
-            [====[    bindGlobal(Players.PlayerRemoving, function(p)
+},
+{
+[====[    bindGlobal(Players.PlayerRemoving, function(p)
         if p == current then hide() end
     end)]====],
-            [====[    bindGlobal(Players.PlayerRemoving, function(p)
+[====[    bindGlobal(Players.PlayerRemoving, function(p)
         if p == current then hide() end
         if p == dockTarget then
             dockTarget = nil
@@ -347,23 +347,23 @@ do
             dockRefresh()
         end
     end)]====]
-        }
-    }
+}
+}
 
-    changes[#changes+1] = {
-        [====[        if key.KeyCode == Enum.KeyCode.M and menu.Enabled then
+changes[#changes+1] = {
+[====[        if key.KeyCode == Enum.KeyCode.M and menu.Enabled then
             hide()
             return
         end]====],
-        [====[        if key.KeyCode == Enum.KeyCode.M
+[====[        if key.KeyCode == Enum.KeyCode.M
             and (menu.Enabled or dock.Visible) then
             dockHide()
             hide()
             return
         end]====]
-    }
-    changes[#changes+1] = {
-        [====[        if menu.Enabled and current and current.Parent == Players then
+}
+changes[#changes+1] = {
+[====[        if menu.Enabled and current and current.Parent == Players then
             if key.KeyCode == Enum.KeyCode.K then
                 toggleFreeze()
                 return
@@ -378,7 +378,7 @@ do
                 return
             end
         end]====],
-        [====[        local shortcutTarget = (dock.Visible and not closingDock
+[====[        local shortcutTarget = (dock.Visible and not closingDock
             and dockTarget and dockTarget.Parent == Players and dockTarget)
             or (menu.Enabled and current and current.Parent == Players and current)
         if shortcutTarget then
@@ -401,55 +401,55 @@ do
                 return
             end
         end]====]
-    }
-    changes[#changes+1] = {
-        [====[            if p == current and menu.Enabled then hide()
+}
+changes[#changes+1] = {
+[====[            if p == current and menu.Enabled then hide()
             else selectPlayer(p) end]====],
-        [====[            if p == current and dock.Visible then
+[====[            if p == current and dock.Visible then
                 dockHide()
                 hide()
             else selectPlayer(p) end]====]
-    }
+}
 
-    changes[#changes+1] = {
-        [====[            if ok and version == thumbnailVersion and current == p
+changes[#changes+1] = {
+[====[            if ok and version == thumbnailVersion and current == p
                 and menu.Enabled and avatar.Parent then]====],
-        [====[            if ok and version == thumbnailVersion and current == p
+[====[            if ok and version == thumbnailVersion and current == p
                 and avatar.Parent then]====]
-    }
+}
 
-    local oldSource=_body
-    local result=_body
-    for n,edit in ipairs(changes) do
-        result=editOnce(result,edit[1],edit[2])
-        if not result then
-            warn("[VOID HUB V117] UI signature mismatch at "..n..
-                "; original player profile retained")
-            break
-        end
-    end
-    if result then
-        _body=result
-        print("[VOID HUB V123] Mini-only player profile: head Billboard disabled; E/M/K/B/P/V retained")
-    else
-        _body=oldSource
-    end
+local oldSource=_body
+local result=_body
+for n,edit in ipairs(changes) do
+result=editOnce(result,edit[1],edit[2])
+if not result then
+warn("[VOID HUB V117] UI signature mismatch at "..n..
+"; original player profile retained")
+break
+end
+end
+if result then
+_body=result
+print("[VOID HUB V123] Mini-only player profile: head Billboard disabled; E/M/K/B/P/V retained")
+else
+_body=oldSource
+end
 end
 
 
 do
-    local moduleMark = '    local card = makeFeatureCard(page, "Bring / Carry", 0)'
-    local endMark = '    -- Anti Grab V181:'
-    local a=string.find(_body,moduleMark,1,true)
-    local b=a and string.find(_body,endMark,a+#moduleMark,true)
-    if not a or not b then
-        warn("[VOID HUB V124] Locker module boundary not found; keeping V123")
-    else
-        local section=string.sub(_body,a,b-1)
-        local old=[====[    Gui.Destroying:Connect(function()
+local moduleMark = '    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+local endMark = '    -- Anti Grab V181:'
+local a=string.find(_body,moduleMark,1,true)
+local b=a and string.find(_body,endMark,a+#moduleMark,true)
+if not a or not b then
+warn("[VOID HUB V124] Locker module boundary not found; keeping V123")
+else
+local section=string.sub(_body,a,b-1)
+local old=[====[    Gui.Destroying:Connect(function()
         stopGymban()
         activeRevision += 1]====]
-        local add=[========[
+local add=[========[
     -- V124: only LOCAL chat messages beginning with .Locker initiate a move.
     -- This independent closure uses the existing tryBringSequence and its
     -- shared owner / self-return protections, never another remote protocol.
@@ -716,130 +716,130 @@ do
     end
 
 ]========];
-        local i,j=string.find(section,old,1,true)
-        if not i or string.find(section,old,j+1,true) then
-            warn("[VOID HUB V124] Bring cleanup anchor not unique; keeping V123")
-        else
-            local newSection=string.sub(section,1,i-1)
-                ..add..string.sub(section,i)
-            local candidate=string.sub(_body,1,a-1)
-                ..newSection..string.sub(_body,b)
-            local ok,fn=pcall(loadstring,candidate)
-            if ok and type(fn)=="function" then
-                _body=candidate
-                print("[VOID HUB V124] .Locker <name> chat command installed")
-            else
-                warn("[VOID HUB V124] Locker compile failed; keeping V123: "
-                    ..tostring(fn))
-            end
-        end
-    end
+local i,j=string.find(section,old,1,true)
+if not i or string.find(section,old,j+1,true) then
+warn("[VOID HUB V124] Bring cleanup anchor not unique; keeping V123")
+else
+local newSection=string.sub(section,1,i-1)
+..add..string.sub(section,i)
+local candidate=string.sub(_body,1,a-1)
+..newSection..string.sub(_body,b)
+local ok,fn=pcall(loadstring,candidate)
+if ok and type(fn)=="function" then
+_body=candidate
+print("[VOID HUB V124] .Locker <name> chat command installed")
+else
+warn("[VOID HUB V124] Locker compile failed; keeping V123: "
+..tostring(fn))
+end
+end
+end
 end
 
 
 
 do
-    local agStart="    -- Anti Grab V181:"
-    local agEnd="-- DEFENSE: ANTI TP"
-    local ctStart="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local ctEnd="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,agStart,1,true)
-    local b=a and string.find(_body,agEnd,a+#agStart,true)
-    local c=string.find(_body,ctStart,1,true)
-    local d=c and string.find(_body,ctEnd,c+#ctStart,true)
-    if not (a and b and c and d and a<b and b<c and c<d) then
-        warn("[VOID HUB V134] Defense modules not found; original state kept")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function replaceOnce(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then return nil end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        local oldQueue=[====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+local agStart="    -- Anti Grab V181:"
+local agEnd="-- DEFENSE: ANTI TP"
+local ctStart="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local ctEnd="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,agStart,1,true)
+local b=a and string.find(_body,agEnd,a+#agStart,true)
+local c=string.find(_body,ctStart,1,true)
+local d=c and string.find(_body,ctEnd,c+#ctStart,true)
+if not (a and b and c and d and a<b and b<c and c<d) then
+warn("[VOID HUB V134] Defense modules not found; original state kept")
+else
+local section=string.sub(_body,a,b-1)
+local function replaceOnce(src,old,new)
+local i,j=string.find(src,old,1,true)
+if not i or string.find(src,old,j+1,true) then return nil end
+return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+end
+local oldQueue=[====[    local function queueClassroomCounter(character, root, incidentSource, ...)
         -- V98: Keep grab release; prevent second/untargeted Classroom request.
         if Gui:GetAttribute("CounterTPEnabled") == true then return end]====]
-        local newQueue=[====[    local function queueClassroomCounter(character, root, incidentSource, ...)
+local newQueue=[====[    local function queueClassroomCounter(character, root, incidentSource, ...)
         -- V134: Confirmed incoming grabs can queue with Counter TP ON.
         -- Existing isOwnCounterTPWindow() prevents outgoing hit echoes.]====]
-        local oldRun=[====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+local oldRun=[====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
         -- Also protect already-queued incidents when CounterTP turns ON.
         if Gui:GetAttribute("CounterTPEnabled") == true then return false end]====]
-        local newRun=[====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
+local newRun=[====[    local function runClassroomCounter(target, ownCharacter, workerRevision)
         -- V134: Counter TP's toggle is not a reason to cancel a real grab.
         -- The worker serializes the remote and verifies release first.]====]
-        local oldEvent=[====[            -- V98: If CounterTP was enabled while this async handoff waited,
+local oldEvent=[====[            -- V98: If CounterTP was enabled while this async handoff waited,
             -- cancel AntiGrab's untargeted event (post-carry StopCarry still runs).
             if Gui:GetAttribute("CounterTPEnabled") == true then return end
             ev:FireServer()]====]
-        local newEvent=[====[            -- V134: Only the active AntiGrabCounter owner can send this
+local newEvent=[====[            -- V134: Only the active AntiGrabCounter owner can send this
             -- event. Counter's own outgoing Carry/Event is independent.
             -- This prevents an overlapping untargeted teleport request.
             if SharedTeleportOwner ~= "AntiGrabCounter"
                 or isOwnCounterTPWindow() then return end
             ev:FireServer()]====]
-        local changed=replaceOnce(section,oldQueue,newQueue)
-        changed=changed and replaceOnce(changed,oldRun,newRun)
-        changed=changed and replaceOnce(changed,oldEvent,newEvent)
-        if not changed then
-            local hasV98=string.find(section,
-                'if Gui:GetAttribute("CounterTPEnabled") == true then return',1,true)
-            if hasV98 then
-                warn("[VOID HUB V134] V98 guard shape changed; preserving V133")
-                changed=nil
-            else
-                changed=section
-                print("[VOID HUB V134] Original AntiGrab grab counter intact")
-            end
-        end
-        if changed then
-            local candidate=string.sub(_body,1,a-1)
-                ..changed..string.sub(_body,b)
-            local oldInfo=[====[print("[VOID HUB V100 REMOTES] AntiGrab's own Classroom "
+local changed=replaceOnce(section,oldQueue,newQueue)
+changed=changed and replaceOnce(changed,oldRun,newRun)
+changed=changed and replaceOnce(changed,oldEvent,newEvent)
+if not changed then
+local hasV98=string.find(section,
+'if Gui:GetAttribute("CounterTPEnabled") == true then return',1,true)
+if hasV98 then
+warn("[VOID HUB V134] V98 guard shape changed; preserving V133")
+changed=nil
+else
+changed=section
+print("[VOID HUB V134] Original AntiGrab grab counter intact")
+end
+end
+if changed then
+local candidate=string.sub(_body,1,a-1)
+..changed..string.sub(_body,b)
+local oldInfo=[====[print("[VOID HUB V100 REMOTES] AntiGrab's own Classroom "
                     .. "event remains disabled by V98; local release active.")]====]
-            local newInfo=[====[print("[VOID HUB V134] BOTH ON: Anti-Grab owns confirmed grabs; "
+local newInfo=[====[print("[VOID HUB V134] BOTH ON: Anti-Grab owns confirmed grabs; "
                     .. "Counter TP owns hits; remote handoffs serialized.")]====]
-            local withInfo=replaceOnce(candidate,oldInfo,newInfo)
-            if withInfo then candidate=withInfo end
-            local ok,fn=pcall(loadstring,candidate)
-            if ok and type(fn)=="function" then
-                _body=candidate
-                print("[VOID HUB V134] Both toggles independent; grab/hit routes enabled")
-            else
-                warn("[VOID HUB V134] Compile preflight failed; V133 retained: "
-                    ..tostring(fn))
-            end
-        end
-    end
+local withInfo=replaceOnce(candidate,oldInfo,newInfo)
+if withInfo then candidate=withInfo end
+local ok,fn=pcall(loadstring,candidate)
+if ok and type(fn)=="function" then
+_body=candidate
+print("[VOID HUB V134] Both toggles independent; grab/hit routes enabled")
+else
+warn("[VOID HUB V134] Compile preflight failed; V133 retained: "
+..tostring(fn))
+end
+end
+end
 end
 
 do
-    local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,startMark,1,true)
-    local b=a and string.find(_body,endMark,a+#startMark,true)
-    if not a or not b then
-        warn("[VOID HUB V129] Counter module missing; preserving V128")
-    else
-        local ct=string.sub(_body,a,b-1)
-        local function once(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then return nil end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        local edits={
-            {
-                [====[    local recoveryAttempts = 0
+local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,startMark,1,true)
+local b=a and string.find(_body,endMark,a+#startMark,true)
+if not a or not b then
+warn("[VOID HUB V129] Counter module missing; preserving V128")
+else
+local ct=string.sub(_body,a,b-1)
+local function once(src,old,new)
+local i,j=string.find(src,old,1,true)
+if not i or string.find(src,old,j+1,true) then return nil end
+return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+end
+local edits={
+{
+[====[    local recoveryAttempts = 0
     local function recoveryLinkedToAnotherPlayer(root)]====],
-                [====[    local recoveryAttempts = 0
+[====[    local recoveryAttempts = 0
     local recoveryWasGrounded = false
     local recoveryStartedAt = -math.huge
     local function recoveryLinkedToAnotherPlayer(root)]====]
-            },
-            {
-                [====[            recoveryHome = originalCFrame
+},
+{
+[====[            recoveryHome = originalCFrame
             recoveryCharacter = ownChar]====],
-                [====[            recoveryHome = originalCFrame
+[====[            recoveryHome = originalCFrame
             recoveryCharacter = ownChar
             -- Keep intentional jumps free. Only a grounded snapshot may
             -- trigger the anti-fling return after an unnatural launch.
@@ -848,16 +848,16 @@ do
                 and hum:GetState() ~= Enum.HumanoidStateType.Jumping
                 and not hum.Jump
             recoveryStartedAt = os.clock()]====]
-            },
-            {
-                [====[        local actualClassroomSnap = (position - CLASSROOM_POSITION).Magnitude < 28
+},
+{
+[====[        local actualClassroomSnap = (position - CLASSROOM_POSITION).Magnitude < 28
             and (position - recoveryHome.Position).Magnitude > 35
             and (recoveryHome.Position - CLASSROOM_POSITION).Magnitude > 50
         if not actualClassroomSnap then
             recoveryRoomFirstSeen = nil
             return -- never pin real walking or jumping
         end]====],
-                [====[        local actualClassroomSnap = (position - CLASSROOM_POSITION).Magnitude < 28
+[====[        local actualClassroomSnap = (position - CLASSROOM_POSITION).Magnitude < 28
             and (position - recoveryHome.Position).Magnitude > 35
             and (recoveryHome.Position - CLASSROOM_POSITION).Magnitude > 50
         -- Anti-Ragdoll-style impulse check: an ordinary Roblox jump
@@ -872,15 +872,15 @@ do
             recoveryRoomFirstSeen = nil
             return -- never pin real walking, running or jumping
         end]====]
-            },
-            {
-                [====[        local targetHome = recoveryHome
+},
+{
+[====[        local targetHome = recoveryHome
         local success = pcall(function()
             recoveryCharacter:PivotTo(targetHome)
             root.AssemblyLinearVelocity = Vector3.new(
                 planar.X, math.clamp(velocity.Y, -70, 70), planar.Z)
         end)]====],
-                [====[        local targetHome = recoveryHome
+[====[        local targetHome = recoveryHome
         -- Anti-Ragdoll's safe return acts on the WHOLE character and
         -- clears spin. Preserve planar travel if genuinely moving, but
         -- never retain an upward impulse after a grounded wrong-room snap.
@@ -907,53 +907,53 @@ do
                 hum:ChangeState(Enum.HumanoidStateType.GettingUp)
             end
         end)]====]
-            },
-        }
-        local changed=ct
-        for _,edit in ipairs(edits) do
-            changed=changed and once(changed,edit[1],edit[2])
-        end
-        if not changed then
-            warn("[VOID HUB V129] Recovery markers changed; preserving V128")
-        else
-            local oldImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
+},
+}
+local changed=ct
+for _,edit in ipairs(edits) do
+changed=changed and once(changed,edit[1],edit[2])
+end
+if not changed then
+warn("[VOID HUB V129] Recovery markers changed; preserving V128")
+else
+local oldImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
                     flat.X, returnVertical, flat.Z)]====]
-            local newImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
+local newImmediate=[====[                root.AssemblyLinearVelocity = Vector3.new(
                     flat.X, groundedBeforeCounter and not hum.Jump
                         and math.min(0,returnVertical) or returnVertical, flat.Z)
                 root.AssemblyAngularVelocity = Vector3.zero]====]
-            local amended=once(changed,oldImmediate,newImmediate)
-            if amended then changed=amended end
-            local candidate=string.sub(_body,1,a-1)..changed
-                ..string.sub(_body,b)
-            local ok,fn=pcall(loadstring,candidate)
-            if ok and type(fn)=="function" then
-                _body=candidate
-                print("[VOID HUB V129] Counter TP bounded anti-fling self-return ready")
-            else
-                warn("[VOID HUB V129] Compile preflight failed; V128 preserved: "
-                    ..tostring(fn))
-            end
-        end
-    end
+local amended=once(changed,oldImmediate,newImmediate)
+if amended then changed=amended end
+local candidate=string.sub(_body,1,a-1)..changed
+..string.sub(_body,b)
+local ok,fn=pcall(loadstring,candidate)
+if ok and type(fn)=="function" then
+_body=candidate
+print("[VOID HUB V129] Counter TP bounded anti-fling self-return ready")
+else
+warn("[VOID HUB V129] Compile preflight failed; V128 preserved: "
+..tostring(fn))
+end
+end
+end
 end
 
 
 do
-    local beginMark="-- Anti Void supplied by the user, integrated as a private module with panel lifecycle cleanup."
-    local endMark="-- SHARED CLASSROOM LOOP CIRCUIT BREAKER"
-    local a=string.find(_body,beginMark,1,true)
-    local b=a and string.find(_body,endMark,a+#beginMark,true)
-    if not a or not b then
-        warn("[VOID HUB V131] Anti Void module missing; V130 preserved")
-    else
-        local region=string.sub(_body,a,b-1)
-        local function replaceUnique(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then return nil end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        local oldTuning=[====[local SAMPLE_INTERVAL = 0.12
+local beginMark="-- Anti Void supplied by the user, integrated as a private module with panel lifecycle cleanup."
+local endMark="-- SHARED CLASSROOM LOOP CIRCUIT BREAKER"
+local a=string.find(_body,beginMark,1,true)
+local b=a and string.find(_body,endMark,a+#beginMark,true)
+if not a or not b then
+warn("[VOID HUB V131] Anti Void module missing; V130 preserved")
+else
+local region=string.sub(_body,a,b-1)
+local function replaceUnique(src,old,new)
+local i,j=string.find(src,old,1,true)
+if not i or string.find(src,old,j+1,true) then return nil end
+return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+end
+local oldTuning=[====[local SAMPLE_INTERVAL = 0.12
 local CHECK_INTERVAL = 0.06
 local VOID_MARGIN = 65             -- earlier than V81's +15
 local PREDICTION_SECONDS = 0.45   -- anticipate fast downward movement
@@ -961,7 +961,7 @@ local FAST_FALL_DURATION = 0.85   -- avoid rescuing on ordinary jumps
 local FAST_FALL_DISTANCE = 38
 local FAST_FALL_SPEED = -65
 local RESCUE_COOLDOWN = 0.35      -- bounded retry if the server moves us back down]====]
-        local newTuning=[====[local SAMPLE_INTERVAL = 0.08
+local newTuning=[====[local SAMPLE_INTERVAL = 0.08
 local CHECK_INTERVAL = 0.025     -- ~40Hz when frame rate allows
 local VOID_MARGIN = 100          -- early danger zone over the kill plane
 local PREDICTION_SECONDS = 0.62
@@ -971,22 +971,22 @@ local FAST_FALL_SPEED = -43
 local RESCUE_COOLDOWN = 0.18
 local RESCUE_MAX_CORRECTIONS = 4
 local rescueCorrectionCount, rescueWindowUntil = 0, -math.huge]====]
-        local oldClear=[====[    fallStartedAt = nil
+local oldClear=[====[    fallStartedAt = nil
     lastRescueAt = -math.huge
     emergencyUsed = false
 end
 
 local function raycastDown]====]
-        local newClear=[====[    fallStartedAt = nil
+local newClear=[====[    fallStartedAt = nil
     lastRescueAt = -math.huge
     emergencyUsed = false
     rescueCorrectionCount, rescueWindowUntil = 0, -math.huge
 end
 
 local function raycastDown]====]
-        local oldGround=[====[    if humanoid.Health <= 0 or humanoid.PlatformStand or humanoid.Sit then return false end
+local oldGround=[====[    if humanoid.Health <= 0 or humanoid.PlatformStand or humanoid.Sit then return false end
     if humanoid.FloorMaterial == Enum.Material.Air or root.Anchored then return false end]====]
-        local newGround=[====[    if humanoid.Health <= 0 or humanoid.PlatformStand or humanoid.Sit then return false end
+local newGround=[====[    if humanoid.Health <= 0 or humanoid.PlatformStand or humanoid.Sit then return false end
     -- Do not overwrite a valid checkpoint in the middle of an intentional
     -- Bring/Counter/Anti-Ragdoll teleport. They own their own recoveries.
     if Gui:GetAttribute("OutgoingBringActive") == true
@@ -996,7 +996,7 @@ local function raycastDown]====]
         return false
     end
     if humanoid.FloorMaterial == Enum.Material.Air or root.Anchored then return false end]====]
-        local oldRescue=[====[local function rescue(character, root, voidLimit)
+local oldRescue=[====[local function rescue(character, root, voidLimit)
     local now = os.clock()
     if now - lastRescueAt < RESCUE_COOLDOWN then return end
     lastRescueAt = now
@@ -1031,7 +1031,7 @@ local function raycastDown]====]
     end)
     fallStartedAt = nil
 end]====]
-        local newRescue=[====[local function rescue(character, root, voidLimit)
+local newRescue=[====[local function rescue(character, root, voidLimit)
     local now=os.clock()
     if now-lastRescueAt<RESCUE_COOLDOWN
         or rescueCorrectionCount>=RESCUE_MAX_CORRECTIONS
@@ -1073,7 +1073,7 @@ end]====]
         fallStartedAt=nil
     end
 end]====]
-        local oldSetup=[========[local function setupCharacter(character, generation)
+local oldSetup=[========[local function setupCharacter(character, generation)
     if not antiVoidEnabled or not character or generation ~= setupGeneration then return end
     local humanoid = character:WaitForChild("Humanoid", 10)
     local root = character:WaitForChild("HumanoidRootPart", 10)
@@ -1135,7 +1135,7 @@ end]====]
         end
     end)
 end]========]
-        local newSetup=[========[local function setupCharacter(character, generation)
+local newSetup=[========[local function setupCharacter(character, generation)
     if not antiVoidEnabled or not character
         or generation~=setupGeneration then return end
     local humanoid=character:WaitForChild("Humanoid",10)
@@ -1224,76 +1224,76 @@ end]========]
         end
     end)
 end]========]
-        local oldDescription=[====[    description.Text = "Checks solid ground every 0.12s. Predicts deep falls early, then returns to the last safe spot and stops falling speed. Respawn-safe; server corrections may still override."]====]
-        local newDescription=[====[    description.Text = "V131 STRONG: fast 0.025s checks, predictive fall rescue, safe ground checkpoints and bounded retry against late drops. Normal jumping is free; server authority still applies."]====]
+local oldDescription=[====[    description.Text = "Checks solid ground every 0.12s. Predicts deep falls early, then returns to the last safe spot and stops falling speed. Respawn-safe; server corrections may still override."]====]
+local newDescription=[====[    description.Text = "V131 STRONG: fast 0.025s checks, predictive fall rescue, safe ground checkpoints and bounded retry against late drops. Normal jumping is free; server authority still applies."]====]
 
-        local changes={
-            {oldTuning,newTuning},
-            {oldClear,newClear},
-            {oldGround,newGround},
-            {oldRescue,newRescue},
-            {oldSetup,newSetup},
-            {oldDescription,newDescription},
-        }
-        local updated=region
-        for _,edit in ipairs(changes) do
-            updated=updated and replaceUnique(updated,edit[1],edit[2])
-        end
-        if not updated then
-            warn("[VOID HUB V131] Anti Void source changed; V130 preserved")
-        else
-            local candidate=string.sub(_body,1,a-1)
-                ..updated..string.sub(_body,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V131] Strong Anti Void recovery installed")
-            else
-                warn("[VOID HUB V131] Compile preflight failed; V130 preserved: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+local changes={
+{oldTuning,newTuning},
+{oldClear,newClear},
+{oldGround,newGround},
+{oldRescue,newRescue},
+{oldSetup,newSetup},
+{oldDescription,newDescription},
+}
+local updated=region
+for _,edit in ipairs(changes) do
+updated=updated and replaceUnique(updated,edit[1],edit[2])
+end
+if not updated then
+warn("[VOID HUB V131] Anti Void source changed; V130 preserved")
+else
+local candidate=string.sub(_body,1,a-1)
+..updated..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V131] Strong Anti Void recovery installed")
+else
+warn("[VOID HUB V131] Compile preflight failed; V130 preserved: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 do
-    local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,startMark,1,true)
-    local b=a and string.find(_body,endMark,a+#startMark,true)
-    if not a or not b then
-        warn("[VOID HUB V133] Counter module missing; V131 preserved")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function unique(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then
-                return nil
-            end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        local oldOffset=[====[        local offset = Vector3.new(53.5, 8.298911, 118.149994)
+local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,startMark,1,true)
+local b=a and string.find(_body,endMark,a+#startMark,true)
+if not a or not b then
+warn("[VOID HUB V133] Counter module missing; V131 preserved")
+else
+local section=string.sub(_body,a,b-1)
+local function unique(src,old,new)
+local i,j=string.find(src,old,1,true)
+if not i or string.find(src,old,j+1,true) then
+return nil
+end
+return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+end
+local oldOffset=[====[        local offset = Vector3.new(53.5, 8.298911, 118.149994)
             - CLASSROOM_POSITION]====]
-        local newOffset=[====[        -- V133: same CarryRequest coordinates as INSTA, but through
+local newOffset=[====[        -- V133: same CarryRequest coordinates as INSTA, but through
         -- the existing native Counter TP worker, no ownership deadlock.
         local offset = Vector3.new(1, 400, 0)]====]
-        local changed=unique(section,oldOffset,newOffset)
-        if not changed then
-            warn("[VOID HUB V133] Counter offset anchor changed; V131 preserved")
-        else
-            local oldArrival=[====[(liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28]====]
-            local newArrival=[====[((liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28)
+local changed=unique(section,oldOffset,newOffset)
+if not changed then
+warn("[VOID HUB V133] Counter offset anchor changed; V131 preserved")
+else
+local oldArrival=[====[(liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28]====]
+local newArrival=[====[((liveRoot.Position - CLASSROOM_POSITION).Magnitude < 28)
                         or (targetBefore and
                             math.abs(liveRoot.Position.Y-targetBefore.Y)>90)]====]
-            local arrived=unique(changed,oldArrival,newArrival)
-            if arrived then changed=arrived end
+local arrived=unique(changed,oldArrival,newArrival)
+if arrived then changed=arrived end
 
-            local oldRecovery=[====[        if not actualClassroomSnap and not verticalFling then
+local oldRecovery=[====[        if not actualClassroomSnap and not verticalFling then
             recoveryRoomFirstSeen = nil
             return -- never pin real walking, running or jumping
         end]====]
-            local newRecovery=[====[        local wrongSkySnap=recoveryHome
+local newRecovery=[====[        local wrongSkySnap=recoveryHome
             and now-recoveryStartedAt>=0
             and now-recoveryStartedAt<=2.2
             and (position.Y-recoveryHome.Position.Y)>=90
@@ -1302,178 +1302,178 @@ do
             recoveryRoomFirstSeen=nil
             return -- never pin normal walking or genuine jumps
         end]====]
-            local repaired=unique(changed,oldRecovery,newRecovery)
-            if repaired then changed=repaired end
+local repaired=unique(changed,oldRecovery,newRecovery)
+if repaired then changed=repaired end
 
-            local oldStatus=[====[render("ON. Hit an attacker -> targeted classroom carry sequence.")]====]
-            local newStatus=[====[render("ON. Hit an attacker -> INSTA sky CarryRequest (1,400,0).")]====]
-            local status=unique(changed,oldStatus,newStatus)
-            if status then changed=status end
+local oldStatus=[====[render("ON. Hit an attacker -> targeted classroom carry sequence.")]====]
+local newStatus=[====[render("ON. Hit an attacker -> INSTA sky CarryRequest (1,400,0).")]====]
+local status=unique(changed,oldStatus,newStatus)
+if status then changed=status end
 
-            local candidate=string.sub(_body,1,a-1)
-                ..changed..string.sub(_body,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V133] Counter TP restored native hit worker; "
-                    .."INSTA coordinates 1/400/0 active, no bridge")
-            else
-                warn("[VOID HUB V133] Compile preflight failed; V131 retained: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+local candidate=string.sub(_body,1,a-1)
+..changed..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V133] Counter TP restored native hit worker; "
+.."INSTA coordinates 1/400/0 active, no bridge")
+else
+warn("[VOID HUB V133] Compile preflight failed; V131 retained: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 do
-    local agStart="    -- Anti Grab V181:"
-    local agEnd="-- DEFENSE: ANTI TP"
-    local ctStart="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local ctEnd="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,agStart,1,true)
-    local b=a and string.find(_body,agEnd,a+#agStart,true)
-    local c=string.find(_body,ctStart,1,true)
-    local d=c and string.find(_body,ctEnd,c+#ctStart,true)
-    if not (a and b and c and d and a<b and b<c and c<d) then
-        warn("[VOID HUB V135] Tracker boundaries not found; V134 retained")
-    else
-        local ag=string.sub(_body,a,b-1)
-        local ct=string.sub(_body,c,d-1)
-        local function replaceOnce(text,old,new)
-            local i,j=string.find(text,old,1,true)
-            if not i or string.find(text,old,j+1,true) then return nil end
-            return string.sub(text,1,i-1)..new..string.sub(text,j+1)
-        end
-        local grabEdits={
-            {
-                [====[for _, delaySeconds in ipairs({0, 0.016, 0.04, 0.08, 0.15}) do]====],
-                [====[for _, delaySeconds in ipairs({0, 0.012, 0.025, 0.05, 0.085, 0.145, 0.23, 0.34}) do]====]
-            },
-            {
-                [====[                elseif isOwnCounterTPWindow() then
+local agStart="    -- Anti Grab V181:"
+local agEnd="-- DEFENSE: ANTI TP"
+local ctStart="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local ctEnd="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,agStart,1,true)
+local b=a and string.find(_body,agEnd,a+#agStart,true)
+local c=string.find(_body,ctStart,1,true)
+local d=c and string.find(_body,ctEnd,c+#ctStart,true)
+if not (a and b and c and d and a<b and b<c and c<d) then
+warn("[VOID HUB V135] Tracker boundaries not found; V134 retained")
+else
+local ag=string.sub(_body,a,b-1)
+local ct=string.sub(_body,c,d-1)
+local function replaceOnce(text,old,new)
+local i,j=string.find(text,old,1,true)
+if not i or string.find(text,old,j+1,true) then return nil end
+return string.sub(text,1,i-1)..new..string.sub(text,j+1)
+end
+local grabEdits={
+{
+[====[for _, delaySeconds in ipairs({0, 0.016, 0.04, 0.08, 0.15}) do]====],
+[====[for _, delaySeconds in ipairs({0, 0.012, 0.025, 0.05, 0.085, 0.145, 0.23, 0.34}) do]====]
+},
+{
+[====[                elseif isOwnCounterTPWindow() then
                     -- Never overlap Counter TP's own CarryRequest/teleport
                     -- echo or cancel its target before StopCarry completes.
                     task.wait(0.03)]====],
-                [====[                elseif isOwnCounterTPWindow() then
+[====[                elseif isOwnCounterTPWindow() then
                     -- Never overlap Counter TP's outgoing teleport.
                     -- Recheck at the next scheduler frame if possible.
                     task.wait(0.015)]====]
-            },
-            {
-                [====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then
+},
+{
+[====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then
                     -- Yield only the classroom REMOTE queue while CounterTP
                     -- is servicing a hit. Anti-Grab's local self-release
                     -- remains active for genuine incoming grabs.
                     task.wait(0.03)]====],
-                [====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then
+[====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then
                     -- Counter TP hit first; keep local grab release active.
                     -- Only defer Anti-Grab's remote until ownership clears.
                     task.wait(0.015)]====]
-            },
-        }
-        local hitEdits={
-            {
-                [====[for _, delaySeconds in ipairs({0.07, 0.19, 0.33}) do]====],
-                [====[for _, delaySeconds in ipairs({0.025, 0.085, 0.17, 0.31}) do]====]
-            },
-            {
-                [====[                        task.wait(0.025)
+},
+}
+local hitEdits={
+{
+[====[for _, delaySeconds in ipairs({0.07, 0.19, 0.33}) do]====],
+[====[for _, delaySeconds in ipairs({0.025, 0.085, 0.17, 0.31}) do]====]
+},
+{
+[====[                        task.wait(0.025)
                     end
                     if alive and enabled and not counterSafetyPaused()]====],
-                [====[                        task.wait(0.012)
+[====[                        task.wait(0.012)
                     end
                     if alive and enabled and not counterSafetyPaused()]====]
-            },
-            {
-                [====[            local root = character:FindFirstChild("HumanoidRootPart")
+},
+{
+[====[            local root = character:FindFirstChild("HumanoidRootPart")
             if not root then return end
             local target, reason
             if explicitAttacker and nearby(explicitAttacker, root) then]====],
-                [====[            local root = character:FindFirstChild("HumanoidRootPart")
+[====[            local root = character:FindFirstChild("HumanoidRootPart")
             if not root then return end
             -- Refresh nearby animation listeners/attacker evidence on
             -- the same real impact, not just the periodic Heartbeat.
             sample()
             local target, reason
             if explicitAttacker and nearby(explicitAttacker, root) then]====]
-            }
-        }
-        local valid=true
-        for _,pair in ipairs(grabEdits) do
-            local updated=replaceOnce(ag,pair[1],pair[2])
-            if not updated then
-                valid=false
-                warn("[VOID HUB V135] Grab tracker signature changed; V134 retained")
-                break
-            end
-            ag=updated
-        end
-        if valid then
-            for _,pair in ipairs(hitEdits) do
-                local updated=replaceOnce(ct,pair[1],pair[2])
-                if not updated then
-                    valid=false
-                    warn("[VOID HUB V135] Hit tracker signature changed; V134 retained")
-                    break
-                end
-                ct=updated
-            end
-        end
-        if valid then
-            local candidate=string.sub(_body,1,c-1)..ct
-                ..string.sub(_body,d)
-            candidate=string.sub(candidate,1,a-1)..ag
-                ..string.sub(candidate,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V135] FAST tracker ready: quicker"
-                    .." hit evidence and incoming grab checks (V134 both ON)")
-            else
-                warn("[VOID HUB V135] Compile preflight failed; V134 retained: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+}
+}
+local valid=true
+for _,pair in ipairs(grabEdits) do
+local updated=replaceOnce(ag,pair[1],pair[2])
+if not updated then
+valid=false
+warn("[VOID HUB V135] Grab tracker signature changed; V134 retained")
+break
+end
+ag=updated
+end
+if valid then
+for _,pair in ipairs(hitEdits) do
+local updated=replaceOnce(ct,pair[1],pair[2])
+if not updated then
+valid=false
+warn("[VOID HUB V135] Hit tracker signature changed; V134 retained")
+break
+end
+ct=updated
+end
+end
+if valid then
+local candidate=string.sub(_body,1,c-1)..ct
+..string.sub(_body,d)
+candidate=string.sub(candidate,1,a-1)..ag
+..string.sub(candidate,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V135] FAST tracker ready: quicker"
+.." hit evidence and incoming grab checks (V134 both ON)")
+else
+warn("[VOID HUB V135] Compile preflight failed; V134 retained: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 do
-    local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,startMark,1,true)
-    local b=a and string.find(_body,endMark,a+#startMark,true)
-    if not a or not b then
-        warn("[VOID HUB V140] Counter module not found; original kept")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function editOnce(source,oldText,newText)
-            local i,j=string.find(source,oldText,1,true)
-            if not i or string.find(source,oldText,j+1,true) then return nil end
-            return string.sub(source,1,i-1)..newText..string.sub(source,j+1)
-        end
-        local edits={
-            {[====[    local nearTimes = {}]====], [====[    local nearTimes = {}
+local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,startMark,1,true)
+local b=a and string.find(_body,endMark,a+#startMark,true)
+if not a or not b then
+warn("[VOID HUB V140] Counter module not found; original kept")
+else
+local section=string.sub(_body,a,b-1)
+local function editOnce(source,oldText,newText)
+local i,j=string.find(source,oldText,1,true)
+if not i or string.find(source,oldText,j+1,true) then return nil end
+return string.sub(source,1,i-1)..newText..string.sub(source,j+1)
+end
+local edits={
+{[====[    local nearTimes = {}]====], [====[    local nearTimes = {}
     -- V140: Per-attacker animation debounce. No global block for a new player.
     local lastExplicitAttackByUserId = {}]====]},
-            {[====[        table.clear(nearTimes)
+{[====[        table.clear(nearTimes)
     end
     local function attach(character, revision)]====], [====[        table.clear(nearTimes)
         table.clear(lastExplicitAttackByUserId)
     end
     local function attach(character, revision)]====]},
-            {[====[                if not alive or not enabled or revision ~= generation
+{[====[                if not alive or not enabled or revision ~= generation
                     or Player.Character ~= character or other.Character ~= c
                     or isOwnCounterTPWindow() then return end]====], [====[                -- V140: Another player's genuine attack animation must
                 -- remain observable while Counter TP is finishing the first.
                 if not alive or not enabled or revision ~= generation
                     or Player.Character ~= character or other.Character ~= c then return end]====]},
-            {[====[            if not actualDamage and isOwnCounterTPWindow() then return end]====], [====[            -- Own carry echoes still cannot fake damage/knockdown, but
+{[====[            if not actualDamage and isOwnCounterTPWindow() then return end]====], [====[            -- Own carry echoes still cannot fake damage/knockdown, but
             -- another player's explicit combat animation is independent.
             if not actualDamage and not explicitAttacker
                 and isOwnCounterTPWindow() then return end]====]},
-            {[====[                else
+{[====[                else
                     -- State/animation signals for a single impact coalesce.
                     if now - lastDamageAt <= 0.18
                         or now - lastStateHitAt <= 0.20 then return end
@@ -1494,7 +1494,7 @@ do
                     hitsDetected += 1
                     lastStateHitAt = now
                 end]====]},
-            {[====[            if #hitQueue >= MAX_HIT_QUEUE then
+{[====[            if #hitQueue >= MAX_HIT_QUEUE then
                 render("Counter TP queue full; refusing excessive overlapping requests.")
                 return
             end
@@ -1517,57 +1517,57 @@ do
             else
                 table.insert(hitQueue, entry)
             end]====]}
-        }
-        local valid=true
-        for i,pair in ipairs(edits) do
-            local changed=editOnce(section,pair[1],pair[2])
-            if not changed then
-                valid=false
-                warn("[VOID HUB V140] Expected counter anchor missing at "..i
-                    .."; previous build retained")
-                break
-            end
-            section=changed
-        end
-        if valid then
-            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V140] Next attacker prioritized; independent "
-                    .."animation debounce. Insta 1/400/0 unchanged")
-            else
-                warn("[VOID HUB V140] Compile failed; previous code kept: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+}
+local valid=true
+for i,pair in ipairs(edits) do
+local changed=editOnce(section,pair[1],pair[2])
+if not changed then
+valid=false
+warn("[VOID HUB V140] Expected counter anchor missing at "..i
+.."; previous build retained")
+break
+end
+section=changed
+end
+if valid then
+local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V140] Next attacker prioritized; independent "
+.."animation debounce. Insta 1/400/0 unchanged")
+else
+warn("[VOID HUB V140] Compile failed; previous code kept: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 do
-    local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,startMark,1,true)
-    local b=a and string.find(_body,endMark,a+#startMark,true)
-    if not a or not b then
-        warn("[VOID HUB V141] Counter module missing; V140 kept")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function replaceOnce(source,old,new)
-            local i,j=string.find(source,old,1,true)
-            if not i or string.find(source,old,j+1,true) then return nil end
-            return string.sub(source,1,i-1)..new..string.sub(source,j+1)
-        end
-        local edits={
-            {[====[    local nearTimes = {}
+local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,startMark,1,true)
+local b=a and string.find(_body,endMark,a+#startMark,true)
+if not a or not b then
+warn("[VOID HUB V141] Counter module missing; V140 kept")
+else
+local section=string.sub(_body,a,b-1)
+local function replaceOnce(source,old,new)
+local i,j=string.find(source,old,1,true)
+if not i or string.find(source,old,j+1,true) then return nil end
+return string.sub(source,1,i-1)..new..string.sub(source,j+1)
+end
+local edits={
+{[====[    local nearTimes = {}
     -- V140: Per-attacker animation debounce. No global block for a new player.
     local lastExplicitAttackByUserId = {}]====], [====[    local nearTimes = {}
     -- V140: Per-attacker animation debounce. No global block for a new player.
     local lastExplicitAttackByUserId = {}
     -- V141: Brief, per-player strike evidence for close-range crowd attribution.
     local recentAttackAtByUserId = {}]====]},
-            {[====[        return r ~= nil and h ~= nil and h.Health > 0
+{[====[        return r ~= nil and h ~= nil and h.Health > 0
             and (r.Position - root.Position).Magnitude <= radius]====], [====[        if not r or not h or h.Health <= 0 then return false end
         local delta = r.Position - root.Position
         -- V141: close character contact may have an HRP vertical offset.
@@ -1576,7 +1576,7 @@ do
         local flat = Vector3.new(delta.X, 0, delta.Z).Magnitude
         return delta.Magnitude <= radius + 1.25
             or (flat <= radius + 1.25 and math.abs(delta.Y) <= 8)]====]},
-            {[====[        local one, count = nil, 0
+{[====[        local one, count = nil, 0
         for _, other in ipairs(Players:GetPlayers()) do
             if close(other) then
                 count += 1
@@ -1610,7 +1610,7 @@ do
             end
         end
         return one, one and "recent contact" or "no nearby validated attacker"]====]},
-            {[====[        table.clear(nearTimes)
+{[====[        table.clear(nearTimes)
         table.clear(lastExplicitAttackByUserId)
     end
     local function attach(character, revision)]====], [====[        table.clear(nearTimes)
@@ -1618,7 +1618,7 @@ do
         table.clear(recentAttackAtByUserId)
     end
     local function attach(character, revision)]====]},
-            {[====[                if combat and hit then hit("Nearby attack", 0, nil, other) end]====], [====[                if combat then
+{[====[                if combat and hit then hit("Nearby attack", 0, nil, other) end]====], [====[                if combat then
                     -- V141: Always record the exact person who attacked.
                     -- In a crowd, an attack animation might hit another
                     -- player, so wait for our OWN damage/hurt signal.
@@ -1635,10 +1635,10 @@ do
                         hit("Nearby attack", 0, nil, other)
                     end
                 end]====]},
-            {[====[                    for _, delaySeconds in ipairs({0.025, 0.085, 0.17, 0.31}) do]====], [====[                    -- V141: One more bounded retry for delayed animations
+{[====[                    for _, delaySeconds in ipairs({0.025, 0.085, 0.17, 0.31}) do]====], [====[                    -- V141: One more bounded retry for delayed animations
                     -- or attacker tags without guessing in a crowd.
                     for _, delaySeconds in ipairs({0.025, 0.085, 0.17, 0.31, 0.45}) do]====]},
-            {[====[            if explicitAttacker then
+{[====[            if explicitAttacker then
                 table.insert(hitQueue, 1, entry)
             else
                 table.insert(hitQueue, entry)
@@ -1650,60 +1650,60 @@ do
             else
                 table.insert(hitQueue, entry)
             end]====]}
-        }
-        local valid=true
-        for i,pair in ipairs(edits) do
-            local updated=replaceOnce(section,pair[1],pair[2])
-            if not updated then
-                valid=false
-                warn("[VOID HUB V141] Unexpected hit tracker shape at "..i
-                    .."; keeping previous build")
-                break
-            end
-            section=updated
-        end
-        if valid then
-            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V141] Close-contact and crowd attribution"
-                    .." active; INSTA 1/400/0 retained")
-            else
-                warn("[VOID HUB V141] Compile check failed; V140 kept: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+}
+local valid=true
+for i,pair in ipairs(edits) do
+local updated=replaceOnce(section,pair[1],pair[2])
+if not updated then
+valid=false
+warn("[VOID HUB V141] Unexpected hit tracker shape at "..i
+.."; keeping previous build")
+break
+end
+section=updated
+end
+if valid then
+local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V141] Close-contact and crowd attribution"
+.." active; INSTA 1/400/0 retained")
+else
+warn("[VOID HUB V141] Compile check failed; V140 kept: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 
 do
-    local beginMark="    -- Anti Grab V181:"
-    local endMark="-- DEFENSE: ANTI TP"
-    local a=string.find(_body,beginMark,1,true)
-    local b=a and string.find(_body,endMark,a+#beginMark,true)
-    if not a or not b then
-        warn("[VOID HUB V142] AntiGrab module missing; retaining V141")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function replaceOnce(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then return nil end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        local changes={
-            {[====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then
+local beginMark="    -- Anti Grab V181:"
+local endMark="-- DEFENSE: ANTI TP"
+local a=string.find(_body,beginMark,1,true)
+local b=a and string.find(_body,endMark,a+#beginMark,true)
+if not a or not b then
+warn("[VOID HUB V142] AntiGrab module missing; retaining V141")
+else
+local section=string.sub(_body,a,b-1)
+local function replaceOnce(src,old,new)
+local i,j=string.find(src,old,1,true)
+if not i or string.find(src,old,j+1,true) then return nil end
+return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+end
+local changes={
+{[====[                elseif Gui:GetAttribute("CounterTPHitPending") == true then
                     -- Counter TP hit first; keep local grab release active.
                     -- Only defer Anti-Grab's remote until ownership clears.
                     task.wait(0.015)
 ]====], [====[]====]},
-            {[====[            while alive and enabled and workerRevision == classroomCounterRevision
+{[====[            while alive and enabled and workerRevision == classroomCounterRevision
                 and not isOwnOutgoingBringWindow()
                 and #classroomCounterQueue > 0 do]====], [====[            while alive and enabled and workerRevision == classroomCounterRevision
                 and #classroomCounterQueue > 0 do]====]},
-            {[====[                elseif isOwnCounterTPWindow() then
+{[====[                elseif isOwnCounterTPWindow() then
                     -- Never overlap Counter TP's outgoing teleport.
                     -- Recheck at the next scheduler frame if possible.
                     task.wait(0.015)]====], [====[                elseif isOwnOutgoingBringWindow() then
@@ -1712,109 +1712,109 @@ do
                     task.wait(0.015)
                 elseif isOwnCounterTPWindow() then
                     task.wait(0.015)]====]}
-        }
-        local changed=section
-        for i,pair in ipairs(changes) do
-            changed=changed and replaceOnce(changed,pair[1],pair[2])
-            if not changed then
-                warn("[VOID HUB V142] AntiGrab marker "..i
-                    .." missing; keeping previous working script")
-                break
-            end
-        end
-        if changed then
-            local candidate=string.sub(_body,1,a-1)..changed..string.sub(_body,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V142] AntiGrab worker rearmed; waits for"
-                    .." active remote ownership only. Counter 1/400/0 untouched")
-            else
-                warn("[VOID HUB V142] Compile failed; V141 kept: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+}
+local changed=section
+for i,pair in ipairs(changes) do
+changed=changed and replaceOnce(changed,pair[1],pair[2])
+if not changed then
+warn("[VOID HUB V142] AntiGrab marker "..i
+.." missing; keeping previous working script")
+break
+end
+end
+if changed then
+local candidate=string.sub(_body,1,a-1)..changed..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V142] AntiGrab worker rearmed; waits for"
+.." active remote ownership only. Counter 1/400/0 untouched")
+else
+warn("[VOID HUB V142] Compile failed; V141 kept: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 
 do
-    local startMark="local function StartAutoSendAccept()"
-    local endMark="\nlocal function StopAutoSendAccept()"
-    local a=string.find(_body,startMark,1,true)
-    local b=a and string.find(_body,endMark,a+#startMark,true)
-    if not a or not b then
-        warn("[VOID HUB V143] Freeze V6 block missing; previous Freeze retained")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function replaceOnce(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then return nil end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        local edits={
-            {"local FREEZE_BATCH_INTERVAL = 0.0000000001",
-             "local FREEZE_BATCH_INTERVAL = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"},
-            {"local PROXIMITY_PRIORITY_RADIUS = 24",
-             "local PROXIMITY_PRIORITY_RADIUS = 1000"},
-            {"local PRIORITY_REQUEUE_GAP = 0.08",
-             "local PRIORITY_REQUEUE_GAP = 0.03"},
-            {"local PROXIMITY_REQUEUE_GAP = 0.22",
-             "local PROXIMITY_REQUEUE_GAP = 0.06"}
-        }
-        local changed=section
-        for i,pair in ipairs(edits) do
-            changed=changed and replaceOnce(changed,pair[1],pair[2])
-            if not changed then
-                warn("[VOID HUB V143] Freeze setting "..i
-                    .." not found; previous Freeze retained")
-                break
-            end
-        end
-        if changed then
-            local newBody=string.sub(_body,1,a-1)..changed..string.sub(_body,b)
-            local ok,compiled=pcall(loadstring,newBody)
-            if ok and type(compiled)=="function" then
-                _body=newBody
-                print("[VOID HUB V164] Freeze priority 1000 studs,"
-                    .." target queue refreshed faster; requests/frame cap stays 4")
-            else
-                warn("[VOID HUB V143] Compile preflight failed; V142 Freeze retained: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+local startMark="local function StartAutoSendAccept()"
+local endMark="\nlocal function StopAutoSendAccept()"
+local a=string.find(_body,startMark,1,true)
+local b=a and string.find(_body,endMark,a+#startMark,true)
+if not a or not b then
+warn("[VOID HUB V143] Freeze V6 block missing; previous Freeze retained")
+else
+local section=string.sub(_body,a,b-1)
+local function replaceOnce(src,old,new)
+local i,j=string.find(src,old,1,true)
+if not i or string.find(src,old,j+1,true) then return nil end
+return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+end
+local edits={
+{"local FREEZE_BATCH_INTERVAL = 0.0000000001",
+"local FREEZE_BATCH_INTERVAL = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"},
+{"local PROXIMITY_PRIORITY_RADIUS = 24",
+"local PROXIMITY_PRIORITY_RADIUS = 1000"},
+{"local PRIORITY_REQUEUE_GAP = 0.08",
+"local PRIORITY_REQUEUE_GAP = 0.03"},
+{"local PROXIMITY_REQUEUE_GAP = 0.22",
+"local PROXIMITY_REQUEUE_GAP = 0.06"}
+}
+local changed=section
+for i,pair in ipairs(edits) do
+changed=changed and replaceOnce(changed,pair[1],pair[2])
+if not changed then
+warn("[VOID HUB V143] Freeze setting "..i
+.." not found; previous Freeze retained")
+break
+end
+end
+if changed then
+local newBody=string.sub(_body,1,a-1)..changed..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,newBody)
+if ok and type(compiled)=="function" then
+_body=newBody
+print("[VOID HUB V164] Freeze priority 1000 studs,"
+.." target queue refreshed faster; requests/frame cap stays 4")
+else
+warn("[VOID HUB V143] Compile preflight failed; V142 Freeze retained: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 
 do
-    local markA="local function StartAutoSendAccept()"
-    local markB="\nlocal function StopAutoSendAccept()"
-    local a=string.find(_body,markA,1,true)
-    local b=a and string.find(_body,markB,a+#markA,true)
-    if not a or not b then
-        warn("[VOID HUB V145] Freeze V6 block unavailable; V144 retained")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function editOnce(text,old,new)
-            local i,j=string.find(text,old,1,true)
-            if not i or string.find(text,old,j+1,true) then return nil end
-            return string.sub(text,1,i-1)..new..string.sub(text,j+1)
-        end
-        local pairs={
-            {[====[    local lastFreezeErrorAt = -math.huge]====], [====[    local lastFreezeErrorAt = -math.huge
+local markA="local function StartAutoSendAccept()"
+local markB="\nlocal function StopAutoSendAccept()"
+local a=string.find(_body,markA,1,true)
+local b=a and string.find(_body,markB,a+#markA,true)
+if not a or not b then
+warn("[VOID HUB V145] Freeze V6 block unavailable; V144 retained")
+else
+local section=string.sub(_body,a,b-1)
+local function editOnce(text,old,new)
+local i,j=string.find(text,old,1,true)
+if not i or string.find(text,old,j+1,true) then return nil end
+return string.sub(text,1,i-1)..new..string.sub(text,j+1)
+end
+local pairs={
+{[====[    local lastFreezeErrorAt = -math.huge]====], [====[    local lastFreezeErrorAt = -math.huge
     -- V146: top twelve nearby target candidates are prioritized each frame.
     -- This is detection/ordering, not an increase in network requests.
     local FREEZE_PRIORITY_CANDIDATES_PER_HEARTBEAT = 12]====]},
-            {[====[            local now = os.clock()
+{[====[            local now = os.clock()
             local targets = {}
             local myChar = Player.Character]====], [====[            local now = os.clock()
             local targets = {}
             local nearPriorityCandidates = {}
             local myChar = Player.Character]====]},
-            {[====[                    elseif myRoot and candidate.Character then
+{[====[                    elseif myRoot and candidate.Character then
                         local theirRoot = candidate.Character:FindFirstChild("HumanoidRootPart")
                         if theirRoot and
                             (theirRoot.Position - myRoot.Position).Magnitude
@@ -1843,7 +1843,7 @@ do
                             end
                         end
                     end]====]},
-            {[====[            if #targets == 0 then
+{[====[            if #targets == 0 then
                 table.clear(priorityQueue)]====], [====[            -- V146: check/prioritize the twelve nearest eligible players.
             -- All remaining players still receive fair round-robin service.
             table.sort(nearPriorityCandidates, function(a, b)
@@ -1857,76 +1857,76 @@ do
             end
             if #targets == 0 then
                 table.clear(priorityQueue)]====]}
-        }
-        local valid=true
-        for index,pair in ipairs(pairs) do
-            local updated=editOnce(section,pair[1],pair[2])
-            if not updated then
-                valid=false
-                warn("[VOID HUB V145] Freeze source changed at "..index
-                    .."; leaving V144 intact")
-                break
-            end
-            section=updated
-        end
-        if valid then
-            local candidate=string.sub(_body,1,a-1)
-                ..section..string.sub(_body,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V164] Twelve near-priority candidates"
-                    .." per Heartbeat; four outgoing requests unchanged")
-            else
-                warn("[VOID HUB V145] Compile check failed; V144 retained: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+}
+local valid=true
+for index,pair in ipairs(pairs) do
+local updated=editOnce(section,pair[1],pair[2])
+if not updated then
+valid=false
+warn("[VOID HUB V145] Freeze source changed at "..index
+.."; leaving V144 intact")
+break
+end
+section=updated
+end
+if valid then
+local candidate=string.sub(_body,1,a-1)
+..section..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V164] Twelve near-priority candidates"
+.." per Heartbeat; four outgoing requests unchanged")
+else
+warn("[VOID HUB V145] Compile check failed; V144 retained: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 do
-    local function changeSection(beginMark,endMark,edits,tag)
-        local a=string.find(_body,beginMark,1,true)
-        local b=a and string.find(_body,endMark,a+#beginMark,true)
-        if not a or not b then
-            warn("[VOID HUB V148] "..tag.." section missing; unchanged")
-            return
-        end
-        local section=string.sub(_body,a,b-1)
-        local function unique(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then return nil end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        for index,pair in ipairs(edits) do
-            local changed=unique(section,pair[1],pair[2])
-            if not changed then
-                warn("[VOID HUB V148] "..tag.." anchor "..index
-                    .." unavailable; old module kept")
-                return
-            end
-            section=changed
-        end
-        local candidate=string.sub(_body,1,a-1)
-            ..section..string.sub(_body,b)
-        local ok,compiled=pcall(loadstring,candidate)
-        if ok and type(compiled)=="function" then
-            _body=candidate
-            print("[VOID HUB V148] "..tag.." self-return updated")
-        else
-            warn("[VOID HUB V148] "..tag.." compile check failed: "
-                ..tostring(compiled))
-        end
-    end
+local function changeSection(beginMark,endMark,edits,tag)
+local a=string.find(_body,beginMark,1,true)
+local b=a and string.find(_body,endMark,a+#beginMark,true)
+if not a or not b then
+warn("[VOID HUB V148] "..tag.." section missing; unchanged")
+return
+end
+local section=string.sub(_body,a,b-1)
+local function unique(src,old,new)
+local i,j=string.find(src,old,1,true)
+if not i or string.find(src,old,j+1,true) then return nil end
+return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+end
+for index,pair in ipairs(edits) do
+local changed=unique(section,pair[1],pair[2])
+if not changed then
+warn("[VOID HUB V148] "..tag.." anchor "..index
+.." unavailable; old module kept")
+return
+end
+section=changed
+end
+local candidate=string.sub(_body,1,a-1)
+..section..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V148] "..tag.." self-return updated")
+else
+warn("[VOID HUB V148] "..tag.." compile check failed: "
+..tostring(compiled))
+end
+end
 
-    changeSection(
-        '    local card = makeFeatureCard(page, "Bring / Carry", 0)',
-        '    -- Anti Grab V181:',
-        {
-            {[====[    local BRING_END_RETURN_SECONDS = 1.85]====], [====[    local BRING_END_RETURN_SECONDS = 2.9]====]},
-            {[====[            if now - started >= BRING_END_RETURN_SECONDS
+changeSection(
+'    local card = makeFeatureCard(page, "Bring / Carry", 0)',
+'    -- Anti Grab V181:',
+{
+{[====[    local BRING_END_RETURN_SECONDS = 1.85]====], [====[    local BRING_END_RETURN_SECONDS = 2.9]====]},
+{[====[            if now - started >= BRING_END_RETURN_SECONDS
                 or not Gui.Parent or shuttingDown
                 or Player.Character ~= character or DeathTPIsEscaping
                 or isManualGrabWindow()
@@ -1947,7 +1947,7 @@ do
             if SharedTeleportOwner ~= nil or bringBusy or gymbanRunning then
                 return -- monitor resumes once an outgoing handoff finishes
             end]====]},
-            {[====[            local initialDrift = now - started < 0.13
+{[====[            local initialDrift = now - started < 0.13
                 and h.MoveDirection.Magnitude < 0.05
                 and displacement > 7
             if safe and bringEndReturnCorrections < BRING_END_RETURN_LIMIT
@@ -1963,7 +1963,7 @@ do
                 and now - lastCorrection >= 0.14
                 and (nearClassroom or abruptTeleport or initialDrift
                     or wrongAltitude) then]====]},
-            {[====[        local saved = ownRoot.CFrame
+{[====[        local saved = ownRoot.CFrame
         if not gymbanMode and not sendingAll then]====], [====[        -- V148: One original location across a .jail all/.bring all
         -- chat command; do not recapture a server-displaced midway position.
         local chatOrigin = Gui:GetAttribute("V148ChatReturnOrigin")
@@ -1971,13 +1971,13 @@ do
             and typeof(chatOrigin) == "CFrame" and chatOrigin)
             or ownRoot.CFrame
         if not gymbanMode and not sendingAll then]====]},
-            {[====[                chatQueueRunning=true
+{[====[                chatQueueRunning=true
                 Gui:SetAttribute("V128ChatQueueActive",true)
                 task.spawn(function()]====], [====[                chatQueueRunning=true
                 Gui:SetAttribute("V128ChatQueueActive",true)
                 Gui:SetAttribute("V148ChatReturnOrigin",saved)
                 task.spawn(function()]====]},
-            {[====[                    chatQueueRunning=false
+{[====[                    chatQueueRunning=false
                     if Gui.Parent then
                         Gui:SetAttribute("V128ChatQueueActive",false)]====], [====[                    chatQueueRunning=false
                     Gui:SetAttribute("V148ChatReturnOrigin",nil)
@@ -1990,14 +1990,14 @@ do
                     end
                     if Gui.Parent then
                         Gui:SetAttribute("V128ChatQueueActive",false)]====]}
-        },
-        "Bring/Jail/BringAll"
-    )
-    changeSection(
-        "-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",
-        "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",
-        {
-            {[====[        if not actualClassroomSnap and not verticalFling then
+},
+"Bring/Jail/BringAll"
+)
+changeSection(
+"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",
+"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",
+{
+{[====[        if not actualClassroomSnap and not verticalFling then
             recoveryRoomFirstSeen = nil
             return -- never pin real walking, running or jumping
         end]====], [====[        -- V148: Counter Insta (1,400,0) may snap the caller high above
@@ -2011,8 +2011,8 @@ do
             recoveryRoomFirstSeen = nil
             return -- never pin real walking, running or jumping
         end]====]},
-            {[====[                or isManualGrabWindow() or now - guardStarted > 1.6 then]====], [====[                or isManualGrabWindow() or now - guardStarted > 2.4 then]====]},
-            {[====[            local forcedToClassroom =
+{[====[                or isManualGrabWindow() or now - guardStarted > 1.6 then]====], [====[                or isManualGrabWindow() or now - guardStarted > 2.4 then]====]},
+{[====[            local forcedToClassroom =
                 (current - CLASSROOM_POSITION).Magnitude < 28
                 and (current - originalCFrame.Position).Magnitude > 35
             if forcedToClassroom then]====], [====[            -- V148: also recover sky/void snaps caused by Insta's
@@ -2023,29 +2023,29 @@ do
                 or (math.abs(current.Y - originalCFrame.Position.Y) >= 90
                     and (current - originalCFrame.Position).Magnitude >= 110)
             if forcedToClassroom then]====]}
-        },
-        "CounterTP"
-    )
+},
+"CounterTP"
+)
 end
 
 
 
 do
-    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,first,1,true)
-    local b=a and string.find(_body,last,a+#first,true)
-    if not a or not b then
-        warn("[VOID HUB V149] Counter module boundaries missing; V148 kept")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function replaceOnce(src,old,new)
-            local i,j=string.find(src,old,1,true)
-            if not i or string.find(src,old,j+1,true) then return nil end
-            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
-        end
-        local edits={
-            {[====[    local CLASSROOM_POSITION = Vector3.new(52, 4, 120)]====], [====[    local CLASSROOM_POSITION = Vector3.new(52, 4, 120)
+local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,first,1,true)
+local b=a and string.find(_body,last,a+#first,true)
+if not a or not b then
+warn("[VOID HUB V149] Counter module boundaries missing; V148 kept")
+else
+local section=string.sub(_body,a,b-1)
+local function replaceOnce(src,old,new)
+local i,j=string.find(src,old,1,true)
+if not i or string.find(src,old,j+1,true) then return nil end
+return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+end
+local edits={
+{[====[    local CLASSROOM_POSITION = Vector3.new(52, 4, 120)]====], [====[    local CLASSROOM_POSITION = Vector3.new(52, 4, 120)
     -- V149: Unlike the single-hit guard, this observer survives every
     -- following hit's stopOwnGuard() and owns no teleport remotes.
     local burstReturnHome, burstReturnCharacter = nil, nil
@@ -2109,7 +2109,7 @@ do
             end
         end)
     end]====]},
-            {[====[        local originalCFrame = root.CFrame]====], [====[        local liveOrigin = root.CFrame
+{[====[        local originalCFrame = root.CFrame]====], [====[        local liveOrigin = root.CFrame
         local nowForOrigin = os.clock()
         local previousHome =
             burstReturnCharacter == ownChar
@@ -2128,72 +2128,72 @@ do
         burstReturnCharacter = ownChar
         burstReturnUntil = nowForOrigin + 3.2
         watchBurstReturn()]====]},
-            {[====[        Gui:SetAttribute("OutgoingCounterTPSuppressUntil", nil)
+{[====[        Gui:SetAttribute("OutgoingCounterTPSuppressUntil", nil)
         stopOwnGuard()]====], [====[        Gui:SetAttribute("OutgoingCounterTPSuppressUntil", nil)
         stopOwnGuard()
         stopBurstReturn()]====]}
-        }
-        local valid=true
-        for i,pair in ipairs(edits) do
-            local modified=replaceOnce(section,pair[1],pair[2])
-            if not modified then
-                warn("[VOID HUB V149] Counter anchor "..i
-                    .." missing/ambiguous; V148 preserved")
-                valid=false
-                break
-            end
-            section=modified
-        end
-        if valid then
-            local candidate=string.sub(_body,1,a-1)
-                ..section..string.sub(_body,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V149] Counter TP burst-safe home"
-                    .." and independent self-return observer installed")
-            else
-                warn("[VOID HUB V149] Compile failed; V148 kept: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+}
+local valid=true
+for i,pair in ipairs(edits) do
+local modified=replaceOnce(section,pair[1],pair[2])
+if not modified then
+warn("[VOID HUB V149] Counter anchor "..i
+.." missing/ambiguous; V148 preserved")
+valid=false
+break
+end
+section=modified
+end
+if valid then
+local candidate=string.sub(_body,1,a-1)
+..section..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V149] Counter TP burst-safe home"
+.." and independent self-return observer installed")
+else
+warn("[VOID HUB V149] Compile failed; V148 kept: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 do
-    local markA="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local markB="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,markA,1,true)
-    local b=a and string.find(_body,markB,a+#markA,true)
-    if not a or not b then
-        warn("[VOID HUB V150] Counter section missing; V149 retained")
-    else
-        local section=string.sub(_body,a,b-1)
-        local function once(source,old,new)
-            local i,j=string.find(source,old,1,true)
-            if not i or string.find(source,old,j+1,true) then
-                return nil
-            end
-            return string.sub(source,1,i-1)..new..string.sub(source,j+1)
-        end
-        local edits={
-            {[====[    local counterSafetyUntil = -math.huge]====], [====[    local counterSafetyUntil = -math.huge
+local markA="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local markB="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,markA,1,true)
+local b=a and string.find(_body,markB,a+#markA,true)
+if not a or not b then
+warn("[VOID HUB V150] Counter section missing; V149 retained")
+else
+local section=string.sub(_body,a,b-1)
+local function once(source,old,new)
+local i,j=string.find(source,old,1,true)
+if not i or string.find(source,old,j+1,true) then
+return nil
+end
+return string.sub(source,1,i-1)..new..string.sub(source,j+1)
+end
+local edits={
+{[====[    local counterSafetyUntil = -math.huge]====], [====[    local counterSafetyUntil = -math.huge
     -- V150: do not launch a second remote while the server processes
     -- the previous hit. Detect hits normally, but expire busy echoes.
     local burstNextRemoteAt = -math.huge]====]},
-            {[====[        return os.clock() < counterSafetyUntil
+{[====[        return os.clock() < counterSafetyUntil
             or os.clock() < (tonumber(Gui:GetAttribute(
                 "ClassroomLoopSafetyUntil")) or 0)]====], [====[        return os.clock() < counterSafetyUntil
             or os.clock() < burstNextRemoteAt
             or os.clock() < (tonumber(Gui:GetAttribute(
                 "ClassroomLoopSafetyUntil")) or 0)]====]},
-            {[====[        burstReturnUntil = nowForOrigin + 3.2]====], [====[        -- Server responses may arrive after a short hit burst.
+{[====[        burstReturnUntil = nowForOrigin + 3.2]====], [====[        -- Server responses may arrive after a short hit burst.
         burstReturnUntil = nowForOrigin + 4.2]====]},
-            {[====[            if not root or not hum or hum.Health <= 0
+{[====[            if not root or not hum or hum.Health <= 0
                 or root.Anchored or hum.Sit or hum.PlatformStand then]====], [====[            if not root or not hum or hum.Health <= 0
                 or root.Anchored or hum.Sit then]====]},
-            {[====[            if (wrongClassroom or wrongSky)
+{[====[            if (wrongClassroom or wrongSky)
                 and now - burstReturnLastCorrection >= 0.065
                 and burstReturnCorrections < 20 then
                 burstReturnLastCorrection = now
@@ -2217,142 +2217,142 @@ do
                     end)
                 end
             end]====]},
-            {[====[                ev:FireServer()
+{[====[                ev:FireServer()
                 didEvent = true]====], [====[                ev:FireServer()
                 didEvent = true
                 burstNextRemoteAt = math.max(
                     burstNextRemoteAt, os.clock() + 1.25)]====]}
-        }
-        local valid=true
-        for i,pair in ipairs(edits) do
-            local revised=once(section,pair[1],pair[2])
-            if not revised then
-                warn("[VOID HUB V150] Counter source marker "..i
-                    .." missing/ambiguous; keeping V149 intact")
-                valid=false
-                break
-            end
-            section=revised
-        end
-        if valid then
-            local candidate=string.sub(_body,1,a-1)
-                ..section..string.sub(_body,b)
-            local ok,compiled=pcall(loadstring,candidate)
-            if ok and type(compiled)=="function" then
-                _body=candidate
-                print("[VOID HUB V150] Counter TP requests serialized"
-                    .." across server settle; V149 return preserved")
-            else
-                warn("[VOID HUB V150] Compilation failed, V149 retained: "
-                    ..tostring(compiled))
-            end
-        end
-    end
+}
+local valid=true
+for i,pair in ipairs(edits) do
+local revised=once(section,pair[1],pair[2])
+if not revised then
+warn("[VOID HUB V150] Counter source marker "..i
+.." missing/ambiguous; keeping V149 intact")
+valid=false
+break
+end
+section=revised
+end
+if valid then
+local candidate=string.sub(_body,1,a-1)
+..section..string.sub(_body,b)
+local ok,compiled=pcall(loadstring,candidate)
+if ok and type(compiled)=="function" then
+_body=candidate
+print("[VOID HUB V150] Counter TP requests serialized"
+.." across server settle; V149 return preserved")
+else
+warn("[VOID HUB V150] Compilation failed, V149 retained: "
+..tostring(compiled))
+end
+end
+end
 end
 
 
 do
-    local function updateSection(beginMark,endMark,changes,tag)
-        local a=string.find(_body,beginMark,1,true)
-        local b=a and string.find(_body,endMark,a+#beginMark,true)
-        if not a or not b then
-            warn("[VOID HUB V151] "..tag.." boundary missing")
-            return false
-        end
-        local section=string.sub(_body,a,b-1)
-        for i,change in ipairs(changes) do
-            local old,new=change[1],change[2]
-            local start,stop=string.find(section,old,1,true)
-            if not start or string.find(section,old,stop+1,true) then
-                warn("[VOID HUB V151] "..tag.." anchor "..i
-                    .." missing/ambiguous; no change")
-                return false
-            end
-            section=string.sub(section,1,start-1)
-                ..new..string.sub(section,stop+1)
-        end
-        return string.sub(_body,1,a-1)..section..string.sub(_body,b)
-    end
-    local previousBody=_body
-    local antiTP=updateSection(
-        "-- DEFENSE: ANTI TP (SELF ONLY)",
-        "\nend\n",
-        {
-            {[====[    local MIN_SUDDEN_JUMP = 16]====], [====[    local MIN_SUDDEN_JUMP = 13]====]},
-            {[====[    local MIN_CLASSROOM_JUMP = 9]====], [====[    local MIN_CLASSROOM_JUMP = 8]====]},
-            {[====[    local RETURN_GAP = 0.24]====], [====[    local RETURN_GAP = 0.14]====]},
-            {[====[    local SAFE_SAMPLE_INTERVAL = 0.025]====], [====[    local SAFE_SAMPLE_INTERVAL = 0.010 -- one valid update per Heartbeat]====]},
-            {[====[        for _, delaySeconds in ipairs({0.02, 0.055, 0.11, 0.20, 0.32, 0.48, 0.72, 1.00, 1.35, 1.80, 2.40}) do]====], [====[        for _, delaySeconds in ipairs({0.016, 0.04, 0.075, 0.14, 0.24, 0.40, 0.65, 1.00, 1.35, 1.80, 2.40}) do]====]}
-        },"Anti TP"
-    )
-    if antiTP then _body=antiTP end
-    local decline=antiTP and updateSection(
-        "local function StartAutoDecline()",
-        "local function StopAutoDecline()",
-        {
-            {[====[    local RECOVER_WINDOW = 2.80]====], [====[    local RECOVER_WINDOW = 3.20]====]},
-            {[====[    local MAX_RECOVERY_CHAIN_SECONDS = 4.80]====], [====[    local MAX_RECOVERY_CHAIN_SECONDS = 5.60]====]},
-            {[====[    local GET_UP_COOLDOWN = 0.060]====], [====[    local GET_UP_COOLDOWN = 0.050]====]},
-            {[====[    local MIN_REJECT_INTERVAL = 0.050]====], [====[    local MIN_REJECT_INTERVAL = 0.040 -- rate-limited, not every hit]====]},
-            {[====[    local CLASSIC_GRACE = 0.12]====], [====[    local CLASSIC_GRACE = 0.067 -- roughly four 60-Hz frames]====]},
-            {[====[    local MAX_RETURN_CORRECTIONS = 9]====], [====[    local MAX_RETURN_CORRECTIONS = 11]====]},
-            {[====[    local DETECTION_INTERVAL = 0.010]====], [====[    local DETECTION_INTERVAL = 0 -- check every Heartbeat]====]},
-            {[====[                and now - lastRecoveryCorrection >= 0.07 then]====], [====[                and now - lastRecoveryCorrection >= 0.055 then]====]}
-        },"Auto Decline"
-    )
-    if decline then _body=decline end
-    local requests=decline and updateSection(
-        "local function StartAutoDeclineRequests()",
-        "local function StopAutoDeclineRequests()",
-        {
-            {[====[    local CHECK_INTERVAL = 0.016]====], [====[    local CHECK_INTERVAL = 0 -- one check every Heartbeat, no busy-wait]====]},
-            {[====[    local RETRY_INTERVAL = 0.050]====], [====[    local RETRY_INTERVAL = 0.040 -- coalesced with main reject handler]====]},
-            {[====[    local INCOMING_WINDOW = 2.8]====], [====[    local INCOMING_WINDOW = 3.2]====]},
-            {[====[    local ACTIVE_REACTION_SECONDS = 2.8]====], [====[    local ACTIVE_REACTION_SECONDS = 3.2]====]},
-            {[====[    local SAFE_SPOT_AGE = 1.8]====], [====[    local SAFE_SPOT_AGE = 2.3]====]},
-            {[====[    local CLASSIC_GRACE = 0.12]====], [====[    local CLASSIC_GRACE = 0.067 -- roughly four 60-Hz frames]====]},
-            {[====[            if hard and now - lastGetUpAt >= 0.09 then]====], [====[            if hard and now - lastGetUpAt >= 0.055 then]====]}
-        },"Auto Decline Requests"
-    )
-    if requests then _body=requests end
-    if not requests then
-        _body=previousBody
-        warn("[VOID HUB V151] Transaction aborted; V150 left unchanged")
-    else
-        local ok,compiled=pcall(loadstring,_body)
-        if ok and type(compiled)=="function" then
-            print("[VOID HUB V151] Rapid freeze defense ready:"
-                .." Auto Decline + Anti TP Heartbeat checks;"
-                .." bounded rejects; 26-stud incoming threats covered")
-        else
-            _body=previousBody
-            warn("[VOID HUB V151] Compile failed; V150 retained: "
-                ..tostring(compiled))
-        end
-    end
+local function updateSection(beginMark,endMark,changes,tag)
+local a=string.find(_body,beginMark,1,true)
+local b=a and string.find(_body,endMark,a+#beginMark,true)
+if not a or not b then
+warn("[VOID HUB V151] "..tag.." boundary missing")
+return false
+end
+local section=string.sub(_body,a,b-1)
+for i,change in ipairs(changes) do
+local old,new=change[1],change[2]
+local start,stop=string.find(section,old,1,true)
+if not start or string.find(section,old,stop+1,true) then
+warn("[VOID HUB V151] "..tag.." anchor "..i
+.." missing/ambiguous; no change")
+return false
+end
+section=string.sub(section,1,start-1)
+..new..string.sub(section,stop+1)
+end
+return string.sub(_body,1,a-1)..section..string.sub(_body,b)
+end
+local previousBody=_body
+local antiTP=updateSection(
+"-- DEFENSE: ANTI TP (SELF ONLY)",
+"\nend\n",
+{
+{[====[    local MIN_SUDDEN_JUMP = 16]====], [====[    local MIN_SUDDEN_JUMP = 13]====]},
+{[====[    local MIN_CLASSROOM_JUMP = 9]====], [====[    local MIN_CLASSROOM_JUMP = 8]====]},
+{[====[    local RETURN_GAP = 0.24]====], [====[    local RETURN_GAP = 0.14]====]},
+{[====[    local SAFE_SAMPLE_INTERVAL = 0.025]====], [====[    local SAFE_SAMPLE_INTERVAL = 0.010 -- one valid update per Heartbeat]====]},
+{[====[        for _, delaySeconds in ipairs({0.02, 0.055, 0.11, 0.20, 0.32, 0.48, 0.72, 1.00, 1.35, 1.80, 2.40}) do]====], [====[        for _, delaySeconds in ipairs({0.016, 0.04, 0.075, 0.14, 0.24, 0.40, 0.65, 1.00, 1.35, 1.80, 2.40}) do]====]}
+},"Anti TP"
+)
+if antiTP then _body=antiTP end
+local decline=antiTP and updateSection(
+"local function StartAutoDecline()",
+"local function StopAutoDecline()",
+{
+{[====[    local RECOVER_WINDOW = 2.80]====], [====[    local RECOVER_WINDOW = 3.20]====]},
+{[====[    local MAX_RECOVERY_CHAIN_SECONDS = 4.80]====], [====[    local MAX_RECOVERY_CHAIN_SECONDS = 5.60]====]},
+{[====[    local GET_UP_COOLDOWN = 0.060]====], [====[    local GET_UP_COOLDOWN = 0.050]====]},
+{[====[    local MIN_REJECT_INTERVAL = 0.050]====], [====[    local MIN_REJECT_INTERVAL = 0.040 -- rate-limited, not every hit]====]},
+{[====[    local CLASSIC_GRACE = 0.12]====], [====[    local CLASSIC_GRACE = 0.067 -- roughly four 60-Hz frames]====]},
+{[====[    local MAX_RETURN_CORRECTIONS = 9]====], [====[    local MAX_RETURN_CORRECTIONS = 11]====]},
+{[====[    local DETECTION_INTERVAL = 0.010]====], [====[    local DETECTION_INTERVAL = 0 -- check every Heartbeat]====]},
+{[====[                and now - lastRecoveryCorrection >= 0.07 then]====], [====[                and now - lastRecoveryCorrection >= 0.055 then]====]}
+},"Auto Decline"
+)
+if decline then _body=decline end
+local requests=decline and updateSection(
+"local function StartAutoDeclineRequests()",
+"local function StopAutoDeclineRequests()",
+{
+{[====[    local CHECK_INTERVAL = 0.016]====], [====[    local CHECK_INTERVAL = 0 -- one check every Heartbeat, no busy-wait]====]},
+{[====[    local RETRY_INTERVAL = 0.050]====], [====[    local RETRY_INTERVAL = 0.040 -- coalesced with main reject handler]====]},
+{[====[    local INCOMING_WINDOW = 2.8]====], [====[    local INCOMING_WINDOW = 3.2]====]},
+{[====[    local ACTIVE_REACTION_SECONDS = 2.8]====], [====[    local ACTIVE_REACTION_SECONDS = 3.2]====]},
+{[====[    local SAFE_SPOT_AGE = 1.8]====], [====[    local SAFE_SPOT_AGE = 2.3]====]},
+{[====[    local CLASSIC_GRACE = 0.12]====], [====[    local CLASSIC_GRACE = 0.067 -- roughly four 60-Hz frames]====]},
+{[====[            if hard and now - lastGetUpAt >= 0.09 then]====], [====[            if hard and now - lastGetUpAt >= 0.055 then]====]}
+},"Auto Decline Requests"
+)
+if requests then _body=requests end
+if not requests then
+_body=previousBody
+warn("[VOID HUB V151] Transaction aborted; V150 left unchanged")
+else
+local ok,compiled=pcall(loadstring,_body)
+if ok and type(compiled)=="function" then
+print("[VOID HUB V151] Rapid freeze defense ready:"
+.." Auto Decline + Anti TP Heartbeat checks;"
+.." bounded rejects; 26-stud incoming threats covered")
+else
+_body=previousBody
+warn("[VOID HUB V151] Compile failed; V150 retained: "
+..tostring(compiled))
+end
+end
 end
 
 
--- V152 COUNTER TP GROUNDED STABILIZATION (compact)
+
 do
-    local a=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
-    local b=a and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",a+40,true)
-    if a and b then
-        local part=string.sub(_body,a,b-1)
-        local function change(old,new)
-            local i,j=string.find(part,old,1,true)
-            if not i or string.find(part,old,j+1,true) then return false end
-            part=string.sub(part,1,i-1)..new..string.sub(part,j+1)
-            return true
-        end
-        local ok=change(
-            "    local burstReturnConnection = nil",
-            [==[    local burstReturnConnection = nil
+local a=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
+local b=a and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",a+40,true)
+if a and b then
+local part=string.sub(_body,a,b-1)
+local function change(old,new)
+local i,j=string.find(part,old,1,true)
+if not i or string.find(part,old,j+1,true) then return false end
+part=string.sub(part,1,i-1)..new..string.sub(part,j+1)
+return true
+end
+local ok=change(
+"    local burstReturnConnection = nil",
+[==[    local burstReturnConnection = nil
     local dipUntil, dipLast = -math.huge, -math.huge
     local dipGrounded, dipIdle, dipAttempts = false, false, 0]==])
-        ok=ok and change(
-            "            local displacement = (position - home.Position).Magnitude\n            local wrongClassroom =",
-            [==[            local displacement = (position - home.Position).Magnitude
+ok=ok and change(
+"            local displacement = (position - home.Position).Magnitude\n            local wrongClassroom =",
+[==[            local displacement = (position - home.Position).Magnitude
             local guard = now <= dipUntil and dipGrounded and dipIdle
                 and not hum.Jump and hum.MoveDirection.Magnitude < 0.05
             local dx, dz = position.X-home.Position.X,
@@ -2384,9 +2384,9 @@ do
                 end)
             end
             local wrongClassroom =]==])
-        ok=ok and change(
-            "        local originalCFrame = displacedFromHome and previousHome or liveOrigin",
-            [==[        local minor=false
+ok=ok and change(
+"        local originalCFrame = displacedFromHome and previousHome or liveOrigin",
+[==[        local minor=false
         if previousHome and dipGrounded and dipIdle
             and nowForOrigin <= dipUntil and not hum.Jump
             and hum.MoveDirection.Magnitude < 0.05 then
@@ -2408,47 +2408,47 @@ do
             dipAttempts=0
         end
         dipUntil=nowForOrigin+0.55]==])
-        if ok then
-            local newBody=string.sub(_body,1,a-1)..part..string.sub(_body,b)
-            local valid,fn=pcall(loadstring,newBody)
-            if valid and type(fn)=="function" then
-                _body=newBody
-                print("[VOID HUB V152] Small grounded CounterTP dips guarded")
-            else
-                warn("[VOID HUB V152] Compile check failed; V151 kept")
-            end
-        else
-            warn("[VOID HUB V152] Source marker missing; V151 kept")
-        end
-    else
-        warn("[VOID HUB V152] Counter section missing; V151 kept")
-    end
+if ok then
+local newBody=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+local valid,fn=pcall(loadstring,newBody)
+if valid and type(fn)=="function" then
+_body=newBody
+print("[VOID HUB V152] Small grounded CounterTP dips guarded")
+else
+warn("[VOID HUB V152] Compile check failed; V151 kept")
+end
+else
+warn("[VOID HUB V152] Source marker missing; V151 kept")
+end
+else
+warn("[VOID HUB V152] Counter section missing; V151 kept")
+end
 end
 
 
--- V153 ANTI GRAB + COUNTER TP REARM
+
 do
- local a=string.find(_body,"    -- Anti Grab V181:",1,true)
- local b=a and string.find(_body,"-- DEFENSE: ANTI TP",a+15,true)
- if a and b then
- local p=string.sub(_body,a,b-1)
- local function swap(old,new)
- local i,j=string.find(p,old,1,true)
- if not i or string.find(p,old,j+1,true) then return false end
- p=string.sub(p,1,i-1)..new..string.sub(p,j+1)
- return true
- end
- local ok=swap("    local COUNTER_MAX_AGE = 2.00",
- "    local COUNTER_MAX_AGE = 3.60")
- ok=ok and swap("    local classroomCounterWorking = false",
- "    local classroomCounterWorking = false\n    local classroomWorkerLastBeat = -math.huge")
- ok=ok and swap(
- [==[    local function startClassroomCounterWorker()
+local a=string.find(_body,"    -- Anti Grab V181:",1,true)
+local b=a and string.find(_body,"-- DEFENSE: ANTI TP",a+15,true)
+if a and b then
+local p=string.sub(_body,a,b-1)
+local function swap(old,new)
+local i,j=string.find(p,old,1,true)
+if not i or string.find(p,old,j+1,true) then return false end
+p=string.sub(p,1,i-1)..new..string.sub(p,j+1)
+return true
+end
+local ok=swap("    local COUNTER_MAX_AGE = 2.00",
+"    local COUNTER_MAX_AGE = 3.60")
+ok=ok and swap("    local classroomCounterWorking = false",
+"    local classroomCounterWorking = false\n    local classroomWorkerLastBeat = -math.huge")
+ok=ok and swap(
+[==[    local function startClassroomCounterWorker()
         if not alive or not enabled or isOwnOutgoingBringWindow()
             or Gui:GetAttribute("ClassicAntiGrabEnabled") ~= true
             or classroomCounterWorking
             or #classroomCounterQueue == 0 then return end]==],
- [==[    local function startClassroomCounterWorker()
+[==[    local function startClassroomCounterWorker()
         if classroomCounterWorking
             and os.clock()-classroomWorkerLastBeat > 0.95 then
             classroomCounterRevision += 1
@@ -2458,23 +2458,23 @@ do
             or Gui:GetAttribute("ClassicAntiGrabEnabled") ~= true
             or classroomCounterWorking
             or #classroomCounterQueue == 0 then return end]==])
- ok=ok and swap(
- [==[        classroomCounterWorking = true
+ok=ok and swap(
+[==[        classroomCounterWorking = true
         local workerRevision = classroomCounterRevision]==],
- [==[        classroomCounterWorking = true
+[==[        classroomCounterWorking = true
         classroomWorkerLastBeat = os.clock()
         local workerRevision = classroomCounterRevision]==])
- ok=ok and swap(
- [==[                local first = classroomCounterQueue[1]
+ok=ok and swap(
+[==[                local first = classroomCounterQueue[1]
                 local now = os.clock()]==],
- [==[                local first = classroomCounterQueue[1]
+[==[                local first = classroomCounterQueue[1]
                 local now = os.clock()
                 classroomWorkerLastBeat = now]==])
- ok=ok and swap(
- [==[    local function onIncomingCarryEvent(eventName, ...)
+ok=ok and swap(
+[==[    local function onIncomingCarryEvent(eventName, ...)
         if not alive or not enabled or DeathTPIsEscaping
             or isManualGrabWindow() or isOwnCounterTPWindow() then return end]==],
- [==[    local overlapProbeActive = false
+[==[    local overlapProbeActive = false
     local function onIncomingCarryEvent(eventName, ...)
         if not alive or not enabled or DeathTPIsEscaping
             or isManualGrabWindow() then return end
@@ -2504,115 +2504,115 @@ do
             end
             return
         end]==])
- ok=ok and swap(
- [==[    bindGlobal(RunService.Heartbeat, function(dt)
+ok=ok and swap(
+[==[    bindGlobal(RunService.Heartbeat, function(dt)
         enforceReturnLock()
         if not alive or not enabled then return end
         if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]==],
- [==[    bindGlobal(RunService.Heartbeat, function(dt)
+[==[    bindGlobal(RunService.Heartbeat, function(dt)
         enforceReturnLock()
         if not alive or not enabled then return end
         if #classroomCounterQueue > 0 then startClassroomCounterWorker() end
         if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]==])
- if ok then
- local c=string.sub(_body,1,a-1)..p..string.sub(_body,b)
- local valid,fn=pcall(loadstring,c)
- if valid and type(fn)=="function" then
- _body=c
- print("[VOID HUB V153] AntiGrab repeat rearm installed")
- else warn("[VOID HUB V153] Compile failed") end
- else warn("[VOID HUB V153] Marker missing") end
- end
+if ok then
+local c=string.sub(_body,1,a-1)..p..string.sub(_body,b)
+local valid,fn=pcall(loadstring,c)
+if valid and type(fn)=="function" then
+_body=c
+print("[VOID HUB V153] AntiGrab repeat rearm installed")
+else warn("[VOID HUB V153] Compile failed") end
+else warn("[VOID HUB V153] Marker missing") end
+end
 end
 
 
--- V158 TRACKER
-do
- local old="    local savedAntiGrab = savedToggles[#savedToggles]"
- local last="    setAntiGrabEnabled(restoreAntiGrab == true)"
- local a=string.find(_body,old,1,true)
- local b=a and string.find(_body,last,a+#old,true)
- if not a or not b then error("[VOID HUB V156] restoreAntiGrab anchor missing") end
- local repl="    setAntiGrabEnabled((function(s) return s and s.button == Toggle and savedUI.toggles[s.key] == true end)(savedToggles[#savedToggles]))"
- _body=string.sub(_body,1,a-1)..repl
-  ..string.sub(_body,b+#last)
 
- do
-  local x=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
-  local y=x and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",x+40,true)
-  if not x or not y then
-   warn("[VOID HUB V158] Counter section missing")
-  else
-   local q=string.sub(_body,x,y-1)
-   local edits={
-    {"    label.Text = \"Radius (1-9):\"","    label.Text = \"Radius (1-26):\""},
-    {"    radiusBox.Text = \"9\"","    radiusBox.Text = \"20\""},
-    {"    radiusBox.PlaceholderText = \"1-9\"","    radiusBox.PlaceholderText = \"1-26\""},
-    {"    local radius, attempts = 9, 0","    local radius, attempts = 20, 0"},
-    {"render(\"Please enter 1-9 studs.\")","render(\"Please enter 1-26 studs.\")"},
-    {"math.clamp(math.floor(n + 0.5), 1, 9)","math.clamp(math.floor(n + 0.5), 1, 26)"},
-    {"now - nearTimes[other.UserId] <= 1.25","now - nearTimes[other.UserId] <= 1.60"},
-    {"now - at > 1.25 then nearTimes[uid] = nil","now - at > 1.60 then nearTimes[uid] = nil"},
-    {"item.at + 1.4,\n                        os.clock() + 1.4","item.at + 2.4,\n                        os.clock() + 2.4"}
-   }
-   local ok=true
-   for i,e in ipairs(edits) do
-    local a,b=string.find(q,e[1],1,true)
-    if not a or string.find(q,e[1],b+1,true) then
-     warn("[VOID HUB V158] Tracker marker "..i.." not unique")
-     ok=false
-     break
-    end
-    q=string.sub(q,1,a-1)..e[2]..string.sub(q,b+1)
-   end
-   if ok then
-    local function opt(old,new)
-     local a,b=q:find(old,1,true)
-     if not a then return false end
-     q=q:sub(1,a-1)..new..q:sub(b+1)
-     return true
-    end
-    ok=opt("flat <= radius + 1.25 and math.abs(delta.Y) <= 8",
-     "flat <= radius + 1.25 and math.abs(delta.Y) <= 72 and delta.Magnitude <= 96")
-     or opt("and (r.Position - root.Position).Magnitude <= radius",
-     "and ((r.Position-root.Position).Magnitude<=radius or (math.abs(r.Position.Y-root.Position.Y)<=72 and Vector3.new(r.Position.X-root.Position.X,0,r.Position.Z-root.Position.Z).Magnitude<=radius+1.25))")
-    local fast="{0.012, 0.04, 0.085, 0.16, 0.29, 0.45, 0.62}) do"
-    opt("{0.025, 0.085, 0.17, 0.31, 0.45}) do",fast)
-    opt("{0.07, 0.19, 0.33}) do",fast)
-   end
-   if ok then
-    _body=string.sub(_body,1,x-1)..q..string.sub(_body,y)
-    print("[VOID HUB V158] 20 stud default, up to 26; flying attacker tracker improved")
-   end
-  end
- end
- local fn,why=loadstring(_body)
- if not fn then error("[VOID HUB V156] "..tostring(why)) end
- print("[VOID HUB V156] AntiGrab local register overflow fixed")
+do
+local old="    local savedAntiGrab = savedToggles[#savedToggles]"
+local last="    setAntiGrabEnabled(restoreAntiGrab == true)"
+local a=string.find(_body,old,1,true)
+local b=a and string.find(_body,last,a+#old,true)
+if not a or not b then error("[VOID HUB V156] restoreAntiGrab anchor missing") end
+local repl="    setAntiGrabEnabled((function(s) return s and s.button == Toggle and savedUI.toggles[s.key] == true end)(savedToggles[#savedToggles]))"
+_body=string.sub(_body,1,a-1)..repl
+..string.sub(_body,b+#last)
+
+do
+local x=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
+local y=x and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",x+40,true)
+if not x or not y then
+warn("[VOID HUB V158] Counter section missing")
+else
+local q=string.sub(_body,x,y-1)
+local edits={
+{"    label.Text = \"Radius (1-9):\"","    label.Text = \"Radius (1-26):\""},
+{"    radiusBox.Text = \"9\"","    radiusBox.Text = \"20\""},
+{"    radiusBox.PlaceholderText = \"1-9\"","    radiusBox.PlaceholderText = \"1-26\""},
+{"    local radius, attempts = 9, 0","    local radius, attempts = 20, 0"},
+{"render(\"Please enter 1-9 studs.\")","render(\"Please enter 1-26 studs.\")"},
+{"math.clamp(math.floor(n + 0.5), 1, 9)","math.clamp(math.floor(n + 0.5), 1, 26)"},
+{"now - nearTimes[other.UserId] <= 1.25","now - nearTimes[other.UserId] <= 1.60"},
+{"now - at > 1.25 then nearTimes[uid] = nil","now - at > 1.60 then nearTimes[uid] = nil"},
+{"item.at + 1.4,\n                        os.clock() + 1.4","item.at + 2.4,\n                        os.clock() + 2.4"}
+}
+local ok=true
+for i,e in ipairs(edits) do
+local a,b=string.find(q,e[1],1,true)
+if not a or string.find(q,e[1],b+1,true) then
+warn("[VOID HUB V158] Tracker marker "..i.." not unique")
+ok=false
+break
+end
+q=string.sub(q,1,a-1)..e[2]..string.sub(q,b+1)
+end
+if ok then
+local function opt(old,new)
+local a,b=q:find(old,1,true)
+if not a then return false end
+q=q:sub(1,a-1)..new..q:sub(b+1)
+return true
+end
+ok=opt("flat <= radius + 1.25 and math.abs(delta.Y) <= 8",
+"flat <= radius + 1.25 and math.abs(delta.Y) <= 72 and delta.Magnitude <= 96")
+or opt("and (r.Position - root.Position).Magnitude <= radius",
+"and ((r.Position-root.Position).Magnitude<=radius or (math.abs(r.Position.Y-root.Position.Y)<=72 and Vector3.new(r.Position.X-root.Position.X,0,r.Position.Z-root.Position.Z).Magnitude<=radius+1.25))")
+local fast="{0.012, 0.04, 0.085, 0.16, 0.29, 0.45, 0.62}) do"
+opt("{0.025, 0.085, 0.17, 0.31, 0.45}) do",fast)
+opt("{0.07, 0.19, 0.33}) do",fast)
+end
+if ok then
+_body=string.sub(_body,1,x-1)..q..string.sub(_body,y)
+print("[VOID HUB V158] 20 stud default, up to 26; flying attacker tracker improved")
+end
+end
+end
+local fn,why=loadstring(_body)
+if not fn then error("[VOID HUB V156] "..tostring(why)) end
+print("[VOID HUB V156] AntiGrab local register overflow fixed")
 end
 
--- V159: Match Guard/Headless style damage or verified knockdown without touching teleport logic.
+
 do
-    local fromTag="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local toTag="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local a=string.find(_body,fromTag,1,true)
-    local b=a and string.find(_body,toTag,a+#fromTag,true)
-    if not a or not b then
-        warn("[VOID HUB V159] Counter module missing; existing build kept")
-    else
-        local ct=string.sub(_body,a,b-1)
-        local function replaceOnce(old,new)
-            local i,j=string.find(ct,old,1,true)
-            if not i or string.find(ct,old,j+1,true) then return false end
-            ct=string.sub(ct,1,i-1)..new..string.sub(ct,j+1)
-            return true
-        end
-        local ok=replaceOnce(
-            "    local V7_DAMAGE_WINDOW_BEFORE = 0.12\n    local V7_DAMAGE_WINDOW_AFTER = 0.10",
-            "    local V7_DAMAGE_WINDOW_BEFORE = 0.48\n    local V7_DAMAGE_WINDOW_AFTER = 0.26")
-        ok=ok and replaceOnce(
-            "            if not actualDamage and not retry then return end",
-            [====[
+local fromTag="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local toTag="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,fromTag,1,true)
+local b=a and string.find(_body,toTag,a+#fromTag,true)
+if not a or not b then
+warn("[VOID HUB V159] Counter module missing; existing build kept")
+else
+local ct=string.sub(_body,a,b-1)
+local function replaceOnce(old,new)
+local i,j=string.find(ct,old,1,true)
+if not i or string.find(ct,old,j+1,true) then return false end
+ct=string.sub(ct,1,i-1)..new..string.sub(ct,j+1)
+return true
+end
+local ok=replaceOnce(
+"    local V7_DAMAGE_WINDOW_BEFORE = 0.12\n    local V7_DAMAGE_WINDOW_AFTER = 0.10",
+"    local V7_DAMAGE_WINDOW_BEFORE = 0.48\n    local V7_DAMAGE_WINDOW_AFTER = 0.26")
+ok=ok and replaceOnce(
+"            if not actualDamage and not retry then return end",
+[====[
             if not actualDamage and not retry then
                 if signal ~= "Knockdown" and signal ~= "Immobilized"
                     and signal ~= "Hit reaction" then return end
@@ -2640,35 +2640,35 @@ do
                 if count~=1 then return end
                 explicitAttacker=matched
             end]====])
-        if ok then
-            _body=string.sub(_body,1,a-1)..ct..string.sub(_body,b)
-            print("[VOID HUB V159] Guard/Headless confirmed-reaction matcher installed")
-        else
-            warn("[VOID HUB V159] Matcher signature changed; previous Counter TP kept")
-        end
-    end
+if ok then
+_body=string.sub(_body,1,a-1)..ct..string.sub(_body,b)
+print("[VOID HUB V159] Guard/Headless confirmed-reaction matcher installed")
+else
+warn("[VOID HUB V159] Matcher signature changed; previous Counter TP kept")
+end
+end
 end
 
--- V160: all-style faster verified hit attribution; original TP/send logic untouched.
+
 do
- local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
- local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
- local a=string.find(_body,startMark,1,true)
- local b=a and string.find(_body,endMark,a+#startMark,true)
- if a and b then
-  local ct=string.sub(_body,a,b-1)
-  local function swap(old,new)
-   local i,j=string.find(ct,old,1,true)
-   if not i or string.find(ct,old,j+1,true) then return false end
-   ct=string.sub(ct,1,i-1)..new..string.sub(ct,j+1)
-   return true
-  end
-  local ok=swap("    local lastStateHitAt = -math.huge",
-    "    local lastStateHitAt = -math.huge\n    local lastStyleReactionAt = -math.huge")
-  ok=ok and swap(
-    [==[and (entry.id=="115702978030472"
+local startMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+local a=string.find(_body,startMark,1,true)
+local b=a and string.find(_body,endMark,a+#startMark,true)
+if a and b then
+local ct=string.sub(_body,a,b-1)
+local function swap(old,new)
+local i,j=string.find(ct,old,1,true)
+if not i or string.find(ct,old,j+1,true) then return false end
+ct=string.sub(ct,1,i-1)..new..string.sub(ct,j+1)
+return true
+end
+local ok=swap("    local lastStateHitAt = -math.huge",
+"    local lastStateHitAt = -math.huge\n    local lastStyleReactionAt = -math.huge")
+ok=ok and swap(
+[==[and (entry.id=="115702978030472"
                                       or entry.id=="122662653497227")]==],
-    [==[and (entry.id == V5_FIST_ID
+[==[and (entry.id == V5_FIST_ID
                                       or V7_STYLE_CANDIDATES[entry.id]
                                       or (entry.name and (
                                          entry.name:find("punch",1,true)
@@ -2680,9 +2680,9 @@ do
                                          or entry.name:find("combat",1,true)
                                          or entry.name:find("uppercut",1,true)
                                          or entry.name:find("jab",1,true))))]==])
-  ok=ok and swap(
-   "if #history > 16 then table.remove(history, 1) end",
-   [==[if #history > 16 then table.remove(history, 1) end
+ok=ok and swap(
+"if #history > 16 then table.remove(history, 1) end",
+[==[if #history > 16 then table.remove(history, 1) end
                     -- A hurt/knockdown may replicate before the attack
                     -- animation. Recheck immediately as it arrives.
                     if hit and os.clock()-lastStyleReactionAt <= 0.30 then
@@ -2707,114 +2707,114 @@ do
                             end)
                         end
                     end]==])
-  ok=ok and swap('hit("Knockdown", 0)',
-    'lastStyleReactionAt=os.clock(); hit("Knockdown", 0)')
-  ok=ok and swap('if hum.PlatformStand then hit("Immobilized", 0) end',
-    'if hum.PlatformStand then lastStyleReactionAt=os.clock(); hit("Immobilized", 0) end')
-  ok=ok and swap('if reacts then hit("Hit reaction", 0) end',
-    'if reacts then lastStyleReactionAt=os.clock(); hit("Hit reaction", 0) end')
-  ok=ok and swap("<= 0.09 then return end",
-    "<= 0.07 then return end")
-  if ok then
-   local candidate=string.sub(_body,1,a-1)..ct..string.sub(_body,b)
-   local compiled,why=loadstring(candidate)
-   if compiled then
-    _body=candidate
-    print("[VOID HUB V160] All-style reaction/animation tracker active; teleport logic retained")
-   else
-    warn("[VOID HUB V160] Compile check failed, V159 retained: "..tostring(why))
-   end
-  else
-   warn("[VOID HUB V160] Signature mismatch, V159 retained")
-  end
- else
-  warn("[VOID HUB V160] Counter module missing, V159 retained")
- end
+ok=ok and swap('hit("Knockdown", 0)',
+'lastStyleReactionAt=os.clock(); hit("Knockdown", 0)')
+ok=ok and swap('if hum.PlatformStand then hit("Immobilized", 0) end',
+'if hum.PlatformStand then lastStyleReactionAt=os.clock(); hit("Immobilized", 0) end')
+ok=ok and swap('if reacts then hit("Hit reaction", 0) end',
+'if reacts then lastStyleReactionAt=os.clock(); hit("Hit reaction", 0) end')
+ok=ok and swap("<= 0.09 then return end",
+"<= 0.07 then return end")
+if ok then
+local candidate=string.sub(_body,1,a-1)..ct..string.sub(_body,b)
+local compiled,why=loadstring(candidate)
+if compiled then
+_body=candidate
+print("[VOID HUB V160] All-style reaction/animation tracker active; teleport logic retained")
+else
+warn("[VOID HUB V160] Compile check failed, V159 retained: "..tostring(why))
+end
+else
+warn("[VOID HUB V160] Signature mismatch, V159 retained")
+end
+else
+warn("[VOID HUB V160] Counter module missing, V159 retained")
+end
 end
 
--- V161 CounterTP self-return stabilization
+
 do
- local a=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
- local b=a and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",a+40,true)
- if a and b then
-  local ct=string.sub(_body,a,b-1)
-  local function swap(old,new)
-   local i,j=string.find(ct,old,1,true)
-   if not i or string.find(ct,old,j+1,true) then return false end
-   ct=string.sub(ct,1,i-1)..new..string.sub(ct,j+1)
-   return true
-  end
-  local ok=swap("local burstReturnHome, burstReturnCharacter = nil, nil",
-   "local burstReturnHome, burstReturnCharacter = nil, nil\n    local lastSelfHandoffAt = -math.huge")
-  ok=ok and swap("burstReturnUntil = nowForOrigin + 4.2","burstReturnUntil = nowForOrigin + 7.0")
-  ok=ok and swap(
-   [==[or Gui:GetAttribute("AntiGrabRecovering") == true
+local a=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
+local b=a and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",a+40,true)
+if a and b then
+local ct=string.sub(_body,a,b-1)
+local function swap(old,new)
+local i,j=string.find(ct,old,1,true)
+if not i or string.find(ct,old,j+1,true) then return false end
+ct=string.sub(ct,1,i-1)..new..string.sub(ct,j+1)
+return true
+end
+local ok=swap("local burstReturnHome, burstReturnCharacter = nil, nil",
+"local burstReturnHome, burstReturnCharacter = nil, nil\n    local lastSelfHandoffAt = -math.huge")
+ok=ok and swap("burstReturnUntil = nowForOrigin + 4.2","burstReturnUntil = nowForOrigin + 7.0")
+ok=ok and swap(
+[==[or Gui:GetAttribute("AntiGrabRecovering") == true
                 or (SharedTeleportOwner ~= nil]==],
-   [==[or (Gui:GetAttribute("AntiGrabRecovering") == true
+[==[or (Gui:GetAttribute("AntiGrabRecovering") == true
                     and SharedTeleportOwner ~= nil
                     and SharedTeleportOwner ~= "CounterTP")
                 or (SharedTeleportOwner ~= nil]==])
-  ok=ok and swap("            if wrongClassroom or wrongSky then",
-   [==[            local lateSnap=now-lastSelfHandoffAt<=3.5
+ok=ok and swap("            if wrongClassroom or wrongSky then",
+[==[            local lateSnap=now-lastSelfHandoffAt<=3.5
                 and displacement>=12 and not hum.Sit
                 and (hum.PlatformStand or hum.MoveDirection.Magnitude<0.05)
             if wrongClassroom or wrongSky or lateSnap then]==])
-  ok=ok and swap(
-   "                didEvent = true\n                burstNextRemoteAt = math.max(",
-   "                didEvent = true\n                lastSelfHandoffAt = os.clock()\n                burstNextRemoteAt = math.max(")
-  ok=ok and swap(
-   [==[        local originalCFrame =
+ok=ok and swap(
+"                didEvent = true\n                burstNextRemoteAt = math.max(",
+"                didEvent = true\n                lastSelfHandoffAt = os.clock()\n                burstNextRemoteAt = math.max(")
+ok=ok and swap(
+[==[        local originalCFrame =
             (displacedFromHome or minor) and previousHome or liveOrigin]==],
-   [==[        local recentShift=previousHome
+[==[        local recentShift=previousHome
             and nowForOrigin-lastSelfHandoffAt<=3.5
             and (liveOrigin.Position-previousHome.Position).Magnitude>=3
             and hum.MoveDirection.Magnitude<0.05
         local originalCFrame=(displacedFromHome or minor or recentShift)
             and previousHome or liveOrigin]==])
-  if ok then
-   local candidate=string.sub(_body,1,a-1)..ct..string.sub(_body,b)
-   local fn,why=loadstring(candidate)
-   if fn then
-    _body=candidate
-    print("[VOID HUB V161] CounterTP self-return installed")
-   else warn("[VOID HUB V161] Compile failed: "..tostring(why)) end
-  else warn("[VOID HUB V161] Anchor mismatch; V160 kept") end
- end
+if ok then
+local candidate=string.sub(_body,1,a-1)..ct..string.sub(_body,b)
+local fn,why=loadstring(candidate)
+if fn then
+_body=candidate
+print("[VOID HUB V161] CounterTP self-return installed")
+else warn("[VOID HUB V161] Compile failed: "..tostring(why)) end
+else warn("[VOID HUB V161] Anchor mismatch; V160 kept") end
+end
 end
 
--- V166 crowd-safe Counter TP.
+
 do
- local x=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
- local y=x and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",x+40,true)
- if x and y then
-  local c=string.sub(_body,x,y-1)
-  local function one(old,new)
-   local a,b=string.find(c,old,1,true)
-   if not a or string.find(c,old,b+1,true) then return false end
-   c=string.sub(c,1,a-1)..new..string.sub(c,b+1)
-   return true
-  end
-  local ok=one("local MAX_HIT_QUEUE = 12 -- bounded multi-attacker queue",
-    "local MAX_HIT_QUEUE = 64 -- bounded queue for sequential verified players")
-  ok=ok and one(
-    "hit = function(signal, damage, retryId, explicitAttacker)\n            if not alive or not enabled or counterSafetyPaused()",
-    "hit = function(signal, damage, retryId, explicitAttacker)\n            if not alive or not enabled")
-  ok=ok and one(
-    "local timeoutAt = math.min(item.at + 2.4,\n                        os.clock() + 2.4)",
-    "local timeoutAt = math.min(item.at + 85,\n                        os.clock() + 4.5)")
-  ok=ok and one("table.insert(hitQueue, 1, entry)","table.insert(hitQueue, entry)")
-  ok=ok and one("    local hitQueue = {}",
-   "    local hitQueue = {}\n    local crowdUntil,lastCrowdHit=-math.huge,-math.huge")
-  ok=ok and one("            local entry = {target = target, at = now, signal = signal}",
-   [==[            if now-lastCrowdHit<=0.55 then crowdUntil=now+0.85 end
+local x=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
+local y=x and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",x+40,true)
+if x and y then
+local c=string.sub(_body,x,y-1)
+local function one(old,new)
+local a,b=string.find(c,old,1,true)
+if not a or string.find(c,old,b+1,true) then return false end
+c=string.sub(c,1,a-1)..new..string.sub(c,b+1)
+return true
+end
+local ok=one("local MAX_HIT_QUEUE = 12 -- bounded multi-attacker queue",
+"local MAX_HIT_QUEUE = 64 -- bounded queue for sequential verified players")
+ok=ok and one(
+"hit = function(signal, damage, retryId, explicitAttacker)\n            if not alive or not enabled or counterSafetyPaused()",
+"hit = function(signal, damage, retryId, explicitAttacker)\n            if not alive or not enabled")
+ok=ok and one(
+"local timeoutAt = math.min(item.at + 2.4,\n                        os.clock() + 2.4)",
+"local timeoutAt = math.min(item.at + 85,\n                        os.clock() + 4.5)")
+ok=ok and one("table.insert(hitQueue, 1, entry)","table.insert(hitQueue, entry)")
+ok=ok and one("    local hitQueue = {}",
+"    local hitQueue = {}\n    local crowdUntil,lastCrowdHit=-math.huge,-math.huge")
+ok=ok and one("            local entry = {target = target, at = now, signal = signal}",
+[==[            if now-lastCrowdHit<=0.55 then crowdUntil=now+0.85 end
             lastCrowdHit=now
             local entry = {target = target, at = now, signal = signal}]==])
-  ok=ok and one("                            or remotes() == nil",
-   "                            or os.clock()-item.at<0.55 or os.clock()<crowdUntil\n                            or remotes() == nil")
-  ok=ok and one("                        and not busy and SharedTeleportOwner == nil",
-   "                        and os.clock()>=crowdUntil\n                        and not busy and SharedTeleportOwner == nil")
-  ok=ok and one("                ev:FireServer()\n                didEvent = true",
-   [==[                if os.clock()<crowdUntil or hum.PlatformStand or hum.Sit
+ok=ok and one("                            or remotes() == nil",
+"                            or os.clock()-item.at<0.55 or os.clock()<crowdUntil\n                            or remotes() == nil")
+ok=ok and one("                        and not busy and SharedTeleportOwner == nil",
+"                        and os.clock()>=crowdUntil\n                        and not busy and SharedTeleportOwner == nil")
+ok=ok and one("                ev:FireServer()\n                didEvent = true",
+[==[                if os.clock()<crowdUntil or hum.PlatformStand or hum.Sit
                     or root.Anchored or not nearby(target,root)
                     or (root.Position-originalCFrame.Position).Magnitude>12 then
                     return
@@ -2822,42 +2822,42 @@ do
                 ev:FireServer()
                 didEvent = true]==])
 
-  if ok then
-   local candidate=string.sub(_body,1,x-1)..c..string.sub(_body,y)
-   local compiled,why=loadstring(candidate)
-   if compiled then
-    _body=candidate
-    print("[VOID HUB V166] active")
-   else warn("[VOID HUB V162] Compile failed; V161 kept: "..tostring(why)) end
-  else warn("[VOID HUB V162] Tracker signature changed; V161 kept") end
- else warn("[VOID HUB V162] Counter module unavailable") end
+if ok then
+local candidate=string.sub(_body,1,x-1)..c..string.sub(_body,y)
+local compiled,why=loadstring(candidate)
+if compiled then
+_body=candidate
+print("[VOID HUB V166] active")
+else warn("[VOID HUB V162] Compile failed; V161 kept: "..tostring(why)) end
+else warn("[VOID HUB V162] Tracker signature changed; V161 kept") end
+else warn("[VOID HUB V162] Counter module unavailable") end
 end
 
--- V165: Anti TP 1000 studs and 24-Heartbeat recovery sequence.
+
 do
- local function edit(body,first,last,changes)
-  local a=string.find(body,first,1,true)
-  local b=a and string.find(body,last,a+#first,true)
-  if not a or not b then return nil end
-  local part=string.sub(body,a,b-1)
-  for _,item in ipairs(changes) do
-   local x,y=string.find(part,item[1],1,true)
-   if not x or string.find(part,item[1],y+1,true) then return nil end
-   part=string.sub(part,1,x-1)..item[2]..string.sub(part,y+1)
-  end
-  return string.sub(body,1,a-1)..part..string.sub(body,b)
- end
- local anti=edit(_body,"-- DEFENSE: ANTI TP (SELF ONLY)","\nend\n",{
-  {"local MIN_SUDDEN_JUMP = 13","local MIN_SUDDEN_JUMP = 11"},
-  {"local RETURN_GAP = 0.14","local RETURN_GAP = 0.08"},
-  {"rescueUntil = lastRescue + 2.55","rescueUntil = lastRescue + 3.35"},
-  {"{0.016, 0.04, 0.075, 0.14, 0.24, 0.40, 0.65, 1.00, 1.35, 1.80, 2.40}",
-   "{0.016,0.033,0.05,0.067,0.083,0.10,0.14,0.20,0.35,0.55,0.85,1.35,2.10,3.20}"},
-  {"if delaySeconds == 2.40 and alive and enabled",
-   "if delaySeconds == 3.20 and alive and enabled"},
-  {[==[        tryReturn(c, destination, rev)
+local function edit(body,first,last,changes)
+local a=string.find(body,first,1,true)
+local b=a and string.find(body,last,a+#first,true)
+if not a or not b then return nil end
+local part=string.sub(body,a,b-1)
+for _,item in ipairs(changes) do
+local x,y=string.find(part,item[1],1,true)
+if not x or string.find(part,item[1],y+1,true) then return nil end
+part=string.sub(part,1,x-1)..item[2]..string.sub(part,y+1)
+end
+return string.sub(body,1,a-1)..part..string.sub(body,b)
+end
+local anti=edit(_body,"-- DEFENSE: ANTI TP (SELF ONLY)","\nend\n",{
+{"local MIN_SUDDEN_JUMP = 13","local MIN_SUDDEN_JUMP = 11"},
+{"local RETURN_GAP = 0.14","local RETURN_GAP = 0.08"},
+{"rescueUntil = lastRescue + 2.55","rescueUntil = lastRescue + 3.35"},
+{"{0.016, 0.04, 0.075, 0.14, 0.24, 0.40, 0.65, 1.00, 1.35, 1.80, 2.40}",
+"{0.016,0.033,0.05,0.067,0.083,0.10,0.14,0.20,0.35,0.55,0.85,1.35,2.10,3.20}"},
+{"if delaySeconds == 2.40 and alive and enabled",
+"if delaySeconds == 3.20 and alive and enabled"},
+{[==[        tryReturn(c, destination, rev)
         -- Bounded correction]==],
-   [==[        tryReturn(c, destination, rev)
+[==[        tryReturn(c, destination, rev)
         -- Twenty-four checks on separate actual Heartbeats, not 24 remote calls.
         task.spawn(function()
             for frame=1,24 do
@@ -2868,32 +2868,91 @@ do
             end
         end)
         -- Bounded correction]==]},
-  {"if abrupt or nearEvent or forcedClassroom or leftMap then",
-   [==[local moved=(pos-savedPivot.Position).Magnitude
+{"if abrupt or nearEvent or forcedClassroom or leftMap then",
+[==[local moved=(pos-savedPivot.Position).Magnitude
             local frozen1000=moved>=12 and moved<=1000
                 and (r.Anchored or h.PlatformStand
                  or h:GetState()==Enum.HumanoidStateType.Physics
                  or h:GetState()==Enum.HumanoidStateType.Ragdoll)
             if abrupt or nearEvent or forcedClassroom or leftMap
                 or frozen1000 then]==]}
+})
+local decline=anti and edit(anti,"local function StartAutoDecline()","local function StopAutoDecline()",{
+{"local RECOVER_WINDOW = 3.20","local RECOVER_WINDOW = 4.20"},
+{"local MAX_RECOVERY_CHAIN_SECONDS = 5.60","local MAX_RECOVERY_CHAIN_SECONDS = 7.50"},
+{"local MAX_RETURN_CORRECTIONS = 11","local MAX_RETURN_CORRECTIONS = 24"},
+{"local MIN_REJECT_INTERVAL = 0.040","local MIN_REJECT_INTERVAL = 0.035"},
+{"and now - lastRecoveryCorrection >= 0.055 then",
+"and now - lastRecoveryCorrection >= 0.033 then"},
+{"{0.016, 0.05, 0.11, 0.23, 0.40, 0.68, 1.10, 1.80, 2.40}",
+"{0.016,0.033,0.05,0.067,0.083,0.10,0.14,0.20,0.35,0.60,1.0,1.8,2.8,3.8}"}
+})
+if decline then
+local fn,err=loadstring(decline)
+if fn then
+_body=decline
+print("[VOID HUB V165] 1000-stud protection and 24-Heartbeat recovery active")
+else warn("[VOID HUB V165] Compile failed: "..tostring(err)) end
+else warn("[VOID HUB V165] Signature changed; V164 retained") end
+end
+
+-- V167: repeated AntiGrab local release and style-independent AutoBlock response.
+do
+ local function update(src,first,last,edits)
+  local a=string.find(src,first,1,true)
+  local b=a and string.find(src,last,a+#first,true)
+  if not a or not b then return nil,"module boundary" end
+  local part=string.sub(src,a,b-1)
+  for index,pair in ipairs(edits) do
+   local i,j=string.find(part,pair[1],1,true)
+   if not i or string.find(part,pair[1],j+1,true) then
+    return nil,"marker "..index
+   end
+   part=string.sub(part,1,i-1)..pair[2]..string.sub(part,j+1)
+  end
+  return string.sub(src,1,a-1)..part..string.sub(src,b)
+ end
+ local ag,reason=update(_body,"    -- Anti Grab V181:","-- DEFENSE: ANTI TP",{
+  {"    local MAX_CHAIN_SECONDS = 2.4","    local MAX_CHAIN_SECONDS = 4.2"},
+  {"        if now - lastAttempt < 0.07 then return end",
+   "        if now - lastAttempt < 0.025 then return end"},
+  {"            if now - lastLinkedCheck >= 0.025",
+   "            if now - lastLinkedCheck >= 0.016"},
+  {"                    and now - lastLinkedReaction >= 0.24 then",
+   "                    and now - lastLinkedReaction >= 0.07 then"},
+  {"        if needsGetUp and now - lastGetUpAt >= 0.18 then",
+   "        if needsGetUp and now - lastGetUpAt >= 0.09 then"},
+  {"        if sampledTime < 0.010 then return end",
+   "        if sampledTime < 0 then return end"},
+  {"for _, delaySeconds in ipairs({0.016, 0.05, 0.12}) do",
+   "for _, delaySeconds in ipairs({0.016,0.033,0.065,0.11,0.18}) do"}
  })
- local decline=anti and edit(anti,"local function StartAutoDecline()","local function StopAutoDecline()",{
-  {"local RECOVER_WINDOW = 3.20","local RECOVER_WINDOW = 4.20"},
-  {"local MAX_RECOVERY_CHAIN_SECONDS = 5.60","local MAX_RECOVERY_CHAIN_SECONDS = 7.50"},
-  {"local MAX_RETURN_CORRECTIONS = 11","local MAX_RETURN_CORRECTIONS = 24"},
-  {"local MIN_REJECT_INTERVAL = 0.040","local MIN_REJECT_INTERVAL = 0.035"},
-  {"and now - lastRecoveryCorrection >= 0.055 then",
-   "and now - lastRecoveryCorrection >= 0.033 then"},
-  {"{0.016, 0.05, 0.11, 0.23, 0.40, 0.68, 1.10, 1.80, 2.40}",
-   "{0.016,0.033,0.05,0.067,0.083,0.10,0.14,0.20,0.35,0.60,1.0,1.8,2.8,3.8}"}
- })
- if decline then
-  local fn,err=loadstring(decline)
-  if fn then
-   _body=decline
-   print("[VOID HUB V165] 1000-stud protection and 24-Heartbeat recovery active")
-  else warn("[VOID HUB V165] Compile failed: "..tostring(err)) end
- else warn("[VOID HUB V165] Signature changed; V164 retained") end
+ if not ag then
+  warn("[VOID HUB V167] AntiGrab not patched: "..tostring(reason))
+ else
+  local ab,why=update(ag,"-- DEFENSE: AUTO BLOCK V187","\nend\n",{
+   {"    local BLOCK_THREAT_RADIUS = 16","    local BLOCK_THREAT_RADIUS = 28"},
+   {"    local AUTO_LOGIC_CHECK_INTERVAL = 0.08",
+    "    local AUTO_LOGIC_CHECK_INTERVAL = 0"},
+   {"        if now - threatLastScan < 0.15 then",
+    "        if now - threatLastScan < 0.04 then"},
+   {"    local AUTO_F_REARM_SECONDS = 0.10",
+    "    local AUTO_F_REARM_SECONDS = 0.07"},
+   {"Watching for players within 16 studs.",
+    "Watching for players within 28 studs."}
+  })
+  if not ab then
+   warn("[VOID HUB V167] AutoBlock not patched: "..tostring(why))
+  else
+   local fn,err=loadstring(ab)
+   if fn then
+    _body=ab
+    print("[VOID HUB V167] AntiGrab fast rearm and AutoBlock all-styles active")
+   else
+    warn("[VOID HUB V167] Compile failed; V166 kept: "..tostring(err))
+   end
+  end
+ end
 end
 
 ]==========]
