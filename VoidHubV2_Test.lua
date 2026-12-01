@@ -2913,7 +2913,7 @@ do
  else warn("[VOID HUB V162] Counter module unavailable") end
 end
 
--- V163: Heartbeat defense, eight early retries and 500-stud forced-move check.
+-- V165: Anti TP 1000 studs and 24-Heartbeat recovery sequence.
 do
  local function edit(body,first,last,changes)
   local a=string.find(body,first,1,true)
@@ -2935,22 +2935,35 @@ do
    "{0.016,0.033,0.05,0.067,0.083,0.10,0.14,0.20,0.35,0.55,0.85,1.35,2.10,3.20}"},
   {"if delaySeconds == 2.40 and alive and enabled",
    "if delaySeconds == 3.20 and alive and enabled"},
+  {[==[        tryReturn(c, destination, rev)
+        -- Bounded correction]==],
+   [==[        tryReturn(c, destination, rev)
+        -- Twenty-four checks on separate actual Heartbeats, not 24 remote calls.
+        task.spawn(function()
+            for frame=1,24 do
+                RunService.Heartbeat:Wait()
+                if not alive or not enabled or rescueRevision~=rev
+                    or Player.Character~=c then return end
+                tryReturn(c,destination,rev)
+            end
+        end)
+        -- Bounded correction]==]},
   {"if abrupt or nearEvent or forcedClassroom or leftMap then",
    [==[local moved=(pos-savedPivot.Position).Magnitude
-            local frozen500=moved>=12 and moved<=500
+            local frozen1000=moved>=12 and moved<=1000
                 and (r.Anchored or h.PlatformStand
                  or h:GetState()==Enum.HumanoidStateType.Physics
                  or h:GetState()==Enum.HumanoidStateType.Ragdoll)
             if abrupt or nearEvent or forcedClassroom or leftMap
-                or frozen500 then]==]}
+                or frozen1000 then]==]}
  })
  local decline=anti and edit(anti,"local function StartAutoDecline()","local function StopAutoDecline()",{
   {"local RECOVER_WINDOW = 3.20","local RECOVER_WINDOW = 4.20"},
   {"local MAX_RECOVERY_CHAIN_SECONDS = 5.60","local MAX_RECOVERY_CHAIN_SECONDS = 7.50"},
-  {"local MAX_RETURN_CORRECTIONS = 11","local MAX_RETURN_CORRECTIONS = 16"},
+  {"local MAX_RETURN_CORRECTIONS = 11","local MAX_RETURN_CORRECTIONS = 24"},
   {"local MIN_REJECT_INTERVAL = 0.040","local MIN_REJECT_INTERVAL = 0.035"},
   {"and now - lastRecoveryCorrection >= 0.055 then",
-   "and now - lastRecoveryCorrection >= 0.04 then"},
+   "and now - lastRecoveryCorrection >= 0.033 then"},
   {"{0.016, 0.05, 0.11, 0.23, 0.40, 0.68, 1.10, 1.80, 2.40}",
    "{0.016,0.033,0.05,0.067,0.083,0.10,0.14,0.20,0.35,0.60,1.0,1.8,2.8,3.8}"}
  })
@@ -2958,9 +2971,9 @@ do
   local fn,err=loadstring(decline)
   if fn then
    _body=decline
-   print("[VOID HUB V163] Auto Decline / Anti TP Heartbeat defense active")
-  else warn("[VOID HUB V163] Compile failed: "..tostring(err)) end
- else warn("[VOID HUB V163] Signature changed; V162 retained") end
+   print("[VOID HUB V165] 1000-stud protection and 24-Heartbeat recovery active")
+  else warn("[VOID HUB V165] Compile failed: "..tostring(err)) end
+ else warn("[VOID HUB V165] Signature changed; V164 retained") end
 end
 
 ]==========]
