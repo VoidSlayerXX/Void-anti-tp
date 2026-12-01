@@ -2955,7 +2955,7 @@ do
  end
 end
 
--- V169 MONO: black/white GUI, actual docked mini and both access intros.
+-- V169 MONO
 do
 local s=_body
 local function rep(old,new)
@@ -2998,6 +2998,26 @@ local badge=rep([==[dockBadge.BackgroundColor3 = safe
                 and Color3.fromRGB(66,66,69) or Color3.fromRGB(30,30,32)]==])
 local scale=rep("local DOCK_SCALE = 0.74 -- V118: readable ~260x345 px at 100% hub scale",
  "local DOCK_SCALE = 0.80 -- V169: readable black/white mini")
+-- V170 white / black status badges over players
+local tw=rep('updateHeadLabel(plr, "WHITELISTED", Color3.fromRGB(95, 242, 142))',
+'updateHeadLabel(plr, "WHITELISTED", Color3.fromRGB(248, 248, 248))')
+local tb=rep('updateHeadLabel(plr, "BLACKLISTED", Color3.fromRGB(255, 85, 85))',
+'updateHeadLabel(plr, "BLACKLISTED", Color3.fromRGB(9, 9, 10))')
+local ts=rep('bb.Size = UDim2.fromOffset(176, 30)','bb.Size = UDim2.fromOffset(186, 32)')
+local tu=rep('if lbl.TextColor3 ~= color then lbl.TextColor3 = color end',
+[==[lbl.BackgroundColor3=color
+            lbl.TextColor3=color.R>0.5 and Color3.new(0,0,0) or Color3.new(1,1,1)
+            local edge=lbl:FindFirstChildOfClass("UIStroke")
+            if edge then edge.Color=lbl.TextColor3 end]==])
+local tn=rep([==[	lbl.TextColor3 = color
+	lbl.TextStrokeTransparency = 0.4]==],
+[==[	lbl.BackgroundTransparency=0;lbl.BorderSizePixel=0
+	lbl.BackgroundColor3=color
+	lbl.TextColor3=color.R>0.5 and Color3.new(0,0,0) or Color3.new(1,1,1)
+	local rc=Instance.new("UICorner",lbl);rc.CornerRadius=UDim.new(0,9)
+	local edge=Instance.new("UIStroke",lbl);edge.Color=lbl.TextColor3;edge.Thickness=1.4
+	lbl.TextStrokeTransparency=1]==])
+if not (tw and tb and ts and tu and tn) then warn("[VOID HUB V170] Head tag style not patched") end
 ok=ok and rep("finishPersistentRestore(Main)",[==[
 do
  local W=Color3.fromRGB(246,246,246)
@@ -3039,7 +3059,6 @@ do
  bindGlobal(Main.DescendantAdded,function(o)
   if o:IsA("TextButton") then button(o) end
  end)
- -- Style the functional right-hand dock, not the hidden head BillboardGui.
  local dock=Main:FindFirstChild("VoidHubV117_DockedPlayerProfile",true)
  if dock then
   dock.BackgroundColor3=S
@@ -3080,49 +3099,30 @@ do
    if hg then hg.Color=ColorSequence.new(W,W) end
   end
  end
- -- A small help control; no additional SFX button or click audio.
  local help=Instance.new("TextButton",Main)
- help.Name="V2MonoHelp";help.Text="? HELP";help.TextSize=12
- help.TextColor3=W;help.Font=Enum.Font.GothamBold
- help.BackgroundColor3=S;help.BorderSizePixel=0
- help.Position=UDim2.new(1,-92,1,-42)
- help.Size=UDim2.fromOffset(74,27);help.ZIndex=80
- local c=Instance.new("UICorner",help)
- c.CornerRadius=UDim.new(0,8)
+ help.Text="? HELP";help.TextSize=12;help.TextColor3=W
+ help.BackgroundColor3=S;help.Size=UDim2.fromOffset(74,27)
+ help.Position=UDim2.new(1,-92,1,-42);help.ZIndex=80
+ Instance.new("UICorner",help).CornerRadius=UDim.new(0,8)
  button(help)
- local guide=Instance.new("Frame",Main)
- guide.Name="V2MonoGuide";guide.Visible=false;guide.Active=true
- guide.BackgroundColor3=D;guide.BorderSizePixel=0
+ local guide=Instance.new("TextLabel",Main)
+ guide.Visible=false;guide.BackgroundColor3=D;guide.ZIndex=90
  guide.Position=UDim2.new(1,-353,1,-260)
- guide.Size=UDim2.fromOffset(332,209);guide.ZIndex=90
- local cr=Instance.new("UICorner",guide)
- cr.CornerRadius=UDim.new(0,12)
- local gs=Instance.new("UIStroke",guide);gs.Color=G
- local txt=Instance.new("TextLabel",guide)
- txt.BackgroundTransparency=1;txt.ZIndex=91
- txt.Position=UDim2.fromOffset(17,13)
- txt.Size=UDim2.new(1,-34,1,-26)
- txt.Font=Enum.Font.GothamMedium;txt.TextSize=13
- txt.TextColor3=W;txt.TextWrapped=true
- txt.TextXAlignment=Enum.TextXAlignment.Left
- txt.TextYAlignment=Enum.TextYAlignment.Top
- txt.Text="VOIDHUBV2 / QUICK GUIDE\n\nV / LeftCtrl   Open or close the main hub\nAim + E      Open selected-player mini\nTap player   Open mini on mobile\nK  Freeze    B  Gymban    P  Whitelist\nV  Void      M  Close mini\n\nUse main tabs to switch categories."
- help.Activated:Connect(function()
-  guide.Visible=not guide.Visible
-  if guide.Visible then
-   guide.BackgroundTransparency=0.9
-   tw(guide,0.20,{BackgroundTransparency=0})
-  end
- end)
+ guide.Size=UDim2.fromOffset(332,209)
+ guide.TextColor3=W;guide.TextWrapped=true
+ guide.Font=Enum.Font.GothamMedium;guide.TextSize=13
+ guide.Text="VOIDHUBV2 / GUIDE\n\nV / LeftCtrl  Hub\nE / Tap  Player mini\nK  Freeze    B  Gymban\nP  Whitelist   V  Void\nM  Close mini"
+ Instance.new("UICorner",guide).CornerRadius=UDim.new(0,10)
+ help.Activated:Connect(function() guide.Visible=not guide.Visible end)
 end
 finishPersistentRestore(Main)]==])
 if ok then
  local fn,err=loadstring(s)
  if fn then
   _body=s
-  print("[VOID HUB V169] Black/white UI, mini and intros; no Aurora button sounds")
+  print("[VOID HUB V169] Mono UI")
   if not (states and textState and badge and scale) then
-   warn("[VOID HUB V169] Optional mini palette refinement not found")
+   warn("[VOID HUB V169] Mini palette")
   end
  else warn("[VOID HUB V169] Compile failed; V167 retained: "..tostring(err)) end
 else warn("[VOID HUB V169] UI marker mismatch; V167 retained") end
