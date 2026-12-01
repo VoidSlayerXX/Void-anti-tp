@@ -3842,6 +3842,152 @@ do
     end
 end
 
+
+-- V148 SELF-RETURN: Counter sky snaps + Bring/BringAll/JailAll post-action
+-- recovery. Preserve outgoing remote sequences, hit tracker and Freeze.
+do
+    local function changeSection(beginMark,endMark,edits,tag)
+        local a=string.find(_body,beginMark,1,true)
+        local b=a and string.find(_body,endMark,a+#beginMark,true)
+        if not a or not b then
+            warn("[VOID HUB V148] "..tag.." section missing; unchanged")
+            return
+        end
+        local section=string.sub(_body,a,b-1)
+        local function unique(src,old,new)
+            local i,j=string.find(src,old,1,true)
+            if not i or string.find(src,old,j+1,true) then return nil end
+            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+        end
+        for index,pair in ipairs(edits) do
+            local changed=unique(section,pair[1],pair[2])
+            if not changed then
+                warn("[VOID HUB V148] "..tag.." anchor "..index
+                    .." unavailable; old module kept")
+                return
+            end
+            section=changed
+        end
+        local candidate=string.sub(_body,1,a-1)
+            ..section..string.sub(_body,b)
+        local ok,compiled=pcall(loadstring,candidate)
+        if ok and type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V148] "..tag.." self-return updated")
+        else
+            warn("[VOID HUB V148] "..tag.." compile check failed: "
+                ..tostring(compiled))
+        end
+    end
+
+    changeSection(
+        '    local card = makeFeatureCard(page, "Bring / Carry", 0)',
+        '    -- Anti Grab V181:',
+        {
+            {[====[    local BRING_END_RETURN_SECONDS = 1.85]====], [====[    local BRING_END_RETURN_SECONDS = 2.9]====]},
+            {[====[            if now - started >= BRING_END_RETURN_SECONDS
+                or not Gui.Parent or shuttingDown
+                or Player.Character ~= character or DeathTPIsEscaping
+                or isManualGrabWindow()
+                or Gui:GetAttribute("AntiGrabRecovering") == true
+                or SharedTeleportOwner ~= nil or bringBusy
+                or gymbanRunning then
+                stopBringEndReturn()
+                return
+            end]====], [====[            -- V148: Do not permanently cancel delayed self-return merely
+            -- because another remote briefly owns the teleport handoff.
+            if now - started >= BRING_END_RETURN_SECONDS
+                or not Gui.Parent or shuttingDown
+                or Player.Character ~= character or DeathTPIsEscaping
+                or isManualGrabWindow() then
+                stopBringEndReturn()
+                return
+            end
+            if SharedTeleportOwner ~= nil or bringBusy or gymbanRunning then
+                return -- monitor resumes once an outgoing handoff finishes
+            end]====]},
+            {[====[            local initialDrift = now - started < 0.13
+                and h.MoveDirection.Magnitude < 0.05
+                and displacement > 7
+            if safe and bringEndReturnCorrections < BRING_END_RETURN_LIMIT
+                and now - lastCorrection >= 0.14
+                and (nearClassroom or abruptTeleport or initialDrift) then]====], [====[            local initialDrift = now - started < 0.13
+                and h.MoveDirection.Magnitude < 0.05
+                and displacement > 7
+            -- V148: Server may place the caller in sky/void rather than
+            -- classroom. Real jumps and TP Walk are not this high.
+            local wrongAltitude = math.abs(pos.Y - saved.Position.Y) >= 75
+                and displacement >= 95
+            if safe and bringEndReturnCorrections < BRING_END_RETURN_LIMIT
+                and now - lastCorrection >= 0.14
+                and (nearClassroom or abruptTeleport or initialDrift
+                    or wrongAltitude) then]====]},
+            {[====[        local saved = ownRoot.CFrame
+        if not gymbanMode and not sendingAll then]====], [====[        -- V148: One original location across a .jail all/.bring all
+        -- chat command; do not recapture a server-displaced midway position.
+        local chatOrigin = Gui:GetAttribute("V148ChatReturnOrigin")
+        local saved = (Gui:GetAttribute("V128ChatQueueActive") == true
+            and typeof(chatOrigin) == "CFrame" and chatOrigin)
+            or ownRoot.CFrame
+        if not gymbanMode and not sendingAll then]====]},
+            {[====[                chatQueueRunning=true
+                Gui:SetAttribute("V128ChatQueueActive",true)
+                task.spawn(function()]====], [====[                chatQueueRunning=true
+                Gui:SetAttribute("V128ChatQueueActive",true)
+                Gui:SetAttribute("V148ChatReturnOrigin",saved)
+                task.spawn(function()]====]},
+            {[====[                    chatQueueRunning=false
+                    if Gui.Parent then
+                        Gui:SetAttribute("V128ChatQueueActive",false)]====], [====[                    chatQueueRunning=false
+                    Gui:SetAttribute("V148ChatReturnOrigin",nil)
+                    -- V148: .jail all and .bring all also need post-queue
+                    -- self-return; individual Bring's watcher may expire
+                    -- while more players are being processed.
+                    if cmd~="void" and Player.Character==own
+                        and Gui.Parent and not shuttingDown then
+                        startBringEndReturn(saved,own)
+                    end
+                    if Gui.Parent then
+                        Gui:SetAttribute("V128ChatQueueActive",false)]====]}
+        },
+        "Bring/Jail/BringAll"
+    )
+    changeSection(
+        "-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",
+        "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",
+        {
+            {[====[        if not actualClassroomSnap and not verticalFling then
+            recoveryRoomFirstSeen = nil
+            return -- never pin real walking, running or jumping
+        end]====], [====[        -- V148: Counter Insta (1,400,0) may snap the caller high above
+        -- the world rather than into the old classroom. Return self only.
+        local wrongSkySnap = recoveryHome
+            and now - recoveryStartedAt >= 0
+            and now - recoveryStartedAt <= 2.4
+            and math.abs(position.Y - recoveryHome.Position.Y) >= 90
+            and (position - recoveryHome.Position).Magnitude >= 110
+        if not actualClassroomSnap and not verticalFling and not wrongSkySnap then
+            recoveryRoomFirstSeen = nil
+            return -- never pin real walking, running or jumping
+        end]====]},
+            {[====[                or isManualGrabWindow() or now - guardStarted > 1.6 then]====], [====[                or isManualGrabWindow() or now - guardStarted > 2.4 then]====]},
+            {[====[            local forcedToClassroom =
+                (current - CLASSROOM_POSITION).Magnitude < 28
+                and (current - originalCFrame.Position).Magnitude > 35
+            if forcedToClassroom then]====], [====[            -- V148: also recover sky/void snaps caused by Insta's
+            -- outgoing carry. No correction on normal running or jumping.
+            local forcedToClassroom =
+                ((current - CLASSROOM_POSITION).Magnitude < 28
+                    and (current - originalCFrame.Position).Magnitude > 35)
+                or (math.abs(current.Y - originalCFrame.Position.Y) >= 90
+                    and (current - originalCFrame.Position).Magnitude >= 110)
+            if forcedToClassroom then]====]}
+        },
+        "CounterTP"
+    )
+end
+
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
