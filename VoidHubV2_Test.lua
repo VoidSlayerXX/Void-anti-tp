@@ -3689,7 +3689,7 @@ end
 
 
 
--- V144 FREEZE V6 PRIORITY: 100-stud prioritization and faster target refresh.
+-- V147 FREEZE V6 PRIORITY: 500-stud prioritization and requested interval.
 -- Preserve 4 outgoing requests per Heartbeat and continuous Freeze behavior.
 do
     local startMark="local function StartAutoSendAccept()"
@@ -3707,9 +3707,9 @@ do
         end
         local edits={
             {"local FREEZE_BATCH_INTERVAL = 0.0000000001",
-             "local FREEZE_BATCH_INTERVAL = 0.000000000000000000000000000000000000000000000000000000001"},
+             "local FREEZE_BATCH_INTERVAL = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"},
             {"local PROXIMITY_PRIORITY_RADIUS = 24",
-             "local PROXIMITY_PRIORITY_RADIUS = 100"},
+             "local PROXIMITY_PRIORITY_RADIUS = 500"},
             {"local PRIORITY_REQUEUE_GAP = 0.08",
              "local PRIORITY_REQUEUE_GAP = 0.03"},
             {"local PROXIMITY_REQUEUE_GAP = 0.22",
@@ -3732,7 +3732,7 @@ do
             local ok,compiled=pcall(loadstring,newBody)
             if ok and type(compiled)=="function" then
                 _body=newBody
-                print("[VOID HUB V144] Freeze priority 100 studs,"
+                print("[VOID HUB V147] Freeze priority 500 studs,"
                     .." target queue refreshed faster; requests/frame cap stays 4")
             else
                 warn("[VOID HUB V143] Compile preflight failed; V142 Freeze retained: "
@@ -3745,7 +3745,7 @@ end
 
 
 -- V146 FREEZE PRIORITY: prioritize 8 nearby candidates per Heartbeat,
--- retaining the 4 server-request budget, 100-stud radius and current interval.
+-- retaining the 4 server-request budget, 500-stud radius and current interval.
 do
     local markA="local function StartAutoSendAccept()"
     local markB="\nlocal function StopAutoSendAccept()"
