@@ -3271,6 +3271,145 @@ else
  end
 end
 end
+
+-- V173: faster all-style hit tracking, without removing self-TP safety.
+do
+local a=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
+local b=a and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",a+40,true)
+if not a or not b then
+    warn("[VOID HUB V173] Counter section missing; V172 unchanged")
+else
+    local section=string.sub(_body,a,b-1)
+    local applied,missing={},{}
+    local function edit(old,new,label,mandatory)
+        local x,y=string.find(section,old,1,true)
+        if not x or string.find(section,old,y+1,true) then
+            if mandatory then missing[#missing+1]=label end
+            return false
+        end
+        section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+        applied[#applied+1]=label
+        return true
+    end
+    -- One scan per normal rendered heartbeat, with no tight spinning.
+    edit("if elapsed >= 0.020 then elapsed = 0 sample() end",
+         "if elapsed >= 0.010 then elapsed = 0 sample() end","scan",true)
+    -- Do not lose a separate style hit just because a prior reaction echoed.
+    edit("now - lastDamageAt <= 0.18","now - lastDamageAt <= 0.12","damage echo",true)
+    edit("now - lastStateHitAt <= 0.20","now - lastStateHitAt <= 0.13","state echo",true)
+    edit("for _, delaySeconds in ipairs({0.07, 0.19, 0.33}) do",
+         "for _, delaySeconds in ipairs({0.025,0.07,0.13,0.25}) do",
+         "attacker-tag retry",true)
+    -- Previously every overlapping hit restarted the 0.85-second crowd
+    -- pause, potentially preventing Counter TP from ever firing.
+    edit("    local crowdUntil,lastCrowdHit=-math.huge,-math.huge",
+         "    local crowdUntil,lastCrowdHit=-math.huge,-math.huge\n    local crowdBurstStart=-math.huge",
+         "bounded crowd state",false)
+    edit("if now-lastCrowdHit<=0.55 then crowdUntil=now+0.85 end\n            lastCrowdHit=now",
+         [==[if now-lastCrowdHit>0.35 then
+                crowdUntil=-math.huge
+                crowdBurstStart=now
+            elseif crowdUntil==-math.huge then
+                crowdUntil=math.min(now+0.16,crowdBurstStart+0.25)
+            end
+            lastCrowdHit=now]==],"bounded crowd window",false)
+    edit("or os.clock()-item.at<0.55 or os.clock()<crowdUntil",
+         "or os.clock()-item.at<0.075 or os.clock()<crowdUntil",
+         "queue first response",false)
+    edit("local timeoutAt = math.min(item.at + 85,\n                        os.clock() + 4.5)",
+         "local timeoutAt = math.min(item.at + 2.0,\n                        os.clock() + 2.0)",
+         "stale queue expiry",false)
+    edit("if os.clock() >= timeoutAt then break end\n                        task.wait(0.025)",
+         "if os.clock() >= timeoutAt then break end\n                        task.wait(0.010)",
+         "queue poll",true)
+    -- Wider attack-name coverage is still gated by a real hurt, damage or
+    -- knockdown signal; a nearby player merely animating is not enough.
+    edit('or entry.name:find("jab",1,true))))',
+         [==[or entry.name:find("jab",1,true)
+                                          or entry.name:find("elbow",1,true)
+                                          or entry.name:find("knee",1,true)
+                                          or entry.name:find("hook",1,true)
+                                          or entry.name:find("combo",1,true)
+                                          or entry.name:find("fist",1,true)
+                                          or entry.name:find("slam",1,true)
+                                          or entry.name:find("smash",1,true)
+                                          or entry.name:find("roundhouse",1,true))))]==],
+         "style-name matcher",false)
+    edit('or name:find("jab",1,true)\n                        if evidence then',
+         [==[or name:find("jab",1,true)
+                            or name:find("elbow",1,true)
+                            or name:find("knee",1,true)
+                            or name:find("hook",1,true)
+                            or name:find("combo",1,true)
+                            or name:find("fist",1,true)
+                            or name:find("slam",1,true)
+                            or name:find("smash",1,true)
+                            or name:find("roundhouse",1,true)
+                        if evidence then]==],
+         "late style evidence",false)
+    edit("if hit and os.clock()-lastStyleReactionAt <= 0.30 then",
+         "if hit and os.clock()-lastStyleReactionAt <= 0.45 then",
+         "late animation window",false)
+    -- When multiple players are close, identify a unique recent attack
+    -- animation on a genuine damage event instead of guessing at random.
+    edit("            if not target then\n                if not retry then",
+         [==[            if not target and actualDamage then
+                local matched,count=nil,0
+                for _,other in ipairs(Players:GetPlayers()) do
+                    if nearby(other,root) then
+                        local history=recentUnknownAnimations[other]
+                        if history then
+                            for j=#history,1,-1 do
+                                local entry=history[j]
+                                local n=entry.name or ""
+                                if entry.character==other.Character
+                                    and entry.at>=now-0.45
+                                    and entry.at<=now+0.05
+                                    and (entry.id==V5_FIST_ID
+                                        or V7_STYLE_CANDIDATES[entry.id]
+                                        or n:find("punch",1,true)
+                                        or n:find("kick",1,true)
+                                        or n:find("attack",1,true)
+                                        or n:find("strike",1,true)
+                                        or n:find("swing",1,true)
+                                        or n:find("jab",1,true)
+                                        or n:find("elbow",1,true)
+                                        or n:find("knee",1,true)
+                                        or n:find("hook",1,true)
+                                        or n:find("combo",1,true)
+                                        or n:find("fist",1,true)
+                                        or n:find("slam",1,true)
+                                        or n:find("smash",1,true)) then
+                                    matched,count=other,count+1
+                                    break
+                                end
+                            end
+                        end
+                    end
+                end
+                if count==1 then
+                    target,reason=matched,"recent confirmed combat animation"
+                end
+            end
+            if not target then
+                if not retry then]==],
+         "multi-player attribution",true)
+    if #missing>0 then
+        warn("[VOID HUB V173] Missing required signatures: "..table.concat(missing,", ")
+            .."; V172 retained")
+    else
+        local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+        local fn,reason=loadstring(candidate)
+        if fn then
+            _body=candidate
+            print("[VOID HUB V173] Fast hit tracker / all-style recognition; "
+                ..table.concat(applied,", "))
+        else
+            warn("[VOID HUB V173] Compile failed; V172 retained: "..tostring(reason))
+        end
+    end
+end
+end
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
