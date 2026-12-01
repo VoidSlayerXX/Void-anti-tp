@@ -4415,7 +4415,7 @@ do
 end
 
 
--- V157 COUNTER TP RANGE AND HIT TRACKER (includes V156 register fix)
+-- V158 TRACKER
 do
  local old="    local savedAntiGrab = savedToggles[#savedToggles]"
  local last="    setAntiGrabEnabled(restoreAntiGrab == true)"
@@ -4440,11 +4440,8 @@ do
     {"    local radius, attempts = 9, 0","    local radius, attempts = 20, 0"},
     {"render(\"Please enter 1-9 studs.\")","render(\"Please enter 1-26 studs.\")"},
     {"math.clamp(math.floor(n + 0.5), 1, 9)","math.clamp(math.floor(n + 0.5), 1, 26)"},
-    {"flat <= radius + 1.25 and math.abs(delta.Y) <= 8","flat <= radius + 1.25 and math.abs(delta.Y) <= 72 and delta.Magnitude <= 96"},
     {"now - nearTimes[other.UserId] <= 1.25","now - nearTimes[other.UserId] <= 1.60"},
     {"now - at > 1.25 then nearTimes[uid] = nil","now - at > 1.60 then nearTimes[uid] = nil"},
-    {"now - strikeAt <= 0.45","now - strikeAt <= 0.58"},
-    {"{0.025, 0.085, 0.17, 0.31, 0.45}) do","{0.012, 0.04, 0.085, 0.16, 0.29, 0.45, 0.62}) do"},
     {"item.at + 1.4,\n                        os.clock() + 1.4","item.at + 2.4,\n                        os.clock() + 2.4"}
    }
    local ok=true
@@ -4456,6 +4453,21 @@ do
      break
     end
     q=string.sub(q,1,a-1)..e[2]..string.sub(q,b+1)
+   end
+   if ok then
+    local function opt(old,new)
+     local a,b=q:find(old,1,true)
+     if not a then return false end
+     q=q:sub(1,a-1)..new..q:sub(b+1)
+     return true
+    end
+    ok=opt("flat <= radius + 1.25 and math.abs(delta.Y) <= 8",
+     "flat <= radius + 1.25 and math.abs(delta.Y) <= 72 and delta.Magnitude <= 96")
+     or opt("and (r.Position - root.Position).Magnitude <= radius",
+     "and ((r.Position-root.Position).Magnitude<=radius or (math.abs(r.Position.Y-root.Position.Y)<=72 and Vector3.new(r.Position.X-root.Position.X,0,r.Position.Z-root.Position.Z).Magnitude<=radius+1.25))")
+    local fast="{0.012, 0.04, 0.085, 0.16, 0.29, 0.45, 0.62}) do"
+    opt("{0.025, 0.085, 0.17, 0.31, 0.45}) do",fast)
+    opt("{0.07, 0.19, 0.33}) do",fast)
    end
    if ok then
     _body=string.sub(_body,1,x-1)..q..string.sub(_body,y)
