@@ -2955,260 +2955,177 @@ do
  end
 end
 
--- V169: Obsidian monochrome UI restoration and reorganization.
--- Presentation only. No defense/attack module, event or worker is replaced.
+-- V169 MONO: black/white GUI, actual docked mini and both access intros.
 do
-local src=_body
-local function edit(old,new)
-    local a,b=string.find(src,old,1,true)
-    if not a or string.find(src,old,b+1,true) then return false end
-    src=string.sub(src,1,a-1)..new..string.sub(src,b+1)
-    return true
+local s=_body
+local function rep(old,new)
+ local a,b=string.find(s,old,1,true)
+ if not a or string.find(s,old,b+1,true) then return false end
+ s=string.sub(s,1,a-1)..new..string.sub(s,b+1)
+ return true
 end
-
--- The shared opening/normal access animation: matte black, white only, no chime.
-local ok=edit("    Tween:Create(background, TweenInfo.new(0.28), {",[==[
-    local black=Color3.fromRGB(9,9,10)
-    local white=Color3.fromRGB(247,247,247)
-    panel.BackgroundColor3=black
-    local grad=panel:FindFirstChildOfClass("UIGradient")
-    if not grad then grad=Instance.new("UIGradient",panel) end
-    grad.Rotation=105
-    grad.Color=ColorSequence.new(
-        Color3.fromRGB(31,31,33),Color3.fromRGB(7,7,8))
-    local edge=panel:FindFirstChildOfClass("UIStroke")
-    if edge then edge.Color=white;edge.Thickness=1 end
-    statusDot.BackgroundColor3=white
-    local brand=panel:FindFirstChild("Brand")
-    if brand and brand:IsA("TextLabel") then
-        brand.TextColor3=white
-        brand.Font=Enum.Font.GothamBold
-    end
-    Tween:Create(background, TweenInfo.new(0.28), {]==])
-
--- The whitelist introduction inherits the same restrained monochrome styling.
-ok=ok and edit("    innerGradient.Rotation = 100",[==[
-    innerGradient.Rotation = 100
-    innerGradient.Color=ColorSequence.new(
-        Color3.fromRGB(38,38,39),Color3.fromRGB(11,11,12))
-    nightGradient.Color=ColorSequence.new(
-        Color3.fromRGB(5,5,6),Color3.fromRGB(22,22,24))
-    border.Color=Color3.fromRGB(245,245,245)
-    border.Thickness=1.1
-    TweenService:Create(border,TweenInfo.new(0.72,Enum.EasingStyle.Sine,
-        Enum.EasingDirection.InOut,-1,true),{Transparency=0.62}):Play()]==])
-ok=ok and edit("PRIVATE SYSTEM   /   MONOCHROME EDITION",
-    "VOIDHUBV2   /   PRIVATE ACCESS")
-
--- Docked mini uses existing player actions and all current hotkeys.
--- Change only recurring ON/OFF indicator colors, not how values are computed.
-local stateA=edit([==[state.BackgroundColor3 = isOn and accent
+local ok=rep("    Tween:Create(background, TweenInfo.new(0.28), {",[==[
+ panel.BackgroundColor3=Color3.fromRGB(10,10,11)
+ local gr=panel:FindFirstChildOfClass("UIGradient")
+ if not gr then gr=Instance.new("UIGradient",panel) end
+ gr.Rotation=100
+ gr.Color=ColorSequence.new(Color3.fromRGB(33,33,35),Color3.fromRGB(7,7,8))
+ local st=panel:FindFirstChildOfClass("UIStroke")
+ if st then st.Color=Color3.fromRGB(240,240,240);st.Thickness=1 end
+ statusDot.BackgroundColor3=Color3.fromRGB(240,240,240)
+ local brand=panel:FindFirstChild("Brand")
+ if brand then brand.TextColor3=Color3.fromRGB(245,245,245) end
+ Tween:Create(background, TweenInfo.new(0.28), {]==])
+ok=ok and rep("    innerGradient.Rotation = 100",[==[
+ innerGradient.Rotation=100
+ innerGradient.Color=ColorSequence.new(Color3.fromRGB(40,40,42),Color3.fromRGB(10,10,11))
+ nightGradient.Color=ColorSequence.new(Color3.fromRGB(5,5,6),Color3.fromRGB(24,24,25))
+ border.Color=Color3.fromRGB(246,246,246)
+ border.Thickness=1
+ TweenService:Create(border,TweenInfo.new(0.8,Enum.EasingStyle.Sine,
+ Enum.EasingDirection.InOut,-1,true),{Transparency=0.65}):Play()]==])
+ok=ok and rep("PRIVATE SYSTEM   /   MONOCHROME EDITION",
+ "VOIDHUBV2   /   PRIVATE ACCESS")
+local states=rep([==[state.BackgroundColor3 = isOn and accent
                 or Color3.fromRGB(224, 227, 233)]==],
-    [==[state.BackgroundColor3 = isOn and Color3.fromRGB(245,245,245)
-                or Color3.fromRGB(46,46,48)]==])
-local stateB=edit("state.TextColor3 = isOn and white or ink",
-    "state.TextColor3 = isOn and Color3.fromRGB(12,12,13) or Color3.fromRGB(236,236,236)")
-local badge=edit([==[dockBadge.BackgroundColor3 = safe
+ [==[state.BackgroundColor3 = isOn and Color3.fromRGB(245,245,245)
+                or Color3.fromRGB(45,45,47)]==])
+local textState=rep("state.TextColor3 = isOn and white or ink",
+ "state.TextColor3 = isOn and Color3.fromRGB(12,12,12) or Color3.fromRGB(245,245,245)")
+local badge=rep([==[dockBadge.BackgroundColor3 = safe
                 and Color3.fromRGB(36,95,82) or Color3.fromRGB(96,54,74)]==],
-    [==[dockBadge.BackgroundColor3 = safe
-                and Color3.fromRGB(66,66,68) or Color3.fromRGB(32,32,34)]==])
-local miniScale=edit("local DOCK_SCALE = 0.74 -- V118: readable ~260x345 px at 100% hub scale",
-    "local DOCK_SCALE = 0.80 -- V169: readable compact monochrome player panel")
-
--- Re-theme the main interface and its ACTUAL docked mini (not the hidden BillboardGui).
-ok=ok and edit("finishPersistentRestore(Main)",[==[
+ [==[dockBadge.BackgroundColor3 = safe
+                and Color3.fromRGB(66,66,69) or Color3.fromRGB(30,30,32)]==])
+local scale=rep("local DOCK_SCALE = 0.74 -- V118: readable ~260x345 px at 100% hub scale",
+ "local DOCK_SCALE = 0.80 -- V169: readable black/white mini")
+ok=ok and rep("finishPersistentRestore(Main)",[==[
 do
-    local W=Color3.fromRGB(246,246,246)
-    local DIM=Color3.fromRGB(176,176,179)
-    local DARK=Color3.fromRGB(11,11,12)
-    local SURFACE=Color3.fromRGB(22,22,24)
-    local HOVER=Color3.fromRGB(36,36,39)
-    local LINE=Color3.fromRGB(79,79,82)
-    local function animate(o,t,props)
-        if not o or not o.Parent then return end
-        TweenService:Create(o,TweenInfo.new(t,Enum.EasingStyle.Quad,
-            Enum.EasingDirection.Out),props):Play()
+ local W=Color3.fromRGB(246,246,246)
+ local D=Color3.fromRGB(11,11,12)
+ local S=Color3.fromRGB(26,26,28)
+ local G=Color3.fromRGB(85,85,88)
+ local function tw(o,t,p)
+  if o and o.Parent then TweenService:Create(o,
+  TweenInfo.new(t,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),p):Play() end
+ end
+ local function button(b)
+  if not b:IsA("TextButton") or b:GetAttribute("V2Mono") then return end
+  b:SetAttribute("V2Mono",true)
+  b.Font=Enum.Font.GothamSemibold
+  b.AutoButtonColor=false
+  local u=b:FindFirstChildOfClass("UIScale")
+  if not u then
+   u=Instance.new("UIScale",b);u.Scale=1
+   b.MouseEnter:Connect(function() tw(u,0.14,{Scale=1.025}) end)
+   b.MouseLeave:Connect(function() tw(u,0.14,{Scale=1}) end)
+   b.Activated:Connect(function()
+    tw(u,0.07,{Scale=0.97})
+    task.delay(0.08,function() tw(u,0.14,{Scale=1}) end)
+   end)
+  end
+ end
+ Main.BackgroundColor3=D
+ local gr=Main:FindFirstChild("MonochromeBackground")
+ if gr then gr.Color=ColorSequence.new({
+  ColorSequenceKeypoint.new(0,Color3.fromRGB(29,29,31)),
+  ColorSequenceKeypoint.new(0.5,Color3.fromRGB(15,15,16)),
+  ColorSequenceKeypoint.new(1,Color3.fromRGB(8,8,9))}) end
+ local st=Main:FindFirstChildOfClass("UIStroke")
+ if st then st.Color=G;st.Thickness=1 end
+ if Title then Title.TextColor3=W;Title.Font=Enum.Font.GothamBold end
+ for _,o in ipairs(Main:GetDescendants()) do
+  if o:IsA("TextButton") then button(o) end
+ end
+ bindGlobal(Main.DescendantAdded,function(o)
+  if o:IsA("TextButton") then button(o) end
+ end)
+ -- Style the functional right-hand dock, not the hidden head BillboardGui.
+ local dock=Main:FindFirstChild("VoidHubV117_DockedPlayerProfile",true)
+ if dock then
+  dock.BackgroundColor3=S
+  local stroke=dock:FindFirstChildOfClass("UIStroke")
+  if not stroke then stroke=Instance.new("UIStroke",dock) end
+  stroke.Color=G;stroke.Thickness=1
+  for _,o in ipairs(dock:GetDescendants()) do
+   if o:IsA("UIGradient") then
+    o.Color=ColorSequence.new(Color3.fromRGB(37,37,39),
+     Color3.fromRGB(16,16,18))
+   elseif o:IsA("UIStroke") then
+    o.Color=G;o.Thickness=1
+   elseif o:IsA("TextButton") then
+    o.BackgroundColor3=Color3.fromRGB(37,37,39)
+    o.TextColor3=W;button(o)
+   elseif o:IsA("ImageButton") then
+    o.ImageColor3=W
+   elseif o:IsA("TextLabel") and o.Name~="State" then
+    o.TextColor3=W
+    if o.Name=="Username" or o.Name=="DistanceText" or
+       o.Name=="Feedback" then
+     o.TextColor3=Color3.fromRGB(185,185,185)
     end
-    -- Keep one understated press/hover animation; deliberately NO sounds.
-    local function buttonStyle(b)
-        if not b or not b:IsA("TextButton")
-            or b:GetAttribute("V2MonoButton") then return end
-        b:SetAttribute("V2MonoButton",true)
-        b.AutoButtonColor=false
-        b.Font=Enum.Font.GothamSemibold
-        local sc=b:FindFirstChildOfClass("UIScale")
-        if not sc then
-            sc=Instance.new("UIScale")
-            sc.Scale=1
-            sc.Parent=b
-            b.MouseEnter:Connect(function() animate(sc,0.14,{Scale=1.025}) end)
-            b.MouseLeave:Connect(function() animate(sc,0.14,{Scale=1}) end)
-            b.Activated:Connect(function()
-                animate(sc,0.075,{Scale=0.97})
-                task.delay(0.075,function() animate(sc,0.15,{Scale=1}) end)
-            end)
-        end
+   elseif o:IsA("Frame") then
+    if o.Name=="HealthFill" then
+     o.BackgroundColor3=W
+    elseif o.Name=="ObsidianHeader" then
+     o.BackgroundColor3=D
+    elseif o.BackgroundTransparency<0.9 then
+     o.BackgroundColor3=S
     end
-    Main.BackgroundColor3=DARK
-    local mainGrad=Main:FindFirstChild("MonochromeBackground")
-    if mainGrad and mainGrad:IsA("UIGradient") then
-        mainGrad.Color=ColorSequence.new({
-            ColorSequenceKeypoint.new(0,Color3.fromRGB(25,25,27)),
-            ColorSequenceKeypoint.new(0.48,Color3.fromRGB(14,14,16)),
-            ColorSequenceKeypoint.new(1,Color3.fromRGB(8,8,9))
-        })
-    end
-    local mainStroke=Main:FindFirstChildOfClass("UIStroke")
-    if mainStroke then mainStroke.Color=LINE;mainStroke.Thickness=1 end
-    if Title and Title:IsA("TextLabel") then
-        Title.TextColor3=W
-        Title.Font=Enum.Font.GothamBold
-    end
-    for _,o in ipairs(Main:GetDescendants()) do
-        if o:IsA("TextButton") then buttonStyle(o) end
-    end
-    bindGlobal(Main.DescendantAdded,function(o)
-        if o:IsA("TextButton") then buttonStyle(o) end
-    end)
-
-    -- Recolor the working, clickable V117/V118 docked mini, not its invisible head copy.
-    local dock=Main:FindFirstChild("VoidHubV117_DockedPlayerProfile",true)
-    if dock and dock:IsA("Frame") then
-        dock.BackgroundColor3=SURFACE
-        local edge=dock:FindFirstChildOfClass("UIStroke")
-        if not edge then edge=Instance.new("UIStroke",dock) end
-        edge.Color=LINE;edge.Thickness=1;edge.Transparency=0.05
-        local round=dock:FindFirstChildOfClass("UICorner")
-        if round then round.CornerRadius=UDim.new(0,14) end
-        local hdr=dock:FindFirstChild("ObsidianHeader",true)
-        if hdr and hdr:IsA("Frame") then hdr.BackgroundColor3=DARK end
-        for _,o in ipairs(dock:GetDescendants()) do
-            if o:IsA("UIGradient") then
-                o.Color=ColorSequence.new(
-                    Color3.fromRGB(36,36,39),Color3.fromRGB(17,17,19))
-            elseif o:IsA("UIStroke") then
-                o.Color=LINE;o.Thickness=1
-            elseif o:IsA("TextButton") then
-                o.BackgroundColor3=HOVER
-                o.TextColor3=W
-                o.Font=Enum.Font.GothamSemibold
-                o.AutoButtonColor=false
-                buttonStyle(o)
-            elseif o:IsA("ImageButton") then
-                o.ImageColor3=W
-            elseif o:IsA("TextLabel") then
-                if o.Name~="State" then
-                    o.TextColor3=W
-                end
-                if o.Name=="Username" or o.Name=="DistanceText" then
-                    o.TextColor3=DIM
-                end
-                if o.Name=="Feedback" then
-                    o.TextColor3=DIM
-                end
-            elseif o:IsA("Frame") then
-                if o.Name=="HealthFill" then
-                    o.BackgroundColor3=W
-                elseif o.Name=="ObsidianHeader" then
-                    o.BackgroundColor3=DARK
-                elseif o.BackgroundTransparency<0.90 then
-                    o.BackgroundColor3=HOVER
-                end
-            end
-        end
-        -- Restore crisp white health progress even if a gradient was attached to it.
-        local health=dock:FindFirstChild("HealthFill",true)
-        if health and health:IsA("Frame") then
-            health.BackgroundColor3=W
-            for _,g in ipairs(health:GetChildren()) do
-                if g:IsA("UIGradient") then
-                    g.Color=ColorSequence.new(W,W)
-                end
-            end
-        end
-        local head=dock:FindFirstChild("ObsidianHeader",true)
-        if head then
-            local hg=head:FindFirstChildOfClass("UIGradient")
-            if hg then hg.Color=ColorSequence.new(
-                Color3.fromRGB(35,35,38),Color3.fromRGB(8,8,9)) end
-        end
-    end
-
-    -- Compact instructions, intentionally placed over the GUI ONLY when requested.
-    -- Unlike V168 there are no extra help / SFX buttons crossing the top tab row.
-    local help=Instance.new("TextButton")
-    help.Name="V2MonoHelp"
-    help.Text="?  HELP"
-    help.TextSize=12
-    help.Font=Enum.Font.GothamBold
-    help.TextColor3=W
-    help.BackgroundColor3=HOVER
-    help.BorderSizePixel=0
-    help.AutoButtonColor=false
-    help.Position=UDim2.new(1,-93,1,-43)
-    help.Size=UDim2.fromOffset(76,27)
-    help.ZIndex=85
-    help.Parent=Main
-    local hc=Instance.new("UICorner",help)
-    hc.CornerRadius=UDim.new(0,8)
-    local hs=Instance.new("UIStroke",help)
-    hs.Color=LINE;hs.Thickness=1
-    buttonStyle(help)
-
-    local guide=Instance.new("Frame")
-    guide.Name="V2MonoQuickGuide"
-    guide.Visible=false
-    guide.Active=true
-    guide.BackgroundColor3=DARK
-    guide.BorderSizePixel=0
-    guide.Position=UDim2.new(1,-356,1,-263)
-    guide.Size=UDim2.fromOffset(337,210)
-    guide.ZIndex=100
-    guide.Parent=Main
-    local gc=Instance.new("UICorner",guide)
-    gc.CornerRadius=UDim.new(0,12)
-    local gs=Instance.new("UIStroke",guide)
-    gs.Color=Color3.fromRGB(150,150,153)
-    gs.Thickness=1
-    local label=Instance.new("TextLabel",guide)
-    label.Name="Shortcuts"
-    label.BackgroundTransparency=1
-    label.Position=UDim2.fromOffset(17,14)
-    label.Size=UDim2.new(1,-34,1,-28)
-    label.ZIndex=101
-    label.Font=Enum.Font.GothamMedium
-    label.TextSize=13
-    label.TextColor3=W
-    label.TextXAlignment=Enum.TextXAlignment.Left
-    label.TextYAlignment=Enum.TextYAlignment.Top
-    label.TextWrapped=true
-    label.Text="VOIDHUBV2  /  CONTROLS\n\nHUB       V or LeftCtrl  :  Show / Hide\nPLAYER   Aim + E or tap :  Open mini\nMINI       K  Freeze    |    B  Gymban\nMINI       P  Whitelist |    V  Void\nMINI       M  Close\n\nSwitch categories with the main tabs."
-    help.Activated:Connect(function()
-        guide.Visible=not guide.Visible
-        if guide.Visible then
-            guide.BackgroundTransparency=0.92
-            guide.Position=UDim2.new(1,-356,1,-248)
-            animate(guide,0.20,{
-                BackgroundTransparency=0,
-                Position=UDim2.new(1,-356,1,-263)})
-        end
-    end)
+   end
+  end
+  local health=dock:FindFirstChild("HealthFill",true)
+  if health then
+   health.BackgroundColor3=W
+   local hg=health:FindFirstChildOfClass("UIGradient")
+   if hg then hg.Color=ColorSequence.new(W,W) end
+  end
+ end
+ -- A small help control; no additional SFX button or click audio.
+ local help=Instance.new("TextButton",Main)
+ help.Name="V2MonoHelp";help.Text="? HELP";help.TextSize=12
+ help.TextColor3=W;help.Font=Enum.Font.GothamBold
+ help.BackgroundColor3=S;help.BorderSizePixel=0
+ help.Position=UDim2.new(1,-92,1,-42)
+ help.Size=UDim2.fromOffset(74,27);help.ZIndex=80
+ local c=Instance.new("UICorner",help)
+ c.CornerRadius=UDim.new(0,8)
+ button(help)
+ local guide=Instance.new("Frame",Main)
+ guide.Name="V2MonoGuide";guide.Visible=false;guide.Active=true
+ guide.BackgroundColor3=D;guide.BorderSizePixel=0
+ guide.Position=UDim2.new(1,-353,1,-260)
+ guide.Size=UDim2.fromOffset(332,209);guide.ZIndex=90
+ local cr=Instance.new("UICorner",guide)
+ cr.CornerRadius=UDim.new(0,12)
+ local gs=Instance.new("UIStroke",guide);gs.Color=G
+ local txt=Instance.new("TextLabel",guide)
+ txt.BackgroundTransparency=1;txt.ZIndex=91
+ txt.Position=UDim2.fromOffset(17,13)
+ txt.Size=UDim2.new(1,-34,1,-26)
+ txt.Font=Enum.Font.GothamMedium;txt.TextSize=13
+ txt.TextColor3=W;txt.TextWrapped=true
+ txt.TextXAlignment=Enum.TextXAlignment.Left
+ txt.TextYAlignment=Enum.TextYAlignment.Top
+ txt.Text="VOIDHUBV2 / QUICK GUIDE\n\nV / LeftCtrl   Open or close the main hub\nAim + E      Open selected-player mini\nTap player   Open mini on mobile\nK  Freeze    B  Gymban    P  Whitelist\nV  Void      M  Close mini\n\nUse main tabs to switch categories."
+ help.Activated:Connect(function()
+  guide.Visible=not guide.Visible
+  if guide.Visible then
+   guide.BackgroundTransparency=0.9
+   tw(guide,0.20,{BackgroundTransparency=0})
+  end
+ end)
 end
 finishPersistentRestore(Main)]==])
 if ok then
-    local fn,err=loadstring(src)
-    if fn then
-        _body=src
-        print("[VOID HUB V169] Monochrome main, docked mini, access and whitelist intros ready; button SFX removed")
-        if not (stateA and stateB and badge and miniScale) then
-            warn("[VOID HUB V169] One optional mini refinement signature was unavailable; core style preserved")
-        end
-    else
-        warn("[VOID HUB V169] Compile failed; V167 kept: "..tostring(err))
-    end
-else
-    warn("[VOID HUB V169] Intro/UI signature mismatch; V167 kept")
-end
+ local fn,err=loadstring(s)
+ if fn then
+  _body=s
+  print("[VOID HUB V169] Black/white UI, mini and intros; no Aurora button sounds")
+  if not (states and textState and badge and scale) then
+   warn("[VOID HUB V169] Optional mini palette refinement not found")
+  end
+ else warn("[VOID HUB V169] Compile failed; V167 retained: "..tostring(err)) end
+else warn("[VOID HUB V169] UI marker mismatch; V167 retained") end
 end
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
