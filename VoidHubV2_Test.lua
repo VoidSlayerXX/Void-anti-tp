@@ -483,7 +483,7 @@ local add=[========[
                         and not isBringProtected(other) then
                         local user = string.lower(other.Name)
                         local display = string.lower(other.DisplayName)
-                        if string.find(user, name, 1, true)
+                        if name=="all" or string.find(user, name, 1, true)
                             or string.find(display, name, 1, true) then
                             targets[#targets+1] = other
                         end
@@ -588,7 +588,7 @@ local add=[========[
                 end
                 local cleaned=string.lower(message:match("^%s*(.-)%s*$"))
                 local cmd,raw=cleaned:match("^%.([%a]+)%s+(.+)$")
-                if cmd~="bring" and cmd~="jail" and cmd~="void" then
+                if cmd~="jail" then
                     return
                 end
                 local name=raw:match("^%s*(.-)%s*$"):gsub("^@","")
@@ -624,9 +624,8 @@ local add=[========[
                 task.spawn(function()
                     local worked,err=pcall(function()
                         local sent,failed=0,0
-                        local tries=(all and cmd~="void") and 2 or 1
-                        local location=(cmd=="jail" and jailPoint)
-                            or (cmd=="bring" and saved.Position) or nil
+                        local tries=all and 2 or 1
+                        local location=jailPoint
                         status.Text=string.upper(cmd)..": Processing "..#targets
                             .." player(s)..."
                         for pass=1,tries do
@@ -661,14 +660,8 @@ local add=[========[
                                         and not DeathTPIsEscaping
                                         and not sendingAll and not gymbanRunning then
                                         local ok,detail
-                                        if cmd=="void" then
-                                            ok,detail=tryBringSequence(
-                                                other,true,INSTA_BUTTON_CARRY_ARG3)
-                                            restoreAfterVoid(saved,own)
-                                        else
-                                            ok,detail=tryBringSequence(
-                                                other,false,nil,location)
-                                        end
+                                        ok,detail=tryBringSequence(
+                                            other,false,nil,location)
                                         if ok then sent+=1 else failed+=1 end
                                     else
                                         failed+=1
@@ -676,9 +669,6 @@ local add=[========[
                                 end
                             end
                             if pass<tries then task.wait(0.30) end
-                        end
-                        if cmd=="void" then
-                            restoreAfterVoid(saved,own)
                         end
                         if Gui.Parent and not shuttingDown then
                             status.Text=string.upper(cmd)..": "..sent
@@ -697,6 +687,37 @@ local add=[========[
                 end)
             end
 
+            -- V176: two command buttons reuse the original target input.
+            -- Existing BRING / INSTA buttons keep their own behavior.
+            card.Size=UDim2.fromOffset(880,280)
+            rules.Position=UDim2.fromOffset(16,218)
+            local lockerButton=makeButton("LockerAction","LOCKER",16,161,178,39)
+            local jailButton=makeButton("JailAction","JAIL",207,161,178,39)
+            makeLabel("CommandTargetHint",
+                "Use the name / ALL box above, then choose LOCKER or JAIL.",
+                409,169,455,26,12)
+            local function buttonTarget()
+                local value=type(input.Text)=="string"
+                    and input.Text:match("^%s*(.-)%s*$") or ""
+                if value=="" then
+                    status.Text="LOCKER / JAIL: Enter a player name or ALL first."
+                    return nil
+                end
+                if #value>64 then
+                    status.Text="LOCKER / JAIL: Player name too long."
+                    return nil
+                end
+                return value
+            end
+            lockerButton.Activated:Connect(function()
+                local who=buttonTarget()
+                if who then onLockerMessage(".locker "..who) end
+            end)
+            jailButton.Activated:Connect(function()
+                local who=buttonTarget()
+                if who then onOtherChatCommand(".jail "..who) end
+            end)
+
             -- Both chat APIs are supported; duplicate echoes are filtered.
             bindGlobal(Player.Chatted,function(message)
                 onLockerMessage(message)
@@ -711,7 +732,7 @@ local add=[========[
                     end
                 end)
             end)
-            print("[VOID HUB V128] Chat commands: Locker / Bring / Jail / Void ready")
+            print("[VOID HUB V176] LOCKER / JAIL GUI and chat active; .bring/.void disabled")
         end)()
     end
 
