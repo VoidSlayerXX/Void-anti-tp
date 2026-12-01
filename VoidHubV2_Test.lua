@@ -4128,6 +4128,107 @@ do
     end
 end
 
+
+-- V150 COUNTER TP ONE-HANDOFF SETTLING.
+-- Prevent another outgoing Class/INSTA request while the previous one is
+-- resolving on the server. Keep the V149 single saved origin and avoid
+-- a second outgoing teleport caused by rapid hit echoes. No new remotes.
+do
+    local markA="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local markB="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,markA,1,true)
+    local b=a and string.find(_body,markB,a+#markA,true)
+    if not a or not b then
+        warn("[VOID HUB V150] Counter section missing; V149 retained")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function once(source,old,new)
+            local i,j=string.find(source,old,1,true)
+            if not i or string.find(source,old,j+1,true) then
+                return nil
+            end
+            return string.sub(source,1,i-1)..new..string.sub(source,j+1)
+        end
+        local edits={
+            {[====[    local counterSafetyUntil = -math.huge]====], [====[    local counterSafetyUntil = -math.huge
+    -- V150: do not launch a second remote while the server processes
+    -- the previous hit. Detect hits normally, but expire busy echoes.
+    local burstNextRemoteAt = -math.huge]====]},
+            {[====[        return os.clock() < counterSafetyUntil
+            or os.clock() < (tonumber(Gui:GetAttribute(
+                "ClassroomLoopSafetyUntil")) or 0)]====], [====[        return os.clock() < counterSafetyUntil
+            or os.clock() < burstNextRemoteAt
+            or os.clock() < (tonumber(Gui:GetAttribute(
+                "ClassroomLoopSafetyUntil")) or 0)]====]},
+            {[====[        burstReturnUntil = nowForOrigin + 3.2]====], [====[        -- Server responses may arrive after a short hit burst.
+        burstReturnUntil = nowForOrigin + 4.2]====]},
+            {[====[            if not root or not hum or hum.Health <= 0
+                or root.Anchored or hum.Sit or hum.PlatformStand then]====], [====[            -- PlatformStand may be applied by the game's teleport. A
+            -- valid caller should still be returned, unless actually
+            -- carrying/grabbed (those states are checked above).
+            if not root or not hum or hum.Health <= 0
+                or root.Anchored or hum.Sit then]====]},
+            {[====[            if (wrongClassroom or wrongSky)
+                and now - burstReturnLastCorrection >= 0.065
+                and burstReturnCorrections < 20 then
+                burstReturnLastCorrection = now
+                burstReturnCorrections += 1
+                pcall(function()
+                    char:PivotTo(home)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                end)
+            end]====], [====[            if wrongClassroom or wrongSky then
+                -- Server displaced the caller. Pause new hit teleports
+                -- instead of repeatedly fighting more pending server TPs.
+                counterSafetyUntil = math.max(counterSafetyUntil, now + 2.2)
+                burstNextRemoteAt = math.max(burstNextRemoteAt, now + 2.2)
+                if now - burstReturnLastCorrection >= 0.14
+                    and burstReturnCorrections < 10 then
+                    burstReturnLastCorrection = now
+                    burstReturnCorrections += 1
+                    pcall(function()
+                        char:PivotTo(home)
+                        root.AssemblyLinearVelocity = Vector3.zero
+                        root.AssemblyAngularVelocity = Vector3.zero
+                    end)
+                end
+            end]====]},
+            {[====[                ev:FireServer()
+                didEvent = true]====], [====[                ev:FireServer()
+                didEvent = true
+                -- One handoff at a time: let Roblox finish this teleport
+                -- before sending another hit's teleport request.
+                burstNextRemoteAt = math.max(
+                    burstNextRemoteAt, os.clock() + 1.25)]====]}
+        }
+        local valid=true
+        for i,pair in ipairs(edits) do
+            local revised=once(section,pair[1],pair[2])
+            if not revised then
+                warn("[VOID HUB V150] Counter source marker "..i
+                    .." missing/ambiguous; keeping V149 intact")
+                valid=false
+                break
+            end
+            section=revised
+        end
+        if valid then
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,b)
+            local ok,compiled=pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V150] Counter TP requests serialized"
+                    .." across server settle; V149 return preserved")
+            else
+                warn("[VOID HUB V150] Compilation failed, V149 retained: "
+                    ..tostring(compiled))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
