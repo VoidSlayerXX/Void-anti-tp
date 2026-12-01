@@ -3584,6 +3584,350 @@ end
   end
  end
 end
+
+-- V175: replace passive alert watcher with a clean selectable player monitor.
+do
+ local first="-- VOID HUB V83 | ABUSE: PLAYER ACTIVITY WATCH"
+ local last="-- END VOID HUB V83 PLAYER ACTIVITY WATCH"
+ local a=string.find(_body,first,1,true)
+ local b=a and string.find(_body,last,a+#first,true)
+ if not a or not b then
+  warn("[VOID HUB V175] Player monitor not found; prior UI retained")
+ else
+  local candidate=string.sub(_body,1,a-1)..[======[
+-- VOID HUB V175 | CLEAN PLAYER MONITOR (NO ALERT / SIGNAL TRACKING)
+do
+    local page=pages["Abuse"]
+    page.ScrollBarThickness=6
+    page.ScrollBarImageColor3=Color3.fromRGB(148,148,153)
+    page.CanvasSize=UDim2.fromOffset(0,500)
+    local rows={}
+    local selected=nil
+    local thumbnailVersion=0
+    local elapsed=0
+    local WHITE=Color3.fromRGB(248,248,248)
+    local MUTED=Color3.fromRGB(164,164,169)
+    local DARK=Color3.fromRGB(14,14,16)
+    local SURFACE=Color3.fromRGB(27,27,30)
+    local SELECTED=Color3.fromRGB(43,43,48)
+    local BORDER=Color3.fromRGB(74,74,79)
+
+    local function round(node,r)
+        local c=Instance.new("UICorner")
+        c.CornerRadius=UDim.new(0,r)
+        c.Parent=node
+    end
+    local function line(node)
+        local s=Instance.new("UIStroke")
+        s.Color=BORDER
+        s.Transparency=0.30
+        s.Thickness=1
+        s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+        s.Parent=node
+    end
+    local function panel(name,x,y,w,h)
+        local p=Instance.new("Frame")
+        p.Name=name
+        p.Position=UDim2.fromOffset(x,y)
+        p.Size=UDim2.fromOffset(w,h)
+        p.BorderSizePixel=0
+        p.BackgroundColor3=SURFACE
+        p.Parent=page
+        round(p,12)
+        line(p)
+        return p
+    end
+    local function label(parent,name,content,x,y,w,h,sz,color,strong)
+        local v=Instance.new("TextLabel")
+        v.Name=name
+        v.Text=content
+        v.Position=UDim2.fromOffset(x,y)
+        v.Size=UDim2.fromOffset(w,h)
+        v.BackgroundTransparency=1
+        v.TextColor3=color or WHITE
+        v.TextSize=sz
+        v.Font=strong and Enum.Font.GothamBold or Enum.Font.Gotham
+        v.TextXAlignment=Enum.TextXAlignment.Left
+        v.TextYAlignment=Enum.TextYAlignment.Center
+        v.TextTruncate=Enum.TextTruncate.AtEnd
+        v.Parent=parent
+        return v
+    end
+    local heading=label(page,"AbuseHeading","PLAYER MONITOR",
+        0,2,600,32,18,WHITE,true)
+    local online=label(page,"V175Online","0 ONLINE",
+        718,2,162,32,12,MUTED,true)
+    online.TextXAlignment=Enum.TextXAlignment.Right
+
+    local intro=panel("V175Intro",0,44,880,54)
+    label(intro,"IntroTitle","LIVE SERVER PLAYERS",
+        17,7,560,22,13,WHITE,true)
+    label(intro,"IntroSub","Select a name to view their distance, HP and real username.",
+        17,29,835,18,11,MUTED,false)
+
+    local detail=panel("V175SelectedPlayer",0,109,880,146)
+    local avatar=Instance.new("ImageLabel")
+    avatar.Name="SelectedAvatar"
+    avatar.Position=UDim2.fromOffset(17,19)
+    avatar.Size=UDim2.fromOffset(72,72)
+    avatar.BackgroundColor3=DARK
+    avatar.BorderSizePixel=0
+    avatar.Image=""
+    avatar.Parent=detail
+    round(avatar,12)
+    local display=label(detail,"SelectedDisplay","SELECT A PLAYER",
+        106,15,385,30,18,WHITE,true)
+    local username=label(detail,"SelectedUsername","Click a name below",
+        106,47,385,23,13,MUTED,false)
+    local userId=label(detail,"SelectedUserId","Real username and UserId will appear here",
+        106,73,385,20,11,MUTED,false)
+    label(detail,"SelectedNote","Live values from the current game session",
+        18,114,480,22,11,MUTED,false)
+
+    local distCard=Instance.new("Frame")
+    distCard.Name="DistanceCard"
+    distCard.Position=UDim2.fromOffset(511,17)
+    distCard.Size=UDim2.fromOffset(168,110)
+    distCard.BackgroundColor3=DARK
+    distCard.BorderSizePixel=0
+    distCard.Parent=detail
+    round(distCard,10)
+    label(distCard,"DistanceCaption","DISTANCE",13,11,142,18,10,MUTED,true)
+    local distance=label(distCard,"DistanceValue","-- studs",
+        13,38,148,39,19,WHITE,true)
+    label(distCard,"DistanceUnit","From your character",13,83,149,16,10,MUTED,false)
+
+    local hpCard=Instance.new("Frame")
+    hpCard.Name="HealthCard"
+    hpCard.Position=UDim2.fromOffset(691,17)
+    hpCard.Size=UDim2.fromOffset(172,110)
+    hpCard.BackgroundColor3=DARK
+    hpCard.BorderSizePixel=0
+    hpCard.Parent=detail
+    round(hpCard,10)
+    label(hpCard,"HealthCaption","HEALTH",13,11,150,18,10,MUTED,true)
+    local hp=label(hpCard,"HealthValue","-- / --",
+        13,38,148,35,18,WHITE,true)
+    local healthTrack=Instance.new("Frame")
+    healthTrack.Name="HealthTrack"
+    healthTrack.Position=UDim2.fromOffset(13,86)
+    healthTrack.Size=UDim2.fromOffset(144,7)
+    healthTrack.BorderSizePixel=0
+    healthTrack.BackgroundColor3=Color3.fromRGB(62,62,66)
+    healthTrack.Parent=hpCard
+    round(healthTrack,4)
+    local healthFill=Instance.new("Frame")
+    healthFill.Name="HealthFill"
+    healthFill.Size=UDim2.fromScale(0,1)
+    healthFill.BackgroundColor3=WHITE
+    healthFill.BorderSizePixel=0
+    healthFill.Parent=healthTrack
+    round(healthFill,4)
+
+    label(page,"V175ListHeading","PLAYERS  /  CLICK TO VIEW",
+        3,272,625,23,12,WHITE,true)
+    label(page,"V175WhitelistHeading","QUICK WHITELIST",
+        704,272,173,23,11,MUTED,true)
+    local LIST_Y=306
+    local function syncRowWhitelist(button, plr)
+        local own = plr == Player
+        local exact = State.Whitelist[plr.Name:lower()] == true
+        local groupProtected = not exact and inPlayerList(State.Whitelist, plr)
+        button.Text = own and "YOU" or (exact and "REMOVE" or
+            (groupProtected and "GROUP RULE" or "WHITELIST"))
+        button.Active = not own and not groupProtected and plr.Parent == Players
+        button.BackgroundColor3 = exact and Color3.fromRGB(161, 194, 232)
+            or (own or groupProtected) and Color3.fromRGB(55, 66, 80)
+            or Color3.fromRGB(239, 245, 253)
+        button.TextColor3 = button.Active
+            and Color3.fromRGB(18, 28, 41) or Color3.fromRGB(193, 207, 224)
+    end
+
+    local function renderSelection()
+        if not selected or selected.Parent~=Players then
+            selected=nil
+            display.Text="SELECT A PLAYER"
+            username.Text="Click a name below"
+            userId.Text="Real username and UserId will appear here"
+            distance.Text="-- studs"
+            hp.Text="-- / --"
+            avatar.Image=""
+            healthFill.Size=UDim2.fromScale(0,1)
+            return
+        end
+        display.Text=selected.DisplayName or selected.Name
+        username.Text="REAL USERNAME  @"..selected.Name
+        userId.Text="USER ID  "..tostring(selected.UserId)
+        local ownChar=Player.Character
+        local otherChar=selected.Character
+        local ownRoot=ownChar and ownChar:FindFirstChild("HumanoidRootPart")
+        local otherRoot=otherChar and otherChar:FindFirstChild("HumanoidRootPart")
+        distance.Text=(ownRoot and otherRoot)
+            and (tostring(math.floor((ownRoot.Position-otherRoot.Position).Magnitude+0.5)).." studs")
+            or "-- studs"
+        local hum=otherChar and otherChar:FindFirstChildOfClass("Humanoid")
+        if hum then
+            local maximum=math.max(0,hum.MaxHealth)
+            local current=math.clamp(hum.Health,0,maximum)
+            hp.Text=string.format("%d / %d",math.floor(current+0.5),
+                math.floor(maximum+0.5))
+            healthFill.Size=UDim2.fromScale(maximum>0 and current/maximum or 0,1)
+        else
+            hp.Text="-- / --"
+            healthFill.Size=UDim2.fromScale(0,1)
+        end
+    end
+
+    local function selectPlayer(plr)
+        if plr.Parent~=Players then return end
+        selected=plr
+        page.CanvasPosition=Vector2.new(0,0) -- reveal details for long player lists
+        thumbnailVersion+=1
+        local version=thumbnailVersion
+        avatar.Image=""
+        renderSelection()
+        for other,record in pairs(rows) do
+            record.panel.BackgroundColor3=other==selected and SELECTED or SURFACE
+        end
+        task.spawn(function()
+            local ok,uri=pcall(function()
+                return Players:GetUserThumbnailAsync(plr.UserId,
+                    Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)
+            end)
+            if ok and selected==plr and thumbnailVersion==version
+                and avatar.Parent then avatar.Image=uri end
+        end)
+    end
+
+    local function createRow(plr)
+        local row=panel("MonitorPlayer_"..tostring(plr.UserId),0,LIST_Y,880,54)
+        local selector=Instance.new("TextButton")
+        selector.Name="SelectPlayer"
+        selector.Position=UDim2.fromOffset(10,5)
+        selector.Size=UDim2.fromOffset(685,44)
+        selector.BackgroundTransparency=1
+        selector.BorderSizePixel=0
+        selector.Text=""
+        selector.AutoButtonColor=false
+        selector.Parent=row
+        local shown=label(selector,"DisplayName",plr.DisplayName or plr.Name,
+            8,2,650,22,13,WHITE,true)
+        local real=label(selector,"RealUsername","@"..plr.Name,
+            8,24,650,17,11,MUTED,false)
+        selector.Activated:Connect(function() selectPlayer(plr) end)
+        selector.MouseEnter:Connect(function()
+            if selected~=plr then row.BackgroundColor3=Color3.fromRGB(36,36,40) end
+        end)
+        selector.MouseLeave:Connect(function()
+            row.BackgroundColor3=selected==plr and SELECTED or SURFACE
+        end)
+        local whitelistButton=Instance.new("TextButton")
+        whitelistButton.Name="QuickWhitelist"
+        whitelistButton.Position=UDim2.fromOffset(709,10)
+        whitelistButton.Size=UDim2.fromOffset(158,32)
+        whitelistButton.Font=Enum.Font.GothamBold
+        whitelistButton.TextSize=12
+        whitelistButton.AutoButtonColor=false
+        whitelistButton.Parent=row
+        round(whitelistButton,8)
+        rows[plr]={panel=row,display=shown,username=real,
+            whitelistButton=whitelistButton}
+
+        -- Original V89 whitelist operation intentionally unchanged.
+        whitelistButton.Activated:Connect(function()
+            if plr == Player or plr.Parent ~= Players then return end
+            local username = plr.Name:lower()
+            -- The shared whitelist textbox remains the source of truth.
+            -- Updating it automatically refreshes protection, head labels
+            -- and the existing save/restore mechanism.
+            local entries = parseNames(wlBox.Text)
+            if not entries[username] and inPlayerList(State.Whitelist, plr) then
+                return -- a group pattern protects this user; keep it intact
+            end
+            if entries[username] then entries[username] = nil
+            else entries[username] = true end
+            local names = {}
+            for key in pairs(entries) do names[#names + 1] = key end
+            table.sort(names)
+            wlBox.Text = table.concat(names, ", ")
+            listEditRevision += 1 -- invalidate older delayed text-sync
+            syncCarryLists()
+            queueUISave()
+            for player, record in pairs(rows) do
+                if record.whitelistButton then
+                    syncRowWhitelist(record.whitelistButton, player)
+                end
+            end
+        end)
+        return rows[plr]
+    end
+
+    local function draw()
+        if not page.Visible then return end
+        local ordered=Players:GetPlayers()
+        table.sort(ordered,function(a,b)
+            if a==Player then return true end
+            if b==Player then return false end
+            return a.Name:lower()<b.Name:lower()
+        end)
+        local seen={}
+        for index,plr in ipairs(ordered) do
+            seen[plr]=true
+            local row=rows[plr] or createRow(plr)
+            row.panel.Position=UDim2.fromOffset(0,LIST_Y+(index-1)*60)
+            row.panel.BackgroundColor3=plr==selected and SELECTED or SURFACE
+            row.display.Text=(plr.DisplayName or plr.Name)
+                ..(plr==Player and "  (YOU)" or "")
+            row.username.Text="@"..plr.Name
+            syncRowWhitelist(row.whitelistButton,plr)
+        end
+        for plr,row in pairs(rows) do
+            if not seen[plr] then
+                row.panel:Destroy()
+                rows[plr]=nil
+            end
+        end
+        online.Text=tostring(#ordered).." ONLINE"
+        page.CanvasSize=UDim2.fromOffset(0,LIST_Y+#ordered*60+18)
+        renderSelection()
+    end
+    bindGlobal(Players.PlayerAdded,function() task.defer(draw) end)
+    bindGlobal(Players.PlayerRemoving,function(plr)
+        if rows[plr] then
+            rows[plr].panel:Destroy()
+            rows[plr]=nil
+        end
+        if selected==plr then
+            selected=nil
+            thumbnailVersion+=1
+        end
+        task.defer(draw)
+    end)
+    page:GetPropertyChangedSignal("Visible"):Connect(function()
+        if page.Visible then draw() end
+    end)
+    bindGlobal(RunService.Heartbeat,function(dt)
+        if not page.Visible then return end
+        elapsed+=math.clamp(tonumber(dt) or 0,0,0.15)
+        if elapsed>=0.25 then elapsed=0;draw() end
+    end)
+    -- V136's layout pass may temporarily rename the heading.
+    task.defer(function()
+        if heading.Parent then heading.Text="PLAYER MONITOR" end
+    end)
+    draw()
+end
+-- END VOID HUB V175 CLEAN PLAYER MONITOR
+]======]..string.sub(_body,b+#last)
+  local fn,err=loadstring(candidate)
+  if fn then
+   _body=candidate
+   print("[VOID HUB V175] Clean player monitor installed; whitelist unchanged")
+  else
+   warn("[VOID HUB V175] Monitor compile failed: "..tostring(err))
+  end
+ end
+end
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
