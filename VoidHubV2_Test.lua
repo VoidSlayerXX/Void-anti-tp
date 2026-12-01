@@ -3410,6 +3410,180 @@ else
     end
 end
 end
+
+-- V174: emote-safe self teleport visuals and Auto Block.
+-- Bring/INSTA requests, attack logic and protective return positions stay unchanged.
+do
+ local source=_body
+ local function sectionReplace(first,last,old,new)
+  local a=string.find(source,first,1,true)
+  local b=a and string.find(source,last,a+#first,true)
+  if not a or not b then return false,"section "..first end
+  local part=string.sub(source,a,b-1)
+  local i,j=string.find(part,old,1,true)
+  if not i or string.find(part,old,j+1,true) then
+   return false,"marker "..string.sub(old,1,90)
+  end
+  part=string.sub(part,1,i-1)..new..string.sub(part,j+1)
+  source=string.sub(source,1,a-1)..part..string.sub(source,b)
+  return true
+ end
+ local first="    -- Anti Grab V181:"
+ local insertion="do\n    -- Anti Grab V181:"
+ local helper=[======[
+-- V174: observe only explicitly named emotes; never replay an attack or block.
+local VoidHubEmoteWords={
+ "emote","dance","wave","cheer","laugh","salute","shrug",
+ "point","clap","bow","pose","flex","taunt","cry","sleep","celebrate"
+}
+local function VoidHubIsEmoteTrack(track)
+ if not track or not track.IsPlaying then return false end
+ local label=""
+ pcall(function()
+  local anim=track.Animation
+  label=(tostring(anim and anim.Name or "").." "..tostring(track.Name)):lower()
+ end)
+ for _,bad in ipairs({"block","guard","parry","attack","punch","kick",
+   "strike","stun","ragdoll","hurt","equip"}) do
+  if label:find(bad,1,true) then return false end
+ end
+ for _,word in ipairs(VoidHubEmoteWords) do
+  if label:find(word,1,true) then return true end
+ end
+ return false
+end
+local function VoidHubEmoteActive(char)
+ local h=char and char:FindFirstChildOfClass("Humanoid")
+ local animator=h and h:FindFirstChildOfClass("Animator")
+ if not animator then return false end
+ for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+  if VoidHubIsEmoteTrack(track) then return true end
+ end
+ return false
+end
+local function VoidHubEmotePivot(char,destination)
+ local h=char and char:FindFirstChildOfClass("Humanoid")
+ local animator=h and h:FindFirstChildOfClass("Animator")
+ local playing={}
+ if animator then
+  for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+   if VoidHubIsEmoteTrack(track) then
+    local ok,time,speed,looped,len=pcall(function()
+     return track.TimePosition,track.Speed,track.Looped,track.Length
+    end)
+    if ok then
+     playing[#playing+1]={track=track,time=time,speed=speed,
+      looped=looped,length=len}
+    end
+   end
+  end
+ end
+ char:PivotTo(destination)
+ if #playing==0 then return end
+ local movedAt=os.clock()
+ local function restore()
+  if Player.Character~=char or not char.Parent or not h or h.Health<=0 then
+   return
+  end
+  for _,info in ipairs(playing) do
+   local t=info.track
+   pcall(function()
+    if not t.IsPlaying and (info.looped or info.length<=0
+        or info.length-info.time>0.40) then
+     t:Play(0.06,1,info.speed>0 and info.speed or 1)
+     if info.length>0 then
+      t.TimePosition=math.clamp(info.time+math.min(0.15,
+       os.clock()-movedAt),0,math.max(0,info.length-0.03))
+     end
+    elseif t.IsPlaying and t.WeightTarget<0.1 then
+     t:AdjustWeight(1,0.08)
+    end
+   end)
+  end
+ end
+ task.defer(function()
+  RunService.Heartbeat:Wait()
+  restore()
+ end)
+ task.delay(0.12,restore)
+end
+
+]======]
+ local index=string.find(source,insertion,1,true)
+ local unique=index and not string.find(source,insertion,index+1,true)
+ local errors={}
+ if not unique then
+  errors[#errors+1]="shared emote helper insertion"
+ else
+  source=string.sub(source,1,index-1)..helper..string.sub(source,index)
+ end
+ local ok,why=sectionReplace(first,"-- DEFENSE: ANTI TP",
+    "c:PivotTo(destination)","VoidHubEmotePivot(c,destination)")
+ if not ok then errors[#errors+1]="AntiGrab: "..tostring(why) end
+ ok,why=sectionReplace("local function VoidHubCalmSelfPivot(character, saved)",
+    "-- DEFENSE: ANTI TP",
+    "character:PivotTo(upright)","VoidHubEmotePivot(character,upright)")
+ if not ok then errors[#errors+1]="calm returns: "..tostring(why) end
+ local ab="-- DEFENSE: AUTO BLOCK V187"
+ local abEnd="-- DEFENSE: AUTO DECLINE"
+ -- Identify this block by its final top-level do/end, not nested handlers.
+ local abAt=string.find(source,ab,1,true)
+ local endAt=abAt and string.find(source,"\nend\n",abAt+10,true)
+ if not abAt or not endAt then
+  errors[#errors+1]="Auto Block module"
+ else
+  local block=string.sub(source,abAt,endAt+4)
+  local i,j=string.find(block,"    local function isAutomaticFTrack(track)",1,true)
+  local k=i and string.find(block,"    local function fadeAutoBlockTrack(track)",j+1,true)
+  if not i or not k then
+   errors[#errors+1]="Auto Block F animation filter"
+  else
+   block=string.sub(block,1,i-1)
+      ..[==[    local function isAutomaticFTrack(track)
+        -- Never learn an unknown Action animation as an F pose:
+        -- otherwise emotes beginning during an F pulse can be stopped.
+        return track ~= nil and isExactBlockAnimation(track)
+    end
+
+]==]
+      ..string.sub(block,k)
+  end
+  local needle="or UIS:IsKeyDown(Enum.KeyCode.G) or isPunching() then"
+  local x,y=string.find(block,needle,1,true)
+  if not x or string.find(block,needle,y+1,true) then
+   errors[#errors+1]="Auto Block emote F guard"
+  else
+   block=string.sub(block,1,x-1)
+    .."or UIS:IsKeyDown(Enum.KeyCode.G) or isPunching()\n"
+    .."            or VoidHubEmoteActive(Player.Character) then"
+    ..string.sub(block,y+1)
+  end
+  local hook="table.insert(characterConnections, animator.AnimationPlayed:Connect(function(track)"
+  local hx,hy=string.find(block,hook,1,true)
+  if not hx or string.find(block,hook,hy+1,true) then
+   errors[#errors+1]="Auto Block emote start listener"
+  else
+   block=string.sub(block,1,hx-1)..hook..[==[
+                if VoidHubIsEmoteTrack(track) then
+                    pauseAutoFor(0.30)
+                    if keyDown and not manualFDown then releaseF(true) end
+                    return
+                end]==]..string.sub(block,hy+1)
+  end
+  source=string.sub(source,1,abAt-1)..block..string.sub(source,endAt+5)
+ end
+ if #errors>0 then
+  warn("[VOID HUB V174] Emote patch skipped; V173 kept: "..table.concat(errors,"; "))
+ else
+  local fn,errorText=loadstring(source)
+  if fn then
+   _body=source
+   print("[VOID HUB V174] Emote-safe defensive pivots; Auto Block avoids emote interruption")
+  else
+   warn("[VOID HUB V174] Compile failed; V173 kept: "..tostring(errorText))
+  end
+ end
+end
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
