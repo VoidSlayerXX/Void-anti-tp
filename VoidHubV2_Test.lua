@@ -1856,7 +1856,7 @@ do
             {"local FREEZE_BATCH_INTERVAL = 0.0000000001",
              "local FREEZE_BATCH_INTERVAL = 0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"},
             {"local PROXIMITY_PRIORITY_RADIUS = 24",
-             "local PROXIMITY_PRIORITY_RADIUS = 500"},
+             "local PROXIMITY_PRIORITY_RADIUS = 1000"},
             {"local PRIORITY_REQUEUE_GAP = 0.08",
              "local PRIORITY_REQUEUE_GAP = 0.03"},
             {"local PROXIMITY_REQUEUE_GAP = 0.22",
@@ -1876,7 +1876,7 @@ do
             local ok,compiled=pcall(loadstring,newBody)
             if ok and type(compiled)=="function" then
                 _body=newBody
-                print("[VOID HUB V147] Freeze priority 500 studs,"
+                print("[VOID HUB V164] Freeze priority 1000 studs,"
                     .." target queue refreshed faster; requests/frame cap stays 4")
             else
                 warn("[VOID HUB V143] Compile preflight failed; V142 Freeze retained: "
@@ -1904,9 +1904,9 @@ do
         end
         local pairs={
             {[====[    local lastFreezeErrorAt = -math.huge]====], [====[    local lastFreezeErrorAt = -math.huge
-    -- V146: top eight nearby target candidates are prioritized each frame.
+    -- V146: top twelve nearby target candidates are prioritized each frame.
     -- This is detection/ordering, not an increase in network requests.
-    local FREEZE_PRIORITY_CANDIDATES_PER_HEARTBEAT = 8]====]},
+    local FREEZE_PRIORITY_CANDIDATES_PER_HEARTBEAT = 12]====]},
             {[====[            local now = os.clock()
             local targets = {}
             local myChar = Player.Character]====], [====[            local now = os.clock()
@@ -1943,7 +1943,7 @@ do
                         end
                     end]====]},
             {[====[            if #targets == 0 then
-                table.clear(priorityQueue)]====], [====[            -- V146: check/prioritize the eight nearest eligible players.
+                table.clear(priorityQueue)]====], [====[            -- V146: check/prioritize the twelve nearest eligible players.
             -- All remaining players still receive fair round-robin service.
             table.sort(nearPriorityCandidates, function(a, b)
                 return a.distance < b.distance
@@ -1974,7 +1974,7 @@ do
             local ok,compiled=pcall(loadstring,candidate)
             if ok and type(compiled)=="function" then
                 _body=candidate
-                print("[VOID HUB V146] Eight near-priority candidates"
+                print("[VOID HUB V164] Twelve near-priority candidates"
                     .." per Heartbeat; four outgoing requests unchanged")
             else
                 warn("[VOID HUB V145] Compile check failed; V144 retained: "
