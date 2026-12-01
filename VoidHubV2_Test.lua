@@ -3744,7 +3744,7 @@ end
 
 
 
--- V145 FREEZE PRIORITY: prioritize 5 nearby candidates per Heartbeat,
+-- V146 FREEZE PRIORITY: prioritize 8 nearby candidates per Heartbeat,
 -- retaining the 4 server-request budget, 100-stud radius and current interval.
 do
     local markA="local function StartAutoSendAccept()"
@@ -3762,9 +3762,9 @@ do
         end
         local pairs={
             {[====[    local lastFreezeErrorAt = -math.huge]====], [====[    local lastFreezeErrorAt = -math.huge
-    -- V145: top five nearby target candidates are prioritized each frame.
+    -- V146: top eight nearby target candidates are prioritized each frame.
     -- This is detection/ordering, not an increase in network requests.
-    local FREEZE_PRIORITY_CANDIDATES_PER_HEARTBEAT = 5]====]},
+    local FREEZE_PRIORITY_CANDIDATES_PER_HEARTBEAT = 8]====]},
             {[====[            local now = os.clock()
             local targets = {}
             local myChar = Player.Character]====], [====[            local now = os.clock()
@@ -3801,7 +3801,7 @@ do
                         end
                     end]====]},
             {[====[            if #targets == 0 then
-                table.clear(priorityQueue)]====], [====[            -- V145: check/prioritize the five nearest eligible players.
+                table.clear(priorityQueue)]====], [====[            -- V146: check/prioritize the eight nearest eligible players.
             -- All remaining players still receive fair round-robin service.
             table.sort(nearPriorityCandidates, function(a, b)
                 return a.distance < b.distance
@@ -3832,7 +3832,7 @@ do
             local ok,compiled=pcall(loadstring,candidate)
             if ok and type(compiled)=="function" then
                 _body=candidate
-                print("[VOID HUB V145] Five near-priority candidates"
+                print("[VOID HUB V146] Eight near-priority candidates"
                     .." per Heartbeat; four outgoing requests unchanged")
             else
                 warn("[VOID HUB V145] Compile check failed; V144 retained: "
