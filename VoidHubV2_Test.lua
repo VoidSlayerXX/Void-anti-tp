@@ -2955,6 +2955,195 @@ do
  end
 end
 
+-- V168 Aurora presentation; VoidHubV2 name and controls unchanged.
+do
+local src=_body
+local function edit(old,new)
+local a,b=string.find(src,old,1,true)
+if not a or string.find(src,old,b+1,true) then return false end
+src=string.sub(src,1,a-1)..new..string.sub(src,b+1)
+return true
+end
+local ok=edit("    Tween:Create(background, TweenInfo.new(0.28), {",[==[
+local accessGradient=Instance.new("UIGradient",panel)
+accessGradient.Color=ColorSequence.new(
+Color3.fromRGB(41,24,82),Color3.fromRGB(11,22,41))
+accessGradient.Rotation=115
+local edge=panel:FindFirstChildOfClass("UIStroke")
+if edge then edge.Color=Color3.fromRGB(149,113,255) end
+panel.BackgroundColor3=Color3.fromRGB(14,12,30)
+statusDot.BackgroundColor3=Color3.fromRGB(91,224,238)
+local title=panel:FindFirstChild("Brand")
+if title then title.TextColor3=Color3.fromRGB(91,224,238) end
+local chime=Instance.new("Sound",gui)
+chime.SoundId="rbxasset://sounds/electronicpingshort.wav"
+chime.Volume=0.09;pcall(function() chime:Play() end)
+Tween:Create(background, TweenInfo.new(0.28), {]==])
+ok=ok and edit("    innerGradient.Rotation = 100",[==[
+innerGradient.Rotation = 100
+innerGradient.Color=ColorSequence.new(
+Color3.fromRGB(57,30,108),Color3.fromRGB(9,22,43))
+nightGradient.Color=ColorSequence.new(
+Color3.fromRGB(4,5,15),Color3.fromRGB(20,12,42))
+border.Color=Color3.fromRGB(149,175,255)
+TweenService:Create(border,TweenInfo.new(0.85,Enum.EasingStyle.Sine,
+Enum.EasingDirection.InOut,-1,true),{Transparency=0.58}):Play()
+local chime=Instance.new("Sound",intro)
+chime.SoundId="rbxasset://sounds/electronicpingshort.wav"
+chime.Volume=0.09
+if savedUI.misc.v2Sfx~=false then pcall(function() chime:Play() end) end]==])
+ok=ok and edit("PRIVATE SYSTEM   /   MONOCHROME EDITION",
+"OBSIDIAN   /   AURORA EDITION")
+ok=ok and edit("local NORMAL_BG = Color3.fromRGB(28, 36, 49)",
+"local NORMAL_BG = Color3.fromRGB(34, 27, 64)")
+ok=ok and edit("local ACTIVE_BG = Color3.fromRGB(237, 244, 253)",
+"local ACTIVE_BG = Color3.fromRGB(120, 92, 231)")
+ok=ok and edit("local ACTIVE_TEXT = Color3.fromRGB(18, 28, 41)",
+"local ACTIVE_TEXT = Color3.fromRGB(255, 255, 255)")
+ok=ok and edit("finishPersistentRestore(Main)",[==[
+do
+local v=Color3.fromRGB(149,110,255)
+local c=Color3.fromRGB(89,225,239)
+local white=Color3.fromRGB(243,247,255)
+local sfx=Instance.new("Sound",Gui)
+sfx.SoundId="rbxasset://sounds/electronicpingshort.wav"
+sfx.Volume=0.07
+local lastPing=-math.huge
+local function ping()
+if savedUI.misc.v2Sfx==false or os.clock()-lastPing<0.08 then return end
+lastPing=os.clock();pcall(function() sfx:Stop();sfx:Play() end)
+end
+local function tween(o,time,props)
+if o and o.Parent then
+TweenService:Create(o,TweenInfo.new(time,Enum.EasingStyle.Quad,
+Enum.EasingDirection.Out),props):Play()
+end
+end
+Main.BackgroundColor3=Color3.fromRGB(18,19,43)
+Title.TextColor3=c
+local g=Main:FindFirstChild("MonochromeBackground")
+if g then g.Color=ColorSequence.new({
+ColorSequenceKeypoint.new(0,Color3.fromRGB(43,26,89)),
+ColorSequenceKeypoint.new(0.55,Color3.fromRGB(18,22,47)),
+ColorSequenceKeypoint.new(1,Color3.fromRGB(14,33,53))
+}) end
+local stroke=Main:FindFirstChildOfClass("UIStroke")
+if stroke then stroke.Color=v;stroke.Thickness=1.5 end
+local function pressable(b)
+if b:GetAttribute("V2AuroraButton") then return end
+b:SetAttribute("V2AuroraButton",true)
+local scale=b:FindFirstChildOfClass("UIScale")
+if not scale then
+scale=Instance.new("UIScale",b);scale.Scale=1
+b.MouseEnter:Connect(function() tween(scale,0.13,{Scale=1.04}) end)
+b.MouseLeave:Connect(function() tween(scale,0.13,{Scale=1}) end)
+b.Activated:Connect(function()
+tween(scale,0.06,{Scale=0.96})
+task.delay(0.07,function() tween(scale,0.14,{Scale=1}) end)
+end)
+end
+b.Activated:Connect(ping)
+end
+for _,o in ipairs(Main:GetDescendants()) do
+if o:IsA("TextButton") then pressable(o) end
+end
+bindGlobal(Main.DescendantAdded,function(o)
+if o:IsA("TextButton") then pressable(o) end
+end)
+local function newButton(name,caption,x,width)
+local b=Instance.new("TextButton")
+b.Name=name;b.Text=caption;b.Font=Enum.Font.GothamBold
+b.TextSize=12;b.TextColor3=white;b.BorderSizePixel=0
+b.AutoButtonColor=false;b.ZIndex=60
+b.BackgroundColor3=Color3.fromRGB(52,40,94)
+b.Position=UDim2.fromOffset(x,13)
+b.Size=UDim2.fromOffset(width,28);b.Parent=Main
+local corner=Instance.new("UICorner",b)
+corner.CornerRadius=UDim.new(0,8)
+pressable(b)
+return b
+end
+local help=newButton("V2Help","? HELP",505,88)
+local soundToggle=newButton("V2SFX","",600,59)
+local function showSound()
+soundToggle.Text=savedUI.misc.v2Sfx==false and "SFX OFF" or "SFX ON"
+end
+showSound()
+soundToggle.Activated:Connect(function()
+savedUI.misc.v2Sfx=not (savedUI.misc.v2Sfx~=false)
+showSound();queueUISave()
+end)
+local guide=Instance.new("Frame")
+guide.Name="V2QuickGuide";guide.Position=UDim2.fromOffset(493,56)
+guide.Size=UDim2.fromOffset(421,196);guide.ZIndex=70
+guide.BackgroundColor3=Color3.fromRGB(22,19,52)
+guide.BackgroundTransparency=0.06;guide.BorderSizePixel=0
+guide.Visible=false;guide.Active=true;guide.Parent=Main
+local cr=Instance.new("UICorner",guide)
+cr.CornerRadius=UDim.new(0,13)
+local outline=Instance.new("UIStroke",guide)
+outline.Color=c;outline.Thickness=1.2
+local label=Instance.new("TextLabel",guide)
+label.Name="Controls";label.BackgroundTransparency=1;label.ZIndex=71
+label.Position=UDim2.fromOffset(16,12)
+label.Size=UDim2.fromOffset(391,169)
+label.Font=Enum.Font.GothamMedium;label.TextSize=13
+label.TextColor3=white;label.TextWrapped=true
+label.TextXAlignment=Enum.TextXAlignment.Left
+label.TextYAlignment=Enum.TextYAlignment.Top
+label.Text="VOIDHUB V2  |  QUICK GUIDE\n\nMAIN HUB: V / LeftCtrl show or hide\nPLAYER MENU: Aim + E or tap a player\nMINI: K Freeze  |  B Gymban  |  P Safe\nMINI: V Void  |  M Close\nChange tabs at the top. Settings are saved."
+help.Activated:Connect(function()
+guide.Visible=not guide.Visible
+if guide.Visible then
+guide.Position=UDim2.fromOffset(493,46)
+guide.BackgroundTransparency=0.85
+tween(guide,0.22,{Position=UDim2.fromOffset(493,56),
+BackgroundTransparency=0.06})
+end
+end)
+local function mini(menu)
+if not menu:IsA("BillboardGui") or menu.Name~="VoidHubV99_Fixed55HeadMenu"
+or menu:GetAttribute("V2AuroraMini") then return end
+local card=menu:FindFirstChild("SilverGlassCard")
+if not card then return end
+menu:SetAttribute("V2AuroraMini",true)
+card.BackgroundColor3=Color3.fromRGB(247,246,255)
+local grad=card:FindFirstChildOfClass("UIGradient")
+if grad then grad.Color=ColorSequence.new(
+Color3.fromRGB(253,250,255),Color3.fromRGB(225,239,255)) end
+local header=card:FindFirstChild("ObsidianHeader")
+if header then
+header.BackgroundColor3=Color3.fromRGB(58,32,112)
+local hg=header:FindFirstChildOfClass("UIGradient")
+if hg then hg.Color=ColorSequence.new(
+Color3.fromRGB(86,42,156),Color3.fromRGB(20,35,73)) end
+end
+local edge=card:FindFirstChildOfClass("UIStroke")
+if edge then edge.Color=v end
+for _,child in ipairs(card:GetDescendants()) do
+if child:IsA("TextButton") then pressable(child) end
+end
+local scale=Instance.new("UIScale",card)
+scale.Name="V2MiniReveal";scale.Scale=1
+bindGlobal(menu:GetPropertyChangedSignal("Enabled"),function()
+if menu.Enabled then
+scale.Scale=0.87;tween(scale,0.26,{Scale=1});ping()
+end
+end)
+end
+for _,child in ipairs(PlayerGui:GetChildren()) do mini(child) end
+bindGlobal(PlayerGui.ChildAdded,mini)
+end
+finishPersistentRestore(Main)]==])
+if ok then
+local fn,err=loadstring(src)
+if fn then
+_body=src
+print("[VOID HUB V168] Aurora VoidHubV2 UI, access intro and mini ready")
+else warn("[VOID HUB V168] Compile failed: "..tostring(err)) end
+else warn("[VOID HUB V168] UI marker mismatch; V167 retained") end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
