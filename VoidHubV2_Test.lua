@@ -4229,6 +4229,94 @@ do
     end
 end
 
+
+-- V151 RAPID FREEZE RESILIENCE: Auto Decline Requests and Anti TP
+-- Faster local response to repeated freezes, including 26-stud range attacks.
+-- One scan each Heartbeat plus existing property-change event callbacks;
+-- no artificial sub-frame scheduling or outgoing Freeze modifications.
+-- Outgoing decline requests remain rate-limited; preserve normal movement,
+-- CounterTP, Bring, AntiGrab, AntiRagdoll and whitelisted players.
+do
+    local function updateSection(beginMark,endMark,changes,tag)
+        local a=string.find(_body,beginMark,1,true)
+        local b=a and string.find(_body,endMark,a+#beginMark,true)
+        if not a or not b then
+            warn("[VOID HUB V151] "..tag.." boundary missing")
+            return false
+        end
+        local section=string.sub(_body,a,b-1)
+        for i,change in ipairs(changes) do
+            local old,new=change[1],change[2]
+            local start,stop=string.find(section,old,1,true)
+            if not start or string.find(section,old,stop+1,true) then
+                warn("[VOID HUB V151] "..tag.." anchor "..i
+                    .." missing/ambiguous; no change")
+                return false
+            end
+            section=string.sub(section,1,start-1)
+                ..new..string.sub(section,stop+1)
+        end
+        return string.sub(_body,1,a-1)..section..string.sub(_body,b)
+    end
+    local previousBody=_body
+    local antiTP=updateSection(
+        "-- DEFENSE: ANTI TP (SELF ONLY)",
+        "\nend\n",
+        {
+            {[====[    local MIN_SUDDEN_JUMP = 16]====], [====[    local MIN_SUDDEN_JUMP = 13]====]},
+            {[====[    local MIN_CLASSROOM_JUMP = 9]====], [====[    local MIN_CLASSROOM_JUMP = 8]====]},
+            {[====[    local RETURN_GAP = 0.24]====], [====[    local RETURN_GAP = 0.14]====]},
+            {[====[    local SAFE_SAMPLE_INTERVAL = 0.025]====], [====[    local SAFE_SAMPLE_INTERVAL = 0.010 -- one valid update per Heartbeat]====]},
+            {[====[        for _, delaySeconds in ipairs({0.02, 0.055, 0.11, 0.20, 0.32, 0.48, 0.72, 1.00, 1.35, 1.80, 2.40}) do]====], [====[        for _, delaySeconds in ipairs({0.016, 0.04, 0.075, 0.14, 0.24, 0.40, 0.65, 1.00, 1.35, 1.80, 2.40}) do]====]}
+        },"Anti TP"
+    )
+    if antiTP then _body=antiTP end
+    local decline=antiTP and updateSection(
+        "local function StartAutoDecline()",
+        "local function StopAutoDecline()",
+        {
+            {[====[    local RECOVER_WINDOW = 2.80]====], [====[    local RECOVER_WINDOW = 3.20]====]},
+            {[====[    local MAX_RECOVERY_CHAIN_SECONDS = 4.80]====], [====[    local MAX_RECOVERY_CHAIN_SECONDS = 5.60]====]},
+            {[====[    local GET_UP_COOLDOWN = 0.060]====], [====[    local GET_UP_COOLDOWN = 0.050]====]},
+            {[====[    local MIN_REJECT_INTERVAL = 0.050]====], [====[    local MIN_REJECT_INTERVAL = 0.040 -- rate-limited, not every hit]====]},
+            {[====[    local CLASSIC_GRACE = 0.12]====], [====[    local CLASSIC_GRACE = 0.067 -- roughly four 60-Hz frames]====]},
+            {[====[    local MAX_RETURN_CORRECTIONS = 9]====], [====[    local MAX_RETURN_CORRECTIONS = 11]====]},
+            {[====[    local DETECTION_INTERVAL = 0.010]====], [====[    local DETECTION_INTERVAL = 0 -- check every Heartbeat]====]},
+            {[====[                and now - lastRecoveryCorrection >= 0.07 then]====], [====[                and now - lastRecoveryCorrection >= 0.055 then]====]}
+        },"Auto Decline"
+    )
+    if decline then _body=decline end
+    local requests=decline and updateSection(
+        "local function StartAutoDeclineRequests()",
+        "local function StopAutoDeclineRequests()",
+        {
+            {[====[    local CHECK_INTERVAL = 0.016]====], [====[    local CHECK_INTERVAL = 0 -- one check every Heartbeat, no busy-wait]====]},
+            {[====[    local RETRY_INTERVAL = 0.050]====], [====[    local RETRY_INTERVAL = 0.040 -- coalesced with main reject handler]====]},
+            {[====[    local INCOMING_WINDOW = 2.8]====], [====[    local INCOMING_WINDOW = 3.2]====]},
+            {[====[    local ACTIVE_REACTION_SECONDS = 2.8]====], [====[    local ACTIVE_REACTION_SECONDS = 3.2]====]},
+            {[====[    local SAFE_SPOT_AGE = 1.8]====], [====[    local SAFE_SPOT_AGE = 2.3]====]},
+            {[====[    local CLASSIC_GRACE = 0.12]====], [====[    local CLASSIC_GRACE = 0.067 -- roughly four 60-Hz frames]====]},
+            {[====[            if hard and now - lastGetUpAt >= 0.09 then]====], [====[            if hard and now - lastGetUpAt >= 0.055 then]====]}
+        },"Auto Decline Requests"
+    )
+    if requests then _body=requests end
+    if not requests then
+        _body=previousBody
+        warn("[VOID HUB V151] Transaction aborted; V150 left unchanged")
+    else
+        local ok,compiled=pcall(loadstring,_body)
+        if ok and type(compiled)=="function" then
+            print("[VOID HUB V151] Rapid freeze defense ready:"
+                .." Auto Decline + Anti TP Heartbeat checks;"
+                .." bounded rejects; 26-stud incoming threats covered")
+        else
+            _body=previousBody
+            warn("[VOID HUB V151] Compile failed; V150 retained: "
+                ..tostring(compiled))
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
