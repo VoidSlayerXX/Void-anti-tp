@@ -3015,7 +3015,7 @@ local tn=rep([==[	lbl.TextColor3 = color
 	lbl.BackgroundColor3=color
 	lbl.TextColor3=color.R>0.5 and Color3.new(0,0,0) or Color3.new(1,1,1)
 	local rc=Instance.new("UICorner",lbl);rc.CornerRadius=UDim.new(0,9)
-	local edge=Instance.new("UIStroke",lbl);edge.Color=lbl.TextColor3;edge.Thickness=1.4
+	local edge=Instance.new("UIStroke",lbl);edge.Color=lbl.TextColor3;edge.Thickness=1.4;edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
 	lbl.TextStrokeTransparency=1]==])
 if not (tw and tb and ts and tu and tn) then warn("[VOID HUB V170] Head tag style not patched") end
 ok=ok and rep("finishPersistentRestore(Main)",[==[
