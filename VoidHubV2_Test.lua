@@ -4430,7 +4430,7 @@ do
   local x=string.find(_body,"-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",1,true)
   local y=x and string.find(_body,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",x+40,true)
   if not x or not y then
-   warn("[VOID HUB V157] Counter section missing")
+   warn("[VOID HUB V158] Counter section missing")
   else
    local q=string.sub(_body,x,y-1)
    local edits={
@@ -4448,7 +4448,7 @@ do
    for i,e in ipairs(edits) do
     local a,b=string.find(q,e[1],1,true)
     if not a or string.find(q,e[1],b+1,true) then
-     warn("[VOID HUB V157] Tracker marker "..i.." not unique")
+     warn("[VOID HUB V158] Tracker marker "..i.." not unique")
      ok=false
      break
     end
@@ -4471,7 +4471,7 @@ do
    end
    if ok then
     _body=string.sub(_body,1,x-1)..q..string.sub(_body,y)
-    print("[VOID HUB V157] 20 stud default, up to 26; flying attacker tracker improved")
+    print("[VOID HUB V158] 20 stud default, up to 26; flying attacker tracker improved")
    end
   end
  end
