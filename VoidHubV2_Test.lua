@@ -3128,6 +3128,149 @@ if ok then
  else warn("[VOID HUB V169] Compile failed; V167 retained: "..tostring(err)) end
 else warn("[VOID HUB V169] UI marker mismatch; V167 retained") end
 end
+
+-- V172: calmer self-return for defensive teleports.
+-- Bring/INSTA and the working Anti-Grab release are intentionally untouched.
+do
+local src=_body
+local key="-- DEFENSE: ANTI TP (SELF ONLY)"
+local index=string.find(src,key,1,true)
+local helper=[======[
+local function VoidHubCalmSelfPivot(character, saved)
+    if not character or character ~= Player.Character
+        or typeof(saved) ~= "CFrame" then return false end
+    local root=character:FindFirstChild("HumanoidRootPart")
+    local hum=character:FindFirstChildOfClass("Humanoid")
+    if not root or not hum or hum.Health<=0 then return false end
+    -- Keep the pre-teleport yaw, not any ragdoll/impact pitch or roll.
+    local front=saved.LookVector
+    local flat=Vector3.new(front.X,0,front.Z)
+    if flat.Magnitude<0.03 then
+        local other=root.CFrame.LookVector
+        flat=Vector3.new(other.X,0,other.Z)
+    end
+    if flat.Magnitude<0.03 then flat=Vector3.new(0,0,-1) end
+    local upright=CFrame.lookAt(saved.Position,saved.Position+flat.Unit)
+    local function settle()
+        for _,part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") and not part.Anchored then
+                part.AssemblyLinearVelocity=Vector3.zero
+                part.AssemblyAngularVelocity=Vector3.zero
+            end
+        end
+    end
+    local ok=pcall(function()
+        settle()
+        character:PivotTo(upright)
+        settle()
+    end)
+    if ok then
+        -- A single, conditional follow-up clears a collision-induced fling.
+        -- Never pin position, continuously reset velocities, or stop walking.
+        task.defer(function()
+            RunService.Heartbeat:Wait()
+            if Player.Character~=character or not root.Parent
+                or (root.Position-upright.Position).Magnitude>8 then return end
+            if root.AssemblyLinearVelocity.Magnitude>40
+                or root.AssemblyAngularVelocity.Magnitude>5 then
+                pcall(settle)
+            end
+        end)
+    end
+    return ok
+end
+
+]======]
+if not index or string.find(src,key,index+1,true) then
+ warn("[VOID HUB V172] Shared calm return anchor missing; no changes")
+else
+ src=string.sub(src,1,index-1)..helper..string.sub(src,index)
+ local changed,missing=0,{}
+ local function rewrite(startMark,endMark,old,new,want)
+    local a=string.find(src,startMark,1,true)
+    local b=a and string.find(src,endMark,a+#startMark,true)
+    if not a or not b then
+        missing[#missing+1]=startMark;return
+    end
+    local section=string.sub(src,a,b-1)
+    local from,pieces,count=1,{},0
+    while true do
+        local i,j=string.find(section,old,from,true)
+        if not i then break end
+        pieces[#pieces+1]=string.sub(section,from,i-1)
+        pieces[#pieces+1]=new
+        from=j+1;count+=1
+    end
+    if count~=want then
+        missing[#missing+1]=startMark.." expected "..want.." got "..count
+        return
+    end
+    pieces[#pieces+1]=string.sub(section,from)
+    src=string.sub(src,1,a-1)..table.concat(pieces)..string.sub(src,b)
+    changed+=count
+ end
+ rewrite("-- DEFENSE: ANTI TP (SELF ONLY)",
+     "-- Anti Void supplied by the user",
+     "c:PivotTo(destination)","VoidHubCalmSelfPivot(c,destination)",1)
+ rewrite("-- Anti Void supplied by the user",
+     "-- ANTI RAGDOLL V22",
+     "character:PivotTo(destination)","VoidHubCalmSelfPivot(character,destination)",1)
+ rewrite("-- ANTI RAGDOLL V22",
+     "-- DEFENSE: AUTO BLOCK V187",
+     "c:PivotTo(trip.saved)","VoidHubCalmSelfPivot(c,trip.saved)",4)
+ rewrite("-- ANTI RAGDOLL V22",
+     "-- DEFENSE: AUTO BLOCK V187",
+     "c:PivotTo(returnCFrame)","VoidHubCalmSelfPivot(c,returnCFrame)",1)
+ rewrite("-- ANTI RAGDOLL V22",
+     "-- DEFENSE: AUTO BLOCK V187",
+     "c:PivotTo(CFrame.new(CLASSROOM_POS) * trip.saved.Rotation)",
+     "VoidHubCalmSelfPivot(c,CFrame.new(CLASSROOM_POS)*trip.saved.Rotation)",1)
+ rewrite("-- ANTI RAGDOLL V22",
+     "-- DEFENSE: AUTO BLOCK V187",
+     "character:PivotTo(destination)","VoidHubCalmSelfPivot(character,destination)",1)
+ rewrite("local function StartAutoDecline()",
+     "local function StopAutoDecline()",
+     "char:PivotTo(savedPivot)","VoidHubCalmSelfPivot(char,savedPivot)",1)
+ rewrite("local function StartAutoDeclineRequests()",
+     "-- ATTACK: NO HIT ANIMS",
+     "character:PivotTo(previousPivot)",
+     "VoidHubCalmSelfPivot(character,previousPivot)",1)
+ rewrite("-- V2 FORCEFIELD V119",
+     "-- DEFENSE: COUNTER TP",
+     "ownChar:PivotTo(safeFrame)","VoidHubCalmSelfPivot(ownChar,safeFrame)",1)
+ rewrite("-- V2 FORCEFIELD V119",
+     "-- DEFENSE: COUNTER TP",
+     "ownChar:PivotTo(safe)","VoidHubCalmSelfPivot(ownChar,safe)",1)
+ rewrite("-- DEFENSE: COUNTER TP",
+     "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",
+     "char:PivotTo(home)","VoidHubCalmSelfPivot(char,home)",2)
+ local a=string.find(src,"-- DEFENSE: COUNTER TP",1,true)
+ local b=a and string.find(src,"-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",a+30,true)
+ if a and b then
+    local section=string.sub(src,a,b-1)
+    local newer,number=string.gsub(section,
+        "root%.CFrame = CFrame%.new%(originalCFrame%.Position%)%s*%* root%.CFrame%.Rotation",
+        "VoidHubCalmSelfPivot(ownChar,originalCFrame)",1)
+    if number==1 then
+        src=string.sub(src,1,a-1)..newer..string.sub(src,b)
+        changed+=1
+    else
+        missing[#missing+1]="CounterTP root.CFrame"
+    end
+ end
+ local compiled,reason=loadstring(src)
+ if compiled then
+    _body=src
+    print("[VOID HUB V172] Calm, upright self-returns ready. Patched "..changed.." return paths.")
+    if #missing>0 then
+        warn("[VOID HUB V172] Skipped "..#missing.." unmatched optional paths: "
+            ..table.concat(missing,", "))
+    end
+ else
+    warn("[VOID HUB V172] Compile failed; prior V171 retained: "..tostring(reason))
+ end
+end
+end
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
