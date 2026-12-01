@@ -3988,6 +3988,146 @@ do
 end
 
 
+
+-- V149 COUNTER TP BURST SELF-RETURN:
+-- V148's old sky-snap anchor could fail after V139 introduced wrongSkySnap.
+-- Keep a single valid caller origin across overlapping hits and watch it
+-- independently of each per-hit guard. Never issue an extra remote.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b then
+        warn("[VOID HUB V149] Counter module boundaries missing; V148 kept")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function replaceOnce(src,old,new)
+            local i,j=string.find(src,old,1,true)
+            if not i or string.find(src,old,j+1,true) then return nil end
+            return string.sub(src,1,i-1)..new..string.sub(src,j+1)
+        end
+        local edits={
+            {[====[    local CLASSROOM_POSITION = Vector3.new(52, 4, 120)]====], [====[    local CLASSROOM_POSITION = Vector3.new(52, 4, 120)
+    -- V149: Unlike the single-hit guard, this observer survives every
+    -- following hit's stopOwnGuard() and owns no teleport remotes.
+    local burstReturnHome, burstReturnCharacter = nil, nil
+    local burstReturnUntil = -math.huge
+    local burstReturnLastCorrection = -math.huge
+    local burstReturnCorrections = 0
+    local burstReturnConnection = nil
+    local function stopBurstReturn()
+        if burstReturnConnection then
+            burstReturnConnection:Disconnect()
+            burstReturnConnection = nil
+        end
+        burstReturnHome, burstReturnCharacter = nil, nil
+        burstReturnUntil = -math.huge
+        burstReturnCorrections = 0
+    end
+    local function watchBurstReturn()
+        if burstReturnConnection then return end
+        burstReturnConnection = RunService.Heartbeat:Connect(function()
+            local now = os.clock()
+            if not alive or not enabled or not Gui.Parent
+                or not burstReturnHome or not burstReturnCharacter
+                or Player.Character ~= burstReturnCharacter
+                or now > burstReturnUntil then
+                stopBurstReturn()
+                return
+            end
+            -- Do not fight a real grab, death, deliberate Anti-Ragdoll
+            -- classroom trip, or another module's teleport transaction.
+            if DeathTPIsEscaping or isManualGrabWindow()
+                or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true
+                or Gui:GetAttribute("AntiGrabRecovering") == true
+                or (SharedTeleportOwner ~= nil
+                    and SharedTeleportOwner ~= "CounterTP") then
+                return
+            end
+            local char = burstReturnCharacter
+            local root = char:FindFirstChild("HumanoidRootPart")
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if not root or not hum or hum.Health <= 0
+                or root.Anchored or hum.Sit or hum.PlatformStand then
+                return
+            end
+            local position, home = root.Position, burstReturnHome
+            local displacement = (position - home.Position).Magnitude
+            local wrongClassroom =
+                (position - CLASSROOM_POSITION).Magnitude < 28
+                and (home.Position - CLASSROOM_POSITION).Magnitude > 50
+                and displacement > 35
+            local wrongSky =
+                math.abs(position.Y - home.Position.Y) >= 90
+                and displacement >= 110
+            if (wrongClassroom or wrongSky)
+                and now - burstReturnLastCorrection >= 0.065
+                and burstReturnCorrections < 20 then
+                burstReturnLastCorrection = now
+                burstReturnCorrections += 1
+                pcall(function()
+                    char:PivotTo(home)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                end)
+            end
+        end)
+    end]====]},
+            {[====[        local originalCFrame = root.CFrame]====], [====[        -- V149: A new hit while the server still has us at Classroom or
+        -- Insta sky must NEVER replace the valid pre-hit home with that
+        -- displaced position. Genuine walking updates the home normally.
+        local liveOrigin = root.CFrame
+        local nowForOrigin = os.clock()
+        local previousHome =
+            burstReturnCharacter == ownChar
+            and nowForOrigin <= burstReturnUntil and burstReturnHome
+        local displacedFromHome = previousHome and (
+            ((liveOrigin.Position - CLASSROOM_POSITION).Magnitude < 28
+                and (previousHome.Position - CLASSROOM_POSITION).Magnitude > 50)
+            or (math.abs(liveOrigin.Position.Y - previousHome.Position.Y) >= 90
+                and (liveOrigin.Position - previousHome.Position).Magnitude >= 110))
+        local originalCFrame = displacedFromHome and previousHome or liveOrigin
+        if burstReturnCharacter ~= ownChar
+            or nowForOrigin > burstReturnUntil then
+            burstReturnCorrections = 0
+        end
+        burstReturnHome = originalCFrame
+        burstReturnCharacter = ownChar
+        burstReturnUntil = nowForOrigin + 3.2
+        watchBurstReturn()]====]},
+            {[====[        Gui:SetAttribute("OutgoingCounterTPSuppressUntil", nil)
+        stopOwnGuard()]====], [====[        Gui:SetAttribute("OutgoingCounterTPSuppressUntil", nil)
+        stopOwnGuard()
+        stopBurstReturn()]====]}
+        }
+        local valid=true
+        for i,pair in ipairs(edits) do
+            local modified=replaceOnce(section,pair[1],pair[2])
+            if not modified then
+                warn("[VOID HUB V149] Counter anchor "..i
+                    .." missing/ambiguous; V148 preserved")
+                valid=false
+                break
+            end
+            section=modified
+        end
+        if valid then
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,b)
+            local ok,compiled=pcall(loadstring,candidate)
+            if ok and type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V149] Counter TP burst-safe home"
+                    .." and independent self-return observer installed")
+            else
+                warn("[VOID HUB V149] Compile failed; V148 kept: "
+                    ..tostring(compiled))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
