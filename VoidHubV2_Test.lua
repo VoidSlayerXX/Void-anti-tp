@@ -3991,8 +3991,6 @@ do
                 stopBurstReturn()
                 return
             end
-            -- Do not fight a real grab, death, deliberate Anti-Ragdoll
-            -- classroom trip, or another module's teleport transaction.
             if DeathTPIsEscaping or isManualGrabWindow()
                 or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true
                 or Gui:GetAttribute("AntiGrabRecovering") == true
@@ -4029,10 +4027,7 @@ do
             end
         end)
     end]====]},
-            {[====[        local originalCFrame = root.CFrame]====], [====[        -- V149: A new hit while the server still has us at Classroom or
-        -- Insta sky must NEVER replace the valid pre-hit home with that
-        -- displaced position. Genuine walking updates the home normally.
-        local liveOrigin = root.CFrame
+            {[====[        local originalCFrame = root.CFrame]====], [====[        local liveOrigin = root.CFrame
         local nowForOrigin = os.clock()
         local previousHome =
             burstReturnCharacter == ownChar
@@ -4114,10 +4109,7 @@ do
             {[====[        burstReturnUntil = nowForOrigin + 3.2]====], [====[        -- Server responses may arrive after a short hit burst.
         burstReturnUntil = nowForOrigin + 4.2]====]},
             {[====[            if not root or not hum or hum.Health <= 0
-                or root.Anchored or hum.Sit or hum.PlatformStand then]====], [====[            -- PlatformStand may be applied by the game's teleport. A
-            -- valid caller should still be returned, unless actually
-            -- carrying/grabbed (those states are checked above).
-            if not root or not hum or hum.Health <= 0
+                or root.Anchored or hum.Sit or hum.PlatformStand then]====], [====[            if not root or not hum or hum.Health <= 0
                 or root.Anchored or hum.Sit then]====]},
             {[====[            if (wrongClassroom or wrongSky)
                 and now - burstReturnLastCorrection >= 0.065
@@ -4130,8 +4122,6 @@ do
                     root.AssemblyAngularVelocity = Vector3.zero
                 end)
             end]====], [====[            if wrongClassroom or wrongSky then
-                -- Server displaced the caller. Pause new hit teleports
-                -- instead of repeatedly fighting more pending server TPs.
                 counterSafetyUntil = math.max(counterSafetyUntil, now + 2.2)
                 burstNextRemoteAt = math.max(burstNextRemoteAt, now + 2.2)
                 if now - burstReturnLastCorrection >= 0.14
@@ -4148,8 +4138,6 @@ do
             {[====[                ev:FireServer()
                 didEvent = true]====], [====[                ev:FireServer()
                 didEvent = true
-                -- One handoff at a time: let Roblox finish this teleport
-                -- before sending another hit's teleport request.
                 burstNextRemoteAt = math.max(
                     burstNextRemoteAt, os.clock() + 1.25)]====]}
         }
@@ -4453,6 +4441,22 @@ do
  else warn("[VOID HUB V153] Compile failed") end
  else warn("[VOID HUB V153] Marker missing") end
  end
+end
+
+
+-- V156 fix 200 local registers at restoreAntiGrab
+do
+ local old="    local savedAntiGrab = savedToggles[#savedToggles]"
+ local last="    setAntiGrabEnabled(restoreAntiGrab == true)"
+ local a=string.find(_body,old,1,true)
+ local b=a and string.find(_body,last,a+#old,true)
+ if not a or not b then error("[VOID HUB V156] restoreAntiGrab anchor missing") end
+ local repl="    setAntiGrabEnabled((function(s) return s and s.button == Toggle and savedUI.toggles[s.key] == true end)(savedToggles[#savedToggles]))"
+ _body=string.sub(_body,1,a-1)..repl
+  ..string.sub(_body,b+#last)
+ local fn,why=loadstring(_body)
+ if not fn then error("[VOID HUB V156] "..tostring(why)) end
+ print("[VOID HUB V156] AntiGrab local register overflow fixed")
 end
 
 ]==========]
