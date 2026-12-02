@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V195-fight-grab-autoblock-responsive-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V196-fight-grab-autoblock-boundary-corrected-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -48,8 +48,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V195_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V195 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V196_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V196 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5383,11 +5383,12 @@ end
 -- preserving user F/G input and emotes. Reuse the existing Heartbeat worker.
 do
     local first="-- DEFENSE: AUTO BLOCK V187"
-    local last="-- DEFENSE: AUTO DECLINE"
+    local last="\nend\n" -- first unindented top-level module end
     local a=string.find(_body,first,1,true)
     local b=a and string.find(_body,last,a+#first,true)
     if a and b and not string.find(_body,first,a+#first,true) then
-        local part=string.sub(_body,a,b-1)
+        local stop=b+#last-1
+        local part=string.sub(_body,a,stop)
         local missing={}
         local function change(name,old,new)
             local i,j=string.find(part,old,1,true)
@@ -5477,7 +5478,7 @@ do
         if #missing==0 then
             local compiled,reason=loadstring(part)
             if compiled then
-                _body=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+                _body=string.sub(_body,1,a-1)..part..string.sub(_body,stop+1)
                 print("[VOID HUB V195] Guard active in fights and grab recovery; no new workers")
             else
                 warn("[VOID HUB V195] Auto Block patch not applied: "..tostring(reason))
@@ -5606,7 +5607,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V195_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V196_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -5637,9 +5638,9 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V195 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V196 ERROR", 1)
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V195 ERROR", 1)
+    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V196 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
