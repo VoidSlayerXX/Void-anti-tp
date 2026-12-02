@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V187-defense-presets-fast-reload-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V188-theme-config-palette-save-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -4711,6 +4711,416 @@ setSegment(]========]
     end
 end
 
+
+-- V188: THEME CONFIGURATION / LIVE PREVIEW / SAVE / RESET
+-- Visual-only. Inject after GUI cards and saved settings restore;
+-- no extra persistent toggles, remote calls or polling loops.
+do
+    local anchor = "setSegment(type(savedUI.misc.lastTab)"
+    local at = string.find(_body, anchor, 1, true)
+    if not at or string.find(_body, anchor, at+1, true) then
+        warn("[VOID HUB V188] Theme placement marker changed; V187 preserved")
+    else
+        local themeUI = [========[
+-- V188: compact top-header configuration.
+-- Runs in its own function scope so the large GUI frame does not exceed
+-- Luau's local register limit.
+(function()
+    if not Main or not Main.Parent
+        or Main:FindFirstChild("V188ThemeSettings") then return end
+    local presets={
+        Obsidian={bg=Color3.fromRGB(11,15,21),card=Color3.fromRGB(21,28,38),
+            nav=Color3.fromRGB(29,39,54),accent=Color3.fromRGB(161,194,232),
+            edge=Color3.fromRGB(92,116,146)},
+        Sapphire={bg=Color3.fromRGB(8,17,37),card=Color3.fromRGB(16,30,54),
+            nav=Color3.fromRGB(24,43,72),accent=Color3.fromRGB(102,197,255),
+            edge=Color3.fromRGB(62,118,172)},
+        Amethyst={bg=Color3.fromRGB(21,13,34),card=Color3.fromRGB(35,23,52),
+            nav=Color3.fromRGB(48,31,67),accent=Color3.fromRGB(204,157,255),
+            edge=Color3.fromRGB(127,90,162)},
+        Emerald={bg=Color3.fromRGB(9,25,23),card=Color3.fromRGB(19,41,35),
+            nav=Color3.fromRGB(27,54,45),accent=Color3.fromRGB(106,230,179),
+            edge=Color3.fromRGB(64,139,116)},
+        Crimson={bg=Color3.fromRGB(31,12,20),card=Color3.fromRGB(49,23,34),
+            nav=Color3.fromRGB(64,31,44),accent=Color3.fromRGB(250,111,142),
+            edge=Color3.fromRGB(154,71,93)},
+        Gold={bg=Color3.fromRGB(28,23,14),card=Color3.fromRGB(42,34,21),
+            nav=Color3.fromRGB(57,45,28),accent=Color3.fromRGB(244,199,114),
+            edge=Color3.fromRGB(155,123,65)}
+    }
+    local names={"Obsidian","Sapphire","Amethyst","Emerald","Crimson","Gold"}
+    local function toHex(color)
+        return string.format("#%02X%02X%02X",
+            math.floor(color.R*255+0.5),
+            math.floor(color.G*255+0.5),
+            math.floor(color.B*255+0.5))
+    end
+    local function parseHex(value)
+        if type(value)~="string" then return nil end
+        local raw=value:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+        if not raw then return nil end
+        return Color3.fromRGB(
+            tonumber(raw:sub(1,2),16),
+            tonumber(raw:sub(3,4),16),
+            tonumber(raw:sub(5,6),16))
+    end
+    local function isDark(color)
+        return color.R*0.2126+color.G*0.7152+color.B*0.0722 < 0.42
+    end
+    local savedName=type(savedUI.misc.V188Theme)=="string"
+        and savedUI.misc.V188Theme or "Obsidian"
+    if not presets[savedName] then savedName="Obsidian" end
+    local savedAccent=type(savedUI.misc.V188Accent)=="string"
+        and savedUI.misc.V188Accent or toHex(presets[savedName].accent)
+    local savedBase=type(savedUI.misc.V188Base)=="string"
+        and savedUI.misc.V188Base or toHex(presets[savedName].bg)
+    if not parseHex(savedAccent) then
+        savedAccent=toHex(presets[savedName].accent)
+    end
+    if not parseHex(savedBase) or not isDark(parseHex(savedBase)) then
+        savedBase=toHex(presets[savedName].bg)
+    end
+    local draftName,draftAccent,draftBase=savedName,savedAccent,savedBase
+
+    local launcher=Instance.new("TextButton")
+    launcher.Name="V188ThemeSettings"
+    launcher.Size=UDim2.fromOffset(123,30)
+    launcher.Position=UDim2.fromOffset(395,12)
+    launcher.ZIndex=32
+    launcher.BackgroundColor3=Color3.fromRGB(28,38,52)
+    launcher.TextColor3=Color3.fromRGB(210,228,249)
+    launcher.Text="  SETTINGS  "
+    launcher.TextSize=11
+    launcher.Font=Enum.Font.GothamBold
+    launcher.AutoButtonColor=true
+    launcher.Parent=Main
+    local lc=Instance.new("UICorner")
+    lc.CornerRadius=UDim.new(0,8)
+    lc.Parent=launcher
+    local ls=Instance.new("UIStroke")
+    ls.Thickness=1
+    ls.Transparency=0.34
+    ls.Parent=launcher
+
+    local panel=Instance.new("Frame")
+    panel.Name="V188ThemePanel"
+    panel.Size=UDim2.fromOffset(500,366)
+    panel.Position=UDim2.fromOffset(412,48)
+    panel.ZIndex=75
+    panel.Visible=false
+    panel.BackgroundColor3=Color3.fromRGB(22,29,42)
+    panel.BorderSizePixel=0
+    panel.Parent=Main
+    local round=Instance.new("UICorner")
+    round.CornerRadius=UDim.new(0,13)
+    round.Parent=panel
+    local outline=Instance.new("UIStroke")
+    outline.Thickness=1.4
+    outline.Transparency=0.12
+    outline.Parent=panel
+    local panelScale=Instance.new("UIScale")
+    panelScale.Scale=1
+    panelScale.Parent=panel
+    local function label(name,text,x,y,w,size,color)
+        local obj=Instance.new("TextLabel")
+        obj.Name=name
+        obj.BackgroundTransparency=1
+        obj.Position=UDim2.fromOffset(x,y)
+        obj.Size=UDim2.fromOffset(w,23)
+        obj.ZIndex=77
+        obj.Text=text
+        obj.Font=Enum.Font.GothamBold
+        obj.TextSize=size or 12
+        obj.TextColor3=color or Color3.fromRGB(234,238,245)
+        obj.TextXAlignment=Enum.TextXAlignment.Left
+        obj.Parent=panel
+        return obj
+    end
+    label("Heading","APPEARANCE  /  CUSTOMIZE",18,14,415,15)
+    label("Hint","Choose a palette or enter your own colors.",18,42,448,11,
+        Color3.fromRGB(184,195,211))
+    local close=Instance.new("TextButton")
+    close.Name="Close"
+    close.Position=UDim2.fromOffset(462,13)
+    close.Size=UDim2.fromOffset(25,25)
+    close.BackgroundColor3=Color3.fromRGB(48,57,73)
+    close.Text="X"
+    close.TextSize=12
+    close.Font=Enum.Font.GothamBold
+    close.TextColor3=Color3.fromRGB(240,242,247)
+    close.ZIndex=78
+    close.Parent=panel
+    local closeRound=Instance.new("UICorner")
+    closeRound.CornerRadius=UDim.new(0,6)
+    closeRound.Parent=close
+
+    local optionButtons={}
+    for index,name in ipairs(names) do
+        local col=(index-1)%3
+        local row=math.floor((index-1)/3)
+        local pal=presets[name]
+        local btn=Instance.new("TextButton")
+        btn.Name="Palette"..name
+        btn.Size=UDim2.fromOffset(146,38)
+        btn.Position=UDim2.fromOffset(18+col*162,79+row*48)
+        btn.BackgroundColor3=pal.nav
+        btn.TextColor3=Color3.fromRGB(242,245,252)
+        btn.Font=Enum.Font.GothamBold
+        btn.TextSize=12
+        btn.Text=name:upper()
+        btn.AutoButtonColor=true
+        btn.ZIndex=77
+        btn.Parent=panel
+        local radius=Instance.new("UICorner")
+        radius.CornerRadius=UDim.new(0,8)
+        radius.Parent=btn
+        local border=Instance.new("UIStroke")
+        border.Color=pal.accent
+        border.Thickness=1.4
+        border.Transparency=0.48
+        border.Parent=btn
+        optionButtons[name]={button=btn,stroke=border}
+    end
+    label("AccentLabel","ACCENT  HEX",18,182,215,11,
+        Color3.fromRGB(208,215,226))
+    label("BaseLabel","BACKGROUND  HEX",260,182,210,11,
+        Color3.fromRGB(208,215,226))
+    local function field(name,x,value)
+        local obj=Instance.new("TextBox")
+        obj.Name=name
+        obj.Size=UDim2.fromOffset(215,38)
+        obj.Position=UDim2.fromOffset(x,204)
+        obj.ZIndex=77
+        obj.ClearTextOnFocus=false
+        obj.Text=value
+        obj.PlaceholderText="#RRGGBB"
+        obj.TextColor3=Color3.fromRGB(245,246,251)
+        obj.PlaceholderColor3=Color3.fromRGB(139,148,168)
+        obj.BackgroundColor3=Color3.fromRGB(43,51,66)
+        obj.Font=Enum.Font.Code
+        obj.TextSize=14
+        obj.Parent=panel
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,8)
+        corner.Parent=obj
+        return obj
+    end
+    local accentField=field("AccentHex",18,savedAccent)
+    local baseField=field("BackgroundHex",260,savedBase)
+    local status=label("Status",
+        "Live preview only — press SAVE to keep your changes.",
+        18,327,460,11,Color3.fromRGB(174,190,210))
+    status.Size=UDim2.fromOffset(462,32)
+    status.TextWrapped=true
+
+    local function action(name,caption,x,width)
+        local b=Instance.new("TextButton")
+        b.Name=name
+        b.Text=caption
+        b.Size=UDim2.fromOffset(width,39)
+        b.Position=UDim2.fromOffset(x,267)
+        b.BackgroundColor3=Color3.fromRGB(38,50,68)
+        b.TextColor3=Color3.fromRGB(238,242,247)
+        b.TextSize=12
+        b.Font=Enum.Font.GothamBold
+        b.AutoButtonColor=true
+        b.ZIndex=77
+        b.Parent=panel
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,8)
+        corner.Parent=b
+        return b
+    end
+    local saveButton=action("SaveTheme","SAVE THEME",18,194)
+    local resetButton=action("ResetTheme","RESET DEFAULT",226,165)
+    local cancelButton=action("CancelTheme","CANCEL",405,77)
+
+    local function updateOptionStyles()
+        for name,rec in pairs(optionButtons) do
+            rec.stroke.Thickness=name==draftName and 2.5 or 1.2
+            rec.stroke.Transparency=name==draftName and 0 or 0.55
+        end
+    end
+    local function repaint(name,customAccent,customBase)
+        local p=presets[name] or presets.Obsidian
+        local accent=parseHex(customAccent) or p.accent
+        local base=parseHex(customBase) or p.bg
+        local card=p.card
+        local nav=p.nav
+        if toHex(base)~=toHex(p.bg) then
+            card=base:Lerp(Color3.new(1,1,1),0.065)
+            nav=base:Lerp(Color3.new(1,1,1),0.11)
+        end
+        local edge=accent:Lerp(base,0.46)
+        Main.BackgroundColor3=base
+        local mainGradient=Main:FindFirstChild("MonochromeBackground")
+        if mainGradient then
+            mainGradient.Color=ColorSequence.new({
+                ColorSequenceKeypoint.new(0,base:Lerp(Color3.new(0,0,0),0.36)),
+                ColorSequenceKeypoint.new(0.55,nav),
+                ColorSequenceKeypoint.new(1,base)
+            })
+        end
+        local title=Main:FindFirstChild("Title")
+        if title then title.TextColor3=Color3.fromRGB(243,247,252) end
+        local edition=Main:FindFirstChild("CommandCenterCaption")
+        if edition then
+            edition.Text=string.upper(name).." / V2"
+            edition.TextColor3=accent
+        end
+        for _,item in ipairs({"V1HeaderAccent","IntroSilverTopRail","TopDivider",
+            "V2ActiveTabIndicator"}) do
+            local obj=Main:FindFirstChild(item)
+            if obj and obj:IsA("GuiObject") then
+                obj.BackgroundColor3=accent
+            end
+        end
+        Gui:SetAttribute("V188ThemeAccent",accent)
+        Gui:SetAttribute("V188ThemeEdge",edge)
+        for _,page in pairs(pages) do
+            for _,node in ipairs(page:GetChildren()) do
+                if node:IsA("Frame") and node:GetAttribute("ChromeV2Styled") then
+                    node.BackgroundColor3=card
+                    local bar=node:FindFirstChild("ChromeAccentLine")
+                    if bar and bar:IsA("GuiObject") then
+                        bar.BackgroundColor3=accent
+                    end
+                    local st=node:FindFirstChildOfClass("UIStroke")
+                    if st then st.Color=edge end
+                elseif node:IsA("Frame") and node.Name=="V1SectionRibbon" then
+                    node.BackgroundColor3=nav
+                    local grad=node:FindFirstChildOfClass("UIGradient")
+                    if grad then
+                        grad.Color=ColorSequence.new(
+                            nav:Lerp(Color3.new(1,1,1),0.08),base)
+                    end
+                elseif node:IsA("Frame") and node.Name=="V1SectionAccent" then
+                    node.BackgroundColor3=accent
+                elseif node:IsA("Frame") and node.Name=="V1SectionLine" then
+                    node.BackgroundColor3=edge
+                end
+            end
+        end
+        for _,item in ipairs(Content:GetChildren()) do
+            if item:IsA("Frame") and
+                item.Name:sub(1,18)=="V1QuickNavigation_" then
+                item.BackgroundColor3=nav
+                local grad=item:FindFirstChild("QuickNavMatteFinish")
+                if grad then grad.Color=ColorSequence.new(nav,base) end
+            end
+        end
+        for _,tab in pairs(segmentButtons) do
+            local st=tab:FindFirstChild("WhiteGlowTabStroke")
+            if st then st.Color=accent end
+        end
+        launcher.BackgroundColor3=nav
+        launcher.TextColor3=accent
+        ls.Color=accent
+        panel.BackgroundColor3=card
+        outline.Color=accent
+        saveButton.BackgroundColor3=accent
+        saveButton.TextColor3=Color3.fromRGB(17,21,29)
+    end
+    local function preview()
+        local accent=parseHex(accentField.Text)
+        local base=parseHex(baseField.Text)
+        if not accent or not base then
+            status.Text="Use valid HEX colors such as #82B8FF."
+            return false
+        end
+        if not isDark(base) then
+            status.Text="Choose a darker background for readable controls."
+            return false
+        end
+        draftAccent,draftBase=toHex(accent),toHex(base)
+        repaint(draftName,draftAccent,draftBase)
+        updateOptionStyles()
+        status.Text="Previewing "..draftName..". Press SAVE to keep it."
+        return true
+    end
+    for name,rec in pairs(optionButtons) do
+        rec.button.Activated:Connect(function()
+            draftName=name
+            draftAccent=toHex(presets[name].accent)
+            draftBase=toHex(presets[name].bg)
+            accentField.Text=draftAccent
+            baseField.Text=draftBase
+            preview()
+        end)
+    end
+    accentField.FocusLost:Connect(preview)
+    baseField.FocusLost:Connect(preview)
+    local function restore()
+        draftName,draftAccent,draftBase=savedName,savedAccent,savedBase
+        accentField.Text=draftAccent
+        baseField.Text=draftBase
+        repaint(savedName,savedAccent,savedBase)
+        updateOptionStyles()
+    end
+    saveButton.Activated:Connect(function()
+        if not preview() then return end
+        savedName,savedAccent,savedBase=draftName,draftAccent,draftBase
+        savedUI.misc.V188Theme=savedName
+        savedUI.misc.V188Accent=savedAccent
+        savedUI.misc.V188Base=savedBase
+        saveUISettings()
+        status.Text=diskSaveAvailable
+            and "Saved to V2 settings file. Your theme will load next time."
+            or "Saved for this session (executor file storage unavailable)."
+    end)
+    resetButton.Activated:Connect(function()
+        draftName="Obsidian"
+        draftAccent=toHex(presets.Obsidian.accent)
+        draftBase=toHex(presets.Obsidian.bg)
+        accentField.Text=draftAccent
+        baseField.Text=draftBase
+        preview()
+        savedName,savedAccent,savedBase=draftName,draftAccent,draftBase
+        savedUI.misc.V188Theme=savedName
+        savedUI.misc.V188Accent=savedAccent
+        savedUI.misc.V188Base=savedBase
+        saveUISettings()
+        status.Text="Reset to Obsidian and saved."
+    end)
+    local function closePanel()
+        panel.Visible=false
+        restore() -- discard any unsaved preview
+    end
+    cancelButton.Activated:Connect(closePanel)
+    close.Activated:Connect(closePanel)
+    launcher.Activated:Connect(function()
+        if panel.Visible then
+            closePanel()
+        else
+            restore()
+            status.Text="Pick a palette, or customize HEX values."
+            panel.Visible=true
+            panelScale.Scale=0.96
+            TweenService:Create(panelScale,TweenInfo.new(0.18,
+                Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{
+                Scale=1}):Play()
+        end
+    end)
+    repaint(savedName,savedAccent,savedBase)
+    updateOptionStyles()
+end)()
+
+]========]
+        local candidate=string.sub(_body,1,at-1)
+            .. themeUI .. string.sub(_body,at)
+        -- Keep cards, remotes and the V187 preset module untouched.
+        -- The V188 code is evaluated only after all cards are built.
+        local ok,why=loadstring(candidate)
+        if ok then
+            _body=candidate
+            print("[VOID HUB V188] Header theme settings ready; saved palette restored")
+        else
+            warn("[VOID HUB V188] Theme compile failed; V187 retained: "
+                ..tostring(why))
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -4816,7 +5226,7 @@ pcall(function()
         cache.finalBody = _body -- validated and executed, never GUI state
     end
 end)
-_v2OriginalPrint("[VOID HUB V187] Defense presets + faster warm execution active")
+_v2OriginalPrint("[VOID HUB V188] Theme configuration and saved palettes active")
 ]======]
         local successPos = string.find(updated,successMark,1,true)
         if successPos then
