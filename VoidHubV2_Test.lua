@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V190-time-sliced-startup-persistent-prepared-cache-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V191-standalone-e-panel-docked-main-exclusive-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -48,8 +48,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V190_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V190 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V191_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V191 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -393,6 +393,167 @@ local changes = {
         dockClose.Activated:Connect(dockHide)
     end
 
+    -- V191: standalone E-key profile when the main hub is closed.
+    -- Reuses the same selected player and original action callbacks.
+    -- The main-hub dock and the floating profile can never appear together.
+    ;(function()
+        local floating = dock:Clone()
+        floating.Name = "VoidHubV191_StandalonePlayerProfile"
+        floating.AnchorPoint = Vector2.new(0.5,0.5)
+        floating.Visible = false
+        floating.Active = true
+        floating.Parent = Gui
+        local floatScale = floating:FindFirstChildOfClass("UIScale")
+        if not floatScale then
+            floatScale = Instance.new("UIScale")
+            floatScale.Parent = floating
+        end
+        local FLOAT_SCALE = 0.74
+        local function placeFloating()
+            local camera = workspace.CurrentCamera
+            local viewport = camera and camera.ViewportSize
+                or Vector2.new(1280,720)
+            FLOAT_SCALE = math.clamp(math.min(0.78,
+                (viewport.X-28)/352,(viewport.Y-28)/466),0.48,0.78)
+            floatScale.Scale = FLOAT_SCALE
+            floating.Position = UDim2.new(1,
+                -(352*FLOAT_SCALE*0.5+18),0.5,0)
+        end
+        placeFloating()
+
+        -- Cache the visible fields only once; no cloned workers or scans.
+        local copies = {}
+        for _, name in ipairs({
+            "PlayerHeadshot","DisplayName","Username",
+            "ProtectionBadge","HealthText","DistanceText",
+            "HealthFill","Feedback"
+        }) do
+            local sourceNode = dock:FindFirstChild(name,true)
+            local targetNode = floating:FindFirstChild(name,true)
+            if sourceNode and targetNode then
+                copies[#copies+1] = {sourceNode,targetNode,name}
+            end
+        end
+        local statusCopies = {}
+        for _, name in ipairs({"FreezeRow","GymbanRow","WhitelistRow"}) do
+            local sourceRow = dock:FindFirstChild(name,true)
+            local floatRow = floating:FindFirstChild(name,true)
+            local sourceStatus = sourceRow and sourceRow:FindFirstChild("State")
+            local floatStatus = floatRow and floatRow:FindFirstChild("State")
+            if sourceStatus and floatStatus then
+                statusCopies[#statusCopies+1] = {sourceStatus,floatStatus}
+            end
+        end
+        local function syncFloating()
+            if not floating.Visible then return end
+            for _, pair in ipairs(copies) do
+                local a,b,name = pair[1],pair[2],pair[3]
+                if name=="PlayerHeadshot" then
+                    b.Image=a.Image
+                elseif name=="HealthFill" then
+                    b.Size=a.Size
+                else
+                    b.Text=a.Text
+                    if name=="ProtectionBadge" then
+                        b.BackgroundColor3=a.BackgroundColor3
+                    end
+                end
+            end
+            for _, pair in ipairs(statusCopies) do
+                local a,b=pair[1],pair[2]
+                b.Text=a.Text
+                b.TextColor3=a.TextColor3
+                b.BackgroundColor3=a.BackgroundColor3
+            end
+        end
+
+        local previousRefresh = dockRefresh
+        local warnedRefresh = false
+        dockRefresh = function()
+            if not floating.Visible then
+                return previousRefresh()
+            end
+            -- The dock lives in hidden Main; briefly mark it visible to
+            -- reuse the existing updater without rendering another panel.
+            local wasVisible=dock.Visible
+            dock.Visible=true
+            local ok,why=pcall(previousRefresh)
+            dock.Visible=wasVisible
+            if not ok then
+                if not warnedRefresh then
+                    warnedRefresh=true
+                    warn("[VOID HUB V191] Player profile refresh: "..tostring(why))
+                end
+                return
+            end
+            syncFloating()
+        end
+
+        local previousOpen=dockOpen
+        dockOpen=function()
+            if not Gui.Parent or shuttingDown or not dockTarget then return end
+            if Holder.Visible and Main.Visible then
+                floating.Visible=false
+                return previousOpen()
+            end
+            -- Opening with the main panel closed: floating copy ONLY.
+            closingRevision += 1
+            closingDock=false
+            dock.Visible=false
+            placeFloating()
+            floating.Visible=true
+            floating.BackgroundTransparency=0
+            floatScale.Scale=0.25
+            animate(floatScale,{Scale=FLOAT_SCALE},0.20)
+            dockRefresh()
+        end
+
+        local previousHide=dockHide
+        dockHide=function()
+            if floating.Visible then
+                floating.Visible=false
+            end
+            previousHide()
+        end
+
+        local function wireFloat(name,action)
+            local control=floating:FindFirstChild(name,true)
+            if control and control:IsA("GuiButton") then
+                control.Activated:Connect(function()
+                    if not floating.Visible then return end
+                    runDockAction(action)
+                end)
+            end
+        end
+        wireFloat("FreezeRow",toggleFreeze)
+        wireFloat("FreezeShortcut",toggleFreeze)
+        wireFloat("GymbanRow",toggleGymban)
+        wireFloat("GymbanShortcut",toggleGymban)
+        wireFloat("WhitelistRow",toggleWhitelist)
+        wireFloat("WhitelistShortcut",toggleWhitelist)
+        wireFloat("VoidOneShot",requestVoid)
+        wireFloat("VoidVAction",requestVoid)
+        local floatClose=floating:FindFirstChild("Close",true)
+        if floatClose and floatClose:IsA("GuiButton") then
+            floatClose.Activated:Connect(function() dockHide() end)
+        end
+        -- Switching back to main hub closes the floating copy immediately.
+        -- Closing the main hub does NOT automatically open any mini GUI:
+        -- pressing E is what opens it.
+        bindGlobal(Holder:GetPropertyChangedSignal("Visible"),function()
+            floating.Visible=false
+            dock.Visible=false
+            closingRevision += 1
+            closingDock=false
+        end)
+        bindGlobal(Gui:GetPropertyChangedSignal("Enabled"),function()
+            if not Gui.Enabled then
+                floating.Visible=false
+                dock.Visible=false
+            end
+        end)
+    end)()
+
     local dockClock = 0
     bindGlobal(RunService.Heartbeat,function(dt)
         if not Gui.Parent or shuttingDown or not dock.Visible then return end
@@ -426,7 +587,9 @@ changes[#changes+1] = {
             return
         end]====],
 [====[        if key.KeyCode == Enum.KeyCode.M
-            and (menu.Enabled or dock.Visible) then
+            and (menu.Enabled or dock.Visible
+                or (Gui:FindFirstChild("VoidHubV191_StandalonePlayerProfile")
+                    and Gui.VoidHubV191_StandalonePlayerProfile.Visible)) then
             dockHide()
             hide()
             return
@@ -448,7 +611,10 @@ changes[#changes+1] = {
                 return
             end
         end]====],
-[====[        local shortcutTarget = (dock.Visible and not closingDock
+[====[        local shortcutTarget = ((dock.Visible
+            or (Gui:FindFirstChild("VoidHubV191_StandalonePlayerProfile")
+                and Gui.VoidHubV191_StandalonePlayerProfile.Visible))
+            and not closingDock
             and dockTarget and dockTarget.Parent == Players and dockTarget)
             or (menu.Enabled and current and current.Parent == Players and current)
         if shortcutTarget then
@@ -475,7 +641,9 @@ changes[#changes+1] = {
 changes[#changes+1] = {
 [====[            if p == current and menu.Enabled then hide()
             else selectPlayer(p) end]====],
-[====[            if p == current and dock.Visible then
+[====[            if p == current and (dock.Visible
+                or (Gui:FindFirstChild("VoidHubV191_StandalonePlayerProfile")
+                    and Gui.VoidHubV191_StandalonePlayerProfile.Visible)) then
                 dockHide()
                 hide()
             else selectPlayer(p) end]====]
@@ -5272,7 +5440,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V190_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V191_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
