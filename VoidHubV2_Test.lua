@@ -4235,7 +4235,7 @@ do
         editCounter("queued hit versus verified grab",
             "            and not freshCombat then",
             "            then")
-        editCounter("no punch override during live carrier",
+        editCounter("queued punch cannot override live carrier",
             [==[        local freshCombat = combatTarget == target.UserId
             and os.clock() < (tonumber(Gui:GetAttribute(
                 "CounterTPV55CombatUntil")) or 0)]==],
@@ -4246,8 +4246,19 @@ do
                 and tonumber(Gui:GetAttribute(
                     "AntiGrabVerifiedCarrierUserId")) ~= nil
                 and os.clock() < (tonumber(Gui:GetAttribute(
-                    "AntiGrabVerifiedHoldUntil")) or -math.huge))]==],
-            2)
+                    "AntiGrabVerifiedHoldUntil")) or -math.huge))]==])
+        editCounter("outbound event cannot override live carrier",
+            [==[                local freshCombat = combatTarget == target.UserId
+                    and os.clock() < (tonumber(Gui:GetAttribute(
+                        "CounterTPV55CombatUntil")) or 0)]==],
+            [==[                local freshCombat = combatTarget == target.UserId
+                    and os.clock() < (tonumber(Gui:GetAttribute(
+                        "CounterTPV55CombatUntil")) or 0)
+                    and not (Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                        and tonumber(Gui:GetAttribute(
+                            "AntiGrabVerifiedCarrierUserId")) ~= nil
+                        and os.clock() < (tonumber(Gui:GetAttribute(
+                            "AntiGrabVerifiedHoldUntil")) or -math.huge))]==])
 
         if good then
             -- CT block is after observer, so replace it first.
