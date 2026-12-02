@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V186-g-animation-compiled-cache-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V187-defense-presets-fast-reload-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -38,6 +38,13 @@ end
 local _cacheKey = table.concat(_cacheIdentity, "/")
 local _cacheEntry = type(_cacheEnv) == "table"
     and _cacheEnv.__VOIDHUB_V2_BUILD_CACHE or nil
+-- V187: fast same-build re-execution skips the huge unpack/patch steps.
+-- Re-run the compiled outer chunk, not the old live GUI/feature state.
+if type(_cacheEntry) == "table" and _cacheEntry.key == _cacheKey
+    and type(_cacheEntry.compiledOuter) == "function"
+    and type(_cacheEntry.finalBody) == "string" then
+    return _cacheEntry.compiledOuter()
+end
 local _source
 if type(_cacheEntry) == "table"
     and _cacheEntry.key == _cacheKey
@@ -4552,6 +4559,158 @@ do
     end
 end
 
+-- V187: four lightweight, on-demand defense presets.
+-- Apply ONLY existing persistent-toggle callbacks; never duplicate
+-- a defense worker, spoof UI clicks, spawn loops or modify attack remotes.
+do
+    local anchor="finishPersistentRestore(Main)\nsetSegment("
+    local i,j=string.find(_body,anchor,1,true)
+    if not i or string.find(_body,anchor,j+1,true) then
+        warn("[VOID HUB V187] GUI ready hook unavailable; presets not installed")
+    else
+        local install=[========[
+finishPersistentRestore(Main)
+(function()
+    local page=pages and pages["Defense"]
+    if not page or not Gui.Parent
+        or page:FindFirstChild("VoidHubV187Presets") then return end
+    local card=Instance.new("Frame")
+    card.Name="VoidHubV187Presets"
+    card.BackgroundColor3=Color3.fromRGB(25,27,35)
+    card.BorderSizePixel=0
+    card.Size=UDim2.fromOffset(880,158)
+    local y=math.max(105, page.CanvasSize.Y.Offset+12)
+    card.Position=UDim2.fromOffset(0,y)
+    card.Parent=page
+    local rounding=Instance.new("UICorner")
+    rounding.CornerRadius=UDim.new(0,12)
+    rounding.Parent=card
+    local edge=Instance.new("UIStroke")
+    edge.Thickness=1
+    edge.Transparency=0.45
+    edge.Color=Color3.fromRGB(154,165,193)
+    edge.Parent=card
+    page.CanvasSize=UDim2.fromOffset(0,y+185)
+    local heading=Instance.new("TextLabel")
+    heading.Name="PresetHeading"
+    heading.BackgroundTransparency=1
+    heading.Text="VOIDHUB  /  DEFENSE PRESETS"
+    heading.TextColor3=Color3.fromRGB(241,242,248)
+    heading.Font=Enum.Font.GothamBold
+    heading.TextSize=16
+    heading.TextXAlignment=Enum.TextXAlignment.Left
+    heading.Position=UDim2.fromOffset(17,12)
+    heading.Size=UDim2.fromOffset(835,28)
+    heading.Parent=card
+    local status=Instance.new("TextLabel")
+    status.Name="PresetStatus"
+    status.BackgroundTransparency=1
+    status.Text="Choose a mode. Existing controls and saved settings are preserved."
+    status.TextColor3=Color3.fromRGB(191,197,211)
+    status.Font=Enum.Font.Gotham
+    status.TextSize=12
+    status.TextWrapped=true
+    status.TextXAlignment=Enum.TextXAlignment.Left
+    status.Position=UDim2.fromOffset(17,106)
+    status.Size=UDim2.fromOffset(840,41)
+    status.Parent=card
+
+    -- Values are desired states, not commands to toggle blindly.
+    -- CounterTP and AntiGrab can operate together; AntiRagdoll stays OFF
+    -- in every preset because its self-teleport interfered with both.
+    local modes={
+        {name="COMBAT", hint="Grab, counter, Auto Block",
+         states={grab=true,counter=true,tp=true,block=true,ragdoll=false,void=true}},
+        {name="SAFE MOVE", hint="Protect movement",
+         states={grab=true,counter=false,tp=true,block=false,ragdoll=false,void=true}},
+        {name="ROLEPLAY", hint="Minimal intervention",
+         states={grab=false,counter=false,tp=false,block=false,ragdoll=false,void=true}},
+        {name="LOW LAG", hint="Disable active defenses",
+         states={grab=false,counter=false,tp=false,block=false,ragdoll=false,void=false}},
+    }
+    local keys={"counter","grab","ragdoll","block","tp","void"}
+    local specs={
+        counter={name="CounterTPToggle",prefix="COUNTER TP"},
+        grab={name="AntiGrabToggle",prefix="ANTI GRAB"},
+        ragdoll={name="AntiRagdollToggle",prefix="ANTI RAGDOLL"},
+        block={name="AutoBlockToggle",prefix="AUTO BLOCK"},
+        tp={name="AntiTPToggle",prefix="ANTI TP"},
+        void={name="AntiVoidToggle",prefix="ANTI VOID"},
+    }
+    local function findRecord(key)
+        local spec=specs[key]
+        if not spec then return nil end
+        local backup=nil
+        for _,rec in ipairs(savedToggles) do
+            local button=rec.button
+            if button and button.Parent and button:IsA("GuiButton")
+                and type(rec.callback)=="function" then
+                if button.Name==spec.name then return rec end
+                local label=tostring(button.Text):upper()
+                if label:sub(1,#spec.prefix)==spec.prefix
+                    and (label:sub(#spec.prefix+1,#spec.prefix+1)==":"
+                        or label:sub(#spec.prefix+1,#spec.prefix+1)==" ") then
+                    backup=rec
+                end
+            end
+        end
+        return backup
+    end
+    local applying=false
+    local function apply(mode)
+        if applying or not Gui.Parent or shuttingDown then return end
+        applying=true
+        local changed,missing,failed=0,0,0
+        for _,key in ipairs(keys) do
+            local record=findRecord(key)
+            if not record then
+                missing+=1
+            else
+                local current=toggleValue(record.button.Text)
+                local wanted=mode.states[key]
+                if current==nil then
+                    missing+=1
+                elseif current~=wanted then
+                    record.button:SetAttribute("VoidHubUserToggled",true)
+                    local success=pcall(record.callback)
+                    if success then changed+=1 else failed+=1 end
+                end
+            end
+        end
+        task.defer(queueUISave)
+        status.Text=mode.name..": "..changed.." changed"
+            ..(missing>0 and (" | "..missing.." unavailable") or "")
+            ..(failed>0 and (" | "..failed.." failed (see F9)") or "")
+            ..". Preset does not touch Freeze / Forcefield / attack modules."
+        applying=false
+    end
+    for index,mode in ipairs(modes) do
+        local button=Instance.new("TextButton")
+        button.Name="Preset"..mode.name:gsub("%s+","")
+        button.Size=UDim2.fromOffset(202,45)
+        button.Position=UDim2.fromOffset(16+(index-1)*216,53)
+        button.BackgroundColor3=Color3.fromRGB(231,234,242)
+        button.TextColor3=Color3.fromRGB(31,34,44)
+        button.Font=Enum.Font.GothamBold
+        button.TextSize=13
+        button.Text=mode.name
+        button.AutoButtonColor=true
+        button.Parent=card
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,9)
+        corner.Parent=button
+        button.Activated:Connect(function() apply(mode) end)
+    end
+end)()
+setSegment(]========]
+        local updated=string.sub(_body,1,i-1)..install..string.sub(_body,j+1)
+        -- Only this small hook is added after the existing GUI's settings
+        -- restore. The new buttons allocate NO Heartbeat connections.
+        _body=updated
+        print("[VOID HUB V187] Defense presets installed (4 modes, event-driven)")
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -4657,7 +4816,7 @@ pcall(function()
         cache.finalBody = _body -- validated and executed, never GUI state
     end
 end)
-_v2OriginalPrint("[VOID HUB V186] G animation fix + compiled startup cache active")
+_v2OriginalPrint("[VOID HUB V187] Defense presets + faster warm execution active")
 ]======]
         local successPos = string.find(updated,successMark,1,true)
         if successPos then
