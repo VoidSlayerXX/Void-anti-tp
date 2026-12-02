@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V207] Verified GitHub loader, cache isolated from V206")
-local _cacheIdentity = {"V207-allstyles-damage-tracker-2026-12-02",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V208] Verified GitHub loader, new Counter TP build")
+local _cacheIdentity = {"V208-countertp-insta-bridge-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V207_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V207 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V208_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V208 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6318,6 +6318,70 @@ do
     end
 end
 
+
+-- V208: Counter TP's V206 manual INSTA bridge is independent of the
+-- legacy classroom EventTeleportEvent. Previously the queue and sender
+-- required old remotes even when the valid INSTA bridge was already ready.
+-- Keep the original ownership, target, recovery and caller-safety guards.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b then
+        warn("[VOID HUB V208] Counter module missing; unchanged")
+    else
+        local section=string.sub(_body,a,b-1)
+        if not string.find(section,"VoidHubV206_InstaBridge",1,true) then
+            warn("[VOID HUB V208] INSTA sender not installed; no unsafe fallback")
+        else
+            local edits={
+                {
+                    "    local function nearby(other, root)",
+                    "    local function counterBridgeReady()\n        local bridge=Gui:FindFirstChild(\"VoidHubV206_InstaBridge\")\n        return bridge ~= nil and bridge:IsA(\"BindableFunction\")\n    end\n\n    local function nearby(other, root)"
+                },
+                {
+                    "if counterSafetyPaused() or not ev or not carry or not stop",
+                    "if counterSafetyPaused()\n            or ((not ev or not carry or not stop) and not counterBridgeReady())"
+                },
+                {
+                    'if not ev then render("Targeted Carry/Event/Stop remotes missing.") end',
+                    'if not ev and not counterBridgeReady() then render("Manual INSTA bridge and legacy remotes unavailable.") end'
+                },
+                {
+                    "or remotes() == nil",
+                    "or (remotes() == nil and not counterBridgeReady())"
+                },
+                {
+                    "render(remotes() and",
+                    "render((remotes() or counterBridgeReady()) and"
+                }
+            }
+            local ok=true
+            for i,pair in ipairs(edits) do
+                local x,y=string.find(section,pair[1],1,true)
+                if not x or string.find(section,pair[1],y+1,true) then
+                    warn("[VOID HUB V208] Missing or repeated sender anchor "..i)
+                    ok=false
+                    break
+                end
+                section=string.sub(section,1,x-1)..pair[2]..string.sub(section,y+1)
+            end
+            if ok then
+                local candidate=string.sub(_body,1,a-1)
+                    ..section..string.sub(_body,b)
+                local fn,reason=loadstring(candidate)
+                if type(fn)=="function" then
+                    _body=candidate
+                    print("[VOID HUB V208] Counter TP manual INSTA dependency fixed; safety guards intact")
+                else
+                    warn("[VOID HUB V208] Compile failed; previous version kept: "..tostring(reason))
+                end
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -6433,7 +6497,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V207_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V208_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
