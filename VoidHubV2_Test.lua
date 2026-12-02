@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V205] Verified GitHub loader, cache isolated from V204")
-local _cacheIdentity = {"V205-sky-home-recovery-2026-12-02",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V206] Verified GitHub loader, cache isolated from V205")
+local _cacheIdentity = {"V206-countertp-manual-insta-route-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V205_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V205 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V206_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V206 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5999,6 +5999,172 @@ do
     end
 end
 
+
+-- V206: reuse manual INSTA's real targeted sky request from Counter TP.
+-- No new third-party protocol, no blind EventTeleportEvent in Counter TP.
+-- The existing manual Insta worker owns Carry/Event/Stop serialization and
+-- its self-return; Counter TP retains its independent V205 sky observer.
+do
+    local function patchSection(first,last,edits,tag)
+        local a=string.find(_body,first,1,true)
+        local b=a and string.find(_body,last,a+#first,true)
+        if not a or not b then
+            warn("[VOID HUB V206] "..tag.." section unavailable")
+            return false
+        end
+        local part=string.sub(_body,a,b-1)
+        for i,pair in ipairs(edits) do
+            local x,y=string.find(part,pair[1],1,true)
+            if not x or string.find(part,pair[1],y+1,true) then
+                warn("[VOID HUB V206] "..tag.." signature "..i.." not unique; old code kept")
+                return false
+            end
+            part=string.sub(part,1,x-1)..pair[2]..string.sub(part,y+1)
+        end
+        local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+        local compiled,why=loadstring(candidate)
+        if type(compiled)~="function" then
+            warn("[VOID HUB V206] "..tag.." compile failed; old code kept: "..tostring(why))
+            return false
+        end
+        _body=candidate
+        print("[VOID HUB V206] "..tag.." bridge installed")
+        return true
+    end
+
+    local sourceReady=patchSection(
+        "    local function doInstaOne(target, a2, a3, a4, savedCFrame, manualInsta)",
+        "    -- Anti Grab V181:",
+        {
+          {
+            "local function doInstaOne(target, a2, a3, a4, savedCFrame, manualInsta)",
+            "local function doInstaOne(target, a2, a3, a4, savedCFrame, manualInsta, counterMode)"
+          },
+          {
+[======[                or Gui:GetAttribute("AntiGrabRecovering") == true then
+                return
+            end]======],
+[======[                or (Gui:GetAttribute("AntiGrabRecovering") == true
+                    and not (counterMode and not hum.PlatformStand
+                        and not hum.Sit and not ownRoot.Anchored)) then
+                return
+            end]======]
+          },
+          {
+            "local function tryBringSequence(other, instantSkyMode, instantArg3Override, desiredPosition)",
+            "local function tryBringSequence(other, instantSkyMode, instantArg3Override, desiredPosition, counterMode)"
+          },
+          {
+[======[        if Gui:GetAttribute("AntiGrabRecovering") == true then
+            return false, "Anti Grab is recovering; request paused."
+        end]======],
+[======[        if Gui:GetAttribute("AntiGrabRecovering") == true then
+            local ownHum=Player.Character
+                and Player.Character:FindFirstChildOfClass("Humanoid")
+            if not (counterMode and ownHum and ownHum.Health>0
+                and not ownHum.PlatformStand and not ownHum.Sit
+                and not ownRoot.Anchored) then
+                return false, "Anti Grab is recovering; request paused."
+            end
+        end]======]
+          },
+          {
+            "doInstaOne, other, a2, a3, a4, savedCFrame, manualInsta)",
+            "doInstaOne, other, a2, a3, a4, savedCFrame, manualInsta, counterMode)"
+          },
+          {
+[======[    instantSky.Activated:Connect(function()]======],
+[======[    -- Internal local BindableFunction: Counter TP may invoke exactly
+    -- the existing manual Insta behavior without duplicating its remotes.
+    local v206Bridge=Instance.new("BindableFunction")
+    v206Bridge.Name="VoidHubV206_InstaBridge"
+    v206Bridge.Parent=Gui
+    v206Bridge.OnInvoke=function(target)
+        if typeof(target)~="Instance" or not target:IsA("Player")
+            or target==Player or target.Parent~=Players then
+            return false, "Invalid target"
+        end
+        return tryBringSequence(target,true,INSTA_BUTTON_CARRY_ARG3,nil,true)
+    end
+
+    instantSky.Activated:Connect(function()]======]
+          }
+        },"Manual INSTA")
+
+    if sourceReady then
+        patchSection(
+          "-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",
+          "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",
+          {
+            {
+[======[        -- Carry the identified attacker, then trigger the classroom event.
+        -- Never fire the caller-only ClassTeleportEvent again.
+        local originalCFrame = root.CFrame]======],
+[======[        -- V206: Counter TP now invokes the real manual INSTA
+        -- implementation, with CarryRequest(target,1,700,0,0,0,0),
+        -- EventTeleportEvent and StopCarry guarded by its own worker.
+        -- The former classroom offset had no Insta/void behavior.
+        local bridge=Gui:FindFirstChild("VoidHubV206_InstaBridge")
+        if not bridge or not bridge:IsA("BindableFunction") then
+            render("INSTA unavailable; manual INSTA bridge not loaded.")
+            finish()
+            return
+        end
+        if root.Anchored or hum.PlatformStand or hum.Sit
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true then
+            render("INSTA paused: local knockdown or ragdoll recovery.")
+            finish()
+            return
+        end
+        local start=os.clock()
+        local saved=(v205GroundCharacter==ownChar and v205GroundPivot
+            and start-v205GroundAt>=0 and start-v205GroundAt<=2.8)
+            and v205GroundPivot or root.CFrame
+        -- Never send a SECOND Insta while our character is already
+        -- being flung into the sky; let the existing V205 watcher return.
+        if root.Position.Y-saved.Position.Y>=20
+            and (root.Position-saved.Position).Magnitude>=24 then
+            render("INSTA paused while returning from a sky fling.")
+            finish()
+            return
+        end
+        if burstReturnCharacter~=ownChar
+            or start>burstReturnUntil then
+            burstReturnHome=saved
+            burstReturnCorrections=0
+        end
+        burstReturnCharacter=ownChar
+        burstReturnUntil=math.max(burstReturnUntil,start+5.5)
+        watchBurstReturn()
+        lastSelfHandoffAt=start
+        -- Hand off Counter TP's short owner claim to the SAME serialized
+        -- worker used when the user presses the manual INSTA button.
+        if SharedTeleportOwner=="CounterTP" then
+            SharedTeleportOwner=nil
+        end
+        Gui:SetAttribute("OutgoingCounterTPActive",false)
+        Gui:SetAttribute("OutgoingCounterTPStartedAt",nil)
+        local invokeOK,accepted,reason=pcall(function()
+            return bridge:Invoke(target)
+        end)
+        if invokeOK and accepted then
+            attempts+=1
+            render("INSTA void request sent for "..target.Name..
+                " (1,700,0); server outcome not confirmed.")
+        else
+            render("INSTA void request skipped: "..
+                tostring(invokeOK and reason or accepted))
+        end
+        finish()
+        return
+        local originalCFrame = root.CFrame]======]
+            }
+          },"Counter TP to INSTA")
+    else
+        warn("[VOID HUB V206] Manual Insta bridge missing; Counter TP left unchanged")
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -6114,7 +6280,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V205_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V206_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
