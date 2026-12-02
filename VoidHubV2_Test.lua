@@ -6076,16 +6076,19 @@ do
 [======[    instantSky.Activated:Connect(function()]======],
 [======[    -- Internal local BindableFunction: Counter TP may invoke exactly
     -- the existing manual Insta behavior without duplicating its remotes.
-    local v206Bridge=Instance.new("BindableFunction")
-    v206Bridge.Name="VoidHubV206_InstaBridge"
-    v206Bridge.Parent=Gui
-    v206Bridge.OnInvoke=function(target)
-        if typeof(target)~="Instance" or not target:IsA("Player")
-            or target==Player or target.Parent~=Players then
-            return false, "Invalid target"
+    ;(function()
+        -- Isolated closure avoids adding locals to the large Bring UI frame.
+        local v206Bridge=Instance.new("BindableFunction")
+        v206Bridge.Name="VoidHubV206_InstaBridge"
+        v206Bridge.Parent=Gui
+        v206Bridge.OnInvoke=function(target)
+            if typeof(target)~="Instance" or not target:IsA("Player")
+                or target==Player or target.Parent~=Players then
+                return false, "Invalid target"
+            end
+            return tryBringSequence(target,true,INSTA_BUTTON_CARRY_ARG3,nil,true)
         end
-        return tryBringSequence(target,true,INSTA_BUTTON_CARRY_ARG3,nil,true)
-    end
+    end)()
 
     instantSky.Activated:Connect(function()]======]
           }
