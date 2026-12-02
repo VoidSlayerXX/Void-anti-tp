@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V198-countertp-caller-safe-light-preflight-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V199-countertp-optional-marker-tolerant-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -48,8 +48,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V198_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V198 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V199_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V199 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5509,7 +5509,38 @@ do
     local function replaceOnce(old,new,name)
         local i,j=string.find(section,old,1,true)
         if not i or string.find(section,old,j+1,true) then
-            error("[VOID HUB V197] "..name.." marker unavailable; refusing unsafe Counter TP")
+            -- A missing cooldown/status marker is not a loading failure.
+            -- Older patch versions can already modify those fields.
+            if name ~= "untargeted caller event" then
+                warn("[VOID HUB V199] Optional Counter TP " .. name
+                    .. " marker changed; keeping existing value")
+                return
+            end
+            -- The unaddressed event is safety-critical. Try a smaller,
+            -- unique match before disabling the outgoing worker.
+            local unsafe="ev:FireServer()"
+            local k,l=string.find(section,unsafe,1,true)
+            if k and not string.find(section,unsafe,l+1,true) then
+                section=string.sub(section,1,k-1)
+                    .. "didEvent = didCarry -- V199 unsafe event suppressed"
+                    .. string.sub(section,l+1)
+                return
+            end
+            local entry="local function sendCounter(target, ownChar, revision)"
+            local x,y=string.find(section,entry,1,true)
+            if x and not string.find(section,entry,y+1,true) then
+                -- Fail CLOSED for this module rather than aborting the
+                -- entire hub or firing an unknown caller-teleport event.
+                section=string.sub(section,1,y)
+                    .. "\n        busy = false\n        return -- V199: unsafe Counter TP path disabled"
+                    .. string.sub(section,y+1)
+                warn("[VOID HUB V199] Counter TP outgoing sequence suspended: "
+                    .."unsafe event signature changed")
+                return
+            end
+            warn("[VOID HUB V199] Could not identify Counter TP sender; "
+                .."module update skipped without crashing the GUI")
+            return
         end
         section=string.sub(section,1,i-1)..new..string.sub(section,j+1)
     end
@@ -5681,7 +5712,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V198_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V199_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -5712,9 +5743,9 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V198 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V199 ERROR", 1)
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V198 ERROR", 1)
+    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V199 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
