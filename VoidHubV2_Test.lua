@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V212] Verified GitHub loader, V100 Counter restoration")
-local _cacheIdentity = {"V212-counter-v100-restore-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V213] Verified GitHub loader, V100 hits + INSTA sender")
+local _cacheIdentity = {"V213-counter-v100-hits-insta-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V212_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V212 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V213_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V213 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6738,6 +6738,175 @@ do
 end
 
 
+
+-- V213: keep the proven V100 on-hit detector, but use INSTA's targeted
+-- sky worker instead of the old classroom EventTeleportEvent handshake.
+-- Never call a caller-only ClassTeleportEvent or duplicate server remotes.
+do
+    -- Add a private INSTA entry point inside the original Bring/INSTA
+    -- lexical scope, so it always uses its existing position-return worker.
+    local bridgeFirst="    local function doInstaOne("
+    local bridgeLast="    -- Anti Grab V181:"
+    local a=string.find(_body,bridgeFirst,1,true)
+    local b=a and string.find(_body,bridgeLast,a+#bridgeFirst,true)
+    local bridgeInstalled=false
+    if a and b then
+        local section=string.sub(_body,a,b-1)
+        local anchor="    instantSky.Activated:Connect(function()"
+        local x,y=string.find(section,anchor,1,true)
+        if x and not string.find(section,anchor,y+1,true)
+            and string.find(section,"local function tryBringSequence",1,true)
+            and not string.find(section,"VoidHubV213_InstaBridge",1,true) then
+            local install=[======[
+    -- Counter TP's private local gateway; the normal INSTA button stays unchanged.
+    ;(function()
+        local bridge=Instance.new("BindableFunction")
+        bridge.Name="VoidHubV213_InstaBridge"
+        bridge.Parent=Gui
+        bridge.OnInvoke=function(target)
+            if typeof(target)~="Instance" or not target:IsA("Player")
+                or target==Player or target.Parent~=Players
+                or inPlayerList(State.Whitelist,target) then
+                return false,"Invalid or whitelisted target"
+            end
+            -- Same targeted sky request as manual INSTA and same self-return.
+            return tryBringSequence(target,true,INSTA_BUTTON_CARRY_ARG3,nil,true)
+        end
+    end)()
+
+]======]
+            section=string.sub(section,1,x-1)..install..string.sub(section,x)
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local compile,why=loadstring(candidate)
+            if type(compile)=="function" then
+                _body=candidate
+                bridgeInstalled=true
+            else
+                warn("[VOID HUB V213] INSTA gateway compile failed: "..tostring(why))
+            end
+        end
+    end
+    if not bridgeInstalled then
+        warn("[VOID HUB V213] INSTA gateway unavailable; keeping restored V100 Counter")
+    else
+        local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+        local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+        local c=string.find(_body,first,1,true)
+        local d=c and string.find(_body,last,c+#first,true)
+        if c and d then
+            local section=string.sub(_body,c,d-1)
+            local sendStart="    local function sendCounter(target, ownChar, revision)"
+            local sendEnd="    local function detach()"
+            local x=string.find(section,sendStart,1,true)
+            local y=x and string.find(section,sendEnd,x+#sendStart,true)
+            if x and y
+                and not string.find(section,sendStart,x+#sendStart,true)
+                and not string.find(section,sendEnd,y+#sendEnd,true) then
+                local sender=[======[
+    local function counterInstaBridge()
+        local bridge=Gui:FindFirstChild("VoidHubV213_InstaBridge")
+        return bridge and bridge:IsA("BindableFunction") and bridge or nil
+    end
+
+    local function sendCounter(target, ownChar, revision)
+        local function finish()
+            Gui:SetAttribute("OutgoingCounterTPActive",false)
+            Gui:SetAttribute("OutgoingCounterTPStartedAt",nil)
+            Gui:SetAttribute("OutgoingCounterTPSuppressUntil",os.clock()+0.12)
+            if SharedTeleportOwner=="CounterTP" then
+                SharedTeleportOwner=nil
+            end
+            busy=false
+        end
+        local bridge=counterInstaBridge()
+        local root=ownChar and ownChar:FindFirstChild("HumanoidRootPart")
+        local hum=ownChar and ownChar:FindFirstChildOfClass("Humanoid")
+        if not bridge or not alive or not enabled or revision~=generation
+            or counterSafetyPaused() or not root or not hum
+            or hum.Health<=0 or target.Parent~=Players
+            or Player.Character~=ownChar
+            or inPlayerList(State.Whitelist,target)
+            or isManualGrabWindow() or DeathTPIsEscaping
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
+            or root.Anchored or hum.PlatformStand or hum.Sit then
+            render(not bridge and "INSTA bridge unavailable (V213)."
+                or "INSTA paused: another defense or ragdoll recovery is active.")
+            finish()
+            return
+        end
+        -- Yield our reservation: the standard INSTA worker claims Bring
+        -- ownership, serializes the request and protects the old position.
+        if SharedTeleportOwner=="CounterTP" then
+            SharedTeleportOwner=nil
+        end
+        Gui:SetAttribute("OutgoingCounterTPActive",false)
+        Gui:SetAttribute("OutgoingCounterTPStartedAt",nil)
+        local invokeOK, accepted, reason=pcall(function()
+            return bridge:Invoke(target)
+        end)
+        if invokeOK and accepted then
+            attempts+=1
+            render("INSTA sent for "..target.Name
+                .." (sky coordinates from manual INSTA); server result unverified.")
+            warn("[VOID HUB COUNTER TP V213] INSTA SENT "..target.Name)
+        else
+            local why=tostring(invokeOK and reason or accepted)
+            render("INSTA rejected: "..why)
+            warn("[VOID HUB COUNTER TP V213] INSTA SKIPPED: "..why)
+        end
+        finish()
+    end
+
+]======]
+                section=string.sub(section,1,x-1)
+                    ..sender..string.sub(section,y)
+                local edits={
+                    {"                            or remotes() == nil",
+                     "                            or counterInstaBridge() == nil"},
+                    {"                        render(remotes() and",
+                     "                        render(counterInstaBridge() and"},
+                    {"            if not remotes() then",
+                     "            if not counterInstaBridge() then"},
+                    {"ON. Waiting for targeted Carry/Event/Stop remotes.",
+                     "ON. Waiting for manual INSTA gateway."},
+                    {"ON. Hit an attacker -> targeted classroom carry sequence.",
+                     "ON. Hits -> INSTA sky counter (manual INSTA sender)."},
+                    {"Targeted classroom request for %s.",
+                     "INSTA sky request for %s."},
+                    {"Hit detected but targeted classroom remotes are unavailable.",
+                     "Hit detected but manual INSTA gateway unavailable."},
+                    {"OFF. Targeted classroom handshake (CarryRequest/EventTeleportEvent).",
+                     "OFF. INSTA on-hit counter."}
+                }
+                local ok=true
+                for i,pair in ipairs(edits) do
+                    local u,v=string.find(section,pair[1],1,true)
+                    if not u or string.find(section,pair[1],v+1,true) then
+                        warn("[VOID HUB V213] Counter sender/queue anchor "..i.." mismatch")
+                        ok=false
+                        break
+                    end
+                    section=string.sub(section,1,u-1)..pair[2]..string.sub(section,v+1)
+                end
+                if ok then
+                    local candidate=string.sub(_body,1,c-1)
+                        ..section..string.sub(_body,d)
+                    local compile,why=loadstring(candidate)
+                    if type(compile)=="function" then
+                        _body=candidate
+                        warn("[VOID HUB COUNTER TP V213] V100 HIT TRACKER + INSTA SKY SENDER ACTIVE")
+                    else
+                        warn("[VOID HUB V213] Counter compile failed; V100 retained: "..tostring(why))
+                    end
+                end
+            else
+                warn("[VOID HUB V213] V100 Counter sender boundary mismatch")
+            end
+        end
+    end
+end
+
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -6853,7 +7022,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V212_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V213_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
