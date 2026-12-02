@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V197-countertp-caller-safe-target-carry-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V198-countertp-caller-safe-light-preflight-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -48,8 +48,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V197_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V197 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V198_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V198 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5556,12 +5556,13 @@ do
         [==[                        render("SAFETY PAUSE: server moved your avatar, "
                             .. "not the target. Targeted carry paused for 15s.")]==],
         "safety warning")
-    local revised=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-    local fn,reason=loadstring(revised)
+    -- Compile only this independent Counter TP module. The existing
+    -- final loader still compiles the complete script once.
+    local fn,reason=loadstring(section)
     if type(fn)~="function" then
-        error("[VOID HUB V197] Final safe Counter TP did not compile: "..tostring(reason))
+        error("[VOID HUB V198] Safe Counter TP module failed to compile: "..tostring(reason))
     end
-    _body=revised
+    _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
     print("[VOID HUB V197] Untargeted caller classroom event disabled; target-only request retained")
 end
 
@@ -5680,7 +5681,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V197_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V198_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -5711,9 +5712,9 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V197 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V198 ERROR", 1)
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V197 ERROR", 1)
+    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V198 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
