@@ -4131,86 +4131,60 @@ do
 end
 
 
--- V179: VERIFIED GRAB AFTER REPEATED COUNTER TP HITS
--- Narrow, all-or-none AntiGrab/CounterTP coexistence adjustment.
--- A new real incoming CarryStarted + local restraint must keep its local
--- release priority even when the same attacker was just carried outbound.
--- Never issue another untargeted Classroom teleport in both-ON mode.
+-- V181: COMPATIBLE VERIFIED-GRAB ROUTING AND CALM COUNTERTP RETURN
+-- Replaces the V179/V180 signature-dependent chain that was skipped.
+-- Changes ONLY independent verified-carrier observer and one CounterTP
+-- self-return path, never the working hit remote sequence or other modules.
 do
     local agFirst = "-- V44: independently confirm real incoming carries without confusing hits."
     local agLast = "-- DEFENSE: ANTI TP (SELF ONLY)"
     local ctFirst = "-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local ctLast = "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local agA = string.find(_body, agFirst, 1, true)
-    local agB = agA and string.find(_body, agLast, agA + #agFirst, true)
-    local ctA = string.find(_body, ctFirst, 1, true)
-    local ctB = ctA and string.find(_body, ctLast, ctA + #ctFirst, true)
-    if not (agA and agB and ctA and ctB) then
-        warn("[VOID HUB V179] Grab/hit modules missing; previous version retained")
+    local a = string.find(_body, agFirst, 1, true)
+    local b = a and string.find(_body, agLast, a + #agFirst, true)
+    local c = string.find(_body, ctFirst, 1, true)
+    local d = c and string.find(_body, ctLast, c + #ctFirst, true)
+    if not (a and b and c and d and a < b and b < c and c < d) then
+        warn("[VOID HUB V181] Defense modules unavailable; previous behavior kept")
     else
-        local obs = string.sub(_body, agA, agB - 1)
-        local ct = string.sub(_body, ctA, ctB - 1)
-        local function swapExactly(src, old, new, expected)
-            local count, pos = 0, 1
-            while true do
-                local x, y = string.find(src, old, pos, true)
-                if not x then break end
-                count += 1
-                pos = y + 1
-            end
-            if count ~= expected then return nil, count end
-            local out, start = {}, 1
-            while true do
-                local x, y = string.find(src, old, start, true)
-                if not x then break end
-                out[#out + 1] = string.sub(src, start, x - 1)
-                out[#out + 1] = new
-                start = y + 1
-            end
-            out[#out + 1] = string.sub(src, start)
-            return table.concat(out), count
+        local ag = string.sub(_body, a, b - 1)
+        local ct = string.sub(_body, c, d - 1)
+        local good, missing = true, ""
+        local function replaceOnce(src, old, new)
+            local x,y = string.find(src, old, 1, true)
+            if not x or string.find(src, old, y+1, true) then return nil end
+            return string.sub(src,1,x-1)..new..string.sub(src,y+1)
         end
-        local good, why = true, ""
-        local function editObserver(label, old, new, expected)
+        local function change(which, name, old, new)
             if not good then return end
-            local updated, n = swapExactly(obs, old, new, expected or 1)
-            if not updated then
-                good, why = false, "observer "..label.." expected "..tostring(expected or 1).." got "..tostring(n)
-            else obs = updated end
+            local updated = replaceOnce(which == "grab" and ag or ct, old, new)
+            if not updated then good,missing=false,name
+            elseif which == "grab" then ag=updated else ct=updated end
         end
-        local function editCounter(label, old, new, expected)
-            if not good then return end
-            local updated, n = swapExactly(ct, old, new, expected or 1)
-            if not updated then
-                good, why = false, "counter "..label.." expected "..tostring(expected or 1).." got "..tostring(n)
-            else ct = updated end
-        end
-
-        editObserver("verified same-target incoming proof",
+        change("grab","carrier evidence helper",
             "    local function actor(v)",
-            [==[    -- An outgoing hit counter and an incoming carry can refer to
-    -- the SAME opponent. A CarryStarted identity is admissible while
-    -- outbound only if our own avatar is independently restrained.
-    local function v179VictimHeld()
+            [==[    -- Outbound CounterTP can carry the SAME player who then
+    -- grabs us. Do not reject a genuine incoming carry solely by
+    -- outgoing target ID: require fresh CarryStarted plus immobilization.
+    local function v181LocallyHeld()
         local _, h, root = parts()
-        if not h or not root or
-            Gui:GetAttribute("BringSelfLockActive") == true then return false end
+        if not h or not root
+            or Gui:GetAttribute("BringSelfLockActive") == true then return false end
         return h.PlatformStand or (h.Sit and h.SeatPart == nil)
             or root.Anchored
             or (h:GetState() == Enum.HumanoidStateType.Physics
                 and h.WalkSpeed < 0.5)
     end
     local function actor(v)]==])
-        editObserver("same player carry hint",
+        change("grab","same-target incoming carry hint",
             "            if chosen and not ownOutgoing(chosen, now) then",
-            [==[            -- Store the brief same-target event even if local restraint
-            -- arrives one frame later; update() still requires a real held
-            -- state before using an outbound-target hint.
+            [==[            -- Keep a short event hint even if immobilization
+            -- replicates one frame AFTER the server's CarryStarted.
             if chosen and (not ownOutgoing(chosen, now)
                 or (Gui:GetAttribute("OutgoingCounterTPActive") == true
                     and tonumber(Gui:GetAttribute(
                         "CounterTPOutgoingTargetUserId")) == chosen.UserId)) then]==])
-        editObserver("retain actual incoming hint",
+        change("grab","same-target hint held proof",
             [==[        if hinted and (hinted.Parent ~= players
             or ownOutgoing(hinted, now)) then hinted = nil end]==],
             [==[        if hinted and (hinted.Parent ~= players
@@ -4218,140 +4192,50 @@ do
                 and not (Gui:GetAttribute("OutgoingCounterTPActive") == true
                     and tonumber(Gui:GetAttribute(
                         "CounterTPOutgoingTargetUserId")) == hinted.UserId
-                    and v179VictimHeld()))) then hinted = nil end]==])
-        editObserver("pending handoff grace",
-            "            st.pendingUntil = now + 0.48",
-            "            st.pendingUntil = now + 1.15")
-        editObserver("real carrier lease",
-            '            Gui:SetAttribute("AntiGrabVerifiedHoldUntil", now + 0.42)',
-            '            Gui:SetAttribute("AntiGrabVerifiedHoldUntil", now + 0.95)')
-        editObserver("anti grab opportunity",
-            '            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)',
-            '            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.95)')
-
-        -- V55 previously let a recent punch override even a NEW verified
-        -- grab. During the verified lease, AntiGrab wins; hits resume after.
-        editCounter("fresh hit versus verified grab",
-            "                and not confirmedCombat then",
-            "                then")
-        editCounter("queued hit versus verified grab",
-            "            and not freshCombat then",
-            "            then")
-        editCounter("queued punch cannot override live carrier",
-            [==[        local freshCombat = combatTarget == target.UserId
-            and os.clock() < (tonumber(Gui:GetAttribute(
-                "CounterTPV55CombatUntil")) or 0)]==],
-            [==[        local freshCombat = combatTarget == target.UserId
-            and os.clock() < (tonumber(Gui:GetAttribute(
-                "CounterTPV55CombatUntil")) or 0)
-            and not (Gui:GetAttribute("ClassicAntiGrabEnabled") == true
-                and tonumber(Gui:GetAttribute(
-                    "AntiGrabVerifiedCarrierUserId")) ~= nil
-                and os.clock() < (tonumber(Gui:GetAttribute(
-                    "AntiGrabVerifiedHoldUntil")) or -math.huge))]==])
-        editCounter("outbound event cannot override live carrier",
-            [==[                local freshCombat = combatTarget == target.UserId
-                    and os.clock() < (tonumber(Gui:GetAttribute(
-                        "CounterTPV55CombatUntil")) or 0)]==],
-            [==[                local freshCombat = combatTarget == target.UserId
-                    and os.clock() < (tonumber(Gui:GetAttribute(
-                        "CounterTPV55CombatUntil")) or 0)
-                    and not (Gui:GetAttribute("ClassicAntiGrabEnabled") == true
-                        and tonumber(Gui:GetAttribute(
-                            "AntiGrabVerifiedCarrierUserId")) ~= nil
-                        and os.clock() < (tonumber(Gui:GetAttribute(
-                            "AntiGrabVerifiedHoldUntil")) or -math.huge))]==])
-
-        if good then
-            -- CT block is after observer, so replace it first.
-            local candidate = string.sub(_body, 1, ctA - 1)
-                .. ct .. string.sub(_body, ctB)
-            candidate = string.sub(candidate, 1, agA - 1)
-                .. obs .. string.sub(candidate, agB)
-            local ok, err = loadstring(candidate)
-            if ok then
-                _body = candidate
-                print("[VOID HUB V179] Verified grab protected after repeated hits; "
-                    .. "same-attacker held CarryStarted recognized; "
-                    .. "shared remotes and one-shot safety unchanged")
-            else
-                warn("[VOID HUB V179] Compile mismatch; V178 retained: "..tostring(err))
-            end
-        else
-            warn("[VOID HUB V179] Signature mismatch, V178 retained: "..why)
-        end
-    end
-end
-
-
--- V180: CONCURRENT DEFENSES + NO-FLING COUNTER SELF RETURN
--- Small, all-or-nothing edits. A fresh, independently verified incoming
--- grab outranks a queued hit; unchanged serial network handoffs and guards.
-do
-    local agFirst = "-- V44: independently confirm real incoming carries without confusing hits."
-    local agLast = "-- DEFENSE: ANTI TP (SELF ONLY)"
-    local ctFirst = "-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
-    local ctLast = "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
-    local agA = string.find(_body, agFirst, 1, true)
-    local agB = agA and string.find(_body, agLast, agA + #agFirst, true)
-    local ctA = string.find(_body, ctFirst, 1, true)
-    local ctB = ctA and string.find(_body, ctLast, ctA + #ctFirst, true)
-    if not (agA and agB and ctA and ctB and agA < agB and agB < ctA
-        and ctA < ctB) then
-        warn("[VOID HUB V180] Guarded module boundaries changed; V179 preserved")
-    else
-        local ag = string.sub(_body, agA, agB - 1)
-        local ct = string.sub(_body, ctA, ctB - 1)
-        local valid, issue = true, nil
-        local function uniqueChange(src, old, new)
-            local x, y = string.find(src, old, 1, true)
-            if not x or string.find(src, old, y + 1, true) then return nil end
-            return string.sub(src, 1, x - 1) .. new .. string.sub(src, y + 1)
-        end
-        local function alter(kind, label, old, new)
-            if not valid then return end
-            local changed = uniqueChange(kind == "ag" and ag or ct, old, new)
-            if changed then
-                if kind == "ag" then ag = changed else ct = changed end
-            else
-                valid, issue = false, label
-            end
-        end
-
-        alter("ag", "verified same-attacker joint", 
-            [==[                if p and p ~= me and not ownOutgoing(p, now) then]==],
-            [==[                -- An incoming carry can be from the SAME player
-                -- CounterTP just targeted. Demand an actual connected part,
-                -- a fresh CarryStarted hint, AND a restrained local avatar.
-                -- Never interpret a punch/proximity alone as an inbound grab.
-                local sameTargetGrab = p and
-                    Gui:GetAttribute("OutgoingCounterTPActive") == true
+                    and v181LocallyHeld()))) then hinted = nil end]==])
+        change("grab","verified same-target joint",
+            "                if p and p ~= me and not ownOutgoing(p, now) then",
+            [==[                local sameTargetHeld = p
+                    and Gui:GetAttribute("OutgoingCounterTPActive") == true
                     and tonumber(Gui:GetAttribute(
                         "CounterTPOutgoingTargetUserId")) == p.UserId
                     and st.hint == p and now < st.hintUntil
-                    and v179VictimHeld()
+                    and v181LocallyHeld()
                 if p and p ~= me
-                    and (not ownOutgoing(p, now) or sameTargetGrab) then]==])
-        alter("ag", "incoming CarryStarted replication grace",
+                    and (not ownOutgoing(p, now) or sameTargetHeld) then]==])
+        change("grab","carry hint replication window",
             "                st.hintUntil = now + 0.22",
             "                st.hintUntil = now + 0.55")
-        alter("ag", "held grab survives outgoing handoff",
-            "            st.pendingUntil = now + 1.15",
-            "            st.pendingUntil = now + 2.20")
+        change("grab","verified grab opportunity",
+            '            Gui:SetAttribute("AntiGrabVerifiedHoldUntil", now + 0.42)',
+            '            Gui:SetAttribute("AntiGrabVerifiedHoldUntil", now + 0.85)')
+        change("grab","grab remote release grace",
+            "            st.pendingUntil = now + 0.48",
+            "            st.pendingUntil = now + 1.25")
+        change("grab","grab reaction priority",
+            '            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)',
+            '            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.85)')
 
-        alter("ct", "retain pre-hit stable checkpoint",
+        change("ct","confirmed grab interrupts new hit",
+            "        hit = function(signal, damage, retryId, explicitAttacker)\n",
+            [==[        hit = function(signal, damage, retryId, explicitAttacker)
+            if Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                and Gui:GetAttribute("AntiGrabVerifiedCarrierUserId") ~= nil
+                and os.clock() < (tonumber(Gui:GetAttribute(
+                    "AntiGrabVerifiedHoldUntil")) or -math.huge) then
+                return -- verified victim carry, not another combat echo
+            end
+]==])
+        change("ct","stable checkpoint during rapid repeated hits",
             [==[        if (originalCFrame.Position - CLASSROOM_POSITION).Magnitude > 50
             and originalCFrame.Position.Y >
                 workspace.FallenPartsDestroyHeight + 12 then]==],
             [==[        if (originalCFrame.Position - CLASSROOM_POSITION).Magnitude > 50
             and originalCFrame.Position.Y >
                 workspace.FallenPartsDestroyHeight + 12
-            -- Repeated rapid hits must not overwrite the safe home with a
-            -- mid-knockback or partially moved position. Refresh it on
-            -- the next independent incident after the old guard expires.
             and (not recoveryHome or recoveryCharacter ~= ownChar
                 or os.clock() >= recoveryUntil) then]==])
-        alter("ct", "one upright physics-neutral correction",
+        change("ct","upright no-fling self return",
             [==[        local velocity = root.AssemblyLinearVelocity
         local planar = Vector3.new(velocity.X, 0, velocity.Z)
         if planar.Magnitude > 240 then planar = planar.Unit * 80 end
@@ -4361,37 +4245,28 @@ do
             root.AssemblyLinearVelocity = Vector3.new(
                 planar.X, math.clamp(velocity.Y, -70, 70), planar.Z)
         end)]==],
-            [==[        -- V172 returns upright and settles linear + angular
-        -- collision momentum. It touches position only on VERIFIED
-        -- self-Classroom displacement and only after other-player joints
-        -- are released; no constant pinning and no extra remote event.
+            [==[        -- Only correct a verified self-Classroom displacement.
+        -- V172 clears the knockback spin and restores an upright yaw.
         local success = VoidHubCalmSelfPivot(recoveryCharacter, recoveryHome)]==])
-        alter("ct", "bounded actual server echo corrections",
+        change("ct","bounded server echo correction",
             [==[            or recoveryAttempts >= 8
             or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true]==],
-            [==[            -- Corrections are for distinct OBSERVED server echoes.
-            -- Stop after 3 rather than oscillating indefinitely. The V37
-            -- safety stop still prevents another outgoing bad remote.
-            or recoveryAttempts >= 3
+            [==[            or recoveryAttempts >= 3
             or Gui:GetAttribute("AntiRagdollClassroomTripActive") == true]==])
 
-        if valid then
-            -- First replace the later module so earlier offsets stay valid.
-            local candidate = string.sub(_body, 1, ctA - 1)
-                .. ct .. string.sub(_body, ctB)
-            candidate = string.sub(candidate, 1, agA - 1)
-                .. ag .. string.sub(candidate, agB)
+        if good then
+            local candidate = string.sub(_body,1,c-1)..ct..string.sub(_body,d)
+            candidate = string.sub(candidate,1,a-1)..ag..string.sub(candidate,b)
             local fn, why = loadstring(candidate)
             if fn then
                 _body = candidate
-                print("[VOID HUB V180] AntiGrab verified with CounterTP ON; "
-                    .. "clean upright one-shot self return, stale-home protection")
+                print("[VOID HUB V181] Verified dual-defense and calm return loaded")
             else
-                warn("[VOID HUB V180] Compile failed; V179 kept: "..tostring(why))
+                warn("[VOID HUB V181] Compile check failed; prior code kept: "..tostring(why))
             end
         else
-            warn("[VOID HUB V180] Signature changed ("..tostring(issue)
-                .."); V179 kept unchanged")
+            warn("[VOID HUB V181] Guarded update skipped: "..tostring(missing)
+                .."; prior modules unchanged")
         end
     end
 end
