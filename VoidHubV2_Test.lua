@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V189-final-core-compile-repair-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V190-time-sliced-startup-persistent-prepared-cache-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -45,6 +45,36 @@ if type(_cacheEntry) == "table" and _cacheEntry.key == _cacheKey
     and type(_cacheEntry.finalBody) == "string" then
     return _cacheEntry.compiledOuter()
 end
+
+-- V190: skip BOTH decompressors and source rewrites after a verified build
+-- was prepared in an earlier Roblox session. Optional file APIs only.
+local _v190ReadyFile = "VoidHubV2_V190_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V190 PREPARED ".._cacheKey.."\n"
+if type(readfile) == "function" then
+    local readOk, saved = pcall(readfile, _v190ReadyFile)
+    if readOk and type(saved) == "string"
+        and string.sub(saved,1,#_v190ReadyPrefix) == _v190ReadyPrefix then
+        local prepared = string.sub(saved,#_v190ReadyPrefix+1)
+        if #prepared > 200000 and #prepared < 2000000 then
+            local preparedFn = loadstring(prepared)
+            if type(preparedFn) == "function" then
+                local ok,result=pcall(preparedFn)
+                if ok then
+                    if type(_cacheEnv) == "table" then
+                        _cacheEnv.__VOIDHUB_V2_BUILD_CACHE = {
+                            key=_cacheKey, finalBody=prepared,
+                            compiledCore=preparedFn
+                        }
+                        _cacheEnv.__VOIDHUB_V190_CACHE_WRITTEN = _v190ReadyPrefix
+                    end
+                    return result
+                end
+                warn("[VOID HUB V190] Prepared startup failed; recovering via original loader: "
+                    ..tostring(result))
+            end
+        end
+    end
+end
 local _source
 if type(_cacheEntry) == "table"
     and _cacheEntry.key == _cacheKey
@@ -55,7 +85,13 @@ local _packed=table.concat(_data)
 local _bitBuffer,_bitCount,_byteIndex=0,0,0
 local _node,_written=1,0
 local _buffer,_result={},{}
+-- Keep first-run source unpacking below a frame-sized CPU budget.
+local _v190LastOuterYield=os.clock()
 for i=1,#_packed do
+    if i%4096==0 and os.clock()-_v190LastOuterYield>=0.010 then
+        _v190LastOuterYield=os.clock()
+        task.wait()
+    end
     if _written>=_expected then break end
     local value=_map[string.byte(_packed,i)]
     if value then
@@ -5225,8 +5261,26 @@ pcall(function()
     if type(cache) == "table" then
         cache.finalBody = _body -- validated and executed, never GUI state
     end
+    -- Save the already compiled, successfully run script in the background.
+    -- A fresh session can load it without decoding and applying all patches.
+    if type(writefile)=="function" and type(_body)=="string"
+        and #_body>200000 and #_body<2000000
+        and (type(env)~="table"
+            or env.__VOIDHUB_V190_CACHE_WRITTEN~=_v190ReadyPrefix) then
+        if type(env)=="table" then
+            env.__VOIDHUB_V190_CACHE_WRITTEN=_v190ReadyPrefix
+        end
+        local readyBody=_body
+        task.delay(1.5,function()
+            local ok=pcall(writefile,"VoidHubV2_V190_ready.lua",
+                _v190ReadyPrefix..readyBody)
+            if not ok and type(env)=="table" then
+                env.__VOIDHUB_V190_CACHE_WRITTEN=nil
+            end
+        end)
+    end
 end)
-_v2OriginalPrint("[VOID HUB V188] Theme configuration and saved palettes active")
+_v2OriginalPrint("[VOID HUB V190] Startup ready; optional prepared cache scheduled")
 ]======]
         local successPos = string.find(updated,successMark,1,true)
         if successPos then
@@ -5249,9 +5303,9 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V189 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V190 ERROR", 1)
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V189 ERROR", 1)
+    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V190 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
@@ -5314,6 +5368,31 @@ end]======]
         warn("[VOID HUB V186] Compiled core cache anchor unavailable")
     end
 end
+
+-- V190: time-slice the second (LZW) unpack stage on a cold launch.
+-- Exact replacements only; fall back to the previously working loader
+-- if a later build changes any decoding anchor.
+do
+    local function replaceOnce(original, revised)
+        local a,b=string.find(_source,original,1,true)
+        if a and not string.find(_source,original,b+1,true) then
+            _source=string.sub(_source,1,a-1)..revised..string.sub(_source,b+1)
+        else
+            warn("[VOID HUB V190] Decode yield anchor changed; preserved original")
+        end
+    end
+    replaceOnce(
+        "for _i = 1, #_b64 do\n    local _v = _map[string.byte(_b64, _i)]",
+        "local _v190InnerLastYield=os.clock()\nfor _i = 1, #_b64 do\n    if _i%4096==0 and os.clock()-_v190InnerLastYield>=0.010 then\n        _v190InnerLastYield=os.clock()\n        task.wait()\n    end\n    local _v = _map[string.byte(_b64, _i)]")
+    replaceOnce(
+        "for _i = 1, #_codes do\n    local _code = _codes[_i]",
+        "local _v190LZWLastYield=os.clock()\nfor _i = 1, #_codes do\n    if _i%2048==0 and os.clock()-_v190LZWLastYield>=0.010 then\n        _v190LZWLastYield=os.clock()\n        task.wait()\n    end\n    local _code = _codes[_i]")
+end
+
+-- The compiled outer closure has its own lexical scope. Provide the exact
+-- build-specific file marker there for a safe persistent-cache write.
+_source = "local _v190ReadyPrefix=" .. string.format("%q",_v190ReadyPrefix)
+    .. "\n" .. _source
 
 local _fn,_err
 if type(_cacheEntry)=="table"
