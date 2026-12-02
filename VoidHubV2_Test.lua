@@ -4060,6 +4060,76 @@ do
          "    local ACTIVE_REACTION_SECONDS = 4.0"}
     })
 end
+
+-- FORCEFIELD V178: earlier, clean frame-synced self return.
+-- Change the existing short-lived Forcefield V26 monitor only.
+-- Keep the carry / teleport / stop order, whitelist, range, queue, and
+-- one-return safety gates exactly as they were.
+do
+    local first = "-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return."
+    local last = "-- V2 only: Counter TP uses the working Anti-Grab targeted classroom"
+    local a = string.find(_body, first, 1, true)
+    local b = a and string.find(_body, last, a + #first, true)
+    if a and b then
+        local ff = string.sub(_body, a, b - 1)
+        local old = [==[                fastSelfReturn()
+                for _, delaySeconds in ipairs({
+                    0.008, 0.018, 0.040, 0.080, 0.160, 0.280, 0.400
+                }) do
+                    task.delay(delaySeconds, fastSelfReturn)
+                end]==]
+        local new = [==[                fastSelfReturn()
+                -- Check before frames are drawn, not only on delayed
+                -- scheduler wake-ups. V26's verified classroom location,
+                -- player-joint release and one-shot gates still decide
+                -- whether an actual correction is allowed.
+                local frameReturnStarted = os.clock()
+                local frameReturnConnection
+                frameReturnConnection = game:GetService("RunService").RenderStepped:Connect(function()
+                    if fastReturnDone or not alive or not enabled
+                        or token ~= handoffToken
+                        or Player.Character ~= ownChar
+                        or os.clock() - frameReturnStarted > 0.42 then
+                        if frameReturnConnection then
+                            frameReturnConnection:Disconnect()
+                            frameReturnConnection = nil
+                        end
+                        return
+                    end
+                    fastSelfReturn()
+                    if fastReturnDone and frameReturnConnection then
+                        frameReturnConnection:Disconnect()
+                        frameReturnConnection = nil
+                    end
+                end)
+                -- Preserve the already-working bounded V26 retries as
+                -- fallback if rendering is paused or network echo is late.
+                for _, delaySeconds in ipairs({
+                    0.008, 0.018, 0.040, 0.080, 0.160, 0.280, 0.400
+                }) do
+                    task.delay(delaySeconds, fastSelfReturn)
+                end]==]
+        local i, j = string.find(ff, old, 1, true)
+        if i and not string.find(ff, old, j + 1, true) then
+            local candidate = string.sub(_body, 1, a - 1)
+                .. string.sub(ff, 1, i - 1)
+                .. new .. string.sub(ff, j + 1)
+                .. string.sub(_body, b)
+            local compile, err = loadstring(candidate)
+            if compile then
+                _body = candidate
+                print("[VOID HUB V178] Forcefield frame-synced, clean one-shot return ready")
+            else
+                warn("[VOID HUB V178] Forcefield compile check failed; V177 kept: "..tostring(err))
+            end
+        else
+            warn("[VOID HUB V178] Forcefield signature changed; V177 kept")
+        end
+    else
+        warn("[VOID HUB V178] Forcefield module not found; V177 kept")
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
