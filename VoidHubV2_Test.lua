@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {tostring(_expected), tostring(#_data)}
+local _cacheIdentity = {"V184-2026-12-02-184A",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -4298,6 +4298,160 @@ do
     end
 end
 
+
+-- V184: Jail ALL and Forcefield smooth self-return; no attack/target changes.
+do
+    local function once(source,old,new)
+        local i,j=string.find(source,old,1,true)
+        if not i or string.find(source,old,j+1,true) then return nil end
+        return string.sub(source,1,i-1)..new..string.sub(source,j+1)
+    end
+    local access="local SCRIPT_ACCESS_WHITELIST = {"
+    local inserted=once(_body,access,[======[
+-- V184: upright and zero-momentum return only after player joints release.
+-- Never anchor and never pin the character every frame.
+local function V184SmoothHome(character,saved)
+    if not character or character ~= Player.Character
+        or typeof(saved) ~= "CFrame" then return false end
+    local root=character:FindFirstChild("HumanoidRootPart")
+    local hum=character:FindFirstChildOfClass("Humanoid")
+    if not root or not hum or hum.Health<=0 or root.Anchored
+        or hum.PlatformStand or hum.Sit then return false end
+    local linked,parts=pcall(function() return root:GetConnectedParts(true) end)
+    if not linked or type(parts)~="table" then return false end
+    for _,part in ipairs(parts) do
+        if part:IsA("BasePart") then
+            local model=part:FindFirstAncestorOfClass("Model")
+            local other=model and Players:GetPlayerFromCharacter(model)
+            if other and other~=Player then return false end
+        end
+    end
+    local look=saved.LookVector
+    local flat=Vector3.new(look.X,0,look.Z)
+    if flat.Magnitude<0.02 then flat=Vector3.new(0,0,-1) end
+    local upright=CFrame.lookAt(saved.Position,saved.Position+flat.Unit)
+    local function stopMomentum()
+        for _,part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") and not part.Anchored then
+                part.AssemblyLinearVelocity=Vector3.zero
+                part.AssemblyAngularVelocity=Vector3.zero
+            end
+        end
+    end
+    local ok=pcall(function()
+        stopMomentum()
+        character:PivotTo(upright)
+        stopMomentum()
+    end)
+    if ok then task.defer(function()
+        RunService.Heartbeat:Wait()
+        if Player.Character==character and root.Parent
+            and (root.Position-upright.Position).Magnitude<=8
+            and (root.AssemblyLinearVelocity.Magnitude>55
+                or root.AssemblyAngularVelocity.Magnitude>7) then
+            pcall(stopMomentum)
+        end
+    end) end
+    return ok
+end
+
+local SCRIPT_ACCESS_WHITELIST = {]======])
+    if not inserted then
+        warn("[VOID HUB V184] Unique smooth helper anchor missing; V183 retained")
+    else
+        local bStart='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+        local bEnd='    -- Anti Grab V181:'
+        local fStart='-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return.'
+        local fEnd='-- V2 only: Counter TP uses the working Anti-Grab targeted classroom'
+        local a=string.find(inserted,bStart,1,true)
+        local b=a and string.find(inserted,bEnd,a+#bStart,true)
+        local c=string.find(inserted,fStart,1,true)
+        local d=c and string.find(inserted,fEnd,c+#fStart,true)
+        if not (a and b and c and d and a<b and b<c and c<d) then
+            warn("[VOID HUB V184] Return module boundaries missing; V183 retained")
+        else
+            local bring=string.sub(inserted,a,b-1)
+            local ff=string.sub(inserted,c,d-1)
+            local oldJail=[====[                local ok = pcall(function()
+                    r.CFrame = CFrame.new(saved.Position) * r.CFrame.Rotation
+                    r.AssemblyLinearVelocity = Vector3.zero
+                    r.AssemblyAngularVelocity = Vector3.zero
+                end)]====]
+            local oldHold=[====[                    root.CFrame = savedCFrame
+                    root.AssemblyLinearVelocity = Vector3.new(0, -1, 0)]====]
+            local newJail=[====[                local ok = V184SmoothHome(character,saved)]====]
+            local newHold=[====[                    -- Jail ALL uses the single calm return instead of
+                    -- preserving per-carry knockback between players.
+                    if Gui:GetAttribute("V128ChatQueueActive")==true then
+                        if not V184SmoothHome(ownCharacter,savedCFrame) then
+                            error("Jail return deferred until released")
+                        end
+                    else
+                        root.CFrame = savedCFrame
+                        root.AssemblyLinearVelocity = Vector3.new(0,-1,0)
+                    end]====]
+            local nextBring=once(bring,oldJail,newJail)
+            nextBring=nextBring and once(nextBring,oldHold,newHold)
+            if not nextBring then
+                warn("[VOID HUB V184] Jail return source differs; V183 retained")
+            else
+                local ffChanged=0
+                local changes={
+                    {
+                        [====[                    local velocity = root.AssemblyLinearVelocity
+                    local flat = Vector3.new(velocity.X, 0, velocity.Z)
+                    if flat.Magnitude > 200 then flat = flat.Unit * 80 end
+                    local didReturn = pcall(function()
+                        ownChar:PivotTo(CFrame.new(saved.Position)
+                            * root.CFrame.Rotation)
+                        root.AssemblyLinearVelocity = Vector3.new(
+                            flat.X, math.clamp(velocity.Y, -65, 65), flat.Z)
+                    end)]====],
+                        [====[                    local didReturn = V184SmoothHome(ownChar,saved)]====]
+                    },
+                    {
+                        [====[                    local ok = pcall(function()
+                        local velocity = ownRoot.AssemblyLinearVelocity
+                        local flat = Vector3.new(velocity.X, 0, velocity.Z)
+                        if flat.Magnitude > 200 then flat = flat.Unit * 80 end
+                        ownChar:PivotTo(CFrame.new(safeFrame.Position)
+                            * ownRoot.CFrame.Rotation)
+                        ownRoot.AssemblyLinearVelocity = Vector3.new(
+                            flat.X, math.clamp(velocity.Y, -65, 65), flat.Z)
+                    end)]====],
+                        [====[                    local ok = V184SmoothHome(ownChar,safeFrame)]====]
+                    },
+                    {
+                        [====[                for _, delaySeconds in ipairs({
+                    0.008, 0.018, 0.040, 0.080, 0.160, 0.280, 0.400
+                }) do]====],
+                        [====[                -- The bounded RenderStepped observer remains active.
+                -- Fewer fallback timer jobs when Forcefield touches rapidly.
+                for _, delaySeconds in ipairs({0.040,0.160,0.400}) do]====]
+                    }
+                }
+                for _,pair in ipairs(changes) do
+                    local nextFF=once(ff,pair[1],pair[2])
+                    if nextFF then ff=nextFF ffChanged+=1 end
+                end
+                if ffChanged==0 then
+                    warn("[VOID HUB V184] Forcefield return markers differ; Jail updated")
+                end
+                local candidate=string.sub(inserted,1,c-1)..ff..string.sub(inserted,d)
+                candidate=string.sub(candidate,1,a-1)..nextBring..string.sub(candidate,b)
+                local fn,why=loadstring(candidate)
+                if fn then
+                    _body=candidate
+                    print("[VOID HUB V184] Calm return installed; Forcefield paths "
+                        ..tostring(ffChanged).."/3")
+                else
+                    warn("[VOID HUB V184] Compile failed; V183 kept: "..tostring(why))
+                end
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -4404,7 +4558,7 @@ pcall(function()
         cache.finalBody = _body -- validated and executed, never GUI state
     end
 end)
-_v2OriginalPrint("[VOID HUB V183] V2 ready; routine F9 logs quiet; cached next run")
+_v2OriginalPrint("[VOID HUB V184] New loader active; quiet F9; refreshed cache")
 ]======]
         local successPos = string.find(updated,successMark,1,true)
         if successPos then
