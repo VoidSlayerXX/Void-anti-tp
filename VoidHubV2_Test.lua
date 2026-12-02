@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V200] Verified GitHub loader, not cached V197/V198")
-local _cacheIdentity = {"V200-countertp-no-brittle-markers-2026-12-02",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V201] Verified GitHub loader, cache isolated from V200")
+local _cacheIdentity = {"V201-countertp-target-sender-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V200_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V200 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V201_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V201 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5670,7 +5670,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V200_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V201_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -5678,7 +5678,7 @@ pcall(function()
         end)
     end
 end)
-_v2OriginalPrint("[VOID HUB V190] Startup ready; optional prepared cache scheduled")
+_v2OriginalPrint("[VOID HUB V201] Startup ready; optional prepared cache scheduled")
 ]======]
         local successPos = string.find(updated,successMark,1,true)
         if successPos then
