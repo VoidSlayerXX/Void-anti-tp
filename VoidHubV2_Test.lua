@@ -22,6 +22,28 @@ local _expected = 1027079
 local _alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
+-- V182: Re-executing the SAME packed build can reuse verified source.
+-- This does not reuse the live GUI or listeners; the hub reinitializes.
+-- A different packed build has a different fingerprint and decodes anew.
+local _cacheEnv = nil
+pcall(function()
+    if type(getgenv) == "function" then _cacheEnv = getgenv() end
+end)
+local _cacheIdentity = {tostring(_expected), tostring(#_data)}
+for i=1,#_data do
+    local chunk = _data[i]
+    _cacheIdentity[#_cacheIdentity+1] =
+        tostring(#chunk)..":"..string.sub(chunk,1,24)..":"..string.sub(chunk,-24)
+end
+local _cacheKey = table.concat(_cacheIdentity, "/")
+local _cacheEntry = type(_cacheEnv) == "table"
+    and _cacheEnv.__VOIDHUB_V2_BUILD_CACHE or nil
+local _source
+if type(_cacheEntry) == "table"
+    and _cacheEntry.key == _cacheKey
+    and type(_cacheEntry.source) == "string" then
+    _source = _cacheEntry.source
+else
 local _packed=table.concat(_data)
 local _bitBuffer,_bitCount,_byteIndex=0,0,0
 local _node,_written=1,0
@@ -63,7 +85,12 @@ if _written~=_expected or _node~=1 then
     error("VOID HUB packed source verification failed")
 end
 if #_buffer>0 then _result[#_result+1]=table.concat(_buffer) end
-local _source=table.concat(_result)
+_source=table.concat(_result)
+if type(_cacheEnv) == "table" then
+    _cacheEntry = {key = _cacheKey, source = _source}
+    _cacheEnv.__VOIDHUB_V2_BUILD_CACHE = _cacheEntry
+end
+end
 
 do
     local anchor="local _compiled, _compileErr = loadstring(_body)"
