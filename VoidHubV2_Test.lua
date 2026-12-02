@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V202] Verified GitHub loader, cache isolated from V201")
-local _cacheIdentity = {"V202-antiragdoll-8hit-combat-2026-12-02",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V203] Verified GitHub loader, cache isolated from V202")
+local _cacheIdentity = {"V203-moving-combat-defenses-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V202_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V202 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V203_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V203 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5633,6 +5633,119 @@ do
     end
 end
 
+
+-- V203: CounterTP + AutoDecline + AntiTP moving-combat recovery.
+-- Never use an untargeted teleport remote or a continuous movement pin.
+do
+    local function changeSection(first,last,edits,name)
+        local a=string.find(_body,first,1,true)
+        local b=a and string.find(_body,last,a+#first,true)
+        if not a or not b then
+            warn("[VOID HUB V203] "..name.." unavailable; V202 kept")
+            return
+        end
+        local part=string.sub(_body,a,b-1)
+        for i,p in ipairs(edits) do
+            local x,y=string.find(part,p[1],1,true)
+            if not x or string.find(part,p[1],y+1,true) then
+                warn("[VOID HUB V203] "..name.." marker "..i.." missing/ambiguous; previous behavior kept")
+                return
+            end
+            part=string.sub(part,1,x-1)..p[2]..string.sub(part,y+1)
+        end
+        local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+        local compiled,why=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V203] "..name.." while walking/fighting: patch ready")
+        else
+            warn("[VOID HUB V203] "..name.." compile failed, previous behavior kept: "..tostring(why))
+        end
+    end
+
+    changeSection(
+        "-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)",
+        "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT",{
+            -- The V166 12-stud origin check rejects moving combat after
+            -- the verified hit. Retain near-target and self-class guards.
+            {
+              "or (root.Position-originalCFrame.Position).Magnitude>12 then",
+              "or (root.Position-CLASSROOM_POSITION).Magnitude<28 then"
+            },
+            {
+              "or not nearby(target,root)",
+              "or not (nearby(target,root) or (nearTimes[target.UserId] and os.clock()-nearTimes[target.UserId]<=0.90))"
+            }
+        },"Counter TP")
+
+    changeSection(
+        "local function StartAutoDeclineRequests()",
+        "-- ATTACK: NO HIT ANIMS",{
+            {
+                "if correcting or isOwnMovement(now) then return false end",
+                "if correcting then return false end"
+            },
+            {
+                "if not (hard or walk or jump) then return false end",
+                "if (isOwnMovement(now) and not hard) or not (hard or walk or jump) then return false end"
+            },
+            {
+[======[        if isOwnMovement(now) then
+            -- Own Bring, Orbit, Follow and TP Walk continue normally.
+            lastPosition, lastPositionAt = currentPosition, now
+            lastFramePivot = char:GetPivot()
+            incidentPivot, reactionUntil = nil, 0
+            return
+        end]======],
+[======[        if isOwnMovement(now) then
+            -- Preserve intentional movement; still respond to an actual
+            -- incoming hard freeze while running Follow / TP Walk.
+            lastPosition, lastPositionAt = currentPosition, now
+            lastFramePivot = char:GetPivot()
+            incidentPivot, reactionUntil = nil, 0
+            local state = hum:GetState()
+            local hardFrozen = root.Anchored or hum.PlatformStand
+                or (hum.Sit and not hum.SeatPart)
+                or state == Enum.HumanoidStateType.Physics
+                or state == Enum.HumanoidStateType.Ragdoll
+            if hardFrozen and not DeathTPIsEscaping
+                and not isManualGrabWindow() then
+                rejectBounded(now)
+                recoverLocal(now)
+            end
+            return
+        end]======]
+            }
+        },"Auto Decline")
+
+    changeSection(
+        "-- DEFENSE: ANTI TP (SELF ONLY)",
+        "-- Anti Void supplied by the user",{
+            {
+[======[        if previousPos and previousAt and savedPivot
+            and now - savedAt < SAFE_MAX_AGE
+            and now - lastRescue >= RETURN_GAP then]======],
+[======[        -- During combat, jumping/falling can prevent a fresh ground
+        -- sample. Fall back to the previous Heartbeat (never stale ground).
+        if previousPos and previousAt and now-previousAt<=0.25
+            and ((savedPivot and now-savedAt<SAFE_MAX_AGE)
+                or previousPos.Y>workspace.FallenPartsDestroyHeight+40)
+            and now-lastRescue>=RETURN_GAP then]======]
+            },
+            {
+                "and (savedPivot.Position - CLASSROOM_TARGET_POS).Magnitude > 72",
+                "and (not savedPivot or (savedPivot.Position - CLASSROOM_TARGET_POS).Magnitude > 72)"
+            },
+            {
+[======[                local destination = savedPivot
+                beginReturn(c, destination, distance)]======],
+[======[                local destination=(savedPivot and now-savedAt<SAFE_MAX_AGE)
+                    and savedPivot or (CFrame.new(previousPos)*r.CFrame.Rotation)
+                beginReturn(c, destination, distance)]======]
+            }
+        },"Anti TP")
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -5748,7 +5861,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V202_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V203_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
