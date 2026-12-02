@@ -4203,11 +4203,13 @@ do
     local function actor(v)]==])
         editObserver("same player carry hint",
             "            if chosen and not ownOutgoing(chosen, now) then",
-            [==[            if chosen and (not ownOutgoing(chosen, now)
+            [==[            -- Store the brief same-target event even if local restraint
+            -- arrives one frame later; update() still requires a real held
+            -- state before using an outbound-target hint.
+            if chosen and (not ownOutgoing(chosen, now)
                 or (Gui:GetAttribute("OutgoingCounterTPActive") == true
                     and tonumber(Gui:GetAttribute(
-                        "CounterTPOutgoingTargetUserId")) == chosen.UserId
-                    and v179VictimHeld())) then]==])
+                        "CounterTPOutgoingTargetUserId")) == chosen.UserId)) then]==])
         editObserver("retain actual incoming hint",
             [==[        if hinted and (hinted.Parent ~= players
             or ownOutgoing(hinted, now)) then hinted = nil end]==],
