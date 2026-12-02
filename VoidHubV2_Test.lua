@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V201] Verified GitHub loader, cache isolated from V200")
-local _cacheIdentity = {"V201-countertp-target-sender-2026-12-02",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V202] Verified GitHub loader, cache isolated from V201")
+local _cacheIdentity = {"V202-antiragdoll-8hit-combat-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V201_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V201 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V202_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V202 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5555,6 +5555,81 @@ do
     end
 end
 
+
+-- V202: preserve ordinary punch controls after 8 damage events.
+-- Do NOT self-classroom teleport an upright player solely for reaching 8.
+-- Knockdowns still use the existing Anti-Ragdoll recovery and return.
+do
+    local first="-- ANTI RAGDOLL V22"
+    local last="-- DEFENSE: AUTO BLOCK V187"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b then
+        local part=string.sub(_body,a,b-1)
+        local function replaceUnique(old,new)
+            local x,y=string.find(part,old,1,true)
+            if not x or string.find(part,old,y+1,true) then return false end
+            part=string.sub(part,1,x-1)..new..string.sub(part,y+1)
+            return true
+        end
+        local healthOld=[======[            if recentHits >= HIT_THRESHOLD then
+                recentHits = 0
+                eightHitRecoveryUntil = now + EIGHT_HIT_RECOVERY_SECONDS
+                if requestClassroomRecovery(c, h, r, mine, "eight hits") then
+                    message = "8 hits: self TP and return armed."
+                else
+                    if knockdown[h:GetState()] or h.PlatformStand or r.Anchored then
+                        recover(c, h, r, mine)
+                    end
+                    message = "8 hits: busy/active carry; local get-up ready."
+                end]======]
+        local healthNew=[======[            if recentHits >= HIT_THRESHOLD then
+                recentHits = 0
+                eightHitRecoveryUntil = now + EIGHT_HIT_RECOVERY_SECONDS
+                -- Normal damage is not proof of ragdoll. An unnecessary
+                -- classroom round trip can leave combat inputs disabled.
+                local genuinelyDown = knockdown[h:GetState()] == true
+                    or h.PlatformStand or r.Anchored
+                if genuinelyDown
+                    and requestClassroomRecovery(c, h, r, mine, "eight hits") then
+                    message = "8 hits + knockdown: recovery trip armed."
+                elseif genuinelyDown then
+                    recover(c, h, r, mine)
+                    message = "8 hits + knockdown: local get-up active."
+                else
+                    message = "8 hits, still upright: no self TP; combat preserved."
+                end]======]
+        local homeOld=[======[                endClassroomTrip("Returned to saved position; movement free.")
+                return]======]
+        local homeNew=[======[                -- V202: GettingUp can persist after a self-return.
+                -- Restore Running only once when the character is already
+                -- back on their feet; never override a fresh knockdown.
+                if h:GetState() == Enum.HumanoidStateType.GettingUp
+                    and not h.Sit and not r.Anchored then
+                    pcall(function()
+                        h:ChangeState(Enum.HumanoidStateType.Running)
+                    end)
+                end
+                endClassroomTrip("Returned to saved position; movement free.")
+                return]======]
+        if replaceUnique(healthOld,healthNew)
+            and replaceUnique(homeOld,homeNew) then
+            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+            local compiled,reason=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V202] Anti Ragdoll 8-hit combat recovery installed")
+            else
+                warn("[VOID HUB V202] Recovery patch compile failed; V201 retained: "..tostring(reason))
+            end
+        else
+            warn("[VOID HUB V202] Anti Ragdoll signatures changed; V201 kept")
+        end
+    else
+        warn("[VOID HUB V202] Anti Ragdoll module unavailable")
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -5670,7 +5745,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V201_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V202_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
