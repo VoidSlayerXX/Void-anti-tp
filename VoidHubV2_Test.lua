@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V185-register-limit-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V186-g-animation-compiled-cache-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -4482,6 +4482,76 @@ local SCRIPT_ACCESS_WHITELIST = {]======])
     end
 end
 
+
+-- V186: Do not suppress the game's G grab/action animation.
+-- V1 and other features unchanged. No-Hit-Anims still filters mouse
+-- attack animations; only tracks from a fresh physical G input get exempted.
+do
+    local startMark = "-- ATTACK: NO HIT ANIMS (V131) - INCLUDE G-KEY ACTION ANIMATIONS"
+    local stopMark = "local releasePCAuraHitbox = nil"
+    local a = string.find(_body,startMark,1,true)
+    local b = a and string.find(_body,stopMark,a+#startMark,true)
+    local function single(src,old,new)
+        local x,y=string.find(src,old,1,true)
+        if not x or string.find(src,old,y+1,true) then return nil end
+        return string.sub(src,1,x-1)..new..string.sub(src,y+1)
+    end
+    if not a or not b then
+        warn("[VOID HUB V186] No Hit Animations source unavailable; previous setting kept")
+    else
+        local section=string.sub(_body,a,b-1)
+        section=single(section,
+            "        local gActionWindowUntil = 0",
+            [==[        local gActionWindowUntil = 0
+        -- Weak keys avoid keeping obsolete AnimationTracks after respawn.
+        local gProtectedTracks=setmetatable({}, {__mode="k"})]==])
+        section=section and single(section,
+            [==[        local function inspectTrack(track)
+            if not (enabled and alive)
+                or not (isAttackTrack(track) or isReactionTrack(track)) then return end]==],
+            [==[        local function inspectTrack(track)
+            if not (enabled and alive) then return end
+            -- A real G input is an intentional grab/action. Do not let the
+            -- unnamed Action-priority filter stop its animation.
+            if gProtectedTracks[track] then return end
+            if os.clock() <= gActionWindowUntil then
+                gProtectedTracks[track]=true
+                return
+            end
+            if not (isAttackTrack(track) or isReactionTrack(track)) then return end]==])
+        section=section and single(section,
+            [==[                task.defer(inspectPlayingTracks)
+                task.delay(0.08, function()
+                    if alive and enabled and os.clock() <= gActionWindowUntil then
+                        inspectPlayingTracks()
+                    end
+                end)
+                task.delay(0.25, function()
+                    if alive and enabled and os.clock() <= gActionWindowUntil then
+                        inspectPlayingTracks()
+                    end
+                end)]==],
+            [==[                -- One check for tracks already playing; the existing
+                -- AnimationPlayed listener catches newly started G tracks.
+                -- No additional per-G delayed scan tasks.
+                task.defer(inspectPlayingTracks)]==])
+        if not section then
+            warn("[VOID HUB V186] G animation signatures changed; previous code kept")
+        else
+            -- Compile only this small independent do/end module rather
+            -- than recompiling the entire huge hub during startup.
+            local sectionOk,why=loadstring(section)
+            if sectionOk then
+                _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+                print("[VOID HUB V186] G animation protected; punch filter retained")
+            else
+                warn("[VOID HUB V186] No-Hit module compile failed; previous kept: "
+                    ..tostring(why))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -4587,7 +4657,7 @@ pcall(function()
         cache.finalBody = _body -- validated and executed, never GUI state
     end
 end)
-_v2OriginalPrint("[VOID HUB V185] Register-limit fix loaded; refreshed cache")
+_v2OriginalPrint("[VOID HUB V186] G animation fix + compiled startup cache active")
 ]======]
         local successPos = string.find(updated,successMark,1,true)
         if successPos then
@@ -4612,7 +4682,45 @@ end
 _source = string.gsub(_source,
     "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V185 ERROR", 1)
 
-local _fn,_err=loadstring(_source)
+
+-- V186: same-session cache of compiled Lua closures, not just source text.
+-- This preserves original execution/GUI cleanup on every launch.
+do
+    local old='local _compiled, _compileErr = loadstring(_body)'
+    local a,b=string.find(_source,old,1,true)
+    if a and not string.find(_source,old,b+1,true) then
+        local replacement=[======[
+local _compiled, _compileErr
+if type(_v2CoreCache)=="table"
+    and type(_v2CoreCache.compiledCore)=="function"
+    and type(_v2CoreCache.finalBody)=="string"
+    and _v2CoreCache.finalBody==_body then
+    _compiled=_v2CoreCache.compiledCore
+else
+    _compiled,_compileErr=loadstring(_body)
+    if type(_compiled)=="function"
+        and type(_v2CoreCache)=="table" then
+        _v2CoreCache.compiledCore=_compiled
+    end
+end]======]
+        _source=string.sub(_source,1,a-1)..replacement..string.sub(_source,b+1)
+    else
+        warn("[VOID HUB V186] Compiled core cache anchor unavailable")
+    end
+end
+
+local _fn,_err
+if type(_cacheEntry)=="table"
+    and _cacheEntry.key==_cacheKey
+    and type(_cacheEntry.compiledOuter)=="function" then
+    _fn=_cacheEntry.compiledOuter
+else
+    _fn,_err=loadstring(_source)
+    if type(_fn)=="function" and type(_cacheEntry)=="table" then
+        _cacheEntry.compiledOuter=_fn
+    end
+end
+
 if type(_fn)~="function" then
     error("VOID HUB packed compilation failed: "..tostring(_err))
 end
