@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V188-theme-config-palette-save-syntax-hotfix-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V189-final-core-compile-repair-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -5249,7 +5249,9 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V188 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V189 ERROR", 1)
+_source = string.gsub(_source,
+    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V189 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
@@ -5267,8 +5269,43 @@ if type(_v2CoreCache)=="table"
     _compiled=_v2CoreCache.compiledCore
 else
     _compiled,_compileErr=loadstring(_body)
+    -- V189: The final expanded Luau body is much larger than its packed
+    -- wrapper. Repair only compiler-confirmed ambiguous statement starts.
+    if not _compiled then
+        for attempt=1,12 do
+            local message=tostring(_compileErr)
+            if not string.find(message,"Ambiguous syntax",1,true) then break end
+            local badLine=tonumber(string.match(message,":(%d+):"))
+            if not badLine then
+                warn("[VOID HUB V189] Ambiguous syntax without a line number: "..message)
+                break
+            end
+            local at=1
+            for line=1,badLine-1 do
+                local newline=string.find(_body,"\n",at,true)
+                if not newline then at=nil break end
+                at=newline+1
+            end
+            if not at then break end
+            local text=string.match(string.sub(_body,at),"^[^\r\n]*") or ""
+            local whitespace=string.match(text,"^([ \t]*)") or ""
+            if string.sub(text,#whitespace+1,#whitespace+1)~="(" then
+                warn("[VOID HUB V189] Compiler line "..badLine
+                    .." requires manual check: "..string.sub(text,1,160))
+                break
+            end
+            local insertAt=at+#whitespace
+            _body=string.sub(_body,1,insertAt-1)..";"..string.sub(_body,insertAt)
+            _compiled,_compileErr=loadstring(_body)
+            if _compiled then
+                warn("[VOID HUB V189] Repaired ambiguous Luau statement at line "..badLine)
+                break
+            end
+        end
+    end
     if type(_compiled)=="function"
         and type(_v2CoreCache)=="table" then
+        _v2CoreCache.finalBody=_body
         _v2CoreCache.compiledCore=_compiled
     end
 end]======]
