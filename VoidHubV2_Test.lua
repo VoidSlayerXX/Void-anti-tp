@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V208] Verified GitHub loader, new Counter TP build")
-local _cacheIdentity = {"V208-countertp-insta-bridge-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V209] Verified GitHub loader, Counter attribution")
+local _cacheIdentity = {"V209-countertp-attribution-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V208_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V208 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V209_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V209 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6382,6 +6382,184 @@ do
     end
 end
 
+
+-- V209: An actual damage hit is not a successful counter until a known
+-- target can be attributed and the existing INSTA sender accepts it.
+-- Prefer explicit creator tags. On ambiguous crowds, accept only a clearly
+-- singular very-recent action/strike animation, not a nearest bystander.
+-- Also log a compact, rate-limited diagnosis from the COUNTER module
+-- (rather than confusing it with the separate AUTO BLOCK hit tracker).
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b then
+        warn("[VOID HUB V209] Counter module missing; unchanged")
+    else
+        local section=string.sub(_body,a,b-1)
+        local edits={
+            {
+                "    local hitsDetected = 0",
+                [====[    local hitsDetected = 0
+    local v209LastDamageDiag=-math.huge
+    local v209LastAttributionDiag=-math.huge
+    local v209LastQueueDiag=-math.huge]====]
+            },
+            {
+                "    local function findAttacker(humanoid, root)",
+                [====[    local function findAttacker(humanoid, root, verifiedDamage)]====]
+            },
+            {
+                [====[                if count > 1 then return nil, "multiple close players" end]====],
+                [====[                if count > 1 then
+                    -- A verified HealthChanged hit can identify a single
+                    -- recent strike even when two people are standing near.
+                    -- Require an actual animation and clear score margin.
+                    if verifiedDamage then
+                        local best,bestScore,runner=nil,-math.huge,-math.huge
+                        for _,candidate in ipairs(Players:GetPlayers()) do
+                            if close(candidate) then
+                                local char=candidate.Character
+                                local h=char and char:FindFirstChildOfClass("Humanoid")
+                                local animator=h and h:FindFirstChildOfClass("Animator")
+                                local score=-math.huge
+                                if animator then
+                                    local ok,tracks=pcall(function()
+                                        return animator:GetPlayingAnimationTracks()
+                                    end)
+                                    if ok and tracks then
+                                        for _,track in ipairs(tracks) do
+                                            local animation=track.Animation
+                                            local name=string.lower(
+                                                (animation and animation.Name or "")
+                                                    .." "..track.Name)
+                                            local attack=(name:find("punch",1,true)
+                                                or name:find("jab",1,true)
+                                                or name:find("kick",1,true)
+                                                or name:find("swing",1,true)
+                                                or name:find("strike",1,true)
+                                                or name:find("combat",1,true)
+                                                or name:find("uppercut",1,true)
+                                                or name:find("hook",1,true)
+                                                or name:find("elbow",1,true)
+                                                or name:find("melee",1,true))
+                                            local age=tonumber(track.TimePosition)
+                                            local action=false
+                                            pcall(function()
+                                                action=track.Priority.Value
+                                                    >=Enum.AnimationPriority.Action.Value
+                                            end)
+                                            if track.IsPlaying and (attack or action)
+                                                and age and age>=0 and age<=0.32
+                                                and (tonumber(track.Speed) or 1)>0 then
+                                                local candidateScore=1-age/0.32
+                                                    +(attack and 0.2 or 0)
+                                                score=math.max(score,candidateScore)
+                                            end
+                                        end
+                                    end
+                                end
+                                if score>bestScore then
+                                    runner=bestScore
+                                    best,bestScore=candidate,score
+                                else
+                                    runner=math.max(runner,score)
+                                end
+                            end
+                        end
+                        if best and bestScore>=0.45
+                            and bestScore-runner>=0.28 then
+                            return best,"verified damage + unique recent strike"
+                        end
+                    end
+                    return nil, "multiple nearby candidates; no unique hit evidence"
+                end]====]
+            },
+            {
+                "target, reason = findAttacker(hum, root)",
+                "target, reason = findAttacker(hum, root, actualDamage)"
+            },
+            {
+                [====[            local actualDamage = (damage or 0) > 0.01]====],
+                [====[            local actualDamage = (damage or 0) > 0.01
+            if actualDamage and now-v209LastDamageDiag>=0.4 then
+                v209LastDamageDiag=now
+                local bridge=Gui:FindFirstChild("VoidHubV206_InstaBridge")
+                warn("[VOID HUB COUNTER TP V209] HP -"..
+                    tostring(math.floor((damage or 0)*10+0.5)/10)
+                    .." | enabled="..tostring(enabled)
+                    .." | radius="..tostring(radius)
+                    .." | owner="..tostring(SharedTeleportOwner)
+                    .." | bridge="..tostring(bridge and bridge:IsA("BindableFunction"))
+                    .." | safetyPaused="..tostring(counterSafetyPaused()))
+            end]====]
+            },
+            {
+                [====[                render(signal .. " detected, but " .. reason ..]====],
+                [====[                if now-v209LastAttributionDiag>=0.8 then
+                    v209LastAttributionDiag=now
+                    warn("[VOID HUB COUNTER TP V209] HIT WITHOUT TARGET: "
+                        ..tostring(signal).." | "..tostring(reason))
+                end
+                render(signal .. " detected, but " .. reason ..]====]
+            },
+            {
+                [====[            table.insert(hitQueue, {target = target, at = now, signal = signal})]====],
+                [====[            table.insert(hitQueue, {target = target, at = now, signal = signal})
+            if now-v209LastQueueDiag>=0.5 then
+                v209LastQueueDiag=now
+                warn("[VOID HUB COUNTER TP V209] QUEUED "..target.Name
+                    .." | "..signal.." | queue="..#hitQueue)
+            end]====]
+            },
+            {
+                [====[            render("INSTA void request skipped: "..
+                    tostring(invokeOK and reason or accepted))]====],
+                [====[            warn("[VOID HUB COUNTER TP V209] SEND REJECTED: "..
+                tostring(invokeOK and reason or accepted))
+            render("INSTA void request skipped: "..
+                    tostring(invokeOK and reason or accepted))]====]
+            },
+            {
+                [====[        if enabled then
+            if not remotes() then]====],
+                [====[        if enabled then
+            warn("[VOID HUB COUNTER TP V209] ENABLED | radius="..
+                tostring(radius).." | bridge="..
+                tostring(Gui:FindFirstChild("VoidHubV206_InstaBridge")~=nil))
+            if not remotes() and not
+                (Gui:FindFirstChild("VoidHubV206_InstaBridge")
+                    and Gui:FindFirstChild("VoidHubV206_InstaBridge"):IsA("BindableFunction")) then]====]
+            }
+        }
+        local ok=true
+        for i,pair in ipairs(edits) do
+            local x,y=string.find(section,pair[1],1,true)
+            if not x or string.find(section,pair[1],y+1,true) then
+                warn("[VOID HUB V209] Counter signature "..i..
+                    " not unique; prior build kept")
+                ok=false
+                break
+            end
+            section=string.sub(section,1,x-1)..pair[2]
+                ..string.sub(section,y+1)
+        end
+        if ok then
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V209] Counter damage attribution and diagnostics ready")
+            else
+                warn("[VOID HUB V209] Compile failed; V208 retained: "..
+                    tostring(why))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -6497,7 +6675,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V208_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V209_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
