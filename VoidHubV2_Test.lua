@@ -5612,8 +5612,8 @@ do
                 end
                 endClassroomTrip("Returned to saved position; movement free.")
                 return]======]
-        local statusOld=[======[            "Ragdoll or 8 damage events: local TP away and back."]======]
-        local statusNew=[======[            "Knockdown: self TP + get-up. 8 hits upright: keep fighting."]======]
+        local statusOld=[======[            "\nRagdoll or 8 damage events: local TP away and back."]======]
+        local statusNew=[======[            "\nKnockdown: self TP + get-up. 8 hits upright: keep fighting."]======]
         if replaceUnique(healthOld,healthNew)
             and replaceUnique(homeOld,homeNew)
             and replaceUnique(statusOld,statusNew) then
