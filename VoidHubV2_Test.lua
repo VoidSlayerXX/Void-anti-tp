@@ -4130,6 +4130,146 @@ do
     end
 end
 
+
+-- V179: VERIFIED GRAB AFTER REPEATED COUNTER TP HITS
+-- Narrow, all-or-none AntiGrab/CounterTP coexistence adjustment.
+-- A new real incoming CarryStarted + local restraint must keep its local
+-- release priority even when the same attacker was just carried outbound.
+-- Never issue another untargeted Classroom teleport in both-ON mode.
+do
+    local agFirst = "-- V44: independently confirm real incoming carries without confusing hits."
+    local agLast = "-- DEFENSE: ANTI TP (SELF ONLY)"
+    local ctFirst = "-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local ctLast = "-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local agA = string.find(_body, agFirst, 1, true)
+    local agB = agA and string.find(_body, agLast, agA + #agFirst, true)
+    local ctA = string.find(_body, ctFirst, 1, true)
+    local ctB = ctA and string.find(_body, ctLast, ctA + #ctFirst, true)
+    if not (agA and agB and ctA and ctB) then
+        warn("[VOID HUB V179] Grab/hit modules missing; previous version retained")
+    else
+        local obs = string.sub(_body, agA, agB - 1)
+        local ct = string.sub(_body, ctA, ctB - 1)
+        local function swapExactly(src, old, new, expected)
+            local count, pos = 0, 1
+            while true do
+                local x, y = string.find(src, old, pos, true)
+                if not x then break end
+                count += 1
+                pos = y + 1
+            end
+            if count ~= expected then return nil, count end
+            local out, start = {}, 1
+            while true do
+                local x, y = string.find(src, old, start, true)
+                if not x then break end
+                out[#out + 1] = string.sub(src, start, x - 1)
+                out[#out + 1] = new
+                start = y + 1
+            end
+            out[#out + 1] = string.sub(src, start)
+            return table.concat(out), count
+        end
+        local good, why = true, ""
+        local function editObserver(label, old, new, expected)
+            if not good then return end
+            local updated, n = swapExactly(obs, old, new, expected or 1)
+            if not updated then
+                good, why = false, "observer "..label.." expected "..tostring(expected or 1).." got "..tostring(n)
+            else obs = updated end
+        end
+        local function editCounter(label, old, new, expected)
+            if not good then return end
+            local updated, n = swapExactly(ct, old, new, expected or 1)
+            if not updated then
+                good, why = false, "counter "..label.." expected "..tostring(expected or 1).." got "..tostring(n)
+            else ct = updated end
+        end
+
+        editObserver("verified same-target incoming proof",
+            "    local function actor(v)",
+            [==[    -- An outgoing hit counter and an incoming carry can refer to
+    -- the SAME opponent. A CarryStarted identity is admissible while
+    -- outbound only if our own avatar is independently restrained.
+    local function v179VictimHeld()
+        local _, h, root = parts()
+        if not h or not root or
+            Gui:GetAttribute("BringSelfLockActive") == true then return false end
+        return h.PlatformStand or (h.Sit and h.SeatPart == nil)
+            or root.Anchored
+            or (h:GetState() == Enum.HumanoidStateType.Physics
+                and h.WalkSpeed < 0.5)
+    end
+    local function actor(v)]==])
+        editObserver("same player carry hint",
+            "            if chosen and not ownOutgoing(chosen, now) then",
+            [==[            if chosen and (not ownOutgoing(chosen, now)
+                or (Gui:GetAttribute("OutgoingCounterTPActive") == true
+                    and tonumber(Gui:GetAttribute(
+                        "CounterTPOutgoingTargetUserId")) == chosen.UserId
+                    and v179VictimHeld())) then]==])
+        editObserver("retain actual incoming hint",
+            [==[        if hinted and (hinted.Parent ~= players
+            or ownOutgoing(hinted, now)) then hinted = nil end]==],
+            [==[        if hinted and (hinted.Parent ~= players
+            or (ownOutgoing(hinted, now)
+                and not (Gui:GetAttribute("OutgoingCounterTPActive") == true
+                    and tonumber(Gui:GetAttribute(
+                        "CounterTPOutgoingTargetUserId")) == hinted.UserId
+                    and v179VictimHeld()))) then hinted = nil end]==])
+        editObserver("pending handoff grace",
+            "            st.pendingUntil = now + 0.48",
+            "            st.pendingUntil = now + 1.15")
+        editObserver("real carrier lease",
+            '            Gui:SetAttribute("AntiGrabVerifiedHoldUntil", now + 0.42)',
+            '            Gui:SetAttribute("AntiGrabVerifiedHoldUntil", now + 0.95)')
+        editObserver("anti grab opportunity",
+            '            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.40)',
+            '            Gui:SetAttribute("AntiGrabPriorityUntil", now + 0.95)')
+
+        -- V55 previously let a recent punch override even a NEW verified
+        -- grab. During the verified lease, AntiGrab wins; hits resume after.
+        editCounter("fresh hit versus verified grab",
+            "                and not confirmedCombat then",
+            "                then")
+        editCounter("queued hit versus verified grab",
+            "            and not freshCombat then",
+            "            then")
+        editCounter("no punch override during live carrier",
+            [==[        local freshCombat = combatTarget == target.UserId
+            and os.clock() < (tonumber(Gui:GetAttribute(
+                "CounterTPV55CombatUntil")) or 0)]==],
+            [==[        local freshCombat = combatTarget == target.UserId
+            and os.clock() < (tonumber(Gui:GetAttribute(
+                "CounterTPV55CombatUntil")) or 0)
+            and not (Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                and tonumber(Gui:GetAttribute(
+                    "AntiGrabVerifiedCarrierUserId")) ~= nil
+                and os.clock() < (tonumber(Gui:GetAttribute(
+                    "AntiGrabVerifiedHoldUntil")) or -math.huge))]==],
+            2)
+
+        if good then
+            -- CT block is after observer, so replace it first.
+            local candidate = string.sub(_body, 1, ctA - 1)
+                .. ct .. string.sub(_body, ctB)
+            candidate = string.sub(candidate, 1, agA - 1)
+                .. obs .. string.sub(candidate, agB)
+            local ok, err = loadstring(candidate)
+            if ok then
+                _body = candidate
+                print("[VOID HUB V179] Verified grab protected after repeated hits; "
+                    .. "same-attacker held CarryStarted recognized; "
+                    .. "shared remotes and one-shot safety unchanged")
+            else
+                warn("[VOID HUB V179] Compile mismatch; V178 retained: "..tostring(err))
+            end
+        else
+            warn("[VOID HUB V179] Signature mismatch, V178 retained: "..why)
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
