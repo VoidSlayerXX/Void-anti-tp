@@ -6203,10 +6203,11 @@ do
         local function observeAttacker(other)]======])
 
         ok=ok and change(
-[======[                if combat and hit then hit("Nearby attack", 0, nil, other) end]======],
-[======[                -- Some fighting styles use generic/numeric animation
-                -- names. Action-priority tracks are evidence ONLY when our
-                -- own character has just taken real damage or reacted.
+[======[                if combat then
+                    -- V141: Always record the exact person who attacked.]======],
+[======[                -- V207: include unfamiliar fighting styles and
+                -- generic Action-priority animations as corroborating
+                -- evidence. Never send an INSTA on this evidence alone.
                 local style=not not (combat
                     or name:find("elbow",1,true)
                     or name:find("knee",1,true)
@@ -6234,12 +6235,17 @@ do
                     v207Tracker.stylesObserved+=1
                     v207Tracker.evidence[other]={
                         at=os.clock(),character=c,style=style,action=action}
-                    -- Animation alone is not proof of contact.
-                    if style and hit
-                        and os.clock()-v207Tracker.lastImpactAt<=0.42 then
+                    if style and hit and
+                        os.clock()-v207Tracker.lastImpactAt<=0.42 then
                         hit("Style impact",0,nil,other)
                     end
-                end]======])
+                end
+                if combat then
+                    -- V141: Always record the exact person who attacked.]======])
+        ok=ok and change(
+[======[                    if closeCount == 1 and hit then]======],
+[======[                    if closeCount == 1 and hit
+                        and os.clock()-v207Tracker.lastImpactAt<=0.42 then]======])
 
         ok=ok and change(
 [======[            local actualDamage = (damage or 0) > 0.01]======],
