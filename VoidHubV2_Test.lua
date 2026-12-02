@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V196-fight-grab-autoblock-boundary-corrected-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V197-countertp-caller-safe-target-carry-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -48,8 +48,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V196_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V196 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V197_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V197 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5492,6 +5492,79 @@ do
     end
 end
 
+
+-- V197: Counter TP caller-safety hotfix. The untargeted
+-- EventTeleportEvent can move the CALLER to the classroom on the
+-- server roughly 0.3s after an outgoing hit. Never fire it.
+-- Preserve the explicit target-carry request and existing return guards.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b then
+        error("[VOID HUB V197] Counter TP safety boundary missing; refusing unsafe build")
+    end
+    local section=string.sub(_body,a,b-1)
+    local function replaceOnce(old,new,name)
+        local i,j=string.find(section,old,1,true)
+        if not i or string.find(section,old,j+1,true) then
+            error("[VOID HUB V197] "..name.." marker unavailable; refusing unsafe Counter TP")
+        end
+        section=string.sub(section,1,i-1)..new..string.sub(section,j+1)
+    end
+    replaceOnce(
+        [==[                ev:FireServer()
+                didEvent = true]==],
+        [==[                -- Safe target-only attempt: the preceding
+                -- CarryRequest names the attacker. EventTeleportEvent has
+                -- no target argument and can teleport our own character.
+                -- Server rules determine whether CarryRequest alone moves
+                -- the opponent; NEVER send the unsafe caller event.
+                didEvent = didCarry]==],
+        "untargeted caller event")
+    replaceOnce(
+        [==[    local note = "OFF. Targeted classroom handshake (CarryRequest/EventTeleportEvent)."]==],
+        [==[    local note = "OFF. Target-only carry; unsafe caller teleport disabled."]==],
+        "mode description")
+    replaceOnce(
+        [==[        -- Carry the identified attacker, then trigger the classroom event.
+        -- Never fire the caller-only ClassTeleportEvent again.]==],
+        [==[        -- Request carry for the identified attacker only.
+        -- Do not fire either unaddressed classroom event: the server can
+        -- move the caller instead. Guard still watches for server echoes.]==],
+        "unsafe sequence comment")
+    replaceOnce(
+        [==[                render("Targeted classroom sequence sent for " ..
+                    target.Name .. "; checking server result.")]==],
+        [==[                render("Target-only carry request sent for " ..
+                    target.Name .. "; watching for server result.")]==],
+        "targeted result")
+    replaceOnce(
+        [==[                    if consecutiveSelfOnly >= 2 then]==],
+        [==[                    if consecutiveSelfOnly >= 1 then]==],
+        "first wrong-person response stop")
+    replaceOnce(
+        [==[                            os.clock() + 5.0)
+                        consecutiveSelfOnly = 0]==],
+        [==[                            os.clock() + 15.0)
+                        consecutiveSelfOnly = 0]==],
+        "safety cooldown")
+    replaceOnce(
+        [==[                        render("SAFETY PAUSE: server moved your avatar, "
+                            .. "not the target. Re-arms automatically in 5s.")]==],
+        [==[                        render("SAFETY PAUSE: server moved your avatar, "
+                            .. "not the target. Targeted carry paused for 15s.")]==],
+        "safety warning")
+    local revised=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+    local fn,reason=loadstring(revised)
+    if type(fn)~="function" then
+        error("[VOID HUB V197] Final safe Counter TP did not compile: "..tostring(reason))
+    end
+    _body=revised
+    print("[VOID HUB V197] Untargeted caller classroom event disabled; target-only request retained")
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -5607,7 +5680,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V196_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V197_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -5638,9 +5711,9 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V196 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V197 ERROR", 1)
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V196 ERROR", 1)
+    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V197 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
