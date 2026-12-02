@@ -3949,6 +3949,117 @@ end
   end
  end
 end
+
+-- V177: bounded five-slot Freeze and long-distance defensive recovery.
+-- Unrealistically tiny time values cannot run between engine frames;
+-- keep real Heartbeat scheduling and the 24 requests/second token bucket.
+do
+    local function patchModule(name,first,last,changes,custom)
+        local a=string.find(_body,first,1,true)
+        local b=a and string.find(_body,last,a+#first,true)
+        if not a or not b then
+            warn("[VOID HUB V177] "..name.." module missing; unchanged")
+            return false
+        end
+        local section=string.sub(_body,a,b-1)
+        local missing={}
+        for _,entry in ipairs(changes) do
+            local old,new=entry[1],entry[2]
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                missing[#missing+1]=string.sub(old,1,75)
+            else
+                section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+            end
+        end
+        if #missing==0 and custom then
+            local ok,changed=pcall(custom,section)
+            if ok and type(changed)=="string" then
+                section=changed
+            else
+                missing[#missing+1]="dynamic interval marker"
+            end
+        end
+        if #missing>0 then
+            warn("[VOID HUB V177] "..name.." signatures changed; kept prior: "
+                ..table.concat(missing," / "))
+            return false
+        end
+        local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+        local fn,why=loadstring(candidate)
+        if not fn then
+            warn("[VOID HUB V177] "..name.." compile check failed: "..tostring(why))
+            return false
+        end
+        _body=candidate
+        print("[VOID HUB V177] "..name.." ready")
+        return true
+    end
+
+    patchModule("Freeze 1M-stud roster / five target slots",
+        "local function StartAutoSendAccept()",
+        "local function StopAutoSendAccept()",{
+        {"    local FREEZE_MAX_REQUESTS_PER_BATCH = 4",
+         "    local FREEZE_MAX_REQUESTS_PER_BATCH = 5 -- up to five target slots per Heartbeat; rate cap unchanged"},
+        {"    local FREEZE_MAX_TRACKED_TARGETS = 500000 -- original tracking setting",
+         "    local FREEZE_MAX_TRACKED_TARGETS = 500000 -- all eligible server players (not a distance)"},
+        {"    local function isReadyFreezeTarget(other)",
+         "    local FREEZE_TARGET_RANGE_STUDS = 1000000 -- distance check, not remote reach\n    local function isReadyFreezeTarget(other)"},
+        {"        return root ~= nil and hum ~= nil and hum.Health > 0",
+         [==[        if not root or not hum or hum.Health <= 0 then return false end
+        local ownChar=Player.Character
+        local ownRoot=ownChar and ownChar:FindFirstChild("HumanoidRootPart")
+        -- Keep the existing all-server roster: only currently replicated
+        -- characters can be evaluated by local position.
+        return not ownRoot
+            or (root.Position-ownRoot.Position).Magnitude <= FREEZE_TARGET_RANGE_STUDS]==]},
+    },function(section)
+        local marker="    local FREEZE_BATCH_INTERVAL = "
+        local a=string.find(section,marker,1,true)
+        if not a or string.find(section,marker,a+#marker,true) then
+            return nil
+        end
+        local e=string.find(section,"\n",a,true)
+        if not e then return nil end
+        -- One regular Heartbeat pass, never a sub-frame busy loop.
+        return string.sub(section,1,a-1)
+            .."    local FREEZE_BATCH_INTERVAL = 0 -- every Heartbeat, not a timer loop"
+            ..string.sub(section,e)
+    end)
+
+    patchModule("Anti TP early displacement recognition",
+        "-- DEFENSE: ANTI TP (SELF ONLY)",
+        "-- Anti Void supplied by the user",{
+        {"    local MIN_SUDDEN_JUMP = 11",
+         "    local MIN_SUDDEN_JUMP = 10 -- a little more responsive to abrupt forced hops"},
+        {"    local MIN_CLASSROOM_JUMP = 8",
+         "    local MIN_CLASSROOM_JUMP = 7 -- smaller unexpected classroom shifts"},
+        {"    local RETURN_GAP = 0.08",
+         "    local RETURN_GAP = 0.06 -- bounded start gap, retries still over actual Heartbeats"}
+    })
+
+    patchModule("Auto Decline repeated freeze recovery",
+        "local function StartAutoDecline()",
+        "local function StopAutoDecline()",{
+        {"    local RECOVER_WINDOW = 4.20",
+         "    local RECOVER_WINDOW = 4.80"},
+        {"    local MAX_RECOVERY_CHAIN_SECONDS = 7.50",
+         "    local MAX_RECOVERY_CHAIN_SECONDS = 8.50"},
+        {"    local MAX_RETURN_CORRECTIONS = 24",
+         "    local MAX_RETURN_CORRECTIONS = 30 -- across real frames, not 30 writes per frame"},
+        {"            if distance >= 7 and distance <= 2048",
+         "            if distance >= 7 and distance <= 1000000"}
+    })
+
+    patchModule("Auto Decline Requests delayed incoming reactions",
+        "local function StartAutoDeclineRequests()",
+        "local function StopAutoDeclineRequests()",{
+        {"    local INCOMING_WINDOW = 3.2",
+         "    local INCOMING_WINDOW = 4.0"},
+        {"    local ACTIVE_REACTION_SECONDS = 3.2",
+         "    local ACTIVE_REACTION_SECONDS = 4.0"}
+    })
+end
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
