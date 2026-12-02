@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V191-standalone-e-panel-docked-main-exclusive-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V193-dual-profile-thumbnail-asynchronous-refresh-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -48,8 +48,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V191_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V191 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V193_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V193 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -271,6 +271,9 @@ local changes = {
     local closingRevision = 0
     local dockClose = dock:FindFirstChild("Close", true)
     local dockAvatar = dock:FindFirstChild("PlayerHeadshot", true)
+    -- V193: the original headshot arrives asynchronously. Use an immediate
+    -- Roblox thumbnail URI and replace it with the resolved image later.
+    local dockAvatarUserId = nil
     local dockName = dock:FindFirstChild("DisplayName", true)
     local dockUser = dock:FindFirstChild("Username", true)
     local dockBadge = dock:FindFirstChild("ProtectionBadge", true)
@@ -303,7 +306,10 @@ local changes = {
             if dockHP then dockHP.Text = "HP  -- / --" end
             if dockDist then dockDist.Text = "DIST --" end
             if dockFill then dockFill.Size = UDim2.fromScale(0, 1) end
-            if dockAvatar then dockAvatar.Image = "" end
+            if dockAvatar then
+                dockAvatar.Image = ""
+                dockAvatarUserId = nil
+            end
             if dockFeedback then dockFeedback.Text = "Choose a player with E" end
             paintDockRow(dockFreeze, false, "OFF", emerald)
             paintDockRow(dockGym, false, "OFF", amber)
@@ -313,8 +319,19 @@ local changes = {
 
         if dockName then dockName.Text = p.DisplayName or p.Name end
         if dockUser then dockUser.Text = "@"..p.Name end
-        if dockAvatar and current == p and avatar.Image ~= "" then
-            dockAvatar.Image = avatar.Image
+        if dockAvatar then
+            -- Avoid carrying a previous player's picture across selections.
+            if dockAvatarUserId ~= p.UserId then
+                dockAvatarUserId = p.UserId
+                dockAvatar.Image = "rbxthumb://type=AvatarHeadShot&id="
+                    ..tostring(p.UserId).."&w=150&h=150"
+            end
+            -- setThumbnail() loads the actual portrait in a separate task.
+            if current == p and avatar.Image ~= "" then
+                if dockAvatar.Image ~= avatar.Image then
+                    dockAvatar.Image = avatar.Image
+                end
+            end
         end
         local safe = protected(p)
         if dockBadge then
@@ -585,7 +602,12 @@ local changes = {
 
     local dockClock = 0
     bindGlobal(RunService.Heartbeat,function(dt)
-        if not Gui.Parent or shuttingDown or not dock.Visible then return end
+        -- V193: the standalone panel must refresh while Main is hidden.
+        -- Otherwise a thumbnail that arrives after E is never copied.
+        local floatingPanel=Gui:FindFirstChild("VoidHubV191_StandalonePlayerProfile")
+        if not Gui.Parent or shuttingDown
+            or (not dock.Visible and not
+                (floatingPanel and floatingPanel.Visible)) then return end
         dockClock += math.min(tonumber(dt) or 0, 0.2)
         if dockClock < 0.45 then return end
         dockClock = 0
@@ -5469,7 +5491,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V191_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V193_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
