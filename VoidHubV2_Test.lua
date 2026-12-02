@@ -4587,7 +4587,7 @@ pcall(function()
         cache.finalBody = _body -- validated and executed, never GUI state
     end
 end)
-_v2OriginalPrint("[VOID HUB V184] New loader active; quiet F9; refreshed cache")
+_v2OriginalPrint("[VOID HUB V185] Register-limit fix loaded; refreshed cache")
 ]======]
         local successPos = string.find(updated,successMark,1,true)
         if successPos then
@@ -4607,6 +4607,10 @@ _v2OriginalPrint("[VOID HUB V184] New loader active; quiet F9; refreshed cache")
         warn("[VOID HUB V183] Startup cache anchors changed; unchanged")
     end
 end
+
+-- Keep any startup error explicitly versioned after this fix.
+_source = string.gsub(_source,
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V185 ERROR", 1)
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then
