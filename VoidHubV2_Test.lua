@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V211] Verified GitHub loader, 8-hit Anti Ragdoll repair")
-local _cacheIdentity = {"V211-antiragdoll-eight-hit-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V212] Verified GitHub loader, V100 Counter restoration")
+local _cacheIdentity = {"V212-counter-v100-restore-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V211_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V211 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V212_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V212 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -143,6 +143,23 @@ do
         error("[VOID HUB V116] Auto-switch insertion anchor missing or ambiguous")
     end
     local patch=[==========[
+
+-- V212: Capture the exact V100 counter after its verified V100
+-- runtime patches and before later experimental Counter revisions.
+local _v212StableCounterV100=nil
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b and not string.find(_body,first,a+#first,true)
+        and b-a>15000 and b-a<150000 then
+        _v212StableCounterV100=string.sub(_body,a,b-1)
+        print("[VOID HUB V212] Captured validated V100 Counter TP")
+    else
+        warn("[VOID HUB V212] Cannot capture verified V100 counter; old version preserved")
+    end
+end
 
 -- V194: retain preflight across all independent patch scopes.
 local _v192Preflight
@@ -6692,6 +6709,35 @@ do
     end
 end
 
+
+-- V212: restore ONLY the known working V100 Counter TP block.
+-- V211 Anti Ragdoll, AntiGrab, Forcefield, GUI, commands and other
+-- features remain from the latest build. Preserve the proven V100
+-- targeted classroom workflow; abandon V206+ INSTA-bridge experiments.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not _v212StableCounterV100 or not a or not b then
+        warn("[VOID HUB V212] Restore skipped: source unavailable, latest Counter retained")
+    else
+        local candidate=string.sub(_body,1,a-1)
+            .._v212StableCounterV100..string.sub(_body,b)
+        local compiled,err=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            warn("[VOID HUB COUNTER TP V212] Restored verified V100"
+                .." classroom-target counter (original 9-stud radius)."
+                .." V211 Anti Ragdoll and other modules retained.")
+        else
+            warn("[VOID HUB V212] Restore failed preflight; current Counter retained: "
+                ..tostring(err))
+        end
+    end
+end
+
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -6807,7 +6853,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V211_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V212_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
