@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V203] Verified GitHub loader, cache isolated from V202")
-local _cacheIdentity = {"V203-moving-combat-defenses-2026-12-02",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V204] Verified GitHub loader, cache isolated from V203")
+local _cacheIdentity = {"V204-countertp-no-fling-return-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V203_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V203 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V204_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V204 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5746,6 +5746,88 @@ do
         },"Anti TP")
 end
 
+
+-- V204: stable, bounded Counter TP self-return after a verified fling.
+-- Do not cancel hit detection or alter the targeted remote.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b then
+        local part=string.sub(_body,a,b-1)
+        local function change(old,new)
+            local i,j=string.find(part,old,1,true)
+            if not i or string.find(part,old,j+1,true) then return false end
+            part=string.sub(part,1,i-1)..new..string.sub(part,j+1)
+            return true
+        end
+        local ok=change(
+[======[            local lateSnap=now-lastSelfHandoffAt<=3.5
+                and displacement>=12 and not hum.Sit
+                and (hum.PlatformStand or hum.MoveDirection.Magnitude<0.05)
+            if wrongClassroom or wrongSky or lateSnap then]======],
+[======[            -- V204: severe knockback may occur while W/A/S/D or
+            -- punching is held. Don't mistake normal movement for a fling.
+            local age=now-lastSelfHandoffAt
+            local validHandoff=age>=0 and age<=1.6
+            local velocity=root.AssemblyLinearVelocity
+            local spin=root.AssemblyAngularVelocity.Magnitude
+            local hardFling=validHandoff and displacement>=12
+                and (math.abs(velocity.Y)>=65
+                    or spin>=9
+                    or (velocity.Magnitude>=160 and displacement>=25))
+            local lateSnap=validHandoff and displacement>=16
+                and not hum.Sit and (hum.PlatformStand
+                    or (hum.MoveDirection.Magnitude<0.05
+                        and velocity.Magnitude>=35))
+            if wrongClassroom or wrongSky or lateSnap or hardFling then]======])
+        ok=ok and change(
+[======[        local recentShift=previousHome
+            and nowForOrigin-lastSelfHandoffAt<=3.5
+            and (liveOrigin.Position-previousHome.Position).Magnitude>=3
+            and hum.MoveDirection.Magnitude<0.05
+        local originalCFrame=(displacedFromHome or minor or recentShift)
+            and previousHome or liveOrigin]======],
+[======[        local recentShift=previousHome
+            and nowForOrigin-lastSelfHandoffAt<=1.8
+            and (liveOrigin.Position-previousHome.Position).Magnitude>=8
+            and hum.MoveDirection.Magnitude<0.05
+        local previousImpulse=previousHome
+            and nowForOrigin-lastSelfHandoffAt>=0
+            and nowForOrigin-lastSelfHandoffAt<=1.6
+            and (liveOrigin.Position-previousHome.Position).Magnitude>=12
+            and (math.abs(root.AssemblyLinearVelocity.Y)>=65
+                or root.AssemblyAngularVelocity.Magnitude>=9
+                or (root.AssemblyLinearVelocity.Magnitude>=160
+                    and (liveOrigin.Position-previousHome.Position).Magnitude>=25))
+        -- A second hit must not replace home with a flung position.
+        local originalCFrame=
+            (displacedFromHome or minor or recentShift or previousImpulse)
+            and previousHome or liveOrigin]======])
+        ok=ok and change(
+[======[                if now - burstReturnLastCorrection >= 0.14
+                    and burstReturnCorrections < 10 then]======],
+[======[                -- A few paced attempts, not an endless frame-by-frame pin.
+                if now - burstReturnLastCorrection >= 0.13
+                    and burstReturnCorrections < 4 then]======])
+        if ok then
+            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+            local compiled,reason=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V204] Counter TP moving-combat anti-fling return ready")
+            else
+                warn("[VOID HUB V204] Self-return compile failed; V203 retained: "..tostring(reason))
+            end
+        else
+            warn("[VOID HUB V204] Return signatures changed; V203 retained")
+        end
+    else
+        warn("[VOID HUB V204] Counter module not found; V203 retained")
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -5861,7 +5943,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V203_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V204_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
