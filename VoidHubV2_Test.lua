@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V194-preflight-scope-nil-crash-hotfix-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V195-fight-grab-autoblock-responsive-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -48,8 +48,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V194_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V194 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V195_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V195 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5378,6 +5378,119 @@ end)()
     end
 end
 
+
+-- V195: keep Auto Block active during combat and attempted grabs while
+-- preserving user F/G input and emotes. Reuse the existing Heartbeat worker.
+do
+    local first="-- DEFENSE: AUTO BLOCK V187"
+    local last="-- DEFENSE: AUTO DECLINE"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b and not string.find(_body,first,a+#first,true) then
+        local part=string.sub(_body,a,b-1)
+        local missing={}
+        local function change(name,old,new)
+            local i,j=string.find(part,old,1,true)
+            if not i or string.find(part,old,j+1,true) then
+                missing[#missing+1]=name
+                return
+            end
+            part=string.sub(part,1,i-1)..new..string.sub(part,j+1)
+        end
+        -- Keep 33Hz scheduling, rather than a costly scan every Heartbeat.
+        local intervalOld = string.find(part,
+            "local AUTO_LOGIC_CHECK_INTERVAL = 0 -- held F monitor",1,true)
+            and "local AUTO_LOGIC_CHECK_INTERVAL = 0 -- held F monitor"
+            or "local AUTO_LOGIC_CHECK_INTERVAL = 0.08 -- held F monitor"
+        change("bounded combat scan",intervalOld,
+            "local AUTO_LOGIC_CHECK_INTERVAL = 0.03 -- held F monitor")
+        change("F during punches",
+            [==[            or UIS:IsKeyDown(Enum.KeyCode.G) or isPunching()
+            or VoidHubEmoteActive(Player.Character) then]==],
+            [==[            or UIS:IsKeyDown(Enum.KeyCode.G)
+            or VoidHubEmoteActive(Player.Character) then]==])
+        change("guard while grabbed",
+            [==[            local mayHold = humanoid and humanoid.Health > 0 and hasThreat
+                and Gui:GetAttribute("AntiGrabRecovering") ~= true
+                and not humanoid.PlatformStand and not humanoid.Sit
+                and not UIS:GetFocusedTextBox() and not manualFDown and not manualGDown
+                and not UIS:IsKeyDown(Enum.KeyCode.G) and not isPunching()
+                and now >= manualPauseUntil
+                and now - lastManualRelease >= MANUAL_F_GRACE]==],
+            [==[            -- Server authority decides whether F has an effect while
+            -- grabbed or recovering; we do not fake or restore health.
+            local mayHold = humanoid and humanoid.Health > 0 and hasThreat
+                and not UIS:GetFocusedTextBox() and not manualFDown and not manualGDown
+                and not UIS:IsKeyDown(Enum.KeyCode.G)
+                and now >= manualPauseUntil
+                and now - lastManualRelease >= MANUAL_F_GRACE]==])
+        change("brief punch opening",
+            [==[            lastPunchInput = os.clock()
+            pauseAutoFor(PUNCH_GRACE_SECONDS)
+            releaseF()
+            restoreBlockPose()]==],
+            [==[            lastPunchInput = os.clock()
+            -- Let the click register, then rearm guard even while fighting.
+            pauseAutoFor(0.085)
+            releaseF()
+            restoreBlockPose()]==])
+        change("brief punch ending",
+            [==[            lastPunchInput = os.clock()
+            pauseAutoFor(PUNCH_GRACE_SECONDS)
+        elseif input.KeyCode == Enum.KeyCode.G then]==],
+            [==[            lastPunchInput = os.clock()
+            pauseAutoFor(0.045)
+        elseif input.KeyCode == Enum.KeyCode.G then]==])
+        change("react to damage",
+            [==[        -- No HealthChanged spoof: F is the real damage reduction mechanism.
+        table.insert(characterConnections, humanoid.Died:Connect(function()]==],
+            [==[        -- Incoming damage invalidates the nearby-threat cache so
+        -- the existing single guard manager can react on its next tick.
+        local healthBefore = humanoid.Health
+        table.insert(characterConnections, humanoid.HealthChanged:Connect(function(hp)
+            local previous=healthBefore
+            healthBefore=hp
+            if alive and enabled and thisGeneration==generation
+                and hp > 0 and hp < previous - 0.01 then
+                threatLastScan=-math.huge
+                nextTapAction=os.clock()
+            end
+        end))
+        -- No HealthChanged spoof: F is the real damage reduction mechanism.
+        table.insert(characterConnections, humanoid.Died:Connect(function()]==])
+        change("quicker respawn arming",
+            [==[        task.delay(1.25, function()
+            if alive and enabled and thisGeneration == generation
+                and Player.Character == character then
+                startTapLoop()]==],
+            [==[        task.delay(0.25, function()
+            if alive and enabled and thisGeneration == generation
+                and Player.Character == character then
+                startTapLoop()]==])
+        change("honest combat status",
+            [==[                if manualFDown or manualGDown or isPunching() then
+                    note = "ON. Paused for your manual F / G / punches."]==],
+            [==[                if manualFDown or manualGDown then
+                    note = "ON. Manual F / G has priority."
+                elseif isPunching() then
+                    note = "ON. Guard retries during combat; server decides result."]==])
+        if #missing==0 then
+            local compiled,reason=loadstring(part)
+            if compiled then
+                _body=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+                print("[VOID HUB V195] Guard active in fights and grab recovery; no new workers")
+            else
+                warn("[VOID HUB V195] Auto Block patch not applied: "..tostring(reason))
+            end
+        else
+            warn("[VOID HUB V195] Auto Block unchanged; missing "
+                ..table.concat(missing,", "))
+        end
+    else
+        warn("[VOID HUB V195] Auto Block module boundary changed; unchanged")
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -5493,7 +5606,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V194_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V195_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -5524,9 +5637,9 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V194 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V195 ERROR", 1)
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V194 ERROR", 1)
+    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V195 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
