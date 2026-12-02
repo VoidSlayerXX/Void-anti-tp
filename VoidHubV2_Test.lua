@@ -4302,6 +4302,129 @@ end
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
 
+
+-- V183: quiet console + cached completed core on repeated executions.
+-- The full feature worker / script still initializes anew; only the code
+-- extraction/rewrite phase can reuse a verified, same-build result.
+do
+    local firstMark = "local _payload = {"
+    local bodyMark = "local _body = table.concat(_decoded)"
+    local endMark = "local _compiled, _compileErr = loadstring(_body)"
+    local successMark = 'print("[VOID HUB V100] Current GitHub build started successfully.")'
+    local a = string.find(_source, firstMark, 1, true)
+    local b = a and string.find(_source, bodyMark, a + #firstMark, true)
+    local c = b and string.find(_source, endMark, b + #bodyMark, true)
+    local successAt = c and string.find(_source, successMark, c + #endMark, true)
+    local valid = a and b and c and successAt
+        and not string.find(_source, firstMark, a + #firstMark, true)
+        and not string.find(_source, bodyMark, b + #bodyMark, true)
+        and not string.find(_source, endMark, c + #endMark, true)
+        and not string.find(_source, successMark, successAt + #successMark, true)
+    if valid then
+        local quietOuter = [======[
+-- Routine status traces are collapsed; warnings/errors remain visible.
+-- Set getgenv().__VOIDHUB_V2_VERBOSE = true to see detailed logs.
+local _v2OriginalPrint, _v2OriginalWarn = print, warn
+local _v2WarnTimes = {}
+local _v2Verbose = false
+pcall(function()
+    _v2Verbose = type(getgenv) == "function"
+        and getgenv().__VOIDHUB_V2_VERBOSE == true
+end)
+local function print(...)
+    local msg = tostring(select(1,...))
+    if not _v2Verbose and string.find(msg, "[VOID HUB", 1, true)
+        and not string.find(msg, "SAFETY STOP", 1, true) then return end
+    return _v2OriginalPrint(...)
+end
+local function warn(...)
+    local msg = tostring(select(1,...))
+    local key = string.sub(msg, 1, 180)
+    local now = os.clock()
+    if not _v2Verbose and now - (_v2WarnTimes[key] or -math.huge) < 6 then return end
+    _v2WarnTimes[key] = now
+    return _v2OriginalWarn(...)
+end
+]======]
+        local wrapStart = [======[
+local _body
+local _v2CoreCache = nil
+pcall(function()
+    local env = type(getgenv) == "function" and getgenv() or nil
+    if type(env) == "table" then
+        _v2CoreCache = env.__VOIDHUB_V2_BUILD_CACHE
+    end
+end)
+if type(_v2CoreCache) == "table"
+    and type(_v2CoreCache.finalBody) == "string" then
+    _body = _v2CoreCache.finalBody
+else
+]======]
+        local quietCore = [======[
+local _voidhubBasePrint, _voidhubBaseWarn = print, warn
+local _voidhubWarnHistory = {}
+local _voidhubVerbose = false
+pcall(function()
+    _voidhubVerbose = type(getgenv) == "function"
+        and getgenv().__VOIDHUB_V2_VERBOSE == true
+end)
+local function print(...)
+    local msg = tostring(select(1,...))
+    if not _voidhubVerbose and string.find(msg, "[VOID HUB", 1, true)
+        and not string.find(msg, "SAFETY STOP", 1, true) then return end
+    return _voidhubBasePrint(...)
+end
+local function warn(...)
+    local msg = tostring(select(1,...))
+    local key = string.sub(msg, 1, 180)
+    local now = os.clock()
+    if not _voidhubVerbose
+        and now - (_voidhubWarnHistory[key] or -math.huge) < 6 then return end
+    _voidhubWarnHistory[key] = now
+    return _voidhubBaseWarn(...)
+end
+]======]
+        -- Close the expensive decode/patch branch, then always compile and
+        -- run the final Lua body fresh, preserving respawn/session cleanup.
+        local wrapEnd = "\n_body = [=========[\n" .. quietCore ..
+            "\n]=========] .. _body\nend\n\n"
+        local updated = quietOuter .. string.sub(_source,1,a-1)
+            .. wrapStart
+            .. string.sub(_source,a,b-1)
+            .. "_body = table.concat(_decoded)"
+            .. string.sub(_source,b+#bodyMark,c-1)
+            .. wrapEnd
+            .. string.sub(_source,c)
+        local safeWrite = [======[
+pcall(function()
+    local env = type(getgenv) == "function" and getgenv() or nil
+    local cache = type(env) == "table"
+        and env.__VOIDHUB_V2_BUILD_CACHE or nil
+    if type(cache) == "table" then
+        cache.finalBody = _body -- validated and executed, never GUI state
+    end
+end)
+_v2OriginalPrint("[VOID HUB V183] V2 ready; routine F9 logs quiet; cached next run")
+]======]
+        local successPos = string.find(updated,successMark,1,true)
+        if successPos then
+            updated = string.sub(updated,1,successPos-1)..safeWrite
+                ..string.sub(updated,successPos+#successMark)
+            local compiled, why = loadstring(updated)
+            if compiled then
+                _source = updated
+            else
+                warn("[VOID HUB V183] Startup acceleration compile failed; "
+                    .. "previous loader retained: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V183] Completion marker missing; unchanged")
+        end
+    else
+        warn("[VOID HUB V183] Startup cache anchors changed; unchanged")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then
     error("VOID HUB packed compilation failed: "..tostring(_err))
