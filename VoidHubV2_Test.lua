@@ -5513,10 +5513,15 @@ do
             section=string.sub(section,1,i-1)
                 .."didEvent = didCarry -- V200: untargeted event disabled"
                 ..string.sub(section,j+1)
-            local compiled,err=loadstring(section)
-            if compiled then
-                _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-                print("[VOID HUB V200] Counter TP caller event safely disabled")
+            -- V201: validate the complete expanded body, not an isolated
+            -- module fragment. The fragment can rely on surrounding locals
+            -- and is not necessarily a standalone compilable Lua chunk.
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,b)
+            local compiled,err=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V201] Counter TP targeted sender preserved; caller-only event disabled")
             else
                 -- Fail closed rather than reintroducing an unsafe event.
                 local marker="local function sendCounter(target, ownChar, revision)"
