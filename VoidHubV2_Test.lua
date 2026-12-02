@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V209] Verified GitHub loader, Counter attribution")
-local _cacheIdentity = {"V209-countertp-attribution-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V210] Verified GitHub loader, Counter attribution diagnostics")
+local _cacheIdentity = {"V210-countertp-attribution-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V209_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V209 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V210_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V210 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6383,7 +6383,7 @@ do
 end
 
 
--- V209: An actual damage hit is not a successful counter until a known
+-- V210: An actual damage hit is not a successful counter until a known
 -- target can be attributed and the existing INSTA sender accepts it.
 -- Prefer explicit creator tags. On ambiguous crowds, accept only a clearly
 -- singular very-recent action/strike animation, not a nearest bystander.
@@ -6395,23 +6395,23 @@ do
     local a=string.find(_body,first,1,true)
     local b=a and string.find(_body,last,a+#first,true)
     if not a or not b then
-        warn("[VOID HUB V209] Counter module missing; unchanged")
+        warn("[VOID HUB V210] Counter module missing; unchanged")
     else
         local section=string.sub(_body,a,b-1)
         local edits={
             {
                 "    local hitsDetected = 0",
                 [====[    local hitsDetected = 0
-    local v209LastDamageDiag=-math.huge
-    local v209LastAttributionDiag=-math.huge
-    local v209LastQueueDiag=-math.huge]====]
+    local v210LastDamageDiag=-math.huge
+    local v210LastAttributionDiag=-math.huge
+    local v210LastQueueDiag=-math.huge]====]
             },
             {
                 "    local function findAttacker(humanoid, root)",
                 [====[    local function findAttacker(humanoid, root, verifiedDamage)]====]
             },
             {
-                [====[                if count > 1 then return nil, "multiple close players" end]====],
+                [====[                if count > 1 then return nil, "multiple close players, no hit tag" end]====],
                 [====[                if count > 1 then
                     -- A verified HealthChanged hit can identify a single
                     -- recent strike even when two people are standing near.
@@ -6483,10 +6483,10 @@ do
             {
                 [====[            local actualDamage = (damage or 0) > 0.01]====],
                 [====[            local actualDamage = (damage or 0) > 0.01
-            if actualDamage and now-v209LastDamageDiag>=0.4 then
-                v209LastDamageDiag=now
+            if actualDamage and now-v210LastDamageDiag>=0.4 then
+                v210LastDamageDiag=now
                 local bridge=Gui:FindFirstChild("VoidHubV206_InstaBridge")
-                warn("[VOID HUB COUNTER TP V209] HP -"..
+                warn("[VOID HUB COUNTER TP V210] HP -"..
                     tostring(math.floor((damage or 0)*10+0.5)/10)
                     .." | enabled="..tostring(enabled)
                     .." | radius="..tostring(radius)
@@ -6497,26 +6497,26 @@ do
             },
             {
                 [====[                render(signal .. " detected, but " .. reason ..]====],
-                [====[                if now-v209LastAttributionDiag>=0.8 then
-                    v209LastAttributionDiag=now
-                    warn("[VOID HUB COUNTER TP V209] HIT WITHOUT TARGET: "
+                [====[                if now-v210LastAttributionDiag>=0.8 then
+                    v210LastAttributionDiag=now
+                    warn("[VOID HUB COUNTER TP V210] HIT WITHOUT TARGET: "
                         ..tostring(signal).." | "..tostring(reason))
                 end
                 render(signal .. " detected, but " .. reason ..]====]
             },
             {
-                [====[            table.insert(hitQueue, {target = target, at = now, signal = signal})]====],
-                [====[            table.insert(hitQueue, {target = target, at = now, signal = signal})
-            if now-v209LastQueueDiag>=0.5 then
-                v209LastQueueDiag=now
-                warn("[VOID HUB COUNTER TP V209] QUEUED "..target.Name
+                [====[            local entry = {target = target, at = now, signal = signal}]====],
+                [====[            local entry = {target = target, at = now, signal = signal}
+            if now-v210LastQueueDiag>=0.5 then
+                v210LastQueueDiag=now
+                warn("[VOID HUB COUNTER TP V210] QUEUED "..target.Name
                     .." | "..signal.." | queue="..#hitQueue)
             end]====]
             },
             {
                 [====[            render("INSTA void request skipped: "..
                     tostring(invokeOK and reason or accepted))]====],
-                [====[            warn("[VOID HUB COUNTER TP V209] SEND REJECTED: "..
+                [====[            warn("[VOID HUB COUNTER TP V210] SEND REJECTED: "..
                 tostring(invokeOK and reason or accepted))
             render("INSTA void request skipped: "..
                     tostring(invokeOK and reason or accepted))]====]
@@ -6525,7 +6525,7 @@ do
                 [====[        if enabled then
             if not remotes() then]====],
                 [====[        if enabled then
-            warn("[VOID HUB COUNTER TP V209] ENABLED | radius="..
+            warn("[VOID HUB COUNTER TP V210] ENABLED | radius="..
                 tostring(radius).." | bridge="..
                 tostring(Gui:FindFirstChild("VoidHubV206_InstaBridge")~=nil))
             if not remotes() and not
@@ -6537,7 +6537,7 @@ do
         for i,pair in ipairs(edits) do
             local x,y=string.find(section,pair[1],1,true)
             if not x or string.find(section,pair[1],y+1,true) then
-                warn("[VOID HUB V209] Counter signature "..i..
+                warn("[VOID HUB V210] Counter signature "..i..
                     " not unique; prior build kept")
                 ok=false
                 break
@@ -6551,9 +6551,9 @@ do
             local compiled,why=loadstring(candidate)
             if type(compiled)=="function" then
                 _body=candidate
-                print("[VOID HUB V209] Counter damage attribution and diagnostics ready")
+                print("[VOID HUB V210] Counter damage attribution and diagnostics ready")
             else
-                warn("[VOID HUB V209] Compile failed; V208 retained: "..
+                warn("[VOID HUB V210] Compile failed; V208 retained: "..
                     tostring(why))
             end
         end
@@ -6675,7 +6675,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V209_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V210_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
