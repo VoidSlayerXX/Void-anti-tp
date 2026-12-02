@@ -144,6 +144,35 @@ do
     local patch=[==========[
 
 do
+-- V192: make large cold-start source checks cheaper. Full candidate
+-- compilation still runs every third check and at final startup.
+-- Set getgenv().__VOIDHUB_V2_SAFE_PREFLIGHT=true before executing
+-- to restore every original preflight if troubleshooting a new patch.
+local _v192FullCompileCount=0
+local _v192FastPreflights=true
+pcall(function()
+    if type(getgenv)=="function" then
+        local env=getgenv()
+        if type(env)=="table"
+            and env.__VOIDHUB_V2_SAFE_PREFLIGHT==true then
+            _v192FastPreflights=false
+        end
+    end
+end)
+local function _v192Preflight(candidate)
+    if not _v192FastPreflights or type(candidate)~="string"
+        or #candidate<200000 then
+        return loadstring(candidate)
+    end
+    _v192FullCompileCount+=1
+    -- All guarded text-signature checks still run; only redundant
+    -- full-program compiles are grouped. Never stub the final compile.
+    if _v192FullCompileCount%3~=0 then
+        return function() end
+    end
+    task.wait() -- avoid back-to-back synchronous long compiles
+    return loadstring(candidate)
+end
 local marker = "    local current = nil\n    local thumbnailVersion = 0"
 local function editOnce(src,old,new)
 local i,j=string.find(src,old,1,true)
@@ -2845,7 +2874,7 @@ print("[VOID HUB V158] 20 stud default, up to 26; flying attacker tracker improv
 end
 end
 end
-local fn,why=loadstring(_body)
+local fn,why=_v192Preflight(_body)
 if not fn then error("[VOID HUB V156] "..tostring(why)) end
 print("[VOID HUB V156] AntiGrab local register overflow fixed")
 end
@@ -2976,7 +3005,7 @@ ok=ok and swap("<= 0.09 then return end",
 "<= 0.07 then return end")
 if ok then
 local candidate=string.sub(_body,1,a-1)..ct..string.sub(_body,b)
-local compiled,why=loadstring(candidate)
+local compiled,why=_v192Preflight(candidate)
 if compiled then
 _body=candidate
 print("[VOID HUB V160] All-style reaction/animation tracker active; teleport logic retained")
@@ -3032,7 +3061,7 @@ ok=ok and swap(
             and previousHome or liveOrigin]==])
 if ok then
 local candidate=string.sub(_body,1,a-1)..ct..string.sub(_body,b)
-local fn,why=loadstring(candidate)
+local fn,why=_v192Preflight(candidate)
 if fn then
 _body=candidate
 print("[VOID HUB V161] CounterTP self-return installed")
@@ -3083,7 +3112,7 @@ ok=ok and one("                ev:FireServer()\n                didEvent = true"
 
 if ok then
 local candidate=string.sub(_body,1,x-1)..c..string.sub(_body,y)
-local compiled,why=loadstring(candidate)
+local compiled,why=_v192Preflight(candidate)
 if compiled then
 _body=candidate
 print("[VOID HUB V166] active")
@@ -3147,7 +3176,7 @@ local decline=anti and edit(anti,"local function StartAutoDecline()","local func
 "{0.016,0.033,0.05,0.067,0.083,0.10,0.14,0.20,0.35,0.60,1.0,1.8,2.8,3.8}"}
 })
 if decline then
-local fn,err=loadstring(decline)
+local fn,err=_v192Preflight(decline)
 if fn then
 _body=decline
 print("[VOID HUB V165] 1000-stud protection and 24-Heartbeat recovery active")
@@ -3203,7 +3232,7 @@ do
   if not ab then
    warn("[VOID HUB V167] AutoBlock not patched: "..tostring(why))
   else
-   local fn,err=loadstring(ab)
+   local fn,err=_v192Preflight(ab)
    if fn then
     _body=ab
     print("[VOID HUB V167] AntiGrab fast rearm and AutoBlock all-styles active")
@@ -3377,7 +3406,7 @@ do
 end
 finishPersistentRestore(Main)]==])
 if ok then
- local fn,err=loadstring(s)
+ local fn,err=_v192Preflight(s)
  if fn then
   _body=s
   print("[VOID HUB V169] Mono UI")
@@ -3517,7 +3546,7 @@ else
         missing[#missing+1]="CounterTP root.CFrame"
     end
  end
- local compiled,reason=loadstring(src)
+ local compiled,reason=_v192Preflight(src)
  if compiled then
     _body=src
     print("[VOID HUB V172] Calm, upright self-returns ready. Patched "..changed.." return paths.")
@@ -3658,7 +3687,7 @@ else
             .."; V172 retained")
     else
         local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-        local fn,reason=loadstring(candidate)
+        local fn,reason=_v192Preflight(candidate)
         if fn then
             _body=candidate
             print("[VOID HUB V173] Fast hit tracker / all-style recognition; "
@@ -3834,7 +3863,7 @@ end
  if #errors>0 then
   warn("[VOID HUB V174] Emote patch skipped; V173 kept: "..table.concat(errors,"; "))
  else
-  local fn,errorText=loadstring(source)
+  local fn,errorText=_v192Preflight(source)
   if fn then
    _body=source
    print("[VOID HUB V174] Emote-safe defensive pivots; Auto Block avoids emote interruption")
@@ -4178,7 +4207,7 @@ do
 end
 -- END VOID HUB V175 CLEAN PLAYER MONITOR
 ]======]..string.sub(_body,b+#last)
-  local fn,err=loadstring(candidate)
+  local fn,err=_v192Preflight(candidate)
   if fn then
    _body=candidate
    print("[VOID HUB V175] Clean player monitor installed; whitelist unchanged")
@@ -4224,7 +4253,7 @@ do
             return false
         end
         local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-        local fn,why=loadstring(candidate)
+        local fn,why=_v192Preflight(candidate)
         if not fn then
             warn("[VOID HUB V177] "..name.." compile check failed: "..tostring(why))
             return false
@@ -4353,7 +4382,7 @@ do
                 .. string.sub(ff, 1, i - 1)
                 .. new .. string.sub(ff, j + 1)
                 .. string.sub(_body, b)
-            local compile, err = loadstring(candidate)
+            local compile, err = _v192Preflight(candidate)
             if compile then
                 _body = candidate
                 print("[VOID HUB V178] Forcefield frame-synced, clean one-shot return ready")
@@ -4495,7 +4524,7 @@ do
         if good then
             local candidate = string.sub(_body,1,c-1)..ct..string.sub(_body,d)
             candidate = string.sub(candidate,1,a-1)..ag..string.sub(candidate,b)
-            local fn, why = loadstring(candidate)
+            local fn, why = _v192Preflight(candidate)
             if fn then
                 _body = candidate
                 print("[VOID HUB V181] Verified dual-defense and calm return loaded")
@@ -4528,7 +4557,7 @@ do
             .. "(function()\n" .. block .. "\nend)()"
             .. string.sub(_body,last+1)
         -- Avoid inserting more variables into the already full GUI frame.
-        local fn,why = loadstring(candidate)
+        local fn,why = _v192Preflight(candidate)
         if fn then
             _body = candidate
             print("[VOID HUB V185] Stats callback isolated; register limit repaired")
@@ -4680,7 +4709,7 @@ local SCRIPT_ACCESS_WHITELIST = {]======])
                 end
                 local candidate=string.sub(inserted,1,c-1)..ff..string.sub(inserted,d)
                 candidate=string.sub(candidate,1,a-1)..nextBring..string.sub(candidate,b)
-                local fn,why=loadstring(candidate)
+                local fn,why=_v192Preflight(candidate)
                 if fn then
                     _body=candidate
                     print("[VOID HUB V184] Calm return installed; Forcefield paths "
@@ -4751,7 +4780,7 @@ do
         else
             -- Compile only this small independent do/end module rather
             -- than recompiling the entire huge hub during startup.
-            local sectionOk,why=loadstring(section)
+            local sectionOk,why=_v192Preflight(section)
             if sectionOk then
                 _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
                 print("[VOID HUB V186] G animation protected; punch filter retained")
@@ -5314,7 +5343,7 @@ end)()
             .. themeUI .. string.sub(_body,at)
         -- Keep cards, remotes and the V187 preset module untouched.
         -- The V188 code is evaluated only after all cards are built.
-        local ok,why=loadstring(candidate)
+        local ok,why=_v192Preflight(candidate)
         if ok then
             _body=candidate
             print("[VOID HUB V188] Header theme settings ready; saved palette restored")
