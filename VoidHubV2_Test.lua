@@ -6101,6 +6101,7 @@ do
         -- Never fire the caller-only ClassTeleportEvent again.
         local originalCFrame = root.CFrame]======],
 [======[        -- V206: Counter TP now invokes the real manual INSTA
+        do
         -- implementation, with CarryRequest(target,1,700,0,0,0,0),
         -- EventTeleportEvent and StopCarry guarded by its own worker.
         -- The former classroom offset had no Insta/void behavior.
@@ -6157,6 +6158,7 @@ do
         end
         finish()
         return
+        end
         local originalCFrame = root.CFrame]======]
             }
           },"Counter TP to INSTA")
