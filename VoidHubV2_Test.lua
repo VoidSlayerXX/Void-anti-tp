@@ -29,7 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V199-countertp-optional-marker-tolerant-2026-12-02",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V200] Verified GitHub loader, not cached V197/V198")
+local _cacheIdentity = {"V200-countertp-no-brittle-markers-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -48,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V199_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V199 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V200_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V200 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5493,108 +5494,60 @@ do
 end
 
 
--- V197: Counter TP caller-safety hotfix. The untargeted
--- EventTeleportEvent can move the CALLER to the classroom on the
--- server roughly 0.3s after an outgoing hit. Never fire it.
--- Preserve the explicit target-carry request and existing return guards.
+
+-- V200: single, idempotent Counter TP caller-safety patch.
+-- Old V197/V199 cooldown text replacements caused startup errors when
+-- previous features had already changed the guard. Never depend on them.
 do
     local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
     local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
     local a=string.find(_body,first,1,true)
     local b=a and string.find(_body,last,a+#first,true)
-    if not a or not b then
-        error("[VOID HUB V197] Counter TP safety boundary missing; refusing unsafe build")
-    end
-    local section=string.sub(_body,a,b-1)
-    local function replaceOnce(old,new,name)
-        local i,j=string.find(section,old,1,true)
-        if not i or string.find(section,old,j+1,true) then
-            -- A missing cooldown/status marker is not a loading failure.
-            -- Older patch versions can already modify those fields.
-            if name ~= "untargeted caller event" then
-                warn("[VOID HUB V199] Optional Counter TP " .. name
-                    .. " marker changed; keeping existing value")
-                return
+    if a and b then
+        local section=string.sub(_body,a,b-1)
+        local unsafe="ev:FireServer()"
+        local i,j=string.find(section,unsafe,1,true)
+        if i and not string.find(section,unsafe,j+1,true) then
+            -- The event carries no target argument and may teleport the caller.
+            -- Retain the explicit attacker CarryRequest and existing safeguards.
+            section=string.sub(section,1,i-1)
+                .."didEvent = didCarry -- V200: untargeted event disabled"
+                ..string.sub(section,j+1)
+            local compiled,err=loadstring(section)
+            if compiled then
+                _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+                print("[VOID HUB V200] Counter TP caller event safely disabled")
+            else
+                -- Fail closed rather than reintroducing an unsafe event.
+                local marker="local function sendCounter(target, ownChar, revision)"
+                local x,y=string.find(section,marker,1,true)
+                if x and not string.find(section,marker,y+1,true) then
+                    section=string.sub(section,1,y)
+                        .."\n        if true then busy=false; return end -- V200 safety stop"
+                        ..string.sub(section,y+1)
+                    _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+                end
+                warn("[VOID HUB V200] Counter TP target action suspended: "
+                    ..tostring(err))
             end
-            -- The unaddressed event is safety-critical. Try a smaller,
-            -- unique match before disabling the outgoing worker.
-            local unsafe="ev:FireServer()"
-            local k,l=string.find(section,unsafe,1,true)
-            if k and not string.find(section,unsafe,l+1,true) then
-                section=string.sub(section,1,k-1)
-                    .. "didEvent = didCarry -- V199 unsafe event suppressed"
-                    .. string.sub(section,l+1)
-                return
-            end
-            local entry="local function sendCounter(target, ownChar, revision)"
-            local x,y=string.find(section,entry,1,true)
-            if x and not string.find(section,entry,y+1,true) then
-                -- Fail CLOSED for this module rather than aborting the
-                -- entire hub or firing an unknown caller-teleport event.
+        elseif i then
+            -- Multiple ambiguous event calls: disable only Counter TP's sender.
+            local marker="local function sendCounter(target, ownChar, revision)"
+            local x,y=string.find(section,marker,1,true)
+            if x and not string.find(section,marker,y+1,true) then
                 section=string.sub(section,1,y)
-                    .. "\n        busy = false\n        return -- V199: unsafe Counter TP path disabled"
-                    .. string.sub(section,y+1)
-                warn("[VOID HUB V199] Counter TP outgoing sequence suspended: "
-                    .."unsafe event signature changed")
-                return
+                    .."\n        if true then busy=false; return end -- V200 safety stop"
+                    ..string.sub(section,y+1)
+                _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
             end
-            warn("[VOID HUB V199] Could not identify Counter TP sender; "
-                .."module update skipped without crashing the GUI")
-            return
+            warn("[VOID HUB V200] Ambiguous Counter TP events: sender disabled")
+        else
+            -- Already patched, or the game removed the event.
+            print("[VOID HUB V200] No unsafe Counter TP caller event found")
         end
-        section=string.sub(section,1,i-1)..new..string.sub(section,j+1)
+    else
+        warn("[VOID HUB V200] Counter TP boundaries not present; other GUI intact")
     end
-    replaceOnce(
-        [==[                ev:FireServer()
-                didEvent = true]==],
-        [==[                -- Safe target-only attempt: the preceding
-                -- CarryRequest names the attacker. EventTeleportEvent has
-                -- no target argument and can teleport our own character.
-                -- Server rules determine whether CarryRequest alone moves
-                -- the opponent; NEVER send the unsafe caller event.
-                didEvent = didCarry]==],
-        "untargeted caller event")
-    replaceOnce(
-        [==[    local note = "OFF. Targeted classroom handshake (CarryRequest/EventTeleportEvent)."]==],
-        [==[    local note = "OFF. Target-only carry; unsafe caller teleport disabled."]==],
-        "mode description")
-    replaceOnce(
-        [==[        -- Carry the identified attacker, then trigger the classroom event.
-        -- Never fire the caller-only ClassTeleportEvent again.]==],
-        [==[        -- Request carry for the identified attacker only.
-        -- Do not fire either unaddressed classroom event: the server can
-        -- move the caller instead. Guard still watches for server echoes.]==],
-        "unsafe sequence comment")
-    replaceOnce(
-        [==[                render("Targeted classroom sequence sent for " ..
-                    target.Name .. "; checking server result.")]==],
-        [==[                render("Target-only carry request sent for " ..
-                    target.Name .. "; watching for server result.")]==],
-        "targeted result")
-    replaceOnce(
-        [==[                    if consecutiveSelfOnly >= 2 then]==],
-        [==[                    if consecutiveSelfOnly >= 1 then]==],
-        "first wrong-person response stop")
-    replaceOnce(
-        [==[                            os.clock() + 5.0)
-                        consecutiveSelfOnly = 0]==],
-        [==[                            os.clock() + 15.0)
-                        consecutiveSelfOnly = 0]==],
-        "safety cooldown")
-    replaceOnce(
-        [==[                        render("SAFETY PAUSE: server moved your avatar, "
-                            .. "not the target. Re-arms automatically in 5s.")]==],
-        [==[                        render("SAFETY PAUSE: server moved your avatar, "
-                            .. "not the target. Targeted carry paused for 15s.")]==],
-        "safety warning")
-    -- Compile only this independent Counter TP module. The existing
-    -- final loader still compiles the complete script once.
-    local fn,reason=loadstring(section)
-    if type(fn)~="function" then
-        error("[VOID HUB V198] Safe Counter TP module failed to compile: "..tostring(reason))
-    end
-    _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-    print("[VOID HUB V197] Untargeted caller classroom event disabled; target-only request retained")
 end
 
 ]==========]
@@ -5712,7 +5665,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V199_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V200_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -5743,9 +5696,9 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V199 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V200 ERROR", 1)
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V199 ERROR", 1)
+    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V200 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
