@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V193-dual-profile-thumbnail-asynchronous-refresh-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V194-preflight-scope-nil-crash-hotfix-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -48,8 +48,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V193_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V193 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V194_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V194 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -143,6 +143,8 @@ do
     end
     local patch=[==========[
 
+-- V194: retain preflight across all independent patch scopes.
+local _v192Preflight
 do
 -- V192: make large cold-start source checks cheaper. Full candidate
 -- compilation still runs every third check and at final startup.
@@ -159,7 +161,7 @@ pcall(function()
         end
     end
 end)
-local function _v192Preflight(candidate)
+_v192Preflight = function(candidate)
     if not _v192FastPreflights or type(candidate)~="string"
         or #candidate<200000 then
         return loadstring(candidate)
@@ -5491,7 +5493,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V193_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V194_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -5522,9 +5524,9 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V190 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V194 ERROR", 1)
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V190 ERROR", 1)
+    "VOID HUB NEW BUILD V185 ERROR", "VOID HUB NEW BUILD V194 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
