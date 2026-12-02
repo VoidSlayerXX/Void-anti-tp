@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V204] Verified GitHub loader, cache isolated from V203")
-local _cacheIdentity = {"V204-countertp-no-fling-return-2026-12-02",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V205] Verified GitHub loader, cache isolated from V204")
+local _cacheIdentity = {"V205-sky-home-recovery-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V204_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V204 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V205_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V205 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5828,6 +5828,177 @@ do
     end
 end
 
+
+-- V205: robust CounterTP sky return assisted by AntiRagdoll's calm pivot.
+-- Never overwrite an on-ground checkpoint with a flung midair position.
+do
+    local beginMark="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local endMark="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,beginMark,1,true)
+    local b=a and string.find(_body,endMark,a+#beginMark,true)
+    if a and b then
+        local part=string.sub(_body,a,b-1)
+        local function change(old,new)
+            local i,j=string.find(part,old,1,true)
+            if not i or string.find(part,old,j+1,true) then return false end
+            part=string.sub(part,1,i-1)..new..string.sub(part,j+1)
+            return true
+        end
+        local ok=change(
+            "    local lastSelfHandoffAt = -math.huge",
+[======[    local lastSelfHandoffAt = -math.huge
+    -- Recent confirmed ground before any outgoing carry or knockback.
+    local v205GroundPivot, v205GroundAt, v205GroundCharacter = nil, -math.huge, nil]======])
+
+        ok=ok and change(
+[======[        local function sample()
+            local root = character:FindFirstChild("HumanoidRootPart")
+            if not root then return end
+            local now = os.clock()
+            for _, other in ipairs(Players:GetPlayers()) do]======],
+[======[        local function sample()
+            local root = character:FindFirstChild("HumanoidRootPart")
+            if not root then return end
+            local now = os.clock()
+            -- Reuse the existing 50Hz tracker; no extra Heartbeat worker.
+            local h=character:FindFirstChildOfClass("Humanoid")
+            if h and h.Health>0 and h.FloorMaterial~=Enum.Material.Air
+                and not h.PlatformStand and not h.Sit and not root.Anchored
+                and root.AssemblyLinearVelocity.Magnitude<100
+                and root.Position.Y>workspace.FallenPartsDestroyHeight+35
+                and now-lastSelfHandoffAt>1.8
+                and not busy and not isOwnCounterTPWindow()
+                and Gui:GetAttribute("AntiRagdollClassroomTripActive")~=true then
+                v205GroundPivot=root.CFrame
+                v205GroundAt=now
+                v205GroundCharacter=character
+            end
+            for _, other in ipairs(Players:GetPlayers()) do]======])
+
+        ok=ok and change(
+[======[        -- A second hit must not replace home with a flung position.
+        local originalCFrame=
+            (displacedFromHome or minor or recentShift or previousImpulse)
+            and previousHome or liveOrigin]======],
+[======[        -- A second hit must not replace home with a flung position.
+        local originalCFrame=
+            (displacedFromHome or minor or recentShift or previousImpulse)
+            and previousHome or liveOrigin
+        local groundedNow=hum.FloorMaterial~=Enum.Material.Air
+            and not hum.PlatformStand and not hum.Sit and not root.Anchored
+            and root.AssemblyLinearVelocity.Magnitude<100
+        -- A legitimate grounded new hit follows the latest walking spot.
+        if groundedNow and not displacedFromHome then
+            originalCFrame=liveOrigin
+        elseif v205GroundCharacter==ownChar and v205GroundPivot
+            and nowForOrigin-v205GroundAt<=3.0
+            and nowForOrigin-v205GroundAt>=0 then
+            local offset=liveOrigin.Position-v205GroundPivot.Position
+            local abnormalSky=offset.Y>=16 and offset.Magnitude>=19
+                and (root.AssemblyLinearVelocity.Y>=35
+                    or offset.Y>=32 or root.AssemblyAngularVelocity.Magnitude>=8)
+            if abnormalSky then
+                originalCFrame=v205GroundPivot
+            end
+        end
+        if previousHome and nowForOrigin<=burstReturnUntil
+            and (liveOrigin.Position-previousHome.Position).Y>=20
+            and (liveOrigin.Position-previousHome.Position).Magnitude>=24
+            and not groundedNow then
+            originalCFrame=previousHome
+        end]======])
+
+        ok=ok and change(
+[======[            local age=now-lastSelfHandoffAt
+            local validHandoff=age>=0 and age<=1.6
+            local velocity=root.AssemblyLinearVelocity
+            local spin=root.AssemblyAngularVelocity.Magnitude
+            local hardFling=validHandoff and displacement>=12
+                and (math.abs(velocity.Y)>=65
+                    or spin>=9
+                    or (velocity.Magnitude>=160 and displacement>=25))
+            local lateSnap=validHandoff and displacement>=16
+                and not hum.Sit and (hum.PlatformStand
+                    or (hum.MoveDirection.Magnitude<0.05
+                        and velocity.Magnitude>=35))
+            if wrongClassroom or wrongSky or lateSnap or hardFling then]======],
+[======[            local age=now-lastSelfHandoffAt
+            local validHandoff=age>=0 and age<=5.5
+            local velocity=root.AssemblyLinearVelocity
+            local spin=root.AssemblyAngularVelocity.Magnitude
+            local heightAboveHome=position.Y-home.Position.Y
+            -- Still detect real fling during walking and punching. An
+            -- ordinary jump does not meet the combined distance/height test.
+            local skyBurst=validHandoff and displacement>=28
+                and heightAboveHome>=18
+                and (velocity.Y>=40 or heightAboveHome>=34)
+            local hardFling=age>=0 and age<=1.5 and displacement>=15
+                and (math.abs(velocity.Y)>=75
+                    or (spin>=12 and displacement>=24)
+                    or (velocity.Magnitude>=170 and displacement>=32))
+            local lateSnap=age>=0 and age<=1.6 and displacement>=24
+                and not hum.Sit and hum.PlatformStand
+            if wrongClassroom or wrongSky or skyBurst
+                or lateSnap or hardFling then]======])
+
+        ok=ok and change(
+[======[                if now - burstReturnLastCorrection >= 0.13
+                    and burstReturnCorrections < 4 then
+                    burstReturnLastCorrection = now
+                    burstReturnCorrections += 1
+                    pcall(function()
+                        char:PivotTo(home)
+                        root.AssemblyLinearVelocity = Vector3.zero
+                        root.AssemblyAngularVelocity = Vector3.zero
+                    end)
+                end]======],
+[======[                if now - burstReturnLastCorrection >= 0.15
+                    and burstReturnCorrections < 8
+                    and home.Position.Y>workspace.FallenPartsDestroyHeight+25
+                    and (home.Position-CLASSROOM_POSITION).Magnitude>36 then
+                    burstReturnLastCorrection = now
+                    -- Use AntiRagdoll's full-body, upright, zero-spin
+                    -- return helper. Count attempts only when attempted.
+                    burstReturnCorrections += 1
+                    local success=false
+                    if type(VoidHubCalmSelfPivot)=="function" then
+                        success=VoidHubCalmSelfPivot(char,home)
+                    else
+                        success=pcall(function()
+                            char:PivotTo(home)
+                            root.AssemblyLinearVelocity=Vector3.zero
+                            root.AssemblyAngularVelocity=Vector3.zero
+                        end)
+                    end
+                    if success and not hum.PlatformStand then
+                        local state=hum:GetState()
+                        if state==Enum.HumanoidStateType.Physics
+                            or state==Enum.HumanoidStateType.Ragdoll
+                            or state==Enum.HumanoidStateType.FallingDown then
+                            pcall(function()
+                                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                            end)
+                        end
+                    end
+                end]======])
+
+        if ok then
+            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+            local compiled,reason=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V205] Counter TP sky return with AntiRagdoll recovery ready")
+            else
+                warn("[VOID HUB V205] Compile failed; V204 retained: "..tostring(reason))
+            end
+        else
+            warn("[VOID HUB V205] Counter source changed; V204 retained")
+        end
+    else
+        warn("[VOID HUB V205] Counter module boundaries unavailable")
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -5943,7 +6114,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V204_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V205_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
