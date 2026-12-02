@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V206] Verified GitHub loader, cache isolated from V205")
-local _cacheIdentity = {"V206-countertp-manual-insta-route-2026-12-02",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V207] Verified GitHub loader, cache isolated from V206")
+local _cacheIdentity = {"V207-allstyles-damage-tracker-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V206_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V206 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V207_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V207 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6170,6 +6170,150 @@ do
     end
 end
 
+
+-- V207: verified all-style combat evidence and damage tracker.
+-- Broader fighting animation classification never selects a bystander on
+-- animation alone: actual local damage, stagger or knockdown is required.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b then
+        local section=string.sub(_body,a,b-1)
+        local function change(old,new)
+            local i,j=string.find(section,old,1,true)
+            if not i or string.find(section,old,j+1,true) then return false end
+            section=string.sub(section,1,i-1)..new..string.sub(section,j+1)
+            return true
+        end
+        local ok=change(
+[======[    local nearTimes = {}
+    local hitsDetected = 0]======],
+[======[    local nearTimes = {}
+    local hitsDetected = 0
+    -- One tracker table, reset per character. No extra frame worker.
+    local v207Tracker={evidence=setmetatable({},{__mode="k"}),
+        lastImpactAt=-math.huge,damageEvents=0,damageTotal=0,
+        styleMatches=0,stylesObserved=0}]======])
+
+        ok=ok and change(
+[======[        local function observeAttacker(other)]======],
+[======[        -- Character-specific style evidence expires on respawn.
+        v207Tracker.evidence=setmetatable({},{__mode="k"})
+        v207Tracker.lastImpactAt=-math.huge
+        local function observeAttacker(other)]======])
+
+        ok=ok and change(
+[======[                if combat and hit then hit("Nearby attack", 0, nil, other) end]======],
+[======[                -- Some fighting styles use generic/numeric animation
+                -- names. Action-priority tracks are evidence ONLY when our
+                -- own character has just taken real damage or reacted.
+                local style=not not (combat
+                    or name:find("elbow",1,true)
+                    or name:find("knee",1,true)
+                    or name:find("hook",1,true)
+                    or name:find("fist",1,true)
+                    or name:find("boxing",1,true)
+                    or name:find("karate",1,true)
+                    or name:find("martial",1,true)
+                    or name:find("taekwondo",1,true)
+                    or name:find("muay",1,true)
+                    or name:find("capoeira",1,true)
+                    or name:find("kungfu",1,true)
+                    or name:find("roundhouse",1,true)
+                    or name:find("combo",1,true)
+                    or name:find("slam",1,true)
+                    or name:find("smash",1,true)
+                    or name:find("takedown",1,true)
+                    or name:find("groundpound",1,true)
+                    or name:find("m1",1,true))
+                local action=false
+                pcall(function()
+                    action=track.Priority.Value>=Enum.AnimationPriority.Action.Value
+                end)
+                if style or action then
+                    v207Tracker.stylesObserved+=1
+                    v207Tracker.evidence[other]={
+                        at=os.clock(),character=c,style=style,action=action}
+                    -- Animation alone is not proof of contact.
+                    if style and hit
+                        and os.clock()-v207Tracker.lastImpactAt<=0.42 then
+                        hit("Style impact",0,nil,other)
+                    end
+                end]======])
+
+        ok=ok and change(
+[======[            local actualDamage = (damage or 0) > 0.01]======],
+[======[            local actualDamage = (damage or 0) > 0.01
+            if actualDamage or signal=="Knockdown"
+                or signal=="Immobilized" or signal=="Hit reaction" then
+                v207Tracker.lastImpactAt=now
+            end]======])
+
+        ok=ok and change(
+[======[                target, reason = findAttacker(hum, root)
+            end]======],
+[======[                target, reason = findAttacker(hum, root)
+            end
+            -- Late damage + a single recent combat-style animation may
+            -- reveal an attacker even when the game has no creator tag.
+            if not target and (actualDamage
+                or (signal~="Nearby attack"
+                    and now-v207Tracker.lastImpactAt<=0.45)) then
+                local matched,count=nil,0
+                for _,other in ipairs(Players:GetPlayers()) do
+                    if nearby(other,root) then
+                        local e=v207Tracker.evidence[other]
+                        if e and e.character==other.Character
+                            and now-e.at>=0 and now-e.at<=0.75
+                            and (e.style or (actualDamage and e.action)) then
+                            matched,count=other,count+1
+                        end
+                    end
+                end
+                if count==1 then
+                    target,reason=matched,"verified recent style/damage"
+                    v207Tracker.styleMatches+=1
+                end
+            end]======])
+
+        ok=ok and change(
+[======[            if damage > 0.01 then hit("Damage", damage) end]======],
+[======[            if damage > 0.01 then
+                v207Tracker.damageEvents+=1
+                v207Tracker.damageTotal+=damage
+                hit("Damage",damage)
+            end]======])
+
+        -- Include the counters in the existing small status area.
+        ok=ok and change(
+[======[        status.Text = ("%s\nRange: %d | Hits: %d | Sent: %d | Confirmed: %d | Queued: %d")
+            :format(note, radius, hitsDetected, attempts,
+                confirmedClassroomArrivals, #hitQueue)]======],
+[======[        status.Text = ("%s\nRange: %d | Hits: %d | Sent: %d | Confirmed: %d | Queued: %d\nDamage: %d (%.0f HP) | Style matches: %d")
+            :format(note, radius, hitsDetected, attempts,
+                confirmedClassroomArrivals, #hitQueue,
+                v207Tracker.damageEvents,v207Tracker.damageTotal,
+                v207Tracker.styleMatches)]======])
+
+        if ok then
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V207] All-style hit and damage tracker ready")
+            else
+                warn("[VOID HUB V207] Compile failed; V206 retained: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V207] Tracker signatures unavailable; V206 retained")
+        end
+    else
+        warn("[VOID HUB V207] Counter module not found; V206 retained")
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -6285,7 +6429,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V206_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V207_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
