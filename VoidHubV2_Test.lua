@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V184-2026-12-02-184A",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V185-register-limit-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -4299,6 +4299,36 @@ do
 end
 
 
+-- V185: Luau register budget correction.
+-- One per-card stats refresh was holding three locals in the large GUI
+-- section. Move that tiny callback into an immediately invoked function;
+-- its values remain captured by the Heartbeat callback, but no registers
+-- remain live in the surrounding oversized GUI block.
+do
+    local beginStats = 'local stats = importedCard("OriginalStats","DECLINE STATS",0,975,880,107)'
+    local afterStats = 'end)\n\nimportedLabel(carryToolsPage,'
+    local a = string.find(_body, beginStats, 1, true)
+    local b = a and string.find(_body, afterStats, a + #beginStats, true)
+    if a and b
+        and not string.find(_body, beginStats, a + #beginStats, true) then
+        local last = b + #"end)" - 1
+        local block = string.sub(_body,a,last)
+        local candidate = string.sub(_body,1,a-1)
+            .. "(function()\n" .. block .. "\nend)()"
+            .. string.sub(_body,last+1)
+        -- Avoid inserting more variables into the already full GUI frame.
+        local fn,why = loadstring(candidate)
+        if fn then
+            _body = candidate
+            print("[VOID HUB V185] Stats callback isolated; register limit repaired")
+        else
+            warn("[VOID HUB V185] Stats compile check failed: "..tostring(why))
+        end
+    else
+        warn("[VOID HUB V185] Stats signature unavailable; previous source retained")
+    end
+end
+
 -- V184: Jail ALL and Forcefield smooth self-return; no attack/target changes.
 do
     local function once(source,old,new)
@@ -4310,7 +4340,7 @@ do
     local inserted=once(_body,access,[======[
 -- V184: upright and zero-momentum return only after player joints release.
 -- Never anchor and never pin the character every frame.
-local function V184SmoothHome(character,saved)
+function V184SmoothHome(character,saved)
     if not character or character ~= Player.Character
         or typeof(saved) ~= "CFrame" then return false end
     local root=character:FindFirstChild("HumanoidRootPart")
@@ -4540,8 +4570,7 @@ end
 ]======]
         -- Close the expensive decode/patch branch, then always compile and
         -- run the final Lua body fresh, preserving respawn/session cleanup.
-        local wrapEnd = "\n_body = [=========[\n" .. quietCore ..
-            "\n]=========] .. _body\nend\n\n"
+        local wrapEnd = "\nend\n\n"
         local updated = quietOuter .. string.sub(_source,1,a-1)
             .. wrapStart
             .. string.sub(_source,a,b-1)
