@@ -29,7 +29,7 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-local _cacheIdentity = {"V188-theme-config-palette-save-2026-12-02",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V188-theme-config-palette-save-syntax-hotfix-2026-12-02",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -4570,7 +4570,7 @@ do
     else
         local install=[========[
 finishPersistentRestore(Main)
-(function()
+;(function()
     local page=pages and pages["Defense"]
     if not page or not Gui.Parent
         or page:FindFirstChild("VoidHubV187Presets") then return end
@@ -4725,7 +4725,7 @@ do
 -- V188: compact top-header configuration.
 -- Runs in its own function scope so the large GUI frame does not exceed
 -- Luau's local register limit.
-(function()
+;(function()
     if not Main or not Main.Parent
         or Main:FindFirstChild("V188ThemeSettings") then return end
     local presets={
@@ -5249,7 +5249,7 @@ end
 
 -- Keep any startup error explicitly versioned after this fix.
 _source = string.gsub(_source,
-    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V185 ERROR", 1)
+    "VOID HUB NEW BUILD V100 ERROR", "VOID HUB NEW BUILD V188 ERROR", 1)
 
 
 -- V186: same-session cache of compiled Lua closures, not just source text.
