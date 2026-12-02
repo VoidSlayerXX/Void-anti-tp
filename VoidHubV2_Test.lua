@@ -5612,8 +5612,11 @@ do
                 end
                 endClassroomTrip("Returned to saved position; movement free.")
                 return]======]
+        local statusOld=[======[            "Ragdoll or 8 damage events: local TP away and back."]======]
+        local statusNew=[======[            "Knockdown: self TP + get-up. 8 hits upright: keep fighting."]======]
         if replaceUnique(healthOld,healthNew)
-            and replaceUnique(homeOld,homeNew) then
+            and replaceUnique(homeOld,homeNew)
+            and replaceUnique(statusOld,statusNew) then
             local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
             local compiled,reason=loadstring(candidate)
             if type(compiled)=="function" then
