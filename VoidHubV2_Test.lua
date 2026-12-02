@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V210] Verified GitHub loader, Counter attribution diagnostics")
-local _cacheIdentity = {"V210-countertp-attribution-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V211] Verified GitHub loader, 8-hit Anti Ragdoll repair")
+local _cacheIdentity = {"V211-antiragdoll-eight-hit-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V210_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V210 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V211_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V211 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6560,6 +6560,138 @@ do
     end
 end
 
+
+-- V211: Restore a deliberate, self-only classroom round trip on
+-- eight distinct HealthChanged damage events, even when still upright.
+-- Do not send untargeted events or toggle unrelated defenses.
+-- Existing SharedTeleportOwner and verified-grab checks serialize the trip
+-- with CounterTP, AntiGrab and Forcefield; queued requests have a short TTL.
+do
+    local first="-- ANTI RAGDOLL V22"
+    local last="-- DEFENSE: AUTO BLOCK V187"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b then
+        warn("[VOID HUB V211] Anti Ragdoll boundaries unavailable; previous behavior kept")
+    else
+        local section=string.sub(_body,a,b-1)
+        local edits={
+            {
+[======[            if recentHits >= HIT_THRESHOLD then
+                recentHits = 0
+                eightHitRecoveryUntil = now + EIGHT_HIT_RECOVERY_SECONDS
+                -- Normal damage is not proof of ragdoll. An unnecessary
+                -- classroom round trip can leave combat inputs disabled.
+                local genuinelyDown = knockdown[h:GetState()] == true
+                    or h.PlatformStand or r.Anchored
+                if genuinelyDown
+                    and requestClassroomRecovery(c, h, r, mine, "eight hits") then
+                    message = "8 hits + knockdown: recovery trip armed."
+                elseif genuinelyDown then
+                    recover(c, h, r, mine)
+                    message = "8 hits + knockdown: local get-up active."
+                else
+                    message = "8 hits, still upright: no self TP; combat preserved."
+                end]======],
+[======[            if recentHits >= HIT_THRESHOLD then
+                recentHits = 0
+                eightHitRecoveryUntil = now + EIGHT_HIT_RECOVERY_SECONDS
+                -- A fresh eight-hit milestone requests ONE self-only
+                -- classroom visit, independent of upright/ragdoll state.
+                -- A verified grab or another teleport owner must finish
+                -- first, never bypass those shared ownership protections.
+                local accepted=requestClassroomRecovery(c,h,r,mine,"eight hits")
+                if accepted then
+                    local queued=pendingTrip~=nil
+                    message=queued
+                        and "8 hits: classroom trip queued after active defense."
+                        or "8 hits: self-only classroom trip and return started."
+                    warn("[VOID HUB ANTI RAGDOLL V211] EIGHT_HIT "
+                        ..(queued and "QUEUED" or "STARTED")
+                        .." | owner="..tostring(SharedTeleportOwner))
+                else
+                    local held=activeGrab(h,r)
+                    if held then
+                        message="8 hits: verified carry owns this incident."
+                    elseif classroomTrip~=nil then
+                        message="8 hits: existing classroom return still active."
+                    else
+                        message="8 hits: trip paused by recovery/cooldown."
+                    end
+                    warn("[VOID HUB ANTI RAGDOLL V211] EIGHT_HIT PAUSED"
+                        .." | owner="..tostring(SharedTeleportOwner)
+                        .." | grab="..tostring(held))
+                    if knockdown[h:GetState()] or h.PlatformStand or r.Anchored then
+                        recover(c,h,r,mine)
+                    end
+                end]======]
+            },
+            {
+[======[            "\nKnockdown: self TP + get-up. 8 hits upright: keep fighting."]======],
+[======[            "\n8 damage events: classroom out/back; knockdown: get-up."]======]
+            },
+            {
+[======[    local PENDING_TRIP_MAX_AGE = 0.70]======],
+[======[    -- Allow Forcefield or CounterTP to finish a short handoff first.
+    -- Expired trips never jump the avatar unexpectedly later.
+    local PENDING_TRIP_MAX_AGE = 1.20]======]
+            },
+            {
+[======[                endClassroomTrip("Returned to saved position; movement free.")
+                return]======],
+[======[                -- End the ownership before other defenses resume.
+                -- The V202 Running recovery above remains intact.
+                endClassroomTrip("Returned to saved position; movement free.")
+                warn("[VOID HUB ANTI RAGDOLL V211] RETURNED | shared teleport released")
+                return]======]
+            }
+        }
+        local ok=true
+        for i,pair in ipairs(edits) do
+            local x,y=string.find(section,pair[1],1,true)
+            if not x or string.find(section,pair[1],y+1,true) then
+                warn("[VOID HUB V211] Anti Ragdoll signature "..i
+                    .." changed or repeated; preserving V210 behavior")
+                ok=false
+                break
+            end
+            section=string.sub(section,1,x-1)..pair[2]
+                ..string.sub(section,y+1)
+        end
+        if ok then
+            local candidate=string.sub(_body,1,a-1)..section
+                ..string.sub(_body,b)
+            local compiled,reason=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V211] Eight-hit classroom return repaired with shared ownership")
+            else
+                warn("[VOID HUB V211] Compile failed; V210 preserved: "..tostring(reason))
+            end
+        end
+    end
+end
+
+-- Combat preset can now request all three self/target defenses together.
+-- Only update its desired toggle state; no other preset or feature changes.
+do
+    local old="states={grab=true,counter=true,tp=true,block=true,ragdoll=false,void=true}"
+    local new="states={grab=true,counter=true,tp=true,block=true,ragdoll=true,void=true}"
+    local x,y=string.find(_body,old,1,true)
+    if x and not string.find(_body,old,y+1,true) then
+        local candidate=string.sub(_body,1,x-1)..new..string.sub(_body,y+1)
+        local compiled=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V211] COMBAT preset enables Anti Ragdoll with other defenses")
+        else
+            warn("[VOID HUB V211] COMBAT preset left unchanged: compile failure")
+        end
+    else
+        warn("[VOID HUB V211] COMBAT preset unavailable; manual toggles remain functional")
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -6675,7 +6807,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V210_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V211_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
