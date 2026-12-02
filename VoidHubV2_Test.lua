@@ -6188,11 +6188,9 @@ do
             return true
         end
         local ok=change(
-[======[    local nearTimes = {}
-    local hitsDetected = 0]======],
-[======[    local nearTimes = {}
-    local hitsDetected = 0
-    -- One tracker table, reset per character. No extra frame worker.
+[======[    local counterSafetyUntil = -math.huge]======],
+[======[    local counterSafetyUntil = -math.huge
+    -- Declare before render() so its live counters are always in scope.
     local v207Tracker={evidence=setmetatable({},{__mode="k"}),
         lastImpactAt=-math.huge,damageEvents=0,damageTotal=0,
         styleMatches=0,stylesObserved=0}]======])
