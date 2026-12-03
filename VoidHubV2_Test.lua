@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V214] Verified GitHub loader, FARM target panel")
-local _cacheIdentity = {"V214-farm-respawn-g-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V215] Verified GitHub loader, FARM death within 30 studs")
+local _cacheIdentity = {"V215-farm-death-30stud-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V214_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V214 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V215_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V215 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7205,6 +7205,196 @@ end
     end
 end
 
+
+-- V215: farm the selected player's DEATH, not their respawn.
+-- The selected person must die within 30 studs of the local player.
+-- Preserve V213 Counter TP, V211 Anti Ragdoll and all other modules.
+do
+    local first="-- FARM V214: choose a target, label it and attempt normal G inputs after respawn."
+    local last="finishPersistentRestore(Main)"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b then
+        warn("[VOID HUB V215] FARM module boundary missing; V214 preserved")
+    else
+        local part=string.sub(_body,a,b-1)
+        local function change(old,new)
+            local x,y=string.find(part,old,1,true)
+            if not x or string.find(part,old,y+1,true) then return false end
+            part=string.sub(part,1,x-1)..new..string.sub(part,y+1)
+            return true
+        end
+        local changes={
+            {"-- FARM V214: choose a target, label it and attempt normal G inputs after respawn.",
+             "-- FARM V215: selected player must die within 30 studs to trigger G burst."},
+            {"FARM  |  RESPAWN TARGET","FARM  |  NEARBY DEATH (30 STUDS)"},
+            {"A death arms a short respawn chase.","A death within 30 studs triggers TP + G."},
+            {"label.TextColor3=Color3.fromRGB(245,70,95)",
+             "label.TextColor3=Color3.fromRGB(255,255,255)"},
+            {"ON. Watching for their death and respawn.",
+             "ON. Only nearby death (30 studs) triggers TP and G."},
+            {"[VOID HUB FARM V214] Enabled for ",
+             "[VOID HUB FARM V215] 30-stud death monitor ON for "}
+        }
+        local ok=true
+        for i,pair in ipairs(changes) do
+            if not change(pair[1],pair[2]) then
+                warn("[VOID HUB V215] FARM edit "..i.." failed; V214 preserved")
+                ok=false;break
+            end
+        end
+        if ok then
+            local chaseStart="    local function chaseRespawn(char,token)"
+            local chaseEnd="    persistentToggle(button,function()"
+            local x=string.find(part,chaseStart,1,true)
+            local y=x and string.find(part,chaseEnd,x+#chaseStart,true)
+            if not x or not y then
+                warn("[VOID HUB V215] FARM old respawn worker missing")
+                ok=false
+            else
+                local replace=[======[
+    local MAX_DEATH_DISTANCE = 30
+    local G_BURST_SECONDS = 2.8
+    local G_INTERVAL = 0.10
+
+    local function farmOnDeath(char, token)
+        if not running or token~=serial or not target
+            or char~=target.Character then return end
+        local mine=Player.Character
+        local myRoot=mine and mine:FindFirstChild("HumanoidRootPart")
+        local myHum=mine and mine:FindFirstChildOfClass("Humanoid")
+        local corpseRoot=char:FindFirstChild("HumanoidRootPart")
+        if not myRoot or not myHum or myHum.Health<=0
+            or not corpseRoot or not corpseRoot.Parent then return end
+
+        local range=(myRoot.Position-corpseRoot.Position).Magnitude
+        if range>MAX_DEATH_DISTANCE then
+            setMessage(("FARMING %s | Died %.1f studs away (max 30).")
+                :format(target.Name,range))
+            return
+        end
+        local corpseCFrame=corpseRoot.CFrame
+        if corpseCFrame.Position.Y<=workspace.FallenPartsDestroyHeight+30 then
+            setMessage("FARMING | Death was outside valid map bounds.")
+            return
+        end
+        if SharedTeleportOwner~=nil or DeathTPIsEscaping
+            or isManualGrabWindow()
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
+            or Gui:GetAttribute("AntiGrabRecovering")==true
+            or myHum.PlatformStand or myHum.Sit or myRoot.Anchored then
+            setMessage("FARMING | Nearby death; another defense owns movement.")
+            return
+        end
+        setMessage(("FARMING %s | Died %.1f/30 studs. TP + G now...")
+            :format(target.Name,range))
+        warn(("[VOID HUB FARM V215] DEATH %.1f/30 studs -> TP+G: %s")
+            :format(range,target.Name))
+
+        task.spawn(function()
+            local expires=os.clock()+G_BURST_SECONDS
+            local pressed=0
+            local corrections=0
+            local function valid()
+                return running and token==serial and target
+                    and target.Character==char
+                    and Player.Character==mine and mine.Parent
+                    and myRoot.Parent and myHum.Health>0
+                    and corpseRoot.Parent and Gui.Parent
+            end
+            while valid() and os.clock()<expires do
+                if SharedTeleportOwner~=nil or DeathTPIsEscaping
+                    or isManualGrabWindow()
+                    or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
+                    or Gui:GetAttribute("AntiGrabRecovering")==true
+                    or myHum.PlatformStand or myHum.Sit or myRoot.Anchored then
+                    break
+                end
+                -- TP directly onto the saved death position, not the respawn.
+                -- Only three corrective teleports in case server shifts us.
+                if pressed==0 or ((myRoot.Position-corpseCFrame.Position).Magnitude>3
+                    and corrections<3) then
+                    if pressed>0 then corrections+=1 end
+                    AntiTPIntentionalTeleportUntil=math.max(
+                        AntiTPIntentionalTeleportUntil,os.clock()+0.45)
+                    local moved=pcall(function() mine:PivotTo(corpseCFrame) end)
+                    if not moved then
+                        setMessage("FARMING | TP to death position failed.")
+                        break
+                    end
+                end
+                if not valid() then break end
+                if not pulseG() then
+                    if not lastGErrorShown then
+                        lastGErrorShown=true
+                        warn("[VOID HUB FARM V215] Executor cannot simulate G")
+                    end
+                    setMessage("FARMING | Executor cannot simulate G.")
+                    break
+                end
+                pressed+=1
+                task.wait(G_INTERVAL)
+            end
+            if running and token==serial and target then
+                setMessage(("FARMING %s | %d G attempts. Awaiting next nearby death.")
+                    :format(target.Name,pressed))
+            end
+        end)
+    end
+
+    local function watchCharacter(char,token)
+        if not running or token~=serial or not char then return end
+        if playerDieConn then playerDieConn:Disconnect() playerDieConn=nil end
+        -- Install Died listener before waiting for head UI.
+        task.spawn(labelCharacter,char)
+        task.spawn(function()
+            local hum=char:FindFirstChildOfClass("Humanoid")
+                or char:WaitForChild("Humanoid",5)
+            if not hum or not running or token~=serial
+                or not target or target.Character~=char then return end
+            local handled=false
+            local function died()
+                if handled then return end
+                handled=true
+                farmOnDeath(char,token)
+            end
+            local dc=hum.Died:Connect(died)
+            playerDieConn=dc
+            local hc=hum.HealthChanged:Connect(function(hp)
+                if hp<=0 then died() end
+            end)
+            task.spawn(function()
+                while running and token==serial and target
+                    and target.Character==char and hum.Parent do
+                    task.wait(0.2)
+                end
+                hc:Disconnect()
+                if playerDieConn==dc then
+                    playerDieConn:Disconnect()
+                    playerDieConn=nil
+                end
+            end)
+        end)
+    end
+]======]
+                part=string.sub(part,1,x-1)..replace..string.sub(part,y)
+                -- Remove legacy post-respawn state entirely.
+                part=string.gsub(part,"[^\n]*awaitingRespawn[^\n]*\n","")
+            end
+        end
+        if ok then
+            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V215] FARMING white label, death under 30 studs, TP+G active")
+            else
+                warn("[VOID HUB V215] Compile failed; V214 preserved: "..tostring(why))
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -7320,7 +7510,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V214_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V215_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
