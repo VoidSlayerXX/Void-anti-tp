@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V252] Delta local register scope fix; V251 AntiGrab retained")
-local _cacheIdentity = {"V252-delta-register-scope-2026-12-04",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V253] Broad Delta local register scope fix; V251 defenses retained")
+local _cacheIdentity = {"V253-delta-multi-module-scopes-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V252_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V252 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V253_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V253 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V252_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V253_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -8814,6 +8814,90 @@ do
 end
 ]========]
         _source=string.sub(_source,1,at-1)..code..string.sub(_source,at)
+    end
+end
+
+-- V253: resolve Delta 200-register overflow across large V2 feature modules.
+-- Existing module bodies and order are preserved; only lexical function scopes
+-- are introduced, so each module gets a separate local-register budget.
+do
+    local marker="local _compiled, _compileErr"
+    local at=string.find(_source,marker,1,true)
+    if not at or string.find(_source,marker,at+#marker,true) then
+        warn("[VOID HUB V253] Module isolation insertion anchor unavailable")
+    else
+        local injection=[========[
+-- V253: split large independent top-level 'do/end' feature modules.
+do
+    local function scopeIndependentModules(source,lowerAnchor)
+        local first=string.find(source,lowerAnchor,1,true)
+        if not first then return nil,0,"missing anchor "..lowerAnchor end
+        local found={}
+        local seek=1
+        local open="\ndo\n"
+        local close="\nend\n"
+        while true do
+            local a,b=string.find(source,open,seek,true)
+            if not a then break end
+            local c,d=string.find(source,close,b+1,true)
+            if not c then
+                return nil,#found,"top-level module ending not found"
+            end
+            -- A standalone, zero-indentation 'do/end' module's locals
+            -- cannot be read outside its existing block. A function
+            -- boundary preserves that isolation and upvalue capture.
+            if a>=first and c-b>=1200 then
+                found[#found+1]={a=a,b=b,c=c,d=d}
+            end
+            seek=d+1
+        end
+        if #found<7 then
+            return nil,#found,"too few independent modules detected"
+        end
+        -- Rewrite right to left so earlier byte offsets stay valid.
+        for i=#found,1,-1 do
+            local m=found[i]
+            source=string.sub(source,1,m.c-1)
+                .."\nend)()\n"..string.sub(source,m.d+1)
+            source=string.sub(source,1,m.a-1)
+                .."\n;(function()\n"..string.sub(source,m.b+1)
+        end
+        return source,#found,nil
+    end
+
+    -- Prefer the smaller transformation first. If the compiler still
+    -- exceeds 200 registers, isolate the earlier independent modules
+    -- too, rather than letting one leftover module crash the entire GUI.
+    local anchors={
+        "-- DEFENSE: ANTI TP (SELF ONLY)",
+        "-- Anti Grab V181:"
+    }
+    local applied=false
+    local errors={}
+    for _,anchor in ipairs(anchors) do
+        local candidate,count,scanError=scopeIndependentModules(_body,anchor)
+        if candidate and count>0 then
+            local fn,why=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V253] Delta register-safe modules: "..count)
+                applied=true
+                break
+            end
+            errors[#errors+1]="modules="..count.." compiler="..tostring(why)
+        else
+            errors[#errors+1]="scan: "..tostring(scanError)
+        end
+    end
+    if not applied then
+        -- Preserve the original script for non-Delta executors.
+        warn("[VOID HUB V253] Scope isolation unavailable: "
+            ..table.concat(errors," | "))
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)
+            ..injection..string.sub(_source,at)
     end
 end
 
