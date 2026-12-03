@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V241] Spider-Man animation/delayed damage target matching")
-local _cacheIdentity = {"V241-spiderman-damage-correlation-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V242] Original V7 Spider-Man attacker matcher repair")
+local _cacheIdentity = {"V242-active-V7-spiderman-matcher-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V241_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V241 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V242_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V242 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7158,7 +7158,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V241_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V242_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7792,6 +7792,79 @@ end
             ..string.sub(_source,at)
     else
         warn("[VOID HUB V235] Core compiler marker changed; low-lag optional")
+    end
+end
+
+
+-- V242: Target the ORIGINAL V5/V7 style matcher when it survives the
+-- later V212 restore. Do not rely on V231/V241 V100-only patch anchors.
+-- Correlation uses one actual HP loss and one nearby candidate only.
+do
+    local marker="local _compiled, _compileErr"
+    local at=string.find(_source,marker,1,true)
+    if at and not string.find(_source,marker,at+#marker,true) then
+        local patch=[========[
+
+-- V242 real active matcher repair for Spider-Man.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V242] Counter section unavailable")
+    else
+        local section=string.sub(_body,a,b-1)
+        local tableOpen="local V7_STYLE_CANDIDATES = {"
+        local x=string.find(section,tableOpen,1,true)
+        if not x then
+            warn("[VOID HUB V242] No V7 matcher in active Counter; previous logic retained")
+        else
+            local close=string.find(section,"}",x+#tableOpen,true)
+            local matchOld="and event.at >= impactAt - V7_DAMAGE_WINDOW_BEFORE"
+            local p,q=string.find(section,matchOld,1,true)
+            if not close or not p or string.find(section,matchOld,q+1,true) then
+                warn("[VOID HUB V242] V7 matcher structure changed; no unsafe modification")
+            else
+                if not string.find(string.sub(section,x,close),
+                    '["106489754681774"]',1,true) then
+                    local newEntry='        ["106489754681774"] = "Spider-Man observed attack",\n'
+                    section=string.sub(section,1,close-1)
+                        ..newEntry..string.sub(section,close)
+                end
+                -- The observed strike may precede the replicated HP decrease
+                -- by up to about two seconds. Only this tested ID gets a
+                -- longer matching window; all other styles keep V7 timing.
+                local oldWindow=matchOld
+                local newWindow=[==[and event.at >= impactAt - (
+                            event.id == "106489754681774"
+                                and 2.50 or V7_DAMAGE_WINDOW_BEFORE)]==]
+                local startPos,endPos=string.find(section,oldWindow,1,true)
+                if startPos and not string.find(section,oldWindow,endPos+1,true) then
+                    local candidate=string.sub(section,1,startPos-1)
+                        ..newWindow..string.sub(section,endPos+1)
+                    local complete=string.sub(_body,1,a-1)
+                        ..candidate..string.sub(_body,b)
+                    local compiled,why=loadstring(complete)
+                    if type(compiled)=="function" then
+                        _body=complete
+                        warn("[VOID HUB V242] ACTIVE V7 MATCHER patched: Spider-Man damage evidence, unique target; bridge unchanged")
+                    else
+                        warn("[VOID HUB V242] Preflight failed, old matcher retained: "..tostring(why))
+                    end
+                else
+                    warn("[VOID HUB V242] Impact window anchor changed; old matcher retained")
+                end
+            end
+        end
+    end
+end
+
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    else
+        warn("[VOID HUB V242] Loader insertion anchor missing; no change")
     end
 end
 
