@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V226b] Verified GitHub loader, double Bring and G input calibration")
-local _cacheIdentity = {"V226b-double-bring-G-calibration-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V226c] Verified GitHub loader, double Bring and G input fixed anchor")
+local _cacheIdentity = {"V226c-double-bring-G-fixed-anchor-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8647,7 +8647,7 @@ do
     local candidate=_body
     local ok=true
     local a=string.find(candidate,"    local function pulseG()",1,true)
-    local b=a and string.find(candidate,"    local function chaseRespawn(char,token)",a+15,true)
+    local b=a and string.find(candidate,"    local function farmOnDeath(char,token,deathPosition)",a+15,true)
     if not a or not b or string.find(candidate,"    local function pulseG()",a+15,true) then
         ok=false
         warn("[VOID HUB V226] G input function missing; V225 kept")
