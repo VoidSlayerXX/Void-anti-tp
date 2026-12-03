@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V217] Verified GitHub loader, stable farm and 10-stud Auto Bring")
-local _cacheIdentity = {"V217-farm-positionhold-bring10-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V218] Verified GitHub loader, repeated death TP and 10-stud Auto Bring")
+local _cacheIdentity = {"V218-farm-death-spam-tp-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -7800,7 +7800,7 @@ do
         if flat.Magnitude<0.01 then flat=Vector3.new(0,0,-1) end
         local onCorpse=corpsePosition+Vector3.new(0,2.6,0)
         local stayCFrame=CFrame.lookAt(onCorpse,onCorpse+flat.Unit)
-        setMessage(("FARMING %s | Death %.1f/30 studs. Holding position + G...")
+        setMessage(("FARMING %s | Death %.1f/30 studs. Repeating TP + G...")
             :format(target.Name,range))
 
         task.spawn(function()
@@ -7826,15 +7826,22 @@ do
             local function stabilize()
                 if not valid() or defenseBusy() then return false end
                 local now=os.clock()
-                local distance=(myRoot.Position-onCorpse).Magnitude
                 local ok=pcall(function()
-                    -- Stop existing knockback before and after each correction.
-                    myRoot.AssemblyLinearVelocity=Vector3.zero
-                    myRoot.AssemblyAngularVelocity=Vector3.zero
-                    if (lastCorrection<0 or distance>0.85)
-                        and now-lastCorrection>=0.08 then
+                    -- Follow the actual nearby corpse instead of a stale
+                    -- ragdoll rotation or a fixed death coordinate.
+                    local current=corpseRoot.Position
+                    if (current-corpsePosition).Magnitude<=12
+                        and current.Y>workspace.FallenPartsDestroyHeight+30 then
+                        onCorpse=current+Vector3.new(0,2.6,0)
+                        stayCFrame=CFrame.lookAt(onCorpse,onCorpse+flat.Unit)
+                    end
+                    -- V218: deliberately repeat upright TP at ~20 Hz even
+                    -- when still close; correct every slide or knockback.
+                    if now-lastCorrection>=0.05 then
                         AntiTPIntentionalTeleportUntil=math.max(
                             AntiTPIntentionalTeleportUntil,now+0.30)
+                        myRoot.AssemblyLinearVelocity=Vector3.zero
+                        myRoot.AssemblyAngularVelocity=Vector3.zero
                         mine:PivotTo(stayCFrame)
                         lastCorrection=now
                         myRoot.AssemblyLinearVelocity=Vector3.zero
@@ -7981,7 +7988,7 @@ do
         local compiled,why=loadstring(candidate)
         if type(compiled)=="function" then
             _body=candidate
-            print("[VOID HUB V217] FARM hold + continuous 10-stud AUTO BRING ready")
+            print("[VOID HUB V218] Repeated corpse TP + G and 10-stud AUTO BRING ready")
         else
             warn("[VOID HUB V217] Compile failed; V216 preserved: "..tostring(why))
         end
