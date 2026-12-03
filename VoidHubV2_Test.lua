@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V223] Verified GitHub loader, two-step Gym PvP Bring")
-local _cacheIdentity = {"V223-two-step-gym-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V224] Verified GitHub loader, triple Auto Bring without Gym detection")
+local _cacheIdentity = {"V224-triple-bring-no-zone-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8140,23 +8140,23 @@ end
 
 
 
--- V221: Bring selected target ONE stud in front of the local player,
--- but only if that precise point is inside a discovered Gym PvP zone.
--- Re-evaluate moving zones; never claim the server's PvP flag is set.
+-- V224: Remove Gym/PvP detection and use triple AUTO BRING:
+-- target to me (1 stud ahead), back to its starting point, then to me.
+-- Each stage uses existing Bring bridge, cooldown guards, and calm return.
 do
-    local function once(source,needle,replacement)
-        local a,b=string.find(source,needle,1,true)
-        if not a or string.find(source,needle,b+1,true) then return nil end
-        return string.sub(source,1,a-1)..replacement..string.sub(source,b+1)
+    local function replaceOnce(src,needle,replacement)
+        local a,b=string.find(src,needle,1,true)
+        if not a or string.find(src,needle,b+1,true) then return nil end
+        return string.sub(src,1,a-1)..replacement..string.sub(src,b+1)
     end
     local candidate=_body
-    local success=true
     local changes={
         {[====[    local abNextRangeBringAt=0
     local abRangeBringBusy=false]====],
          [====[    local abNextRangeBringAt=0
     local abRangeBringBusy=false
-    local abInitialBringPending=false]====]},
+    local abInitialBringPending=false
+    local abTripleBringBusy=false]====]},
         {[====[        abSmoothSerial+=1
         abTarget=nil]====],
          [====[        abSmoothSerial+=1
@@ -8167,371 +8167,174 @@ do
          [====[        abNextRangeBringAt=0
         abInitialBringPending=true
         abStartRangeMonitor(rev)]====]},
-        {[====[    local function abBringOnRespawn(character,rev)]====],
-         [======[
-    local abGymZones={}
-    local abGymZonesScannedAt=-math.huge
-    local function abNormalizedName(object)
-        return (string.lower(object.Name):gsub("[^a-z0-9]",""))
-    end
-    local function abFindGymPvPParts()
-        local now=os.clock()
-        if now-abGymZonesScannedAt<6 then return end
-        abGymZonesScannedAt=now
-        local found,seen={},{}
-        local function register(part)
-            if not part or not part:IsA("BasePart")
-                or part.Size.X<3 or part.Size.Z<3
-                or seen[part] or not part:IsDescendantOf(workspace) then return end
-            seen[part]=true
-            found[#found+1]=part
-        end
-        local function marked(part)
-            local gym,pvp=false,false
-            local node=part
-            for _=1,8 do
-                if not node or node==workspace then break end
-                local n=abNormalizedName(node)
-                if string.find(n,"gym",1,true) then gym=true end
-                if string.find(n,"pvp",1,true)
-                    or string.find(n,"combatzone",1,true)
-                    or string.find(n,"fightzone",1,true) then pvp=true end
-                node=node.Parent
-            end
-            return gym and pvp
-        end
-        -- The map can replace zones after a round change. No hard-coded coordinates.
-        local descendants=workspace:GetDescendants()
-        for i,part in ipairs(descendants) do
-            if part:IsA("BasePart") and marked(part) then
-                register(part)
-            end
-            -- Yield occasionally to avoid freezing UI initialization.
-            if i%450==0 then task.wait() end
-        end
-        local ok,cs=pcall(function()
-            return game:GetService("CollectionService")
-        end)
-        if ok and cs then
-            for _,tag in ipairs({"GymPvPZone","GymPVPZone","GymCombatZone",
-                                  "GymFightZone","PvPZone"}) do
-                local taggedOK,tagged=pcall(function() return cs:GetTagged(tag) end)
-                if taggedOK then
-                    for _,part in ipairs(tagged) do
-                        if tag~="PvPZone" or marked(part) then register(part) end
-                    end
-                end
-            end
-        end
-        abGymZones=found
-    end
-    local function abInsideGymPvP(position)
-        for _,zone in ipairs(abGymZones) do
-            if zone.Parent and zone:IsDescendantOf(workspace) then
-                local localPoint=zone.CFrame:PointToObjectSpace(position)
-                local xEdge=zone.Size.X*0.5-0.2
-                local zEdge=zone.Size.Z*0.5-0.2
-                local yEdge=math.max(zone.Size.Y*0.5+5,7)
-                if xEdge>0 and zEdge>0
-                    and math.abs(localPoint.X)<=xEdge
-                    and math.abs(localPoint.Z)<=zEdge
-                    and math.abs(localPoint.Y)<=yEdge then
-                    return true
-                end
-            end
-        end
-        return false
-    end
-    local function abGymFrontDestination(root)
-        if not root or not root.Parent then return nil,"Missing local root" end
-        local forward=root.CFrame.LookVector
-        local flat=Vector3.new(forward.X,0,forward.Z)
-        if flat.Magnitude<0.01 then
-            return nil,"Facing direction unavailable"
-        end
-        local point=root.Position+flat.Unit*1
-        abFindGymPvPParts()
-        if #abGymZones==0 then
-            return nil,"Gym PvP zone part not found; bring paused"
-        end
-        if not abInsideGymPvP(point) then
-            return nil,"Your 1-stud front point is outside Gym PvP; bring paused"
-        end
-        return point,nil
-    end
-
-    local function abBringOnRespawn(character,rev)]======]},
         {[====[                    if gap>15 and now>=abNextRangeBringAt]====],
-         [====[                    local gymPoint=abGymFrontDestination(myRoot)
-                    local targetOutside=gymPoint and not abInsideGymPvP(theirRoot.Position)
-                    if (gap>15 or targetOutside or abInitialBringPending)
+         [====[                    if (gap>15 or abInitialBringPending)
                         and now>=abNextRangeBringAt]====]},
-        {[====[                            local destination=myRoot.Position
-                            local home=own:GetPivot()
-                            local called,ok,reason=pcall(function()
-                                return bridge:Invoke(other,destination)
-                            end)
-                            abSmoothSenderBack(own,home,rev)]====],
-         [====[                            local destination,zoneReason=abGymFrontDestination(myRoot)
-                            local called,ok,reason
-                            if destination then
-                                local home=own:GetPivot()
-                                called,ok,reason=pcall(function()
-                                    return bridge:Invoke(other,destination)
-                                end)
-                                if called and ok then
-                                    abInitialBringPending=false
-                                    abSmoothSenderBack(own,home,rev)
-                                end
-                            else
-                                called,ok,reason=true,false,zoneReason
-                            end]====]},
-        {[====[                    local destination=myRoot.Position
-                    local home=own:GetPivot()
-                    local invoked,ok,reason=pcall(function()
-                        return bridge:Invoke(abTarget,destination)
-                    end)
-                    abSmoothSenderBack(own,home,rev)]====],
-         [====[                    local destination,zoneReason=abGymFrontDestination(myRoot)
-                    local invoked,ok,reason
-                    if destination then
-                        local home=own:GetPivot()
-                        invoked,ok,reason=pcall(function()
-                            return bridge:Invoke(abTarget,destination)
-                        end)
-                        if invoked and ok then
-                            abSmoothSenderBack(own,home,rev)
-                        end
-                    else
-                        invoked,ok,reason=true,false,zoneReason
-                    end]====]},
         {[====[    autoStatus.Text="AUTO BRING OFF. Turn ON to keep this player within 15 studs and recover after void/respawn."]====],
-         [====[    autoStatus.Text="AUTO BRING OFF. Bring 1 stud ahead ONLY inside a detected Gym PvP zone. Range: 15 studs."]====]},
+         [====[    autoStatus.Text="AUTO BRING OFF. Triple Bring: to you / original spot / to you, 1 stud ahead, 15-stud range."]====]},
         {[====[            ..". Keeps target within 15 studs and retries after void/respawn."]====],
-         [====[            ..". Bring is 1 stud ahead in Gym PvP; range 15, respawn/void watched."]====]}
+         [====[            ..". Triple Bring: to you, back, to you. 15-stud monitor on."]====]}
     }
+    local ready=true
     for i,pair in ipairs(changes) do
-        local nextBody=once(candidate,pair[1],pair[2])
+        local nextBody=replaceOnce(candidate,pair[1],pair[2])
         if not nextBody then
-            warn("[VOID HUB V221] Unique patch signature missing "..i.."; preserving V220")
-            success=false
+            ready=false
+            warn("[VOID HUB V224] Signature "..i.." missing; prior version retained")
             break
         end
         candidate=nextBody
     end
-    if success then
-        local compiled,why=loadstring(candidate)
-        if type(compiled)=="function" then
-            _body=candidate
-            print("[VOID HUB V221] Gym PvP verified 1-stud front destination; 15-stud monitor active")
-        else
-            warn("[VOID HUB V221] Compile failed; preserving V220: "..tostring(why))
+    if ready then
+        local helper=[======[
+    -- No Gym/PvP-zone detection: destination is always one stud
+    -- in front of the local character, in its current facing direction.
+    local function abOneStudAhead(root)
+        if not root or not root.Parent then return nil,"Local root unavailable" end
+        local f=root.CFrame.LookVector
+        local horizontal=Vector3.new(f.X,0,f.Z)
+        if horizontal.Magnitude<0.01 then return nil,"Facing direction unavailable" end
+        local p=root.Position+horizontal.Unit
+        if p.Y<=workspace.FallenPartsDestroyHeight+35 then
+            return nil,"Destination too close to void"
         end
-    end
-end
-
-
-
--- V223: Two-stage Gym PvP re-entry for AUTO BRING.
--- Attempt a safe, verified outside-zone staging point, then a clean inside
--- Bring 1 stud in front of the local player. Never invent Gym coordinates.
-do
-    local function single(src,old,new)
-        local a,b=string.find(src,old,1,true)
-        if not a or string.find(src,old,b+1,true) then return nil end
-        return string.sub(src,1,a-1)..new..string.sub(src,b+1)
-    end
-    local candidate=_body
-    local ready=true
-    local entry="    local function abBringOnRespawn(character,rev)"
-    local helpers=[======[
-    -- V223 safety: the outside point must be outside EVERY detected Gym PvP
-    -- volume AND stand over collidable ground at approximately Gym height.
-    local abTwoStepBusy=false
-    local function abFindOutsideGymPoint(inside,own,other)
-        local options={}
-        for _,zone in ipairs(abGymZones) do
-            if zone.Parent and zone:IsDescendantOf(workspace) then
-                local p=zone.CFrame:PointToObjectSpace(inside)
-                local hx,hz=zone.Size.X*0.5,zone.Size.Z*0.5
-                if math.abs(p.X)<=hx and math.abs(p.Z)<=hz then
-                    local faces={
-                        Vector3.new(hx+4,p.Y,p.Z),
-                        Vector3.new(-hx-4,p.Y,p.Z),
-                        Vector3.new(p.X,p.Y,hz+4),
-                        Vector3.new(p.X,p.Y,-hz-4)
-                    }
-                    for _,localPoint in ipairs(faces) do
-                        local position=zone.CFrame:PointToWorldSpace(localPoint)
-                        if not abInsideGymPvP(position) then
-                            options[#options+1]={
-                                pos=position,
-                                distance=(position-inside).Magnitude,
-                                zone=zone
-                            }
-                        end
-                    end
-                end
-            end
-        end
-        table.sort(options,function(a,b) return a.distance<b.distance end)
-        local params=RaycastParams.new()
-        params.FilterType=Enum.RaycastFilterType.Exclude
-        params.IgnoreWater=true
-        for _,entry in ipairs(options) do
-            local exclude={own,entry.zone}
-            if other and other.Character then
-                exclude[#exclude+1]=other.Character
-            end
-            params.FilterDescendantsInstances=exclude
-            local rayOrigin=entry.pos+Vector3.new(0,15,0)
-            local ray=workspace:Raycast(rayOrigin,Vector3.new(0,-65,0),params)
-            if ray and ray.Instance and ray.Instance.CanCollide
-                and ray.Normal.Y>=0.7 then
-                local foot=ray.Position+Vector3.new(0,3,0)
-                if math.abs(foot.Y-inside.Y)<=7
-                    and foot.Y>workspace.FallenPartsDestroyHeight+35
-                    and not abInsideGymPvP(foot) then
-                    return foot,nil
-                end
-            end
-        end
-        return nil,"No safe outside Gym PvP staging point found"
+        return p,nil
     end
 
-    local function abTwoStageGymBring(other,bridge,inside,own,rev)
-        if abTwoStepBusy then return false,false,"Another two-step Bring is active" end
-        if not abEnabled or rev~=abSerial or other~=abTarget
-            or not own or Player.Character~=own then
-            return false,false,"Auto Bring stopped or character changed"
+    local function abTripleBring(other,bridge,own,rev)
+        if abTripleBringBusy then return true,false,"Triple Bring busy" end
+        local character=other and other.Character
+        local originalRoot=character and character:FindFirstChild("HumanoidRootPart")
+        local myRoot=own and own:FindFirstChild("HumanoidRootPart")
+        if not originalRoot or not myRoot then
+            return true,false,"Target or local root unavailable"
         end
-        abTwoStepBusy=true
-        local called,accepted,reason=pcall(function()
-            local startingCharacter=other.Character
-            local outside,outsideReason=abFindOutsideGymPoint(inside,own,other)
-            if not outside then
-                -- Keep normal Bring working when map has no safe outside
-                -- position. Never manufacture an unsafe void destination.
-                local sent,yes,why=pcall(function()
-                    return bridge:Invoke(other,inside)
-                end)
-                if not sent then return false,tostring(yes) end
-                if not yes then return false,tostring(why) end
-                return true,"Direct inside Bring; "..tostring(outsideReason)
-            end
-
-            local home=own:GetPivot()
-            local sent,yes,why=pcall(function()
-                return bridge:Invoke(other,outside)
-            end)
-            if not sent or not yes then
-                return false,"Outside stage rejected: "..tostring(sent and why or yes)
-            end
-            -- Restore the sender's stable upright pose after stage one.
-            abSmoothSenderBack(own,home,rev)
-
-            local deadline=os.clock()+5.0
+        local startPosition=originalRoot.Position
+        local savedHome=own:GetPivot()
+        local oldSpotSafe=startPosition.Y>workspace.FallenPartsDestroyHeight+35
+            and startPosition.Y<100000
+        abTripleBringBusy=true
+        local executed,accepted,reason=pcall(function()
             local function valid()
-                return abEnabled and rev==abSerial and abTarget==other
-                    and other.Parent==Players and other.Character==startingCharacter
-                    and Player.Character==own and Gui.Parent
+                local myHum=own:FindFirstChildOfClass("Humanoid")
+                local hisHum=character:FindFirstChildOfClass("Humanoid")
+                return abEnabled and rev==abSerial
+                    and abTarget==other and Gui.Parent
+                    and Player.Character==own and other.Character==character
+                    and other.Parent==Players
+                    and myRoot.Parent and originalRoot.Parent
+                    and myHum and myHum.Health>0
+                    and hisHum and hisHum.Health>0
+                    and not myHum.PlatformStand and not myHum.Sit
             end
-            local clear=false
-            while valid() and os.clock()<deadline do
-                if SharedTeleportOwner==nil
-                    and os.clock()>=SharedTeleportCooldownUntil
-                    and not DeathTPIsEscaping
-                    and Gui:GetAttribute("AntiGrabRecovering")~=true
-                    and Gui:GetAttribute("AntiRagdollClassroomTripActive")~=true
-                    and not isManualGrabWindow() then
-                    clear=true
-                    break
+            local function readyForMove()
+                local expires=os.clock()+2.5
+                while valid() and os.clock()<expires do
+                    if SharedTeleportOwner==nil
+                        and os.clock()>=SharedTeleportCooldownUntil
+                        and not DeathTPIsEscaping
+                        and not isManualGrabWindow()
+                        and Gui:GetAttribute("AntiGrabRecovering")~=true
+                        and Gui:GetAttribute("AntiRagdollClassroomTripActive")~=true then
+                        return true
+                    end
+                    task.wait(0.07)
                 end
-                task.wait(0.12)
+                return false
             end
-            if not valid() then return false,"Target/character changed between stages" end
-            if not clear then return false,"Waiting for teleport handoff timed out" end
+            local function stage(pos,name)
+                if not valid() then return false,name..": target no longer valid" end
+                if not readyForMove() then
+                    return false,name..": teleport handoff timed out"
+                end
+                local sent,yes,why=pcall(function()
+                    return bridge:Invoke(other,pos)
+                end)
+                if not sent or not yes then
+                    return false,name..": "..tostring(sent and why or yes)
+                end
+                abSmoothSenderBack(own,savedHome,rev)
+                -- Small settle window; wait for game transport lock before
+                -- the next stage rather than firing all three at once.
+                task.wait(0.10)
+                return true,nil
+            end
+            local front,frontReason=abOneStudAhead(myRoot)
+            if not front then return false,frontReason end
 
-            local liveRoot=own:FindFirstChild("HumanoidRootPart")
-            local insideNow,zoneReason=abGymFrontDestination(liveRoot)
-            if not insideNow or not abInsideGymPvP(insideNow) then
-                return false,"Inside stage cancelled: "..tostring(zoneReason)
+            local firstOK,firstReason=stage(front,"Bring to you")
+            if not firstOK then return false,firstReason end
+
+            if oldSpotSafe then
+                local backOK,backReason=stage(startPosition,"Return to original")
+                if not backOK then return false,backReason end
             end
-            local sent2,yes2,why2=pcall(function()
-                return bridge:Invoke(other,insideNow)
-            end)
-            if not sent2 or not yes2 then
-                return false,"Inside stage rejected: "..tostring(sent2 and why2 or yes2)
+
+            local finalPosition,finalReason=abOneStudAhead(myRoot)
+            if not finalPosition then return false,finalReason end
+            local lastOK,lastReason=stage(finalPosition,"Final Bring to you")
+            if not lastOK then return false,lastReason end
+
+            if oldSpotSafe then
+                return true,"Three Bring requests accepted: you / original / you"
             end
-            return true,"Two-step outside -> inside Bring requested"
+            return true,"Original position unsafe; two safe Bring requests accepted"
         end)
-        abTwoStepBusy=false
-        -- Do not immediately start a second cycle on the next monitor tick.
-        abNextRangeBringAt=math.max(abNextRangeBringAt,os.clock()+1.3)
-        if not called then return false,false,tostring(accepted) end
+        abTripleBringBusy=false
+        abNextRangeBringAt=math.max(abNextRangeBringAt,os.clock()+1.25)
+        if not executed then return true,false,tostring(accepted) end
         return true,accepted,reason
     end
 
 ]======]
-    candidate=single(candidate,entry,helpers..entry)
-    if not candidate then
-        ready=false
-        warn("[VOID HUB V223] Gym Bring scope changed; V222 preserved")
-    end
-    if ready then
-        local prior=[====[                                called,ok,reason=pcall(function()
-                                    return bridge:Invoke(other,destination)
-                                end)
-                                if called and ok then
-                                    abInitialBringPending=false
-                                    abSmoothSenderBack(own,home,rev)
-                                end]====]
-        local revised=[====[                                called,ok,reason=abTwoStageGymBring(
-                                    other,bridge,destination,own,rev)
-                                if called and ok then
-                                    abInitialBringPending=false
-                                    abSmoothSenderBack(own,home,rev)
-                                end]====]
-        candidate=single(candidate,prior,revised)
+        candidate=replaceOnce(candidate,
+            "    local function abBringOnRespawn(character,rev)",
+            helper.."    local function abBringOnRespawn(character,rev)")
         if not candidate then
             ready=false
-            warn("[VOID HUB V223] Range Bring call changed; V222 preserved")
+            warn("[VOID HUB V224] Bring insertion anchor missing")
         end
     end
     if ready then
-        local prior=[====[                        invoked,ok,reason=pcall(function()
-                            return bridge:Invoke(abTarget,destination)
-                        end)
-                        if invoked and ok then
-                            abSmoothSenderBack(own,home,rev)
-                        end]====]
-        local revised=[====[                        invoked,ok,reason=abTwoStageGymBring(
-                            abTarget,bridge,destination,own,rev)
-                        if invoked and ok then
-                            abSmoothSenderBack(own,home,rev)
-                        end]====]
-        candidate=single(candidate,prior,revised)
+        local original=[====[                            local destination=myRoot.Position
+                            local home=own:GetPivot()
+                            local called,ok,reason=pcall(function()
+                                return bridge:Invoke(other,destination)
+                            end)
+                            abSmoothSenderBack(own,home,rev)]====]
+        local revised=[====[                            local called,ok,reason=abTripleBring(
+                                other,bridge,own,rev)
+                            if called and ok then
+                                abInitialBringPending=false
+                            end]====]
+        candidate=replaceOnce(candidate,original,revised)
         if not candidate then
             ready=false
-            warn("[VOID HUB V223] Respawn Bring call changed; V222 preserved")
+            warn("[VOID HUB V224] Range call anchor changed")
         end
     end
     if ready then
-        local earlier="    autoStatus.Text=\"AUTO BRING OFF. Bring 1 stud ahead ONLY inside a detected Gym PvP zone. Range: 15 studs.\""
-        local later="    autoStatus.Text=\"AUTO BRING: Gym two-step outside then 1 stud ahead inside PvP. Range 15 studs; safe-ground check.\""
-        candidate=single(candidate,earlier,later)
+        local original=[====[                    local destination=myRoot.Position
+                    local home=own:GetPivot()
+                    local invoked,ok,reason=pcall(function()
+                        return bridge:Invoke(abTarget,destination)
+                    end)
+                    abSmoothSenderBack(own,home,rev)]====]
+        local revised=[====[                    local invoked,ok,reason=abTripleBring(
+                        abTarget,bridge,own,rev)]====]
+        candidate=replaceOnce(candidate,original,revised)
         if not candidate then
             ready=false
-            warn("[VOID HUB V223] Status label changed; V222 preserved")
+            warn("[VOID HUB V224] Respawn call anchor changed")
         end
     end
     if ready then
         local compiled,why=loadstring(candidate)
         if type(compiled)=="function" then
             _body=candidate
-            print("[VOID HUB V223] Two-stage Gym Bring with outside ground validation and inside PvP re-entry ready")
+            print("[VOID HUB V224] Triple Bring installed: no Gym/PvP detection")
         else
-            warn("[VOID HUB V223] Compile failed; V222 preserved: "..tostring(why))
+            warn("[VOID HUB V224] Compile failed; prior version retained: "..tostring(why))
         end
     end
 end
