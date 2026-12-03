@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V247] Protected-target and moving-hit Counter safety; upright self trips disabled")
-local _cacheIdentity = {"V247-safe-moving-counter-self-trip-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V248] Quiet smooth Bring ALL; V247 Counter and Anti Ragdoll retained")
+local _cacheIdentity = {"V248-clean-quiet-BringAll-preserve-V247-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V247_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V247 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V248_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V248 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V247_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V248_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -8167,6 +8167,107 @@ do
     end
 end
 
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    end
+end
+
+-- V248: Quiet, low-jolt normal BRING ALL. No visual invisibility claims:
+-- server movement is still replicated to other players.
+-- This patch does NOT alter INSTA, GYMBAN, Counter TP or other defenses.
+do
+    local compiler="local _compiled, _compileErr"
+    local at=string.find(_source,compiler,1,true)
+    if not at or string.find(_source,compiler,at+#compiler,true) then
+        warn("[VOID HUB V248] Bring ALL smooth patch skipped: compiler marker")
+    else
+        local patch=[========[
+do
+    local first='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+    local last="    -- Anti Grab V181:"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V248] Bring section changed: prior working build retained")
+    else
+        local section=string.sub(_body,a,b-1)
+        local missed={}
+        local function change(label,old,new)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                missed[#missed+1]=label
+                return
+            end
+            section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+        end
+
+        -- Slow the outgoing handoff slightly to avoid overlapping a
+        -- previous target's Carry / EventTeleportEvent / Stop replication.
+        -- User can still cancel the queue; no new threads are created.
+        change("bring pacing",
+            "    local BRING_PLAYER_INTERVAL = 0.36",
+            "    local BRING_PLAYER_INTERVAL = 0.46")
+        change("carry response allowance",
+            "    local BRING2_CARRY_WAIT = 0.10",
+            "    local BRING2_CARRY_WAIT = 0.12")
+        change("event release allowance",
+            "    local BRING2_TELEPORT_WAIT = 0.07",
+            "    local BRING2_TELEPORT_WAIT = 0.09")
+
+        -- Guard against only unambiguous server-caused relocation.
+        -- Never pull the local character back for normal foot movement
+        -- or minor physics displacement (a visible rubber-band cause).
+        change("bring-all avoid small rubberband",
+[==[                local lostHeight = math.abs(pos.Y - anchor.Position.Y) > 16
+                local outOfPlace = drift > 12
+                    and (unexpectedJump or (lostHeight and step > 12))]==],
+[==[                local lostHeight = math.abs(pos.Y - anchor.Position.Y) > 20
+                local outOfPlace = drift > 20
+                    and (unexpectedJump or (lostHeight and step > 20))]==])
+
+        -- One target sent per slot; don't update UI or F9 every target.
+        -- The final queue result is still displayed at completion.
+        change("bring progress throttle state",
+[==[                local completed, failed, unavailable = 0, 0, 0
+                for i, other in ipairs(targets) do]==],
+[==[                local completed, failed, unavailable = 0, 0, 0
+                local lastProgressAt = -math.huge
+                for i, other in ipairs(targets) do]==])
+        change("bring progress throttle",
+[==[                    if rev == activeRevision and Gui.Parent then
+                        status.Text = ("ALL: %d requests sent | %d failed | %d unavailable | %d selected. BRING cancels.")
+                            :format(completed, failed, unavailable, #targets)
+                    end]==],
+[==[                    if rev == activeRevision and Gui.Parent
+                        and os.clock()-lastProgressAt >= 0.60 then
+                        lastProgressAt=os.clock()
+                        status.Text = ("ALL: %d requests sent | %d failed | %d unavailable | %d selected. BRING cancels.")
+                            :format(completed, failed, unavailable, #targets)
+                    end]==])
+        change("bring F9 per-target spam",
+[==[            warn("[VOID HUB TP TRACE] SOURCE=Bring/Gymban TARGET="
+                .. target.Name .. " MODE=" .. (gymbanMode and "Gymban" or "Bring"))]==],
+[==[            if not sendingAll then
+                warn("[VOID HUB TP TRACE] SOURCE=Bring/Gymban TARGET="
+                    .. target.Name .. " MODE=" .. (gymbanMode and "Gymban" or "Bring"))
+            end]==])
+        if #missed>0 then
+            warn("[VOID HUB V248] No Bring ALL changes applied: "
+                ..table.concat(missed,", "))
+        else
+            local candidate=string.sub(_body,1,a-1)..section
+                ..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V248] Quiet Bring ALL ready: fewer false self snaps, paced handoffs, less log/UI spam")
+            else
+                warn("[VOID HUB V248] Syntax check failed; preserving old Bring: "..tostring(why))
+            end
+        end
+    end
+end
 ]========]
         _source=string.sub(_source,1,at-1)..patch
             ..string.sub(_source,at)
