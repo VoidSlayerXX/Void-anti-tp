@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V249] Whitelist-safe Counter detection; V248 quiet Bring ALL retained")
-local _cacheIdentity = {"V249-protected-strike-attribution-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V250] Auto Block rapid TP animation fix; V249 Counter & V248 Bring preserved")
+local _cacheIdentity = {"V250-rapid-tp-block-animation-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V249_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V249 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V250_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V250 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V249_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V250_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -8438,6 +8438,130 @@ do
 end
 ]========]
         _source=string.sub(_source,1,at-1)..code
+            ..string.sub(_source,at)
+    end
+end
+
+-- V250: safe Auto Block during rapid teleports; V249 and Bring unchanged.
+do
+    local marker="local _compiled, _compileErr"
+    local at=string.find(_source,marker,1,true)
+    if not at or string.find(_source,marker,at+#marker,true) then
+        warn("[VOID HUB V250] Auto Block compiler insertion unavailable")
+    else
+        local inject=[========[
+do
+    local first="-- DEFENSE: AUTO BLOCK V187"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,"\nend\n",a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V250] Auto Block module not found")
+    else
+        local last=b+4
+        local section=string.sub(_body,a,last)
+        local missing={}
+        local function change(label,old,new)
+            local i,j=string.find(section,old,1,true)
+            if not i or string.find(section,old,j+1,true) then
+                missing[#missing+1]=label
+            else
+                section=string.sub(section,1,i-1)..new..string.sub(section,j+1)
+            end
+        end
+        change("burst tracking state",
+            "    local enabled, alive, keyDown = false, true, false",
+[==[    local enabled, alive, keyDown = false, true, false
+    -- V250: 24+ studs in a short frame signals a teleport, not a walk.
+    local v250Char,v250Position,v250Time=nil,nil,-math.huge
+    local v250SettleUntil=-math.huge
+    local V250_TP_DISTANCE=24
+    local V250_TP_FRAME=0.24
+    local V250_SETTLE=0.20]==])
+
+        -- Old and newly added auto-block animation classifiers both pass
+        -- through this function. Do not learn/blank out unknown Action,
+        -- combat or movement tracks during the rapid teleport burst.
+        local c1="    local function isAutomaticFTrack(track)"
+        local c2="    local function fadeAutoBlockTrack(track)"
+        local x=string.find(section,c1,1,true)
+        local y=x and string.find(section,c2,x+#c1,true)
+        if not x or not y or string.find(section,c1,x+#c1,true)
+            or string.find(section,c2,y+#c2,true) then
+            missing[#missing+1]="F animation classifier"
+        else
+            section=string.sub(section,1,x-1)
+                ..[==[    local function isAutomaticFTrack(track)
+        -- Only this known automatic F-block animation can be faded.
+        -- Never classify all Action animations as a block.
+        if not track then return false end
+        local _,id=trackInfo(track)
+        return id:match("(%d+)$")==BLOCK_ANIMATION_ID
+    end
+
+]==]..string.sub(section,y)
+        end
+
+        change("no animation fading while character moves abruptly",
+[==[            and (keyDown or now <= syntheticPoseUntil)]==],
+[==[            and (keyDown or now <= syntheticPoseUntil)
+            and now>=v250SettleUntil]==])
+        change("safeguard delayed animation callbacks",
+            "    local function fadeAutoBlockTrack(track)",
+[==[    local function fadeAutoBlockTrack(track)
+        if os.clock()<v250SettleUntil then return end]==])
+
+        change("single Heartbeat teleport observer",
+[==[    bindGlobal(RunService.Heartbeat, function(dt)
+        if not alive or not enabled or not Gui.Parent then return end
+        local now = os.clock()
+
+        -- Scan every 0.08s instead of every rendered frame.]==],
+[==[    bindGlobal(RunService.Heartbeat, function(dt)
+        if not alive or not enabled or not Gui.Parent then return end
+        local now = os.clock()
+        local character=Player.Character
+        local root=character
+            and character:FindFirstChild("HumanoidRootPart")
+        if root and v250Char==character and v250Position
+            and now-v250Time>0 and now-v250Time<=V250_TP_FRAME
+            and (root.Position-v250Position).Magnitude>=V250_TP_DISTANCE then
+            -- Avoid keeping the game in an F block animation while it
+            -- is processing repeated server position changes.
+            v250SettleUntil=now+V250_SETTLE
+            syntheticPoseUntil=-math.huge
+            if keyDown and not manualFDown then releaseF(true) end
+            restoreBlockPose()
+            nextTapAction=math.max(nextTapAction,v250SettleUntil)
+        end
+        v250Char=character
+        v250Position=root and root.Position or nil
+        v250Time=now
+
+        -- Scan every 0.08s instead of every rendered frame.]==])
+
+        change("rearm F only after animation settles",
+[==[            local mayHold = humanoid and humanoid.Health > 0 and hasThreat]==],
+[==[            local mayHold = humanoid and humanoid.Health > 0 and hasThreat
+                and now>=v250SettleUntil]==])
+
+        if #missing>0 then
+            warn("[VOID HUB V250] Auto Block retained without patch: "
+                ..table.concat(missing,", "))
+        else
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,last+1)
+            local fn,err=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V250] AUTO BLOCK TP ANIMATION STABILIZER READY")
+            else
+                warn("[VOID HUB V250] Preflight failed: "..tostring(err))
+            end
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..inject
             ..string.sub(_source,at)
     end
 end
