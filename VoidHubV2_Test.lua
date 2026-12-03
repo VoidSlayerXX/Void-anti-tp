@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V234] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V234-fix-nil-preflight-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V235] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V235-low-lag-remote-guard-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V234_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V234 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V235_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V235 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7011,7 +7011,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V234_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V235_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7823,6 +7823,86 @@ do
         _source=string.sub(_source,1,a-1)..new..string.sub(_source,b+1)
     else
         warn("[VOID HUB V233] Crash-line diagnostics unavailable")
+    end
+end
+
+
+-- V235: low-lag safety after all older feature patches.
+do
+    local anchor="local _compiled, _compileErr"
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local patch=[========[
+
+-- V235: low-traffic startup defaults and bounded Freeze request rate.
+-- This does not touch ReplicateParticle, Knit, game-owned sounds or listeners.
+do
+    local candidate=_body
+    local changed=0
+    local function change(label,original,revised)
+        local a,b=string.find(candidate,original,1,true)
+        if not a or string.find(candidate,original,b+1,true) then
+            warn("[VOID HUB V235] Optional "..label.." not found; unchanged")
+            return
+        end
+        candidate=string.sub(candidate,1,a-1)..revised
+            ..string.sub(candidate,b+1)
+        changed+=1
+    end
+    change("heavy saved toggles",
+[==[    for _, record in ipairs(savedToggles) do
+        if savedUI.toggles[record.key] == true and record.button.Parent
+            and toggleValue(record.button.Text) == false then
+            restoreLater[#restoreLater + 1] = record
+        end
+    end]==],
+[==[    for _, record in ipairs(savedToggles) do
+        local identity=(((record.button.Parent and record.button.Parent.Name)
+            or "").."/"..record.button.Name):lower()
+        -- Preserve all manual buttons but avoid auto-launching high-rate
+        -- attack workers from stale saved settings.
+        local heavy=identity:find("freeze",1,true)
+            or identity:find("forcefield",1,true)
+            or identity:find("killaura",1,true)
+            or identity:find("bringall",1,true)
+        if not heavy and savedUI.toggles[record.key] == true
+            and record.button.Parent
+            and toggleValue(record.button.Text) == false then
+            restoreLater[#restoreLater + 1] = record
+        end
+    end]==])
+    change("Freeze sustained budget",
+        "local FREEZE_REQUEST_RATE_PER_SECOND = 24",
+        "local FREEZE_REQUEST_RATE_PER_SECOND = 6")
+    change("Freeze pulse credits",
+        "local FREEZE_REQUEST_BURST_CREDITS = 10",
+        "local FREEZE_REQUEST_BURST_CREDITS = 2")
+    change("Freeze pulse repetitions",
+        "local FREEZE_V6_X10_BURST = 10",
+        "local FREEZE_V6_X10_BURST = 2")
+    change("Freeze batch interval",
+        "local FREEZE_BATCH_INTERVAL = 0.0000000001",
+        "local FREEZE_BATCH_INTERVAL = 0.15")
+    change("Freeze max per batch",
+        "local FREEZE_MAX_REQUESTS_PER_BATCH = 4",
+        "local FREEZE_MAX_REQUESTS_PER_BATCH = 2")
+    if changed>0 then
+        local compiled,why=loadstring(candidate)
+        if compiled then
+            _body=candidate
+            print("[VOID HUB V235] Low-lag Freeze limits and manual heavy-toggle startup ready")
+        else
+            warn("[VOID HUB V235] Low-lag patch failed syntax check; old core kept: "
+                ..tostring(why))
+        end
+    end
+end
+
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    else
+        warn("[VOID HUB V235] Core compiler marker changed; low-lag optional")
     end
 end
 
