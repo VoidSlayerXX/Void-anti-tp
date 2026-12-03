@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V231] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V231-customname-style-tracker-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V232] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V232-name-color-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V231_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V231 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V232_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V232 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7011,7 +7011,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(12.0,function()
-            local ok=pcall(writefile,"VoidHubV2_V231_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V232_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7592,6 +7592,194 @@ end
             ..string.sub(_source,at)
     else
         warn("[VOID HUB V231] Final core compiler anchor unavailable")
+    end
+end
+
+
+-- V232: add independent header name color after V231 UI and tracker.
+do
+    local anchor="local _compiled, _compileErr"
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local patch=[========[
+
+-- V232: independent GUI header color in existing Settings panel.
+-- Keep nickname and permanent V2; do not change theme, combat or inputs.
+do
+    local anchor="setSegment(type(savedUI.misc.lastTab)"
+    local at=string.find(_body,anchor,1,true)
+    if not at or string.find(_body,anchor,at+#anchor,true) then
+        warn("[VOID HUB V232] Name-color placement marker changed")
+    else
+        local installer=[======[
+;(function()
+    local panel=Main:FindFirstChild("V188ThemePanel")
+    local title=Main:FindFirstChild("Title")
+    if not panel or not title or panel:FindFirstChild("V232TitleHex") then return end
+    local nameField=panel:FindFirstChild("V231HubName")
+    local nameCaption=panel:FindFirstChild("V231NameLabel")
+    local saveButton=panel:FindFirstChild("SaveTheme")
+    local resetButton=panel:FindFirstChild("ResetTheme")
+    local cancelButton=panel:FindFirstChild("CancelTheme")
+    local closeButton=panel:FindFirstChild("Close")
+    local status=panel:FindFirstChild("Status")
+    if not nameField or not saveButton or not resetButton
+        or not cancelButton or not closeButton then return end
+
+    local function normalize(raw)
+        if type(raw)~="string" then return nil end
+        local digits=raw:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+        return digits and ("#"..digits:upper()) or nil
+    end
+    local function rgb(hex)
+        local normalized=normalize(hex)
+        if not normalized then return nil end
+        return Color3.fromRGB(
+            tonumber(normalized:sub(2,3),16),
+            tonumber(normalized:sub(4,5),16),
+            tonumber(normalized:sub(6,7),16))
+    end
+    local saved=normalize(savedUI.misc.V232TitleHex) or "#F3F7FC"
+    local draft=saved
+    local function apply(hex)
+        local color=rgb(hex)
+        if not color then return false end
+        draft=normalize(hex)
+        Gui:SetAttribute("V232TitleColor",color)
+        title.TextColor3=color
+        return true
+    end
+    local function note(value)
+        if status and status.Parent then status.Text=value end
+    end
+    local function round(gui)
+        local c=Instance.new("UICorner")
+        c.CornerRadius=UDim.new(0,7)
+        c.Parent=gui
+    end
+    nameField.Size=UDim2.fromOffset(286,38)
+    if nameCaption then
+        nameCaption.Text="GUI NAME  /  V2 LOCKED"
+        nameCaption.Size=UDim2.fromOffset(290,22)
+    end
+
+    local colorLabel=Instance.new("TextLabel")
+    colorLabel.Name="V232ColorLabel"
+    colorLabel.BackgroundTransparency=1
+    colorLabel.Position=UDim2.fromOffset(322,255)
+    colorLabel.Size=UDim2.fromOffset(160,22)
+    colorLabel.ZIndex=77
+    colorLabel.Font=Enum.Font.GothamBold
+    colorLabel.TextSize=11
+    colorLabel.TextXAlignment=Enum.TextXAlignment.Left
+    colorLabel.TextColor3=Color3.fromRGB(218,225,239)
+    colorLabel.Text="NAME COLOR  /  HEX"
+    colorLabel.Parent=panel
+
+    local colorField=Instance.new("TextBox")
+    colorField.Name="V232TitleHex"
+    colorField.Size=UDim2.fromOffset(160,38)
+    colorField.Position=UDim2.fromOffset(322,280)
+    colorField.ZIndex=77
+    colorField.BackgroundColor3=Color3.fromRGB(43,51,66)
+    colorField.TextColor3=Color3.fromRGB(248,250,253)
+    colorField.PlaceholderColor3=Color3.fromRGB(145,153,173)
+    colorField.PlaceholderText="#FFFFFF"
+    colorField.Font=Enum.Font.Code
+    colorField.TextSize=13
+    colorField.ClearTextOnFocus=false
+    colorField.Text=saved
+    colorField.Parent=panel
+    round(colorField)
+
+    local function preview()
+        if not apply(colorField.Text) then
+            note("Invalid name color. Enter a six-digit HEX like #FFD166.")
+            return false
+        end
+        colorField.Text=draft
+        note("Name color preview: "..draft..". Press SAVE THEME to keep it.")
+        return true
+    end
+    colorField.FocusLost:Connect(preview)
+
+    -- Quick colors; no extra overlays, loops or network calls.
+    local swatches={
+        "#F3F7FC","#FFD166","#FF6B81",
+        "#6FCBFF","#B68CFF","#72E0B0"
+    }
+    for i,hex in ipairs(swatches) do
+        local swatch=Instance.new("TextButton")
+        swatch.Name="V232ColorSwatch"..i
+        swatch.Size=UDim2.fromOffset(20,16)
+        swatch.Position=UDim2.fromOffset(322+(i-1)*27,322)
+        swatch.ZIndex=78
+        swatch.Text=""
+        swatch.BackgroundColor3=rgb(hex)
+        swatch.AutoButtonColor=true
+        swatch.Parent=panel
+        round(swatch)
+        swatch.Activated:Connect(function()
+            colorField.Text=hex
+            preview()
+        end)
+    end
+
+    -- Palette previews repaint Title white; retain user-selected name color.
+    -- This fires on a color change only, never every Heartbeat.
+    title:GetPropertyChangedSignal("TextColor3"):Connect(function()
+        if not title.Parent then return end
+        local wanted=rgb(draft)
+        if wanted and title.TextColor3~=wanted then
+            title.TextColor3=wanted
+        end
+    end)
+
+    saveButton.Activated:Connect(function()
+        if not preview() then return end
+        saved=draft
+        savedUI.misc.V232TitleHex=saved
+        saveUISettings()
+        note(diskSaveAvailable and
+            ("Saved GUI name color "..saved.." for future sessions.")
+            or ("Saved name color "..saved.." for this session."))
+    end)
+    resetButton.Activated:Connect(function()
+        saved="#F3F7FC"
+        colorField.Text=saved
+        apply(saved)
+        savedUI.misc.V232TitleHex=saved
+        saveUISettings()
+        note("GUI name color reset to white.")
+    end)
+    local function discard()
+        colorField.Text=saved
+        apply(saved)
+    end
+    cancelButton.Activated:Connect(discard)
+    closeButton.Activated:Connect(discard)
+    apply(saved)
+end)()
+
+]======]
+        local candidate=string.sub(_body,1,at-1)
+            ..installer..string.sub(_body,at)
+        local compiled,reason=_v192Preflight(candidate)
+        if compiled then
+            _body=candidate
+            print("[VOID HUB V232] Custom title color, swatches and saved HEX ready")
+        else
+            warn("[VOID HUB V232] Name color compile failed; previous GUI retained: "
+                ..tostring(reason))
+        end
+    end
+end
+
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    else
+        warn("[VOID HUB V232] Core injector anchor missing")
     end
 end
 
