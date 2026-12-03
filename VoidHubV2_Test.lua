@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V229] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V229-autoblock-emote-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V230] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V230-countertp-400-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V229_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V229 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V230_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V230 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6753,8 +6753,8 @@ do
                 or inPlayerList(State.Whitelist,target) then
                 return false,"Invalid or whitelisted target"
             end
-            -- Same targeted sky request as manual INSTA and same self-return.
-            return tryBringSequence(target,true,INSTA_BUTTON_CARRY_ARG3,nil,true)
+            -- Counter sky height 400; manual INSTA retains its own setting.
+            return tryBringSequence(target,true,400,nil,true)
         end
     end)()
 
@@ -6831,7 +6831,7 @@ do
         if invokeOK and accepted then
             attempts+=1
             render("INSTA sent for "..target.Name
-                .." (sky coordinates from manual INSTA); server result unverified.")
+                .." (1,400,0); server result unverified.")
             warn("[VOID HUB COUNTER TP V213] INSTA SENT "..target.Name)
         else
             local why=tostring(invokeOK and reason or accepted)
@@ -7011,7 +7011,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(12.0,function()
-            local ok=pcall(writefile,"VoidHubV2_V229_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V230_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
