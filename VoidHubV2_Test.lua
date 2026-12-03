@@ -7828,9 +7828,12 @@ do
             else
                 if not string.find(string.sub(section,x,close),
                     '["106489754681774"]',1,true) then
-                    local newEntry='        ["106489754681774"] = "Spider-Man observed attack",\n'
-                    section=string.sub(section,1,close-1)
-                        ..newEntry..string.sub(section,close)
+                    local newEntry='\n        ["106489754681774"] = "Spider-Man observed attack",'
+                    -- Insert directly after the opening "{", not after
+                    -- the old final item, which might lack a comma.
+                    local tableEnd=x+#tableOpen-1
+                    section=string.sub(section,1,tableEnd)
+                        ..newEntry..string.sub(section,tableEnd+1)
                 end
                 -- The observed strike may precede the replicated HP decrease
                 -- by up to about two seconds. Only this tested ID gets a
