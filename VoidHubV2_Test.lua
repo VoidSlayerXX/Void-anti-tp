@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V239] Verified GitHub loader, Spiderman IDs and 26-stud Counter TP")
-local _cacheIdentity = {"V239-spiderman-range-and-animation-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V240] Verified GitHub loader, Spider-Man Counter diagnostic")
+local _cacheIdentity = {"V240-spiderman-counter-debug-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V239_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V239 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V240_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V240 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7158,7 +7158,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V239_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V240_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7439,7 +7439,8 @@ do
 [==[    local nearTimes = {}
     -- Recent animations are only corroboration for verified LOCAL hits.
     -- Each attacker gets their own timestamp; unrelated players are ignored.
-    local recentStyleAttackAt = {}]==])
+    local recentStyleAttackAt = {}
+    local v240LastSpiderLogAt = -math.huge]==])
         change("clear evidence on toggle/respawn",
             "        table.clear(nearTimes)",
 [==[        table.clear(nearTimes)
@@ -7531,6 +7532,15 @@ do
                     -- A local damage event can identify one recent attacker.
                     recentStyleAttackAt[other.UserId]=os.clock()
                 end
+                if spidermanStrike
+                    and os.clock()-v240LastSpiderLogAt>=0.40 then
+                    v240LastSpiderLogAt=os.clock()
+                    warn("[VOID HUB COUNTER TP V240] SPIDER ANIM="
+                        ..tostring(animationAsset).." player="..other.Name
+                        .." distance="..string.format("%.1f",
+                            (c.HumanoidRootPart.Position-root.Position).Magnitude)
+                        .." | sending hit evidence to Counter")
+                end
                 if (combat or spidermanStrike) and not passive and hit then
                     hit(spidermanStrike and "Spiderman strike" or "Nearby attack",0,nil,other)
                 end]==])
@@ -7587,6 +7597,32 @@ do
         change("Counter radius clamp",
             "radius = math.clamp(math.floor(n + 0.5), 1, 9)",
             "radius = math.clamp(math.floor(n + 0.5), 1, 26)")
+        change("Counter F9 trace state",
+            "    local radius, attempts = 26, 0",
+[==[    local radius, attempts = 26, 0
+    local v240LastTrace, v240LastTraceAt = "", -math.huge]==])
+        change("Counter F9 status",
+[==[        status.Text = ("%s\nRange: %d | Hits: %d | Sent: %d | Confirmed: %d | Queued: %d")
+            :format(note, radius, hitsDetected, attempts,
+                confirmedClassroomArrivals, #hitQueue)]==],
+[==[        status.Text = ("%s\nRange: %d | Hits: %d | Sent: %d | Confirmed: %d | Queued: %d")
+            :format(note, radius, hitsDetected, attempts,
+                confirmedClassroomArrivals, #hitQueue)
+        local diagNow=os.clock()
+        if note~=v240LastTrace and diagNow-v240LastTraceAt>=0.15 then
+            v240LastTrace, v240LastTraceAt=note,diagNow
+            local bridge=Gui:FindFirstChild("VoidHubV213_InstaBridge")
+            warn("[VOID HUB COUNTER TP V240] enabled="..tostring(enabled)
+                .." radius="..tostring(radius)
+                .." hits="..tostring(hitsDetected)
+                .." sent="..tostring(attempts)
+                .." queue="..tostring(#hitQueue)
+                .." owner="..tostring(SharedTeleportOwner)
+                .." paused="..tostring(counterSafetyPaused())
+                .." bridge="..tostring(bridge and bridge:IsA("BindableFunction"))
+                .." | "..tostring(note))
+        end]==])
+
 
         if #missing>0 then
             warn("[VOID HUB V231] Counter tracker unchanged: "
@@ -7597,7 +7633,7 @@ do
             local compiled,reason=loadstring(section)
             if compiled then
                 _body=candidate
-                print("[VOID HUB V239] Guard/Headless/Gojo/Spiderman IDs; Counter radius 26; INSTA 400")
+                print("[VOID HUB V240] Spiderman anim + stage traces; Counter radius 26; INSTA 400")
             else
                 warn("[VOID HUB V231] Counter compile failed; previous tracker retained: "
                     ..tostring(reason))
