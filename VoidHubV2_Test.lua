@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V225] Verified GitHub loader, FARM death/G and smooth triple Bring")
-local _cacheIdentity = {"V225-farm-death-smooth-bring-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V226] Verified GitHub loader, double Bring and G input diagnostics")
+local _cacheIdentity = {"V226-double-bring-G-input-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8631,6 +8631,208 @@ do
             print("[VOID HUB V225] Reliable nearby-death FARM + G; triple Bring single calm return")
         else
             warn("[VOID HUB V225] Compile failed; V224 preserved: "..tostring(why))
+        end
+    end
+end
+
+
+
+-- V226: two-step Bring ending near player; diagnose G delivery, not just pcall.
+do
+    local function once(src,needle,replacement)
+        local a,b=string.find(src,needle,1,true)
+        if not a or string.find(src,needle,b+1,true) then return nil end
+        return string.sub(src,1,a-1)..replacement..string.sub(src,b+1)
+    end
+    local candidate=_body
+    local ok=true
+    local a=string.find(candidate,"    local function pulseG()",1,true)
+    local b=a and string.find(candidate,"    local function chaseRespawn(char,token)",a+15,true)
+    if not a or not b or string.find(candidate,"    local function pulseG()",a+15,true) then
+        ok=false
+        warn("[VOID HUB V226] G input function missing; V225 kept")
+    else
+        local replacement=[======[
+    -- Dispatch to Roblox-focused input first. The previous keypress()
+    -- could succeed at OS level while Roblox never received G.
+    local lastFarmGMethod="none"
+    local function pulseG()
+        if UISFarm:GetFocusedTextBox() then
+            return false,"Text box focused"
+        end
+        local G=Enum.KeyCode.G
+        local function sendWithVIM()
+            local found,service=pcall(function()
+                return game:GetService("VirtualInputManager")
+            end)
+            if not found or not service then return false end
+            local down=pcall(function()
+                service:SendKeyEvent(true,G,false,game)
+            end)
+            if not down then return false end
+            task.wait(0.08)
+            local up=pcall(function()
+                service:SendKeyEvent(false,G,false,game)
+            end)
+            return up
+        end
+        local function sendWithSolaraInput()
+            if type(Input)~="table" then return false end
+            if type(Input.KeyDown)=="function" and type(Input.KeyUp)=="function" then
+                local down=pcall(Input.KeyDown,0x47)
+                if not down then return false end
+                task.wait(0.08)
+                return pcall(Input.KeyUp,0x47)
+            end
+            if type(Input.KeyPress)=="function" then
+                return pcall(Input.KeyPress,0x47)
+            end
+            return false
+        end
+        local function sendWithKeypress()
+            if type(keypress)~="function" or type(keyrelease)~="function" then
+                return false
+            end
+            local down=pcall(keypress,0x47)
+            if not down then return false end
+            task.wait(0.08)
+            return pcall(keyrelease,0x47)
+        end
+        -- Methods are attempted in descending order of likely Roblox focus.
+        local attempts={
+            {"VirtualInputManager",sendWithVIM},
+            {"Solara Input",sendWithSolaraInput},
+            {"Executor keypress",sendWithKeypress}
+        }
+        for _,method in ipairs(attempts) do
+            local ran,accepted=pcall(method[2])
+            if ran and accepted then
+                lastFarmGMethod=method[1]
+                return true,lastFarmGMethod
+            end
+        end
+        lastFarmGMethod="No supported input method"
+        return false,lastFarmGMethod
+    end
+]======]
+        candidate=string.sub(candidate,1,a-1)..replacement..string.sub(candidate,b)
+    end
+    if ok then
+        candidate=once(candidate,
+            "    local G_INTERVAL = 0.025",
+            "    local G_INTERVAL = 0.06")
+        if not candidate then ok=false warn("[VOID HUB V226] G interval anchor missing") end
+    end
+    if ok then
+        candidate=once(candidate,
+            [==[        local teleports=0
+        local presses=0
+        local hold=true]==],
+            [==[        local teleports=0
+        local presses=0
+        local inputObserved=0
+        local lastInputMethod="none"
+        local inputConn=UISFarm.InputBegan:Connect(function(event,processed)
+            if event.KeyCode==Enum.KeyCode.G then
+                inputObserved+=1
+            end
+        end)
+        local hold=true]==])
+        if not candidate then ok=false warn("[VOID HUB V226] G listener anchor missing") end
+    end
+    if ok then
+        candidate=once(candidate,
+            [==[                        local ok=pulseG()
+                        if not ok then
+                            if not lastInputError then
+                                lastInputError=true
+                                setMessage("FARMING | G input unavailable in executor.")
+                            end
+                            break
+                        end
+                        presses+=1
+                        task.wait(G_INTERVAL)]==],
+            [==[                        local sent,method=pulseG()
+                        if not sent then
+                            if not lastInputError then
+                                lastInputError=true
+                                setMessage("FARMING | G failed: "..tostring(method))
+                            end
+                            break
+                        end
+                        lastInputMethod=method or "unknown"
+                        presses+=1
+                        if presses==1 then
+                            setMessage(("FARMING | G dispatch via %s; checking input...")
+                                :format(lastInputMethod))
+                        end
+                        task.wait(G_INTERVAL)]==])
+        if not candidate then ok=false warn("[VOID HUB V226] G pulse reporting missing") end
+    end
+    if ok then
+        candidate=once(candidate,
+            [==[            hold=false
+            if running and token==serial and target then
+                setMessage(("FARMING %s | %d TP corrections, %d G inputs. Watching death.")
+                    :format(target.Name,teleports,presses))
+            end]==],
+            [==[            hold=false
+            if inputConn then inputConn:Disconnect() end
+            if running and token==serial and target then
+                setMessage(("FARMING %s | %d TPs, %d G dispatched via %s; %d G input events seen. Server kills not guaranteed.")
+                    :format(target.Name,teleports,presses,lastInputMethod,inputObserved))
+            end]==])
+        if not candidate then ok=false warn("[VOID HUB V226] G summary anchor missing") end
+    end
+    if ok then
+        local original=[==[            local firstOK,firstReason=stage(front,"Bring to you")
+            if not firstOK then return false,firstReason end
+
+            if oldSpotSafe then
+                local backOK,backReason=stage(startPosition,"Return to original")
+                if not backOK then return false,backReason end
+            end
+
+            local finalPosition,finalReason=abOneStudAhead(myRoot)
+            if not finalPosition then return false,finalReason end
+            local lastOK,lastReason=stage(finalPosition,"Final Bring to you")
+            if not lastOK then return false,lastReason end
+
+            if oldSpotSafe then
+                return true,"Three Bring requests accepted: you / original / you"
+            end
+            return true,"Original position unsafe; two safe Bring requests accepted"]==]
+        local revised=[==[            -- V226: two Bring requests, both ending at the user.
+            -- No return-to-original stage that can leave the target away.
+            local firstOK,firstReason=stage(front,"First Bring to you")
+            if not firstOK then return false,firstReason end
+            local finalPosition,finalReason=abOneStudAhead(myRoot)
+            if not finalPosition then return false,finalReason end
+            local lastOK,lastReason=stage(finalPosition,"Second Bring to you")
+            if not lastOK then return false,lastReason end
+            return true,"Two Bring requests accepted: to you / to you"]==]
+        candidate=once(candidate,original,revised)
+        if not candidate then ok=false warn("[VOID HUB V226] Two-step Bring signature missing") end
+    end
+    if ok then
+        candidate=once(candidate,
+            '    autoStatus.Text="AUTO BRING OFF. Triple Bring: to you / original spot / to you, 1 stud ahead, 15-stud range."',
+            '    autoStatus.Text="AUTO BRING OFF. Double Bring: 2 requests, both 1 stud ahead. Range 15 studs."')
+        if not candidate then ok=false warn("[VOID HUB V226] Bring status label signature missing") end
+    end
+    if ok then
+        candidate=once(candidate,
+            '            ..". Triple Bring: to you, back, to you. 15-stud monitor on."',
+            '            ..". Double Bring: to you twice. 15-stud monitor on."')
+        if not candidate then ok=false warn("[VOID HUB V226] Bring info text signature missing") end
+    end
+    if ok then
+        local fn,why=loadstring(candidate)
+        if type(fn)=="function" then
+            _body=candidate
+            print("[VOID HUB V226] Double Bring + G delivery diagnostics ready")
+        else
+            warn("[VOID HUB V226] Compile failed; V225 preserved: "..tostring(why))
         end
     end
 end
