@@ -7226,10 +7226,7 @@ do
 [==[-- Keep the game-owned animation track playing. Only the identified
             -- synthetic F block pose is weight-faded above, so another
             -- fighting style or emote never loses its animation playback.]==])
-        change("pause F during an existing emote",
-[==[or UIS:IsKeyDown(Enum.KeyCode.G) or isPunching() then]==],
-[==[or UIS:IsKeyDown(Enum.KeyCode.G) or isPunching()
-            or VoidHubEmoteActive(Player.Character) then]==])
+        -- Existing V174/V195 emote detection on pressF is preserved.
         change("release F for an emote",
 [==[                and not UIS:IsKeyDown(Enum.KeyCode.G)
                 and now >= manualPauseUntil]==],
