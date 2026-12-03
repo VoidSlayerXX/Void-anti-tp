@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V221] Verified GitHub loader, Gym PvP front1 Auto Bring")
-local _cacheIdentity = {"V221b-gym-pvp-front1-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V222] Verified GitHub loader, No Hit Animations includes G")
+local _cacheIdentity = {"V222-no-hit-G-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -4765,43 +4765,28 @@ local SCRIPT_ACCESS_WHITELIST = {]======])
 end
 
 
--- V186: Do not suppress the game's G grab/action animation.
--- V1 and other features unchanged. No-Hit-Anims still filters mouse
--- attack animations; only tracks from a fresh physical G input get exempted.
+-- V222: No Hit Animations also suppress G-key combat/grab action
+-- animations while the existing No Hit Anims toggle is ON.
+-- Restore V131's original G-aware attack/reaction filtering. Preserve
+-- its AnimationPlayed hook and reduce expensive repeated delayed scans.
 do
-    local startMark = "-- ATTACK: NO HIT ANIMS (V131) - INCLUDE G-KEY ACTION ANIMATIONS"
-    local stopMark = "local releasePCAuraHitbox = nil"
-    local a = string.find(_body,startMark,1,true)
-    local b = a and string.find(_body,stopMark,a+#startMark,true)
+    local startMark="-- ATTACK: NO HIT ANIMS (V131) - INCLUDE G-KEY ACTION ANIMATIONS"
+    local stopMark="local releasePCAuraHitbox = nil"
+    local a=string.find(_body,startMark,1,true)
+    local b=a and string.find(_body,stopMark,a+#startMark,true)
     local function single(src,old,new)
         local x,y=string.find(src,old,1,true)
         if not x or string.find(src,old,y+1,true) then return nil end
         return string.sub(src,1,x-1)..new..string.sub(src,y+1)
     end
     if not a or not b then
-        warn("[VOID HUB V186] No Hit Animations source unavailable; previous setting kept")
+        warn("[VOID HUB V222] No Hit Animations source unavailable; prior build kept")
     else
         local section=string.sub(_body,a,b-1)
+        -- Keep V131's inspectTrack() untouched, including its existing
+        -- G-action window and attack/reaction animation recognition.
+        -- Do NOT protect G tracks from the No Hit filter (old V186 behavior).
         section=single(section,
-            "        local gActionWindowUntil = 0",
-            [==[        local gActionWindowUntil = 0
-        -- Weak keys avoid keeping obsolete AnimationTracks after respawn.
-        local gProtectedTracks=setmetatable({}, {__mode="k"})]==])
-        section=section and single(section,
-            [==[        local function inspectTrack(track)
-            if not (enabled and alive)
-                or not (isAttackTrack(track) or isReactionTrack(track)) then return end]==],
-            [==[        local function inspectTrack(track)
-            if not (enabled and alive) then return end
-            -- A real G input is an intentional grab/action. Do not let the
-            -- unnamed Action-priority filter stop its animation.
-            if gProtectedTracks[track] then return end
-            if os.clock() <= gActionWindowUntil then
-                gProtectedTracks[track]=true
-                return
-            end
-            if not (isAttackTrack(track) or isReactionTrack(track)) then return end]==])
-        section=section and single(section,
             [==[                task.defer(inspectPlayingTracks)
                 task.delay(0.08, function()
                     if alive and enabled and os.clock() <= gActionWindowUntil then
@@ -4813,22 +4798,18 @@ do
                         inspectPlayingTracks()
                     end
                 end)]==],
-            [==[                -- One check for tracks already playing; the existing
-                -- AnimationPlayed listener catches newly started G tracks.
-                -- No additional per-G delayed scan tasks.
+            [==[                -- AnimationPlayed handles every new combat track.
+                -- One deferred scan catches existing tracks from this G input.
                 task.defer(inspectPlayingTracks)]==])
         if not section then
-            warn("[VOID HUB V186] G animation signatures changed; previous code kept")
+            warn("[VOID HUB V222] G animation scan signature changed; original retained")
         else
-            -- Compile only this small independent do/end module rather
-            -- than recompiling the entire huge hub during startup.
             local sectionOk,why=_v192Preflight(section)
             if sectionOk then
                 _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-                print("[VOID HUB V186] G animation protected; punch filter retained")
+                print("[VOID HUB V222] No Hit Animations now filters punch and G")
             else
-                warn("[VOID HUB V186] No-Hit module compile failed; previous kept: "
-                    ..tostring(why))
+                warn("[VOID HUB V222] No Hit module preflight failed: "..tostring(why))
             end
         end
     end
