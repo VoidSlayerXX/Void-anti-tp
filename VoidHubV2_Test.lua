@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V235] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V235-low-lag-remote-guard-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V236] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V236-visible-name-color-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V235_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V235 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V236_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V236 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7011,7 +7011,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V235_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V236_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7266,166 +7266,7 @@ do
     if at and not string.find(_source,anchor,at+#anchor,true) then
         local patch=[========[
 
--- V231: saved safe GUI nickname in the existing Settings panel.
--- V2 is a fixed edition suffix. No separate UI loop or new page.
-do
-    local anchor="setSegment(type(savedUI.misc.lastTab)"
-    local at=string.find(_body,anchor,1,true)
-    if not at or string.find(_body,anchor,at+#anchor,true) then
-        warn("[VOID HUB V231] Name settings placement unavailable")
-    else
-        local installer=[======[
-;xpcall(function()
-    local panel=Main:FindFirstChild("V188ThemePanel")
-    local title=Main:FindFirstChild("Title")
-    local settings=Main:FindFirstChild("V188ThemeSettings")
-    if not panel or not title or not settings
-        or panel:FindFirstChild("V231HubName") then return end
-    local saveButton=panel:FindFirstChild("SaveTheme")
-    local resetButton=panel:FindFirstChild("ResetTheme")
-    local cancelButton=panel:FindFirstChild("CancelTheme")
-    local closeButton=panel:FindFirstChild("Close")
-    local status=panel:FindFirstChild("Status")
-    if not saveButton or not resetButton or not cancelButton
-        or not closeButton then return end
-
-    local denied={
-        "fuck","shit","bitch","nigg","fagg","cunt","rape",
-        "porn","sex","nazi","hitler","retard","asshole",
-        "pussy","dick","slut","whore","pedo","kys","suicide"
-    }
-    local function safeName(raw)
-        if type(raw)~="string" then return nil end
-        local trimmed=raw:match("^%s*(.-)%s*$") or ""
-        trimmed=trimmed:gsub("%s+"," ")
-        if #trimmed<2 or #trimmed>16 or trimmed:find("[^%w ]") then
-            return nil
-        end
-        local folded=trimmed:lower():gsub("0","o"):gsub("1","i")
-            :gsub("3","e"):gsub("4","a"):gsub("5","s")
-            :gsub("7","t"):gsub("[^%w]","")
-        for _,bad in ipairs(denied) do
-            if folded:find(bad,1,true) then return nil end
-        end
-        return trimmed
-    end
-    local savedName=safeName(savedUI.misc.V231HubName) or "VoidHub"
-    local function applyName(name)
-        title.Size=UDim2.fromOffset(360,28)
-        title.Text=name.." V2"
-    end
-    local function note(message)
-        if status and status.Parent then status.Text=message end
-    end
-    local function addRound(object)
-        local corner=Instance.new("UICorner")
-        corner.CornerRadius=UDim.new(0,8)
-        corner.Parent=object
-    end
-
-    panel.Size=UDim2.fromOffset(500,450)
-    for _,button in ipairs({saveButton,resetButton,cancelButton}) do
-        button.Position=UDim2.fromOffset(button.Position.X.Offset,344)
-    end
-    if status then
-        status.Position=UDim2.fromOffset(18,398)
-        status.Size=UDim2.fromOffset(462,39)
-    end
-    local caption=Instance.new("TextLabel")
-    caption.Name="V231NameLabel"
-    caption.BackgroundTransparency=1
-    caption.Position=UDim2.fromOffset(18,255)
-    caption.Size=UDim2.fromOffset(456,22)
-    caption.ZIndex=77
-    caption.Font=Enum.Font.GothamBold
-    caption.TextSize=11
-    caption.TextXAlignment=Enum.TextXAlignment.Left
-    caption.TextColor3=Color3.fromRGB(218,225,239)
-    caption.Text="GUI NAME   /   V2 ALWAYS STAYS"
-    caption.Parent=panel
-
-    local field=Instance.new("TextBox")
-    field.Name="V231HubName"
-    field.Size=UDim2.fromOffset(464,38)
-    field.Position=UDim2.fromOffset(18,280)
-    field.ZIndex=77
-    field.BackgroundColor3=Color3.fromRGB(43,51,66)
-    field.TextColor3=Color3.fromRGB(248,250,253)
-    field.PlaceholderColor3=Color3.fromRGB(151,161,180)
-    field.Font=Enum.Font.GothamBold
-    field.TextSize=14
-    field.ClearTextOnFocus=false
-    field.PlaceholderText="Mogger, King, Legend..."
-    field.Text=savedName
-    field.Parent=panel
-    addRound(field)
-
-    local function previewName()
-        local clean=safeName(field.Text)
-        if not clean then
-            note("Name rejected. Use 2–16 letters/numbers/spaces; keep it friendly.")
-            return false
-        end
-        applyName(clean)
-        note("Preview: "..clean.." V2. Press SAVE THEME to keep it.")
-        return true
-    end
-
-    field.FocusLost:Connect(previewName)
-    saveButton.Activated:Connect(function()
-        local clean=safeName(field.Text)
-        if not clean then
-            note("Name not saved: choose a friendly 2–16 character name.")
-            return
-        end
-        savedName=clean
-        field.Text=clean
-        savedUI.misc.V231HubName=clean
-        applyName(clean)
-        saveUISettings()
-        note(diskSaveAvailable
-            and "Saved "..clean.." V2 with your GUI settings."
-            or "Saved "..clean.." V2 for this session.")
-    end)
-    resetButton.Activated:Connect(function()
-        savedName="VoidHub"
-        field.Text=savedName
-        savedUI.misc.V231HubName=savedName
-        applyName(savedName)
-        saveUISettings()
-        note("Default name restored: VoidHub V2.")
-    end)
-    local function discardName()
-        field.Text=savedName
-        applyName(savedName)
-    end
-    closeButton.Activated:Connect(discardName)
-    cancelButton.Activated:Connect(discardName)
-    settings.Activated:Connect(function()
-        if not panel.Visible then
-            discardName()
-        else
-            field.Text=savedName
-        end
-    end)
-    applyName(savedName)
-end, function(err)
-    warn("[VOID HUB V233] Custom GUI name skipped after startup error: "..tostring(err))
-end)
-
-]======]
-        local candidate=string.sub(_body,1,at-1)
-            ..installer..string.sub(_body,at)
-        local compiled,reason=loadstring(installer)
-        if compiled then
-            _body=candidate
-            print("[VOID HUB V231] Safe saved GUI nickname + permanent V2 edition ready")
-        else
-            warn("[VOID HUB V231] GUI naming failed compile: "..tostring(reason))
-        end
-    end
-end
-
+-- V236: prior theme-dependent name editor replaced; counter tracker below preserved.
 -- V231: guard, headless, and gojo damage attribution in the CURRENT
 -- V213-restored Counter TP. Reuse existing nearby AnimationPlayed listeners.
 do
@@ -7598,196 +7439,7 @@ end
 end
 
 
--- V232: add independent header name color after V231 UI and tracker.
-do
-    local anchor="local _compiled, _compileErr"
-    local at=string.find(_source,anchor,1,true)
-    if at and not string.find(_source,anchor,at+#anchor,true) then
-        local patch=[========[
-
--- V232: independent GUI header color in existing Settings panel.
--- Keep nickname and permanent V2; do not change theme, combat or inputs.
-do
-    local anchor="setSegment(type(savedUI.misc.lastTab)"
-    local at=string.find(_body,anchor,1,true)
-    if not at or string.find(_body,anchor,at+#anchor,true) then
-        warn("[VOID HUB V232] Name-color placement marker changed")
-    else
-        local installer=[======[
-;xpcall(function()
-    local panel=Main:FindFirstChild("V188ThemePanel")
-    local title=Main:FindFirstChild("Title")
-    if not panel or not title or panel:FindFirstChild("V232TitleHex") then return end
-    local nameField=panel:FindFirstChild("V231HubName")
-    local nameCaption=panel:FindFirstChild("V231NameLabel")
-    local saveButton=panel:FindFirstChild("SaveTheme")
-    local resetButton=panel:FindFirstChild("ResetTheme")
-    local cancelButton=panel:FindFirstChild("CancelTheme")
-    local closeButton=panel:FindFirstChild("Close")
-    local status=panel:FindFirstChild("Status")
-    if not nameField or not saveButton or not resetButton
-        or not cancelButton or not closeButton then return end
-
-    local function normalize(raw)
-        if type(raw)~="string" then return nil end
-        local digits=raw:match("^%s*#?(%x%x%x%x%x%x)%s*$")
-        return digits and ("#"..digits:upper()) or nil
-    end
-    local function rgb(hex)
-        local normalized=normalize(hex)
-        if not normalized then return nil end
-        return Color3.fromRGB(
-            tonumber(normalized:sub(2,3),16),
-            tonumber(normalized:sub(4,5),16),
-            tonumber(normalized:sub(6,7),16))
-    end
-    local saved=normalize(savedUI.misc.V232TitleHex) or "#F3F7FC"
-    local draft=saved
-    local function apply(hex)
-        local color=rgb(hex)
-        if not color then return false end
-        draft=normalize(hex)
-        Gui:SetAttribute("V232TitleColor",color)
-        title.TextColor3=color
-        return true
-    end
-    local function note(value)
-        if status and status.Parent then status.Text=value end
-    end
-    local function round(gui)
-        local c=Instance.new("UICorner")
-        c.CornerRadius=UDim.new(0,7)
-        c.Parent=gui
-    end
-    nameField.Size=UDim2.fromOffset(286,38)
-    if nameCaption then
-        nameCaption.Text="GUI NAME  /  V2 LOCKED"
-        nameCaption.Size=UDim2.fromOffset(290,22)
-    end
-
-    local colorLabel=Instance.new("TextLabel")
-    colorLabel.Name="V232ColorLabel"
-    colorLabel.BackgroundTransparency=1
-    colorLabel.Position=UDim2.fromOffset(322,255)
-    colorLabel.Size=UDim2.fromOffset(160,22)
-    colorLabel.ZIndex=77
-    colorLabel.Font=Enum.Font.GothamBold
-    colorLabel.TextSize=11
-    colorLabel.TextXAlignment=Enum.TextXAlignment.Left
-    colorLabel.TextColor3=Color3.fromRGB(218,225,239)
-    colorLabel.Text="NAME COLOR  /  HEX"
-    colorLabel.Parent=panel
-
-    local colorField=Instance.new("TextBox")
-    colorField.Name="V232TitleHex"
-    colorField.Size=UDim2.fromOffset(160,38)
-    colorField.Position=UDim2.fromOffset(322,280)
-    colorField.ZIndex=77
-    colorField.BackgroundColor3=Color3.fromRGB(43,51,66)
-    colorField.TextColor3=Color3.fromRGB(248,250,253)
-    colorField.PlaceholderColor3=Color3.fromRGB(145,153,173)
-    colorField.PlaceholderText="#FFFFFF"
-    colorField.Font=Enum.Font.Code
-    colorField.TextSize=13
-    colorField.ClearTextOnFocus=false
-    colorField.Text=saved
-    colorField.Parent=panel
-    round(colorField)
-
-    local function preview()
-        if not apply(colorField.Text) then
-            note("Invalid name color. Enter a six-digit HEX like #FFD166.")
-            return false
-        end
-        colorField.Text=draft
-        note("Name color preview: "..draft..". Press SAVE THEME to keep it.")
-        return true
-    end
-    colorField.FocusLost:Connect(preview)
-
-    -- Quick colors; no extra overlays, loops or network calls.
-    local swatches={
-        "#F3F7FC","#FFD166","#FF6B81",
-        "#6FCBFF","#B68CFF","#72E0B0"
-    }
-    for i,hex in ipairs(swatches) do
-        local swatch=Instance.new("TextButton")
-        swatch.Name="V232ColorSwatch"..i
-        swatch.Size=UDim2.fromOffset(20,16)
-        swatch.Position=UDim2.fromOffset(322+(i-1)*27,322)
-        swatch.ZIndex=78
-        swatch.Text=""
-        swatch.BackgroundColor3=rgb(hex)
-        swatch.AutoButtonColor=true
-        swatch.Parent=panel
-        round(swatch)
-        swatch.Activated:Connect(function()
-            colorField.Text=hex
-            preview()
-        end)
-    end
-
-    -- Palette previews repaint Title white; retain user-selected name color.
-    -- This fires on a color change only, never every Heartbeat.
-    title:GetPropertyChangedSignal("TextColor3"):Connect(function()
-        if not title.Parent then return end
-        local wanted=rgb(draft)
-        if wanted and title.TextColor3~=wanted then
-            title.TextColor3=wanted
-        end
-    end)
-
-    saveButton.Activated:Connect(function()
-        if not preview() then return end
-        saved=draft
-        savedUI.misc.V232TitleHex=saved
-        saveUISettings()
-        note(diskSaveAvailable and
-            ("Saved GUI name color "..saved.." for future sessions.")
-            or ("Saved name color "..saved.." for this session."))
-    end)
-    resetButton.Activated:Connect(function()
-        saved="#F3F7FC"
-        colorField.Text=saved
-        apply(saved)
-        savedUI.misc.V232TitleHex=saved
-        saveUISettings()
-        note("GUI name color reset to white.")
-    end)
-    local function discard()
-        colorField.Text=saved
-        apply(saved)
-    end
-    cancelButton.Activated:Connect(discard)
-    closeButton.Activated:Connect(discard)
-    apply(saved)
-end, function(err)
-    warn("[VOID HUB V233] GUI name color skipped after startup error: "..tostring(err))
-end)
-
-]======]
-        local candidate=string.sub(_body,1,at-1)
-            ..installer..string.sub(_body,at)
-        local compiled,reason=loadstring(installer)
-        if compiled then
-            _body=candidate
-            print("[VOID HUB V232] Custom title color, swatches and saved HEX ready")
-        else
-            warn("[VOID HUB V232] Name color compile failed; previous GUI retained: "
-                ..tostring(reason))
-        end
-    end
-end
-
-]========]
-        _source=string.sub(_source,1,at-1)..patch
-            ..string.sub(_source,at)
-    else
-        warn("[VOID HUB V232] Core injector anchor missing")
-    end
-end
-
-
+-- V236: prior color panel replaced by visible header customizer.
 -- V233: show the exact expanded-code line if startup still crashes.
 do
     local old=[==[if not _ok then
@@ -7904,6 +7556,203 @@ end
     else
         warn("[VOID HUB V235] Core compiler marker changed; low-lag optional")
     end
+end
+
+
+-- V236: ensure visible independent editor after existing modules.
+do
+ local anchor="local _compiled, _compileErr"
+ local at=string.find(_source,anchor,1,true)
+ if at and not string.find(_source,anchor,at+#anchor,true) then
+  local patch=[========[
+
+-- V236: visible NAME / COLOR Settings controls, independent of theme panel.
+do
+ local anchor="setSegment(type(savedUI.misc.lastTab)"
+ local at=string.find(_body,anchor,1,true)
+ if at and not string.find(_body,anchor,at+#anchor,true) then
+  local ui=[======[
+;(function()
+ if not Main or not Main.Parent then return end
+ local title=Main:FindFirstChild("Title")
+ if not title or Main:FindFirstChild("V236CustomizeButton") then return end
+ savedUI.misc=savedUI.misc or {}
+ local function create(class,name,parent)
+  local obj=Instance.new(class);obj.Name=name;obj.Parent=parent;return obj
+ end
+ local function rounded(obj)
+  local c=create("UICorner","Corner",obj)
+  c.CornerRadius=UDim.new(0,8)
+ end
+ local function hex(raw)
+  local h=type(raw)=="string" and raw:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+  return h and ("#"..h:upper()) or nil
+ end
+ local function rgb(h)
+  h=hex(h)
+  return h and Color3.fromRGB(tonumber(h:sub(2,3),16),
+   tonumber(h:sub(4,5),16),tonumber(h:sub(6,7),16)) or nil
+ end
+ local banned={"fuck","shit","bitch","nigg","fagg","rape",
+  "porn","nazi","hitler","cunt","slut","pussy","dick","whore","pedo","kys"}
+ local function safe(raw)
+  if type(raw)~="string" then return nil end
+  local name=(raw:match("^%s*(.-)%s*$") or ""):gsub("%s+"," ")
+  if #name<2 or #name>16 or name:find("[^%w ]") then return nil end
+  local norm=name:lower():gsub("0","o"):gsub("1","i")
+   :gsub("3","e"):gsub("4","a"):gsub("5","s"):gsub("7","t")
+   :gsub(" ","")
+  for _,word in ipairs(banned) do
+   if norm:find(word,1,true) then return nil end
+  end
+  return name
+ end
+ local savedName=safe(savedUI.misc.V231HubName) or "VoidHub"
+ local savedHex=hex(savedUI.misc.V232TitleHex) or "#F3F7FC"
+ local currentName,currentHex=savedName,savedHex
+ local function paint(name,h)
+  title.Size=UDim2.fromOffset(365,28)
+  title.Text=name.." V2"
+  local c=rgb(h)
+  if c then title.TextColor3=c end
+ end
+ local launch=create("TextButton","V236CustomizeButton",Main)
+ launch.Text="NAME / COLOR";launch.Font=Enum.Font.GothamBold
+ launch.TextSize=11;launch.TextColor3=Color3.fromRGB(244,247,253)
+ launch.BackgroundColor3=Color3.fromRGB(35,44,58)
+ launch.Position=UDim2.fromOffset(525,12)
+ launch.Size=UDim2.fromOffset(125,30)
+ launch.ZIndex=150;launch.AutoButtonColor=true;rounded(launch)
+ local panel=create("Frame","V236CustomizePanel",Main)
+ panel.Position=UDim2.fromOffset(290,50)
+ panel.Size=UDim2.fromOffset(356,324)
+ panel.BackgroundColor3=Color3.fromRGB(19,24,34)
+ panel.BorderSizePixel=0;panel.ZIndex=160;panel.Visible=false;rounded(panel)
+ local edge=create("UIStroke","Edge",panel)
+ edge.Color=Color3.fromRGB(126,150,182);edge.Thickness=1
+ local function label(name,caption,y)
+  local t=create("TextLabel",name,panel)
+  t.Text=caption;t.Position=UDim2.fromOffset(18,y)
+  t.Size=UDim2.fromOffset(320,22)
+  t.BackgroundTransparency=1;t.ZIndex=161
+  t.TextColor3=Color3.fromRGB(233,238,245)
+  t.TextXAlignment=Enum.TextXAlignment.Left
+  t.Font=Enum.Font.GothamBold;t.TextSize=12
+  return t
+ end
+ label("Heading","CUSTOMIZE  /  VOIDHUB V2",12).TextSize=14
+ label("NameCaption","GUI NAME  —  V2 STAYS",45)
+ local function field(name,value,hint,y)
+  local x=create("TextBox",name,panel)
+  x.Position=UDim2.fromOffset(18,y)
+  x.Size=UDim2.fromOffset(320,36)
+  x.Text=value;x.PlaceholderText=hint;x.ClearTextOnFocus=false
+  x.TextColor3=Color3.fromRGB(248,250,253)
+  x.PlaceholderColor3=Color3.fromRGB(149,163,183)
+  x.BackgroundColor3=Color3.fromRGB(39,50,65)
+  x.Font=Enum.Font.GothamBold;x.TextSize=14;x.ZIndex=161;rounded(x)
+  return x
+ end
+ local nameField=field("V236NameField",savedName,"King / Mogger / Legend",69)
+ label("HexCaption","NAME TEXT COLOR  /  HEX",111)
+ local hexField=field("V236ColorField",savedHex,"#FFFFFF",135)
+ local info=label("Status","Pick your name and text color.",206)
+ info.Size=UDim2.fromOffset(320,37);info.TextSize=11;info.TextWrapped=true
+ local function preview()
+  local name,h=safe(nameField.Text),hex(hexField.Text)
+  if not name or not h then return false end
+  currentName,currentHex=name,h;paint(name,h);return true
+ end
+ local palettes={"#F3F7FC","#FFD166","#FF6B81",
+   "#6FCBFF","#B68CFF","#72E0B0"}
+ for i,h in ipairs(palettes) do
+  local dot=create("TextButton","Swatch"..i,panel)
+  dot.Position=UDim2.fromOffset(18+(i-1)*52,177)
+  dot.Size=UDim2.fromOffset(40,21)
+  dot.Text="";dot.AutoButtonColor=true;dot.ZIndex=162
+  dot.BackgroundColor3=rgb(h);rounded(dot)
+  dot.Activated:Connect(function()
+   hexField.Text=h;preview()
+  end)
+ end
+ local function action(name,caption,x,w)
+  local btn=create("TextButton",name,panel)
+  btn.Position=UDim2.fromOffset(x,262)
+  btn.Size=UDim2.fromOffset(w,36)
+  btn.Text=caption;btn.Font=Enum.Font.GothamBold;btn.TextSize=12
+  btn.BackgroundColor3=Color3.fromRGB(47,60,79)
+  btn.TextColor3=Color3.fromRGB(246,249,253)
+  btn.ZIndex=162;btn.AutoButtonColor=true;rounded(btn)
+  return btn
+ end
+ local save=action("Save","SAVE",18,112)
+ local reset=action("Reset","RESET",136,95)
+ local cancel=action("Close","CLOSE",237,101)
+ local function restore()
+  currentName,currentHex=savedName,savedHex
+  nameField.Text=savedName;hexField.Text=savedHex
+  paint(savedName,savedHex)
+ end
+ nameField.FocusLost:Connect(function()
+  if not preview() then info.Text="Use 2–16 friendly letters, numbers or spaces." end
+ end)
+ hexField.FocusLost:Connect(function()
+  if not preview() then info.Text="Use a six-digit HEX color, e.g. #FFD166." end
+ end)
+ save.Activated:Connect(function()
+  if not preview() then
+   info.Text="Name or color invalid. Check both fields.";return
+  end
+  savedName,savedHex=currentName,currentHex
+  savedUI.misc.V231HubName=savedName
+  savedUI.misc.V232TitleHex=savedHex
+  saveUISettings()
+  info.Text="Saved: "..savedName.." V2 / "..savedHex
+ end)
+ reset.Activated:Connect(function()
+  savedName,savedHex="VoidHub","#F3F7FC"
+  savedUI.misc.V231HubName=savedName
+  savedUI.misc.V232TitleHex=savedHex
+  restore();saveUISettings();info.Text="Reset and saved."
+ end)
+ cancel.Activated:Connect(function()
+  restore();panel.Visible=false
+ end)
+ launch.Activated:Connect(function()
+  if panel.Visible then restore();panel.Visible=false;return end
+  restore()
+  local theme=Main:FindFirstChild("V188ThemePanel")
+  if theme then theme.Visible=false end
+  panel.Visible=true
+ end)
+ title:GetPropertyChangedSignal("TextColor3"):Connect(function()
+  local wanted=rgb(currentHex)
+  if title.Parent and wanted and title.TextColor3~=wanted then
+   title.TextColor3=wanted
+  end
+ end)
+ paint(savedName,savedHex)
+end)()
+
+]======]
+  local compiled,err=loadstring(ui)
+  if compiled then
+   _body=string.sub(_body,1,at-1)..ui..string.sub(_body,at)
+   print("[VOID HUB V236] NAME / COLOR editor ready")
+  else
+   warn("[VOID HUB V236] Customizer syntax check failed: "..tostring(err))
+  end
+ else
+  warn("[VOID HUB V236] Customize placement missing")
+ end
+end
+
+]========]
+  _source=string.sub(_source,1,at-1)..patch
+   ..string.sub(_source,at)
+ else
+  warn("[VOID HUB V236] Core compilation anchor missing")
+ end
 end
 
 -- The compiled outer closure has its own lexical scope. Provide the exact
