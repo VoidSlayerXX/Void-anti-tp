@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V245] Smooth Bring ONE/ALL; V243 Counter TP retained")
-local _cacheIdentity = {"V245-smooth-Bring-one-all-preserve-V243-spider-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V246] Guard and multi-style Counter tracking; V243 Spider and V245 Bring retained")
+local _cacheIdentity = {"V246-Guard-allstyle-counter-preserve-Spider-Bring-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V245_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V245 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V246_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V246 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V245_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V246_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7788,6 +7788,139 @@ do
                 print("[VOID HUB V245] Bring ONE/ALL smooth handoff, fewer self-snaps, cancellation aftercare active")
             else
                 warn("[VOID HUB V245] Bring syntax check failed; V244 Bring retained: "..tostring(why))
+            end
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    end
+end
+
+-- V246: Recover the active V5/V7 attacker matcher for Guard, Headless,
+-- Gojo and styles with generic animation names. Counter still needs one
+-- real HP loss, one unique attack candidate and a server-accepted request.
+-- No additional remote sender, worker loop, or forced teleports.
+do
+    local marker="local _compiled, _compileErr"
+    local at=string.find(_source,marker,1,true)
+    if not at or string.find(_source,marker,at+#marker,true) then
+        warn("[VOID HUB V246] Counter patch skipped: core compiler anchor missing")
+    else
+        local patch=[========[
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V246] Counter boundaries changed; keeping V245")
+    else
+        local section=string.sub(_body,a,b-1)
+        local missing={}
+        local function change(label,old,new)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                missing[#missing+1]=label
+                return
+            end
+            section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+        end
+        -- Capture action priority with the existing V6 event listener.
+        -- The same capped 16-entry history and normal cleanup are reused.
+        change("record action priority",
+[==[                    history[#history + 1] = {
+                        at = os.clock(),
+                        id = id,
+                        character = c,
+                        name = name
+                    }]==],
+[==[                    history[#history + 1] = {
+                        at = os.clock(),
+                        id = id,
+                        character = c,
+                        name = name,
+                        priority = track.Priority and track.Priority.Value or 0
+                    }]==])
+        change("known Guard and other style latency",
+            "    local V7_DAMAGE_WINDOW_BEFORE = 0.12",
+            "    local V7_DAMAGE_WINDOW_BEFORE = 1.25")
+        change("known style delayed replication",
+            "    local V7_DAMAGE_WINDOW_AFTER = 0.10",
+            "    local V7_DAMAGE_WINDOW_AFTER = 0.30")
+        -- Preserve V243 Spider-Man's proven 2.5-second matching window.
+        -- Unknown attacks must ALSO have a fresh HP loss, be recent,
+        -- not be passive, and be unique among all eligible players.
+        change("generic fighting-style attack-to-damage correlation",
+[==[                        local style = V7_STYLE_CANDIDATES[event.id]
+                        if style and event.character == candidate.Character
+                            and event.at >= impactAt - (
+                            event.id == "106489754681774"
+                                and 2.50 or V7_DAMAGE_WINDOW_BEFORE)
+                            and event.at <= impactAt + V7_DAMAGE_WINDOW_AFTER then
+                            v7Count += 1
+                            v7Player, v7Style, v7ID = candidate, style, event.id
+                            -- Count each eligible player just once.
+                            break
+                        end]==],
+[==[                        local style=V7_STYLE_CANDIDATES[event.id]
+                        local animationName=tostring(event.name or ""):lower()
+                        local passive=animationName:find("idle",1,true)
+                            or animationName:find("walk",1,true)
+                            or animationName:find("run",1,true)
+                            or animationName:find("dance",1,true)
+                            or animationName:find("emote",1,true)
+                            or animationName:find("block",1,true)
+                            or animationName:find("parry",1,true)
+                            or animationName:find("equip",1,true)
+                            or animationName:find("stance",1,true)
+                            or animationName:find("sit",1,true)
+                        local attackName=animationName:find("punch",1,true)
+                            or animationName:find("jab",1,true)
+                            or animationName:find("attack",1,true)
+                            or animationName:find("swing",1,true)
+                            or animationName:find("slash",1,true)
+                            or animationName:find("strike",1,true)
+                            or animationName:find("kick",1,true)
+                            or animationName:find("combo",1,true)
+                            or animationName:find("smash",1,true)
+                            or animationName:find("melee",1,true)
+                            or animationName:find("barrage",1,true)
+                        local action=(tonumber(event.priority) or 0)
+                            >=Enum.AnimationPriority.Action.Value
+                        local verifiedRecentHP=lastDamageAt and
+                            lastDamageAt>-math.huge and now-lastDamageAt>=0
+                            and now-lastDamageAt<=0.45
+                        local genericAttack=not style and verifiedRecentHP
+                            and not passive and (attackName or action)
+                        local before=style and
+                            (event.id=="106489754681774" and 2.50
+                                or V7_DAMAGE_WINDOW_BEFORE) or 0.65
+                        local after=style and V7_DAMAGE_WINDOW_AFTER or 0.18
+                        if (style or genericAttack)
+                            and event.character==candidate.Character
+                            and event.at>=impactAt-before
+                            and event.at<=impactAt+after then
+                            v7Count+=1
+                            v7Player,v7Style,v7ID=candidate,
+                                style or "verified HP + recent action",event.id
+                            -- Never select one of several attackers.
+                            break
+                        end]==])
+        if #missing>0 then
+            warn("[VOID HUB V246] Active matcher not updated: "
+                ..table.concat(missing,", "))
+        else
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                warn("[VOID HUB V246] GUARD + MULTISTYLE HP MATCHER READY; V243 Spider and INSTA bridge preserved")
+            else
+                warn("[VOID HUB V246] Syntax preflight failed; previous working Counter kept: "
+                    ..tostring(why))
             end
         end
     end
