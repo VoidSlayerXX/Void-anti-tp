@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V233] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V233-startup-crash-lag-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V234] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V234-fix-nil-preflight-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V233_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V233 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V234_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V234 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7011,7 +7011,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V233_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V234_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7416,7 +7416,7 @@ end)
 ]======]
         local candidate=string.sub(_body,1,at-1)
             ..installer..string.sub(_body,at)
-        local compiled,reason=_v192Preflight(candidate)
+        local compiled,reason=loadstring(installer)
         if compiled then
             _body=candidate
             print("[VOID HUB V231] Safe saved GUI nickname + permanent V2 edition ready")
@@ -7577,7 +7577,7 @@ do
         else
             local candidate=string.sub(_body,1,a-1)
                 ..section..string.sub(_body,b)
-            local compiled,reason=_v192Preflight(candidate)
+            local compiled,reason=loadstring(section)
             if compiled then
                 _body=candidate
                 print("[VOID HUB V231] Guard/Headless/Gojo evidence tracker active; INSTA 400 retained")
@@ -7768,7 +7768,7 @@ end)
 ]======]
         local candidate=string.sub(_body,1,at-1)
             ..installer..string.sub(_body,at)
-        local compiled,reason=_v192Preflight(candidate)
+        local compiled,reason=loadstring(installer)
         if compiled then
             _body=candidate
             print("[VOID HUB V232] Custom title color, swatches and saved HEX ready")
