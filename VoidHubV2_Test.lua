@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V236] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V236-visible-name-color-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V237] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V237-name-color-inside-settings-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V236_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V236 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V237_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V237 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -5063,7 +5063,7 @@ do
 
     local panel=Instance.new("Frame")
     panel.Name="V188ThemePanel"
-    panel.Size=UDim2.fromOffset(500,366)
+    panel.Size=UDim2.fromOffset(500,552)
     panel.Position=UDim2.fromOffset(412,48)
     panel.ZIndex=75
     panel.Visible=false
@@ -5168,7 +5168,7 @@ do
     local baseField=field("BackgroundHex",260,savedBase)
     local status=label("Status",
         "Live preview only — press SAVE to keep your changes.",
-        18,327,460,11,Color3.fromRGB(174,190,210))
+        18,505,460,11,Color3.fromRGB(174,190,210))
     status.Size=UDim2.fromOffset(462,32)
     status.TextWrapped=true
 
@@ -5193,6 +5193,153 @@ do
     local saveButton=action("SaveTheme","SAVE THEME",18,194)
     local resetButton=action("ResetTheme","RESET DEFAULT",226,165)
     local cancelButton=action("CancelTheme","CANCEL",405,77)
+
+    -- V237: visible NAME and TEXT COLOR controls INSIDE existing SETTINGS.
+    -- Separate from the theme so both can be saved without affecting combat.
+    label("V237GuiNameLabel","GUI NAME (V2 STAYS)",18,327,214,11,
+        Color3.fromRGB(208,215,226))
+    label("V237GuiColorLabel","NAME TEXT COLOR",260,327,214,11,
+        Color3.fromRGB(208,215,226))
+    local function v237TextBox(name,x,text,placeholder)
+        local field=Instance.new("TextBox")
+        field.Name=name
+        field.Position=UDim2.fromOffset(x,353)
+        field.Size=UDim2.fromOffset(215,38)
+        field.Text=text
+        field.PlaceholderText=placeholder
+        field.ClearTextOnFocus=false
+        field.BackgroundColor3=Color3.fromRGB(43,51,66)
+        field.TextColor3=Color3.fromRGB(246,249,253)
+        field.PlaceholderColor3=Color3.fromRGB(157,169,190)
+        field.Font=Enum.Font.GothamBold
+        field.TextSize=13
+        field.ZIndex=77
+        field.Parent=panel
+        local r=Instance.new("UICorner")
+        r.CornerRadius=UDim.new(0,8)
+        r.Parent=field
+        return field
+    end
+    local v237Banned={"fuck","shit","bitch","nigg","fagg","cunt","rape",
+        "porn","nazi","hitler","retard","asshole","pedo","slut","whore"}
+    local function v237SafeName(raw)
+        if type(raw)~="string" then return nil end
+        local name=(raw:match("^%s*(.-)%s*$") or ""):gsub("%s+"," ")
+        if #name<2 or #name>16 or name:find("[^%w ]") then return nil end
+        local norm=name:lower():gsub("0","o"):gsub("1","i")
+            :gsub("3","e"):gsub("4","a"):gsub("5","s"):gsub("7","t")
+            :gsub(" ","")
+        for _,word in ipairs(v237Banned) do
+            if norm:find(word,1,true) then return nil end
+        end
+        return name
+    end
+    local function v237SafeHex(raw)
+        local value=type(raw)=="string"
+            and raw:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+        return value and ("#"..value:upper()) or nil
+    end
+    local v237SavedName=v237SafeName(savedUI.misc.V231HubName) or "VoidHub"
+    local v237SavedHex=v237SafeHex(savedUI.misc.V232TitleHex) or "#F3F7FC"
+    local v237NameField=v237TextBox("V237GuiName",18,
+        v237SavedName,"King, Mogger, Legend...")
+    local v237HexField=v237TextBox("V237NameTextColor",260,
+        v237SavedHex,"#FFD166")
+    local function v237ApplyTitle(name,code)
+        local header=Main:FindFirstChild("Title")
+        local c=parseHex(code)
+        if header and c then
+            header.Size=UDim2.fromOffset(360,28)
+            header.Text=name.." V2"
+            header.TextColor3=c
+        end
+    end
+    local v237Swatches={"#F3F7FC","#FFD166","#FF6B81",
+        "#6FCBFF","#B68CFF","#72E0B0"}
+    for index,code in ipairs(v237Swatches) do
+        local dot=Instance.new("TextButton")
+        dot.Name="V237Swatch"..index
+        dot.Text=""
+        dot.AutoButtonColor=true
+        dot.Size=UDim2.fromOffset(25,17)
+        dot.Position=UDim2.fromOffset(260+(index-1)*35,399)
+        dot.BackgroundColor3=parseHex(code)
+        dot.ZIndex=78
+        dot.Parent=panel
+        local radius=Instance.new("UICorner")
+        radius.CornerRadius=UDim.new(0,6)
+        radius.Parent=dot
+        dot.Activated:Connect(function()
+            v237HexField.Text=code
+        end)
+    end
+    local function v237Action(name,caption,x,w)
+        local button=Instance.new("TextButton")
+        button.Name=name
+        button.Text=caption
+        button.Font=Enum.Font.GothamBold
+        button.TextSize=11
+        button.Position=UDim2.fromOffset(x,445)
+        button.Size=UDim2.fromOffset(w,37)
+        button.BackgroundColor3=Color3.fromRGB(42,56,76)
+        button.TextColor3=Color3.fromRGB(242,247,251)
+        button.ZIndex=78
+        button.Parent=panel
+        local round=Instance.new("UICorner")
+        round.CornerRadius=UDim.new(0,8)
+        round.Parent=button
+        return button
+    end
+    local v237Save=v237Action("V237SaveNameColor","SAVE NAME / COLOR",18,221)
+    local v237Reset=v237Action("V237ResetNameColor","RESET NAME / COLOR",260,222)
+    v237Save.Activated:Connect(function()
+        local name=v237SafeName(v237NameField.Text)
+        local h=v237SafeHex(v237HexField.Text)
+        if not name or not h then
+            status.Text="Use 2-16 friendly letters/numbers/spaces and a valid #RRGGBB."
+            return
+        end
+        v237SavedName,v237SavedHex=name,h
+        savedUI.misc.V231HubName=name
+        savedUI.misc.V232TitleHex=h
+        v237NameField.Text=name
+        v237HexField.Text=h
+        v237ApplyTitle(name,h)
+        saveUISettings()
+        status.Text="Saved! Header: "..name.." V2  /  "..h
+    end)
+    v237Reset.Activated:Connect(function()
+        v237SavedName,v237SavedHex="VoidHub","#F3F7FC"
+        v237NameField.Text=v237SavedName
+        v237HexField.Text=v237SavedHex
+        savedUI.misc.V231HubName=v237SavedName
+        savedUI.misc.V232TitleHex=v237SavedHex
+        v237ApplyTitle(v237SavedName,v237SavedHex)
+        saveUISettings()
+        status.Text="GUI name and text color reset."
+    end)
+    local function v237RestoreFields()
+        v237NameField.Text=v237SavedName
+        v237HexField.Text=v237SavedHex
+        v237ApplyTitle(v237SavedName,v237SavedHex)
+    end
+    -- Theme palette updates may change the header color; preserve the
+    -- separately saved title color without adding any per-frame worker.
+    local v237Header=Main:FindFirstChild("Title")
+    if v237Header then
+        v237Header:GetPropertyChangedSignal("TextColor3"):Connect(function()
+            local wanted=parseHex(v237SavedHex)
+            if v237Header.Parent and wanted
+                and v237Header.TextColor3~=wanted then
+                v237Header.TextColor3=wanted
+            end
+        end)
+    end
+    cancelButton.Activated:Connect(v237RestoreFields)
+    close.Activated:Connect(v237RestoreFields)
+    launcher.Activated:Connect(v237RestoreFields)
+    v237ApplyTitle(v237SavedName,v237SavedHex)
+
 
     local function updateOptionStyles()
         for name,rec in pairs(optionButtons) do
@@ -7011,7 +7158,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V236_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V237_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7559,201 +7706,7 @@ end
 end
 
 
--- V236: ensure visible independent editor after existing modules.
-do
- local anchor="local _compiled, _compileErr"
- local at=string.find(_source,anchor,1,true)
- if at and not string.find(_source,anchor,at+#anchor,true) then
-  local patch=[========[
-
--- V236: visible NAME / COLOR Settings controls, independent of theme panel.
-do
- local anchor="setSegment(type(savedUI.misc.lastTab)"
- local at=string.find(_body,anchor,1,true)
- if at and not string.find(_body,anchor,at+#anchor,true) then
-  local ui=[======[
-;(function()
- if not Main or not Main.Parent then return end
- local title=Main:FindFirstChild("Title")
- if not title or Main:FindFirstChild("V236CustomizeButton") then return end
- savedUI.misc=savedUI.misc or {}
- local function create(class,name,parent)
-  local obj=Instance.new(class);obj.Name=name;obj.Parent=parent;return obj
- end
- local function rounded(obj)
-  local c=create("UICorner","Corner",obj)
-  c.CornerRadius=UDim.new(0,8)
- end
- local function hex(raw)
-  local h=type(raw)=="string" and raw:match("^%s*#?(%x%x%x%x%x%x)%s*$")
-  return h and ("#"..h:upper()) or nil
- end
- local function rgb(h)
-  h=hex(h)
-  return h and Color3.fromRGB(tonumber(h:sub(2,3),16),
-   tonumber(h:sub(4,5),16),tonumber(h:sub(6,7),16)) or nil
- end
- local banned={"fuck","shit","bitch","nigg","fagg","rape",
-  "porn","nazi","hitler","cunt","slut","pussy","dick","whore","pedo","kys"}
- local function safe(raw)
-  if type(raw)~="string" then return nil end
-  local name=(raw:match("^%s*(.-)%s*$") or ""):gsub("%s+"," ")
-  if #name<2 or #name>16 or name:find("[^%w ]") then return nil end
-  local norm=name:lower():gsub("0","o"):gsub("1","i")
-   :gsub("3","e"):gsub("4","a"):gsub("5","s"):gsub("7","t")
-   :gsub(" ","")
-  for _,word in ipairs(banned) do
-   if norm:find(word,1,true) then return nil end
-  end
-  return name
- end
- local savedName=safe(savedUI.misc.V231HubName) or "VoidHub"
- local savedHex=hex(savedUI.misc.V232TitleHex) or "#F3F7FC"
- local currentName,currentHex=savedName,savedHex
- local function paint(name,h)
-  title.Size=UDim2.fromOffset(365,28)
-  title.Text=name.." V2"
-  local c=rgb(h)
-  if c then title.TextColor3=c end
- end
- local launch=create("TextButton","V236CustomizeButton",Main)
- launch.Text="NAME / COLOR";launch.Font=Enum.Font.GothamBold
- launch.TextSize=11;launch.TextColor3=Color3.fromRGB(244,247,253)
- launch.BackgroundColor3=Color3.fromRGB(35,44,58)
- launch.Position=UDim2.fromOffset(525,12)
- launch.Size=UDim2.fromOffset(125,30)
- launch.ZIndex=150;launch.AutoButtonColor=true;rounded(launch)
- local panel=create("Frame","V236CustomizePanel",Main)
- panel.Position=UDim2.fromOffset(290,50)
- panel.Size=UDim2.fromOffset(356,324)
- panel.BackgroundColor3=Color3.fromRGB(19,24,34)
- panel.BorderSizePixel=0;panel.ZIndex=160;panel.Visible=false;rounded(panel)
- local edge=create("UIStroke","Edge",panel)
- edge.Color=Color3.fromRGB(126,150,182);edge.Thickness=1
- local function label(name,caption,y)
-  local t=create("TextLabel",name,panel)
-  t.Text=caption;t.Position=UDim2.fromOffset(18,y)
-  t.Size=UDim2.fromOffset(320,22)
-  t.BackgroundTransparency=1;t.ZIndex=161
-  t.TextColor3=Color3.fromRGB(233,238,245)
-  t.TextXAlignment=Enum.TextXAlignment.Left
-  t.Font=Enum.Font.GothamBold;t.TextSize=12
-  return t
- end
- label("Heading","CUSTOMIZE  /  VOIDHUB V2",12).TextSize=14
- label("NameCaption","GUI NAME  —  V2 STAYS",45)
- local function field(name,value,hint,y)
-  local x=create("TextBox",name,panel)
-  x.Position=UDim2.fromOffset(18,y)
-  x.Size=UDim2.fromOffset(320,36)
-  x.Text=value;x.PlaceholderText=hint;x.ClearTextOnFocus=false
-  x.TextColor3=Color3.fromRGB(248,250,253)
-  x.PlaceholderColor3=Color3.fromRGB(149,163,183)
-  x.BackgroundColor3=Color3.fromRGB(39,50,65)
-  x.Font=Enum.Font.GothamBold;x.TextSize=14;x.ZIndex=161;rounded(x)
-  return x
- end
- local nameField=field("V236NameField",savedName,"King / Mogger / Legend",69)
- label("HexCaption","NAME TEXT COLOR  /  HEX",111)
- local hexField=field("V236ColorField",savedHex,"#FFFFFF",135)
- local info=label("Status","Pick your name and text color.",206)
- info.Size=UDim2.fromOffset(320,37);info.TextSize=11;info.TextWrapped=true
- local function preview()
-  local name,h=safe(nameField.Text),hex(hexField.Text)
-  if not name or not h then return false end
-  currentName,currentHex=name,h;paint(name,h);return true
- end
- local palettes={"#F3F7FC","#FFD166","#FF6B81",
-   "#6FCBFF","#B68CFF","#72E0B0"}
- for i,h in ipairs(palettes) do
-  local dot=create("TextButton","Swatch"..i,panel)
-  dot.Position=UDim2.fromOffset(18+(i-1)*52,177)
-  dot.Size=UDim2.fromOffset(40,21)
-  dot.Text="";dot.AutoButtonColor=true;dot.ZIndex=162
-  dot.BackgroundColor3=rgb(h);rounded(dot)
-  dot.Activated:Connect(function()
-   hexField.Text=h;preview()
-  end)
- end
- local function action(name,caption,x,w)
-  local btn=create("TextButton",name,panel)
-  btn.Position=UDim2.fromOffset(x,262)
-  btn.Size=UDim2.fromOffset(w,36)
-  btn.Text=caption;btn.Font=Enum.Font.GothamBold;btn.TextSize=12
-  btn.BackgroundColor3=Color3.fromRGB(47,60,79)
-  btn.TextColor3=Color3.fromRGB(246,249,253)
-  btn.ZIndex=162;btn.AutoButtonColor=true;rounded(btn)
-  return btn
- end
- local save=action("Save","SAVE",18,112)
- local reset=action("Reset","RESET",136,95)
- local cancel=action("Close","CLOSE",237,101)
- local function restore()
-  currentName,currentHex=savedName,savedHex
-  nameField.Text=savedName;hexField.Text=savedHex
-  paint(savedName,savedHex)
- end
- nameField.FocusLost:Connect(function()
-  if not preview() then info.Text="Use 2–16 friendly letters, numbers or spaces." end
- end)
- hexField.FocusLost:Connect(function()
-  if not preview() then info.Text="Use a six-digit HEX color, e.g. #FFD166." end
- end)
- save.Activated:Connect(function()
-  if not preview() then
-   info.Text="Name or color invalid. Check both fields.";return
-  end
-  savedName,savedHex=currentName,currentHex
-  savedUI.misc.V231HubName=savedName
-  savedUI.misc.V232TitleHex=savedHex
-  saveUISettings()
-  info.Text="Saved: "..savedName.." V2 / "..savedHex
- end)
- reset.Activated:Connect(function()
-  savedName,savedHex="VoidHub","#F3F7FC"
-  savedUI.misc.V231HubName=savedName
-  savedUI.misc.V232TitleHex=savedHex
-  restore();saveUISettings();info.Text="Reset and saved."
- end)
- cancel.Activated:Connect(function()
-  restore();panel.Visible=false
- end)
- launch.Activated:Connect(function()
-  if panel.Visible then restore();panel.Visible=false;return end
-  restore()
-  local theme=Main:FindFirstChild("V188ThemePanel")
-  if theme then theme.Visible=false end
-  panel.Visible=true
- end)
- title:GetPropertyChangedSignal("TextColor3"):Connect(function()
-  local wanted=rgb(currentHex)
-  if title.Parent and wanted and title.TextColor3~=wanted then
-   title.TextColor3=wanted
-  end
- end)
- paint(savedName,savedHex)
-end)()
-
-]======]
-  local compiled,err=loadstring(ui)
-  if compiled then
-   _body=string.sub(_body,1,at-1)..ui..string.sub(_body,at)
-   print("[VOID HUB V236] NAME / COLOR editor ready")
-  else
-   warn("[VOID HUB V236] Customizer syntax check failed: "..tostring(err))
-  end
- else
-  warn("[VOID HUB V236] Customize placement missing")
- end
-end
-
-]========]
-  _source=string.sub(_source,1,at-1)..patch
-   ..string.sub(_source,at)
- else
-  warn("[VOID HUB V236] Core compilation anchor missing")
- end
-end
+-- V237: old separate NAME / COLOR button removed; controls live in SETTINGS.
 
 -- The compiled outer closure has its own lexical scope. Provide the exact
 -- build-specific file marker there for a safe persistent-cache write.
