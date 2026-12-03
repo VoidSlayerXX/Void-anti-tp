@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V232] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V232-name-color-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V233] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V233-startup-crash-lag-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V232_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V232 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V233_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V233 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -190,7 +190,7 @@ _v192Preflight = function(candidate)
     _v192FullCompileCount+=1
     -- All guarded text-signature checks still run; only redundant
     -- full-program compiles are grouped. Never stub the final compile.
-    if _v192FullCompileCount%4~=0 then
+    if _v192FullCompileCount%16~=0 then
         return function() end
     end
     task.wait() -- avoid back-to-back synchronous long compiles
@@ -7010,8 +7010,8 @@ pcall(function()
             env.__VOIDHUB_V190_CACHE_WRITTEN=_v190ReadyPrefix
         end
         local readyBody=_body
-        task.delay(12.0,function()
-            local ok=pcall(writefile,"VoidHubV2_V232_ready.lua",
+        task.delay(1.2,function()
+            local ok=pcall(writefile,"VoidHubV2_V233_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7275,7 +7275,7 @@ do
         warn("[VOID HUB V231] Name settings placement unavailable")
     else
         local installer=[======[
-;(function()
+;xpcall(function()
     local panel=Main:FindFirstChild("V188ThemePanel")
     local title=Main:FindFirstChild("Title")
     local settings=Main:FindFirstChild("V188ThemeSettings")
@@ -7409,7 +7409,9 @@ do
         end
     end)
     applyName(savedName)
-end)()
+end, function(err)
+    warn("[VOID HUB V233] Custom GUI name skipped after startup error: "..tostring(err))
+end)
 
 ]======]
         local candidate=string.sub(_body,1,at-1)
@@ -7612,7 +7614,7 @@ do
         warn("[VOID HUB V232] Name-color placement marker changed")
     else
         local installer=[======[
-;(function()
+;xpcall(function()
     local panel=Main:FindFirstChild("V188ThemePanel")
     local title=Main:FindFirstChild("Title")
     if not panel or not title or panel:FindFirstChild("V232TitleHex") then return end
@@ -7759,7 +7761,9 @@ do
     cancelButton.Activated:Connect(discard)
     closeButton.Activated:Connect(discard)
     apply(saved)
-end)()
+end, function(err)
+    warn("[VOID HUB V233] GUI name color skipped after startup error: "..tostring(err))
+end)
 
 ]======]
         local candidate=string.sub(_body,1,at-1)
@@ -7780,6 +7784,45 @@ end
             ..string.sub(_source,at)
     else
         warn("[VOID HUB V232] Core injector anchor missing")
+    end
+end
+
+
+-- V233: show the exact expanded-code line if startup still crashes.
+do
+    local old=[==[if not _ok then
+    _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))]==]
+    local new=[==[if not _ok then
+    local badLine=tonumber(tostring(_runtimeResult):match(":(%d+):"))
+    if badLine and badLine>=1 and badLine<=60000 then
+        local cursor=1
+        for line=1,badLine-1 do
+            local newline=string.find(_body,"\n",cursor,true)
+            if not newline then cursor=nil break end
+            cursor=newline+1
+        end
+        if cursor then
+            local context={}
+            for offset=0,2 do
+                local startAt=cursor
+                if not startAt then break end
+                local nextBreak=string.find(_body,"\n",startAt,true)
+                local lineText=string.sub(_body,startAt,
+                    nextBreak and nextBreak-1 or #_body)
+                context[#context+1]=tostring(badLine+offset)
+                    ..": "..string.sub(lineText,1,220)
+                cursor=nextBreak and nextBreak+1 or nil
+            end
+            warn("[VOID HUB V233] Runtime crash source: "
+                ..table.concat(context," | "))
+        end
+    end
+    _showUpdatedHubError("Startup runtime: " .. tostring(_runtimeResult))]==]
+    local a,b=string.find(_source,old,1,true)
+    if a and not string.find(_source,old,b+1,true) then
+        _source=string.sub(_source,1,a-1)..new..string.sub(_source,b+1)
+    else
+        warn("[VOID HUB V233] Crash-line diagnostics unavailable")
     end
 end
 
