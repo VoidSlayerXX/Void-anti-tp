@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V240] Verified GitHub loader, Spider-Man Counter diagnostic")
-local _cacheIdentity = {"V240-spiderman-counter-debug-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V241] Spider-Man animation/delayed damage target matching")
+local _cacheIdentity = {"V241-spiderman-damage-correlation-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V240_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V240 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V241_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V241 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7158,7 +7158,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V240_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V241_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7440,11 +7440,13 @@ do
     -- Recent animations are only corroboration for verified LOCAL hits.
     -- Each attacker gets their own timestamp; unrelated players are ignored.
     local recentStyleAttackAt = {}
+    local recentSpiderAttackAt = {}
     local v240LastSpiderLogAt = -math.huge]==])
         change("clear evidence on toggle/respawn",
             "        table.clear(nearTimes)",
 [==[        table.clear(nearTimes)
-        table.clear(recentStyleAttackAt)]==])
+        table.clear(recentStyleAttackAt)
+        table.clear(recentSpiderAttackAt)]==])
         change("style source classifier",
 [==[        local elapsed = 0
         local hit
@@ -7532,6 +7534,9 @@ do
                     -- A local damage event can identify one recent attacker.
                     recentStyleAttackAt[other.UserId]=os.clock()
                 end
+                if spidermanStrike and not passive then
+                    recentSpiderAttackAt[other.UserId]=os.clock()
+                end
                 if spidermanStrike
                     and os.clock()-v240LastSpiderLogAt>=0.40 then
                     v240LastSpiderLogAt=os.clock()
@@ -7557,19 +7562,39 @@ do
                 target, reason = findAttacker(hum, root)
             end
             if not target and actualDamage then
-                local unique,count=nil,0
+                local unique,count,spiderMatch=nil,0,false
                 for _,other in ipairs(Players:GetPlayers()) do
-                    local timestamp=recentStyleAttackAt[other.UserId]
-                    if timestamp and now-timestamp>=0 and now-timestamp<=0.48
+                    local styleAt=recentStyleAttackAt[other.UserId]
+                    local spiderAt=recentSpiderAttackAt[other.UserId]
+                    local styleRecent=styleAt and now-styleAt>=0
+                        and now-styleAt<=0.48
+                    -- Spider-Man's observed attack can precede a replicated
+                    -- health update. Require real HP damage and a UNIQUE
+                    -- nearby player who ran the confirmed animation ID.
+                    local spiderRecent=spiderAt and now-spiderAt>=0
+                        and now-spiderAt<=2.50
+                    if (styleRecent or spiderRecent)
                         and nearby(other,root)
                         and not inPlayerList(State.Whitelist,other) then
                         count+=1
                         unique=other
+                        spiderMatch=spiderRecent and true or false
                         if count>1 then break end
                     end
                 end
                 if count==1 then
-                    target,reason=unique,"style strike correlated with damage"
+                    target=unique
+                    reason=spiderMatch
+                        and "Spiderman animation + delayed HP loss"
+                        or "style strike correlated with damage"
+                    if spiderMatch then
+                        warn("[VOID HUB COUNTER TP V241] SPIDER DAMAGE MATCH "
+                            ..unique.Name.." | damage="..tostring(damage)
+                            .." | radius="..tostring(radius))
+                    end
+                elseif count>1 then
+                    warn("[VOID HUB COUNTER TP V241] Damage attribution ambiguous: "
+                        ..tostring(count).." recent attackers")
                 end
             end
             if not target then]==])
@@ -7633,7 +7658,7 @@ do
             local compiled,reason=loadstring(section)
             if compiled then
                 _body=candidate
-                print("[VOID HUB V240] Spiderman anim + stage traces; Counter radius 26; INSTA 400")
+                print("[VOID HUB V241] Spider-Man delayed HP matching + stage traces; radius 26")
             else
                 warn("[VOID HUB V231] Counter compile failed; previous tracker retained: "
                     ..tostring(reason))
