@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V238] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V238-spiderman-counter-animation-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V239] Verified GitHub loader, Spiderman IDs and 26-stud Counter TP")
+local _cacheIdentity = {"V239-spiderman-range-and-animation-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V238_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V238 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V239_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V239 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7158,7 +7158,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V238_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V239_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7508,7 +7508,8 @@ do
                 -- Spiderman style ID identified in user F9 hit-tracker log.
                 -- Never hardcode UserIds as targets.
                 local animationAsset=animation and tostring(animation.AnimationId):match("(%d+)$")
-                local spidermanStrike=animationAsset=="106489754681774"
+                local spidermanStrike=(animationAsset=="104637350927351"
+                    or animationAsset=="106489754681774")
                 local passive = name:find("idle",1,true)
                     or name:find("walk",1,true)
                     or name:find("dance",1,true)
@@ -7565,6 +7566,28 @@ do
         change("quicker delayed damage-tag retry",
             "for _, delaySeconds in ipairs({0.07, 0.19, 0.33}) do",
             "for _, delaySeconds in ipairs({0.035, 0.10, 0.23, 0.39}) do")
+        -- V239: The 11.2-stud Spider-Man trace was outside the
+        -- restored V100 Counter TP default of 9 studs. Extend only
+        -- this Counter's detection setting; INSTA height stays 400.
+        change("Counter radius default",
+            "    local radius, attempts = 9, 0",
+            "    local radius, attempts = 26, 0")
+        change("Counter radius label",
+            'label.Text = "Radius (1-9):"',
+            'label.Text = "Radius (1-26):"')
+        change("Counter radius initial input",
+            'radiusBox.Text = "9"',
+            'radiusBox.Text = "26"')
+        change("Counter radius placeholder",
+            'radiusBox.PlaceholderText = "1-9"',
+            'radiusBox.PlaceholderText = "1-26"')
+        change("Counter radius invalid input hint",
+            'render("Please enter 1-9 studs.")',
+            'render("Please enter 1-26 studs.")')
+        change("Counter radius clamp",
+            "radius = math.clamp(math.floor(n + 0.5), 1, 9)",
+            "radius = math.clamp(math.floor(n + 0.5), 1, 26)")
+
         if #missing>0 then
             warn("[VOID HUB V231] Counter tracker unchanged: "
                 ..table.concat(missing,", "))
@@ -7574,7 +7597,7 @@ do
             local compiled,reason=loadstring(section)
             if compiled then
                 _body=candidate
-                print("[VOID HUB V238] Guard/Headless/Gojo/Spiderman evidence tracker active; INSTA 400 retained")
+                print("[VOID HUB V239] Guard/Headless/Gojo/Spiderman IDs; Counter radius 26; INSTA 400")
             else
                 warn("[VOID HUB V231] Counter compile failed; previous tracker retained: "
                     ..tostring(reason))
