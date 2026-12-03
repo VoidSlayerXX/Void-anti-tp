@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V244] Defense Presets removed; V243 Spider-Man Counter retained")
-local _cacheIdentity = {"V244-remove-defense-presets-keep-V243-spider-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V245] Smooth Bring ONE/ALL; V243 Counter TP retained")
+local _cacheIdentity = {"V245-smooth-Bring-one-all-preserve-V243-spider-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V244_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V244 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V245_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V245 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V244_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V245_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7701,6 +7701,102 @@ end
     end
 end
 
+
+-- V245: Smooth normal Bring ONE / ALL by pacing the server handoff and
+-- avoiding self-position snapbacks caused by ordinary movement.
+-- INSTA, GYMBAN, Counter TP, Anti-Grab and other defenses stay untouched.
+do
+    local compiler="local _compiled, _compileErr"
+    local at=string.find(_source,compiler,1,true)
+    if not at or string.find(_source,compiler,at+#compiler,true) then
+        warn("[VOID HUB V245] Bring cleanup skipped: compiler anchor missing")
+    else
+        local patch=[========[
+do
+    local first='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+    local last="    -- Anti Grab V181:"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V245] Bring boundaries changed; previous Bring retained")
+    else
+        local section=string.sub(_body,a,b-1)
+        local missing={}
+        local function change(label,old,new)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                missing[#missing+1]=label
+                return
+            end
+            section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+        end
+        -- A slightly longer server handoff keeps the carried target from
+        -- colliding with the release phase on slower replication frames.
+        -- Only regular BRING, not INSTA / GYMBAN / Counter TP.
+        change("Bring target pacing",
+            "    local BRING_PLAYER_INTERVAL = 0.28",
+            "    local BRING_PLAYER_INTERVAL = 0.36")
+        change("Bring carry settle",
+            "    local BRING2_CARRY_WAIT = 0.08",
+            "    local BRING2_CARRY_WAIT = 0.10")
+        change("Bring event settle",
+            "    local BRING2_TELEPORT_WAIT = 0.05",
+            "    local BRING2_TELEPORT_WAIT = 0.07")
+        -- Ordinary walking away from the original position should never
+        -- be mistaken for a teleport. Catch sudden server snaps instead.
+        change("Bring ALL drift guard",
+[==[                local lostHeight = math.abs(pos.Y - anchor.Position.Y) > 10
+                local driftingWhileStill = not moving and drift > 5
+                local outOfPlace = drift > 8
+                    and (unexpectedJump or lostHeight or driftingWhileStill)]==],
+[==[                local lostHeight = math.abs(pos.Y - anchor.Position.Y) > 16
+                local outOfPlace = drift > 12
+                    and (unexpectedJump or (lostHeight and step > 12))]==])
+        -- A minor initial position difference is not a teleport. Preserve
+        -- the existing true classroom/sky/fall and abrupt-snap guards.
+        change("Single/ALL aftercare initial drift",
+[==[            local initialDrift = now - started < 0.13
+                and h.MoveDirection.Magnitude < 0.05
+                and displacement > 7
+]==],"")
+        change("Aftercare false snapback",
+            "and (nearClassroom or abruptTeleport or initialDrift",
+            "and (nearClassroom or abruptTeleport")
+        -- A cancellation should still guard against the final already-sent
+        -- Carry reply without teleporting our avatar unnecessarily.
+        change("Bring ALL cancellation aftercare",
+[==[            Gui:SetAttribute("BringAllQueueActive", false)
+            stopBringAllGuard()
+            status.Text = "ALL queue cancelled. An already-sent Carry request cannot be recalled."]==],
+[==[            Gui:SetAttribute("BringAllQueueActive", false)
+            local oldOrigin=bringAllAnchorCFrame
+            local oldChar=bringAllAnchorCharacter
+            stopBringAllGuard()
+            if oldOrigin and oldChar and oldChar==Player.Character then
+                startBringEndReturn(oldOrigin,oldChar)
+            end
+            status.Text = "ALL queue cancelled; late self-TP return guard enabled."]==])
+        if #missing>0 then
+            warn("[VOID HUB V245] Bring safety patch not applied: "
+                ..table.concat(missing,", "))
+        else
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V245] Bring ONE/ALL smooth handoff, fewer self-snaps, cancellation aftercare active")
+            else
+                warn("[VOID HUB V245] Bring syntax check failed; V244 Bring retained: "..tostring(why))
+            end
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    end
+end
 
 -- V237: old separate NAME / COLOR button removed; controls live in SETTINGS.
 
