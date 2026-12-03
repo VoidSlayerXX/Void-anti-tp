@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V218] Verified GitHub loader, repeated death TP and 10-stud Auto Bring")
-local _cacheIdentity = {"V218-farm-death-spam-tp-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V219] Verified GitHub loader, repeated death TP and persistent 8-stud Auto Bring")
+local _cacheIdentity = {"V219-autobring-8stud-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -7896,13 +7896,13 @@ do
     if success then
         candidate=uniqueEdit(candidate,
             "                    attempts+=1\n                    -- Capture YOUR live position",
-            "                    attempts+=1\n                    abNextRangeBringAt=os.clock()+1.6\n                    -- Capture YOUR live position")
+            "                    attempts+=1\n                    abNextRangeBringAt=os.clock()+0.75\n                    -- Capture YOUR live position")
         if not candidate then success=false end
     end
     if success then
         local monitor=[======[
-    -- V217: after toggling ON, keep selected live target within 10 studs.
-    -- Check infrequently, share a cooldown with respawn Bring, and never
+    -- V219: after toggling ON, keep selected live target within 8 studs.
+    -- Check frequently, share a cooldown with respawn Bring, and never
     -- compete with another defense or perform simultaneous Bring requests.
     local function abStartRangeMonitor(rev)
         task.spawn(function()
@@ -7921,7 +7921,7 @@ do
                     and not inPlayerList(State.Whitelist,other) then
                     local gap=(myRoot.Position-theirRoot.Position).Magnitude
                     local now=os.clock()
-                    if gap>10 and now>=abNextRangeBringAt
+                    if gap>8 and now>=abNextRangeBringAt
                         and not abRangeBringBusy
                         and SharedTeleportOwner==nil
                         and now>=SharedTeleportCooldownUntil
@@ -7933,7 +7933,7 @@ do
                         and not myHum.PlatformStand and not myHum.Sit then
                         local bridge=Gui:FindFirstChild("VoidHubV216_AutoBringBridge")
                         if bridge and bridge:IsA("BindableFunction") then
-                            abNextRangeBringAt=now+1.6
+                            abNextRangeBringAt=now+0.75
                             abRangeBringBusy=true
                             local destination=myRoot.Position
                             local called,ok,reason=pcall(function()
@@ -7955,7 +7955,7 @@ do
                         end
                     end
                 end
-                task.wait(0.18)
+                task.wait(0.12)
             end
         end)
     end
@@ -7975,20 +7975,20 @@ do
     if success then
         candidate=uniqueEdit(candidate,
             '". Watches death then requests Bring on respawn."',
-            '". Keeps target within 10 studs; also requests Bring after respawn."')
+            '". Keeps target within 8 studs; also requests Bring after respawn."')
         if not candidate then success=false end
     end
     if success then
         candidate=uniqueEdit(candidate,
             'autoStatus.Text="AUTO BRING OFF. Turn ON to bring this player to your current position each time they die and respawn."',
-            'autoStatus.Text="AUTO BRING OFF. Turn ON to keep this player within 10 studs and Bring after respawn."')
+            'autoStatus.Text="AUTO BRING OFF. Turn ON to keep this player within 8 studs and Bring after respawn."')
         if not candidate then success=false end
     end
     if success then
         local compiled,why=loadstring(candidate)
         if type(compiled)=="function" then
             _body=candidate
-            print("[VOID HUB V218] Repeated corpse TP + G and 10-stud AUTO BRING ready")
+            print("[VOID HUB V219] Repeated corpse TP + G and continuous 8-stud AUTO BRING ready")
         else
             warn("[VOID HUB V217] Compile failed; V216 preserved: "..tostring(why))
         end
