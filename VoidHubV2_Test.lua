@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V213] Verified GitHub loader, V100 hits + INSTA sender")
-local _cacheIdentity = {"V213-counter-v100-hits-insta-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V214] Verified GitHub loader, FARM target panel")
+local _cacheIdentity = {"V214-farm-respawn-g-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V213_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V213 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V214_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V214 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6907,6 +6907,304 @@ do
 end
 
 
+
+-- V214: FARM target panel. The overhead label and movement are client-only.
+-- Target respawns trigger a bounded follow/G-input window, not an unbounded
+-- server remote flood. All workers stop immediately on OFF or target leave.
+do
+    local point="finishPersistentRestore(Main)"
+    local at=string.find(_body,point,1,true)
+    if not at or string.find(_body,point,at+#point,true) then
+        warn("[VOID HUB V214] GUI footer not unique; FARM panel skipped")
+    else
+        local farmSource=[======[
+-- FARM V214: choose a target, label it and attempt normal G inputs after respawn.
+do
+    local UISFarm=game:GetService("UserInputService")
+    local farmPage=pages["Attack"]
+    local bottom=math.max(tonumber(farmPage.CanvasSize.Y.Offset) or 0,500)
+    local farmCard=makeFeatureCard(farmPage,"FARM  |  RESPAWN TARGET",bottom+14)
+    farmCard.Name="AttackFarmCard"
+    farmCard.Size=UDim2.fromOffset(880,174)
+    local title=farmCard:FindFirstChildOfClass("TextLabel")
+    if title then title.Size=UDim2.fromOffset(760,24) end
+    farmPage.CanvasSize=UDim2.fromOffset(0,bottom+210)
+
+    local nameBox=Instance.new("TextBox")
+    nameBox.Name="FarmTargetName"
+    nameBox.Size=UDim2.fromOffset(345,38)
+    nameBox.Position=UDim2.fromOffset(16,46)
+    nameBox.Font=Enum.Font.GothamBold
+    nameBox.TextSize=13
+    nameBox.ClearTextOnFocus=false
+    nameBox.Text=""
+    nameBox.PlaceholderText="Player username / display name"
+    nameBox.TextColor3=Color3.fromRGB(25,29,40)
+    nameBox.PlaceholderColor3=Color3.fromRGB(128,135,151)
+    nameBox.BackgroundColor3=Color3.fromRGB(243,245,250)
+    nameBox.Parent=farmCard
+    corner(nameBox,8)
+    stroke(nameBox,Color3.fromRGB(196,202,220),1)
+
+    local button=Instance.new("TextButton")
+    button.Name="FarmToggle"
+    button.Size=UDim2.fromOffset(190,38)
+    button.Position=UDim2.fromOffset(378,46)
+    button.Text="FARM: OFF"
+    button.TextSize=13
+    button.Font=Enum.Font.GothamBold
+    button.BackgroundColor3=Color3.fromRGB(228,233,243)
+    button.TextColor3=Color3.fromRGB(25,30,42)
+    button.AutoButtonColor=true
+    button.Parent=farmCard
+    corner(button,8)
+
+    local status=Instance.new("TextLabel")
+    status.Name="FarmStatus"
+    status.Position=UDim2.fromOffset(16,92)
+    status.Size=UDim2.fromOffset(845,64)
+    status.BackgroundTransparency=1
+    status.Font=Enum.Font.Gotham
+    status.TextSize=12
+    status.TextColor3=Color3.fromRGB(62,70,88)
+    status.TextWrapped=true
+    status.TextXAlignment=Enum.TextXAlignment.Left
+    status.TextYAlignment=Enum.TextYAlignment.Top
+    status.Text="OFF. Type a player name, then turn on. A death arms a short respawn chase."
+    status.Parent=farmCard
+
+    local running,target,serial=false,nil,0
+    local playerCharConn,playerDieConn,playerRemoveConn=nil,nil,nil
+    local marker=nil
+    local awaitingRespawn=false
+    local lastGErrorShown=false
+    local function setMessage(msg)
+        if farmCard.Parent and Gui.Parent then status.Text=msg end
+    end
+    local function clearMarker()
+        if marker then pcall(function() marker:Destroy() end) marker=nil end
+    end
+    local function clearConnections()
+        if playerCharConn then playerCharConn:Disconnect() playerCharConn=nil end
+        if playerDieConn then playerDieConn:Disconnect() playerDieConn=nil end
+        if playerRemoveConn then playerRemoveConn:Disconnect() playerRemoveConn=nil end
+    end
+    local function stopFarm(reason)
+        running=false
+        serial+=1
+        clearConnections()
+        clearMarker()
+        target=nil
+        awaitingRespawn=false
+        button.Text="FARM: OFF"
+        button.BackgroundColor3=Color3.fromRGB(228,233,243)
+        if reason then setMessage(reason) end
+        -- A pending G key must not remain stuck after turning FARM off.
+        if type(keyrelease)=="function" then pcall(keyrelease,0x47) end
+    end
+    local function findTarget(raw)
+        local needle=(raw or ""):lower():gsub("^%s+",""):gsub("%s+$",""):gsub("^@","")
+        if needle=="" then return nil,"Enter a player name." end
+        local selected=nil
+        for _,other in ipairs(Players:GetPlayers()) do
+            if other~=Player then
+                local uname=other.Name:lower()
+                local dname=other.DisplayName:lower()
+                if uname==needle or dname==needle then
+                    return other,nil
+                end
+                if uname:sub(1,#needle)==needle
+                    or dname:sub(1,#needle)==needle then
+                    if selected and selected~=other then
+                        return nil,"Name matches multiple players; use exact username."
+                    end
+                    selected=other
+                end
+            end
+        end
+        return selected,selected and nil or "That player is not in this server."
+    end
+    local function labelCharacter(character)
+        clearMarker()
+        if not running or not character then return end
+        local head=character:FindFirstChild("Head")
+            or character:WaitForChild("Head",3)
+        if not running or not head then return end
+        local billboard=Instance.new("BillboardGui")
+        billboard.Name="VoidHubFarmBillboard"
+        billboard.Size=UDim2.fromOffset(180,46)
+        billboard.AlwaysOnTop=true
+        billboard.MaxDistance=600
+        billboard.StudsOffsetWorldSpace=Vector3.new(0,2.7,0)
+        billboard.Adornee=head
+        billboard.Parent=head
+        local label=Instance.new("TextLabel")
+        label.BackgroundTransparency=1
+        label.Size=UDim2.fromScale(1,1)
+        label.Font=Enum.Font.GothamBlack
+        label.Text="FARMING"
+        label.TextScaled=true
+        label.TextColor3=Color3.fromRGB(245,70,95)
+        label.TextStrokeColor3=Color3.fromRGB(8,8,13)
+        label.TextStrokeTransparency=0.12
+        label.Parent=billboard
+        marker=billboard
+    end
+    local function pulseG()
+        if UISFarm:GetFocusedTextBox() then return true end
+        local sent=false
+        if type(keypress)=="function" and type(keyrelease)=="function" then
+            local downOK=pcall(keypress,0x47)
+            if downOK then
+                task.wait(0.045)
+                pcall(keyrelease,0x47)
+                sent=true
+            end
+        end
+        if not sent then
+            local ok,vim=pcall(function()
+                return game:GetService("VirtualInputManager")
+            end)
+            if ok and vim then
+                local downOK=pcall(function()
+                    vim:SendKeyEvent(true,Enum.KeyCode.G,false,game)
+                end)
+                if downOK then
+                    task.wait(0.045)
+                    pcall(function()
+                        vim:SendKeyEvent(false,Enum.KeyCode.G,false,game)
+                    end)
+                    sent=true
+                end
+            end
+        end
+        return sent
+    end
+    local function chaseRespawn(char,token)
+        task.spawn(function()
+            local started=os.clock()
+            local untilAt=started+4.5
+            local pulses=0
+            while running and serial==token and target
+                and char==target.Character and Gui.Parent
+                and os.clock()<untilAt do
+                local mine=Player.Character
+                local myRoot=mine and mine:FindFirstChild("HumanoidRootPart")
+                local myHum=mine and mine:FindFirstChildOfClass("Humanoid")
+                local otherRoot=char:FindFirstChild("HumanoidRootPart")
+                local otherHum=char:FindFirstChildOfClass("Humanoid")
+                if not myRoot or not otherRoot or not myHum or not otherHum
+                    or myHum.Health<=0 or otherHum.Health<=0 then
+                    task.wait(0.15)
+                elseif SharedTeleportOwner~=nil or DeathTPIsEscaping
+                    or isManualGrabWindow()
+                    or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
+                    or Gui:GetAttribute("AntiGrabRecovering")==true
+                    or myHum.PlatformStand or myHum.Sit or myRoot.Anchored then
+                    task.wait(0.15)
+                else
+                    -- Bounded client-only positioning, no teleport remotes.
+                    -- Position slightly behind the target to avoid overlap.
+                    local destination=otherRoot.CFrame*CFrame.new(0,0,3.5)
+                    local safeHeight=destination.Position.Y>
+                        workspace.FallenPartsDestroyHeight+30
+                    if safeHeight then
+                        AntiTPIntentionalTeleportUntil=math.max(
+                            AntiTPIntentionalTeleportUntil,os.clock()+0.4)
+                        pcall(function() mine:PivotTo(destination) end)
+                        if not pulseG() and not lastGErrorShown then
+                            lastGErrorShown=true
+                            warn("[VOID HUB FARM V214] G input unavailable in this executor")
+                            setMessage("FARM running, but executor cannot simulate G input.")
+                        end
+                        pulses+=1
+                    end
+                    task.wait(0.19)
+                end
+            end
+            if running and serial==token and target
+                and char==target.Character then
+                setMessage("FARMING "..target.Name..
+                    " | Respawn follow ended ("..pulses..
+                    " G tries). Watching for another death.")
+            end
+        end)
+    end
+    local function watchCharacter(char,token)
+        if not running or serial~=token or not char then return end
+        if playerDieConn then playerDieConn:Disconnect() playerDieConn=nil end
+        task.spawn(function()
+            labelCharacter(char)
+            local hum=char:FindFirstChildOfClass("Humanoid")
+                or char:WaitForChild("Humanoid",5)
+            if not running or serial~=token or char~=target.Character
+                or not hum then return end
+            playerDieConn=hum.Died:Connect(function()
+                if not running or serial~=token then return end
+                awaitingRespawn=true
+                setMessage(target.Name.." died. Waiting for their respawn...")
+            end)
+            if awaitingRespawn then
+                awaitingRespawn=false
+                setMessage("FARMING "..target.Name.." | Following their respawn...")
+                chaseRespawn(char,token)
+            end
+        end)
+    end
+    persistentToggle(button,function()
+        if running then
+            stopFarm("OFF. FARM stopped; player label removed.")
+            return
+        end
+        local other,reason=findTarget(nameBox.Text)
+        if not other then setMessage(reason) return end
+        if inPlayerList(State.Whitelist,other) then
+            setMessage("Target is whitelisted; FARM cannot start.")
+            return
+        end
+        running=true
+        target=other
+        serial+=1
+        local token=serial
+        awaitingRespawn=false
+        lastGErrorShown=false
+        button.Text="FARM: ON"
+        button.BackgroundColor3=Color3.fromRGB(235,94,118)
+        setMessage("FARMING "..other.Name..
+            " | ON. Watching for their death and respawn.")
+        playerCharConn=other.CharacterAdded:Connect(function(char)
+            if running and serial==token then
+                watchCharacter(char,token)
+            end
+        end)
+        playerRemoveConn=Players.PlayerRemoving:Connect(function(leaver)
+            if leaver==target then
+                stopFarm("Target left server. FARM stopped.")
+            end
+        end)
+        if other.Character then
+            watchCharacter(other.Character,token)
+        end
+        print("[VOID HUB FARM V214] Enabled for "..other.Name)
+    end)
+    Gui.Destroying:Connect(function()
+        stopFarm(nil)
+    end)
+end
+]======]
+        local candidate=string.sub(_body,1,at-1)
+            ..farmSource.."\n"..string.sub(_body,at)
+        local compiled,why=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V214] FARM target panel installed with bounded respawn chase")
+        else
+            warn("[VOID HUB V214] FARM compile failed; prior features untouched: "..
+                tostring(why))
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -7022,7 +7320,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V213_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V214_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
