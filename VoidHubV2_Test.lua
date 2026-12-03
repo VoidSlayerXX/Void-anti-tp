@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V220] Verified GitHub loader, fast FARM and 15-stud void-recovery Bring")
-local _cacheIdentity = {"V220b-farm-void-smooth-15stud-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V221] Verified GitHub loader, Gym PvP front1 Auto Bring")
+local _cacheIdentity = {"V221-gym-pvp-front1-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8153,6 +8153,198 @@ do
             print("[VOID HUB V220] FARM fast 7.5s G, 15-stud bring, void recovery, smooth sender enabled")
         else
             warn("[VOID HUB V220] Compile failed; V219 retained: "..tostring(why))
+        end
+    end
+end
+
+
+
+-- V221: Bring selected target ONE stud in front of the local player,
+-- but only if that precise point is inside a discovered Gym PvP zone.
+-- Re-evaluate moving zones; never claim the server's PvP flag is set.
+do
+    local function once(source,needle,replacement)
+        local a,b=string.find(source,needle,1,true)
+        if not a or string.find(source,needle,b+1,true) then return nil end
+        return string.sub(source,1,a-1)..replacement..string.sub(source,b+1)
+    end
+    local candidate=_body
+    local success=true
+    local changes={
+        {[====[    local abNextRangeBringAt=0
+    local abRangeBringBusy=false]====],
+         [====[    local abNextRangeBringAt=0
+    local abRangeBringBusy=false
+    local abInitialBringPending=false]====]},
+        {[====[        abSmoothSerial+=1
+        abTarget=nil]====],
+         [====[        abSmoothSerial+=1
+        abInitialBringPending=false
+        abTarget=nil]====]},
+        {[====[        abNextRangeBringAt=0
+        abStartRangeMonitor(rev)]====],
+         [====[        abNextRangeBringAt=0
+        abInitialBringPending=true
+        abStartRangeMonitor(rev)]====]},
+        {[====[    local function abStartRangeMonitor(rev)]====],
+         [======[
+    local abGymZones={}
+    local abGymZonesScannedAt=-math.huge
+    local function abNormalizedName(object)
+        return (string.lower(object.Name):gsub("[^a-z0-9]",""))
+    end
+    local function abFindGymPvPParts()
+        local now=os.clock()
+        if now-abGymZonesScannedAt<6 then return end
+        abGymZonesScannedAt=now
+        local found,seen={},{}
+        local function register(part)
+            if not part or not part:IsA("BasePart")
+                or part.Size.X<3 or part.Size.Z<3
+                or seen[part] or not part:IsDescendantOf(workspace) then return end
+            seen[part]=true
+            found[#found+1]=part
+        end
+        local function marked(part)
+            local gym,pvp=false,false
+            local node=part
+            for _=1,8 do
+                if not node or node==workspace then break end
+                local n=abNormalizedName(node)
+                if string.find(n,"gym",1,true) then gym=true end
+                if string.find(n,"pvp",1,true)
+                    or string.find(n,"combatzone",1,true)
+                    or string.find(n,"fightzone",1,true) then pvp=true end
+                node=node.Parent
+            end
+            return gym and pvp
+        end
+        -- The map can replace zones after a round change. No hard-coded coordinates.
+        local descendants=workspace:GetDescendants()
+        for i,part in ipairs(descendants) do
+            if part:IsA("BasePart") and marked(part) then
+                register(part)
+            end
+            -- Yield occasionally to avoid freezing UI initialization.
+            if i%450==0 then task.wait() end
+        end
+        local ok,cs=pcall(function()
+            return game:GetService("CollectionService")
+        end)
+        if ok and cs then
+            for _,tag in ipairs({"GymPvPZone","GymPVPZone","GymCombatZone",
+                                  "GymFightZone","PvPZone"}) do
+                local taggedOK,tagged=pcall(function() return cs:GetTagged(tag) end)
+                if taggedOK then
+                    for _,part in ipairs(tagged) do
+                        if tag~="PvPZone" or marked(part) then register(part) end
+                    end
+                end
+            end
+        end
+        abGymZones=found
+    end
+    local function abInsideGymPvP(position)
+        for _,zone in ipairs(abGymZones) do
+            if zone.Parent and zone:IsDescendantOf(workspace) then
+                local localPoint=zone.CFrame:PointToObjectSpace(position)
+                local xEdge=zone.Size.X*0.5-0.2
+                local zEdge=zone.Size.Z*0.5-0.2
+                local yEdge=math.max(zone.Size.Y*0.5+5,7)
+                if xEdge>0 and zEdge>0
+                    and math.abs(localPoint.X)<=xEdge
+                    and math.abs(localPoint.Z)<=zEdge
+                    and math.abs(localPoint.Y)<=yEdge then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    local function abGymFrontDestination(root)
+        if not root or not root.Parent then return nil,"Missing local root" end
+        local forward=root.CFrame.LookVector
+        local flat=Vector3.new(forward.X,0,forward.Z)
+        if flat.Magnitude<0.01 then
+            return nil,"Facing direction unavailable"
+        end
+        local point=root.Position+flat.Unit*1
+        abFindGymPvPParts()
+        if #abGymZones==0 then
+            return nil,"Gym PvP zone part not found; bring paused"
+        end
+        if not abInsideGymPvP(point) then
+            return nil,"Your 1-stud front point is outside Gym PvP; bring paused"
+        end
+        return point,nil
+    end
+
+    local function abStartRangeMonitor(rev)]======]},
+        {[====[                    if gap>15 and now>=abNextRangeBringAt]====],
+         [====[                    local gymPoint=abGymFrontDestination(myRoot)
+                    local targetOutside=gymPoint and not abInsideGymPvP(theirRoot.Position)
+                    if (gap>15 or targetOutside or abInitialBringPending)
+                        and now>=abNextRangeBringAt]====]},
+        {[====[                            local destination=myRoot.Position
+                            local home=own:GetPivot()
+                            local called,ok,reason=pcall(function()
+                                return bridge:Invoke(other,destination)
+                            end)
+                            abSmoothSenderBack(own,home,rev)]====],
+         [====[                            local destination,zoneReason=abGymFrontDestination(myRoot)
+                            local called,ok,reason
+                            if destination then
+                                local home=own:GetPivot()
+                                called,ok,reason=pcall(function()
+                                    return bridge:Invoke(other,destination)
+                                end)
+                                if called and ok then
+                                    abInitialBringPending=false
+                                    abSmoothSenderBack(own,home,rev)
+                                end
+                            else
+                                called,ok,reason=true,false,zoneReason
+                            end]====]},
+        {[====[                    local destination=myRoot.Position
+                    local home=own:GetPivot()
+                    local invoked,ok,reason=pcall(function()
+                        return bridge:Invoke(abTarget,destination)
+                    end)
+                    abSmoothSenderBack(own,home,rev)]====],
+         [====[                    local destination,zoneReason=abGymFrontDestination(myRoot)
+                    local invoked,ok,reason
+                    if destination then
+                        local home=own:GetPivot()
+                        invoked,ok,reason=pcall(function()
+                            return bridge:Invoke(abTarget,destination)
+                        end)
+                        if invoked and ok then
+                            abSmoothSenderBack(own,home,rev)
+                        end
+                    else
+                        invoked,ok,reason=true,false,zoneReason
+                    end]====]},
+        {[====[    autoStatus.Text="AUTO BRING OFF. Turn ON to keep this player within 15 studs and recover after void/respawn."]====],
+         [====[    autoStatus.Text="AUTO BRING OFF. Bring 1 stud ahead ONLY inside a detected Gym PvP zone. Range: 15 studs."]====]},
+        {[====[            ..". Keeps target within 15 studs and retries after void/respawn."]====],
+         [====[            ..". Bring is 1 stud ahead in Gym PvP; range 15, respawn/void watched."]====]}
+    }
+    for i,pair in ipairs(changes) do
+        local nextBody=once(candidate,pair[1],pair[2])
+        if not nextBody then
+            warn("[VOID HUB V221] Unique patch signature missing "..i.."; preserving V220")
+            success=false
+            break
+        end
+        candidate=nextBody
+    end
+    if success then
+        local compiled,why=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V221] Gym PvP verified 1-stud front destination; 15-stud monitor active")
+        else
+            warn("[VOID HUB V221] Compile failed; preserving V220: "..tostring(why))
         end
     end
 end
