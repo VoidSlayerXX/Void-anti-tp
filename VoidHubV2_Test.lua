@@ -29,8 +29,9 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V227] Verified GitHub loader, FARM and AUTO BRING archived")
-local _cacheIdentity = {"V227-FARM-AUTO-BRING-archived-2026-12-03",tostring(_expected),tostring(#_data)}
+local _v228StartupAt=os.clock()
+print("[VOID HUB V228] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V228-startup-performance-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,9 +50,11 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V216_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V216 PREPARED ".._cacheKey.."\n"
-if type(readfile) == "function" then
+local _v228NoDiskCache=type(_cacheEnv)=="table"
+    and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
+local _v190ReadyFile = "VoidHubV2_V228_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V228 PREPARED ".._cacheKey.."\n"
+if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
         and string.sub(saved,1,#_v190ReadyPrefix) == _v190ReadyPrefix then
@@ -89,7 +92,7 @@ local _buffer,_result={},{}
 -- Keep first-run source unpacking below a frame-sized CPU budget.
 local _v190LastOuterYield=os.clock()
 for i=1,#_packed do
-    if i%4096==0 and os.clock()-_v190LastOuterYield>=0.010 then
+    if i%4096==0 and os.clock()-_v190LastOuterYield>=0.006 then
         _v190LastOuterYield=os.clock()
         task.wait()
     end
@@ -187,7 +190,7 @@ _v192Preflight = function(candidate)
     _v192FullCompileCount+=1
     -- All guarded text-signature checks still run; only redundant
     -- full-program compiles are grouped. Never stub the final compile.
-    if _v192FullCompileCount%3~=0 then
+    if _v192FullCompileCount%4~=0 then
         return function() end
     end
     task.wait() -- avoid back-to-back synchronous long compiles
@@ -5516,7 +5519,7 @@ do
             -- and is not necessarily a standalone compilable Lua chunk.
             local candidate=string.sub(_body,1,a-1)
                 ..section..string.sub(_body,b)
-            local compiled,err=loadstring(candidate)
+            local compiled,err=_v192Preflight(candidate)
             if type(compiled)=="function" then
                 _body=candidate
                 print("[VOID HUB V201] Counter TP targeted sender preserved; caller-only event disabled")
@@ -5616,7 +5619,7 @@ do
             and replaceUnique(homeOld,homeNew)
             and replaceUnique(statusOld,statusNew) then
             local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
-            local compiled,reason=loadstring(candidate)
+            local compiled,reason=_v192Preflight(candidate)
             if type(compiled)=="function" then
                 _body=candidate
                 print("[VOID HUB V202] Anti Ragdoll 8-hit combat recovery installed")
@@ -5652,7 +5655,7 @@ do
             part=string.sub(part,1,x-1)..p[2]..string.sub(part,y+1)
         end
         local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
-        local compiled,why=loadstring(candidate)
+        local compiled,why=_v192Preflight(candidate)
         if type(compiled)=="function" then
             _body=candidate
             print("[VOID HUB V203] "..name.." while walking/fighting: patch ready")
@@ -5811,7 +5814,7 @@ do
                     and burstReturnCorrections < 4 then]======])
         if ok then
             local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
-            local compiled,reason=loadstring(candidate)
+            local compiled,reason=_v192Preflight(candidate)
             if type(compiled)=="function" then
                 _body=candidate
                 print("[VOID HUB V204] Counter TP moving-combat anti-fling return ready")
@@ -5982,7 +5985,7 @@ do
 
         if ok then
             local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
-            local compiled,reason=loadstring(candidate)
+            local compiled,reason=_v192Preflight(candidate)
             if type(compiled)=="function" then
                 _body=candidate
                 print("[VOID HUB V205] Counter TP sky return with AntiRagdoll recovery ready")
@@ -6020,7 +6023,7 @@ do
             part=string.sub(part,1,x-1)..pair[2]..string.sub(part,y+1)
         end
         local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
-        local compiled,why=loadstring(candidate)
+        local compiled,why=_v192Preflight(candidate)
         if type(compiled)~="function" then
             warn("[VOID HUB V206] "..tag.." compile failed; old code kept: "..tostring(why))
             return false
@@ -6301,7 +6304,7 @@ do
 
         if ok then
             local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-            local compiled,why=loadstring(candidate)
+            local compiled,why=_v192Preflight(candidate)
             if type(compiled)=="function" then
                 _body=candidate
                 print("[VOID HUB V207] All-style hit and damage tracker ready")
@@ -6368,7 +6371,7 @@ do
             if ok then
                 local candidate=string.sub(_body,1,a-1)
                     ..section..string.sub(_body,b)
-                local fn,reason=loadstring(candidate)
+                local fn,reason=_v192Preflight(candidate)
                 if type(fn)=="function" then
                     _body=candidate
                     print("[VOID HUB V208] Counter TP manual INSTA dependency fixed; safety guards intact")
@@ -6546,7 +6549,7 @@ do
         if ok then
             local candidate=string.sub(_body,1,a-1)
                 ..section..string.sub(_body,b)
-            local compiled,why=loadstring(candidate)
+            local compiled,why=_v192Preflight(candidate)
             if type(compiled)=="function" then
                 _body=candidate
                 print("[VOID HUB V210] Counter damage attribution and diagnostics ready")
@@ -6999,6 +7002,7 @@ pcall(function()
     -- Save the already compiled, successfully run script in the background.
     -- A fresh session can load it without decoding and applying all patches.
     if type(writefile)=="function" and type(_body)=="string"
+        and not (type(env)=="table" and env.__VOIDHUB_V2_NO_DISK_CACHE==true)
         and #_body>200000 and #_body<2000000
         and (type(env)~="table"
             or env.__VOIDHUB_V190_CACHE_WRITTEN~=_v190ReadyPrefix) then
@@ -7006,8 +7010,8 @@ pcall(function()
             env.__VOIDHUB_V190_CACHE_WRITTEN=_v190ReadyPrefix
         end
         local readyBody=_body
-        task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V216_ready.lua",
+        task.delay(12.0,function()
+            local ok=pcall(writefile,"VoidHubV2_V228_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7015,7 +7019,29 @@ pcall(function()
         end)
     end
 end)
-_v2OriginalPrint("[VOID HUB V201] Startup ready; optional prepared cache scheduled")
+-- Optional one-line diagnostics; no extra scans or log spam by default.
+pcall(function()
+    local env=type(getgenv)=="function" and getgenv() or nil
+    if type(env)=="table"
+        and env.__VOIDHUB_V2_PERF_DIAGNOSTICS==true then
+        _v2OriginalPrint(("[VOID HUB PERF] Loader %.2fs, compiled body %d bytes")
+            :format(os.clock()-_v228StartupAt,#_body))
+        task.spawn(function()
+            local rs=game:GetService("RunService")
+            local untilAt=os.clock()+30
+            local reported=0
+            while os.clock()<untilAt and reported<8 do
+                local dt=rs.Heartbeat:Wait()
+                if dt>=0.25 then
+                    reported+=1
+                    _v2OriginalWarn(("[VOID HUB PERF] Frame stall %.3fs")
+                        :format(dt))
+                end
+            end
+        end)
+    end
+end)
+_v2OriginalPrint("[VOID HUB V228] Startup ready; optional prepared cache scheduled")
 ]======]
         local successPos = string.find(updated,successMark,1,true)
         if successPos then
@@ -7118,15 +7144,16 @@ do
     end
     replaceOnce(
         "for _i = 1, #_b64 do\n    local _v = _map[string.byte(_b64, _i)]",
-        "local _v190InnerLastYield=os.clock()\nfor _i = 1, #_b64 do\n    if _i%4096==0 and os.clock()-_v190InnerLastYield>=0.010 then\n        _v190InnerLastYield=os.clock()\n        task.wait()\n    end\n    local _v = _map[string.byte(_b64, _i)]")
+        "local _v190InnerLastYield=os.clock()\nfor _i = 1, #_b64 do\n    if _i%4096==0 and os.clock()-_v190InnerLastYield>=0.006 then\n        _v190InnerLastYield=os.clock()\n        task.wait()\n    end\n    local _v = _map[string.byte(_b64, _i)]")
     replaceOnce(
         "for _i = 1, #_codes do\n    local _code = _codes[_i]",
-        "local _v190LZWLastYield=os.clock()\nfor _i = 1, #_codes do\n    if _i%2048==0 and os.clock()-_v190LZWLastYield>=0.010 then\n        _v190LZWLastYield=os.clock()\n        task.wait()\n    end\n    local _code = _codes[_i]")
+        "local _v190LZWLastYield=os.clock()\nfor _i = 1, #_codes do\n    if _i%2048==0 and os.clock()-_v190LZWLastYield>=0.006 then\n        _v190LZWLastYield=os.clock()\n        task.wait()\n    end\n    local _code = _codes[_i]")
 end
 
 -- The compiled outer closure has its own lexical scope. Provide the exact
 -- build-specific file marker there for a safe persistent-cache write.
 _source = "local _v190ReadyPrefix=" .. string.format("%q",_v190ReadyPrefix)
+    .. "\nlocal _v228StartupAt=" .. tostring(_v228StartupAt)
     .. "\n" .. _source
 
 local _fn,_err
