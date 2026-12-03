@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V219] Verified GitHub loader, repeated death TP and persistent 8-stud Auto Bring")
-local _cacheIdentity = {"V219-autobring-8stud-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V220] Verified GitHub loader, fast FARM and 15-stud void-recovery Bring")
+local _cacheIdentity = {"V220-farm-void-smooth-15stud-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -7994,6 +7994,166 @@ do
         end
     else
         warn("[VOID HUB V217] Expected anchor changed; V216 preserved")
+    end
+end
+
+
+
+-- V220: bounded fast G + death follow, 15-stud auto-bring, void respawn
+-- recovery and guarded V184 smooth self-return.
+do
+    local function once(source,old,new)
+        local a,b=string.find(source,old,1,true)
+        if not a or string.find(source,old,b+1,true) then return nil end
+        return string.sub(source,1,a-1)..new..string.sub(source,b+1)
+    end
+    local candidate=_body
+    local success=true
+    local edits={
+        {[====[    local G_BURST_SECONDS = 2.8
+    local G_INTERVAL = 0.10]====],
+         [====[    -- Without a game-provided kill confirmation, stop after 7.5 s,
+    -- after corpse despawn, or when the target respawns.
+    local G_BURST_SECONDS = 7.5
+    local G_INTERVAL = 0.025]====]},
+        {[====[                task.wait(0.045)
+                pcall(keyrelease,0x47)]====],
+         [====[                task.wait(0.035)
+                pcall(keyrelease,0x47)]====]},
+        {[====[                    task.wait(0.045)
+                    pcall(function()
+                        vim:SendKeyEvent(false,Enum.KeyCode.G,false,game)]====],
+         [====[                    task.wait(0.035)
+                    pcall(function()
+                        vim:SendKeyEvent(false,Enum.KeyCode.G,false,game)]====]},
+        {[====[    -- V219: after toggling ON, keep selected live target within 8 studs.]====],
+         [====[    -- V220: monitor live target at 15 studs, including after void / respawn.]====]},
+        {[====[                    if gap>8 and now>=abNextRangeBringAt]====],
+         [====[                    if gap>15 and now>=abNextRangeBringAt]====]},
+        {[====[            ". Keeps target within 8 studs; also requests Bring after respawn."]====],
+         [====[            ". Keeps target within 15 studs and retries after void/respawn."]====]},
+        {[====[    autoStatus.Text="AUTO BRING OFF. Turn ON to keep this player within 8 studs and Bring after respawn."]====],
+         [====[    autoStatus.Text="AUTO BRING OFF. Turn ON to keep this player within 15 studs and recover after void/respawn."]====]},
+        {[====[    local abDiedConn,abHealthConn,abCharConn,abLeftConn]====],
+         [====[    local abDiedConn,abHealthConn,abCharConn,abLeftConn,abRemovingConn
+    local abSmoothSerial=0]====]},
+        {[====[        if abCharConn then abCharConn:Disconnect() abCharConn=nil end
+        if abLeftConn then abLeftConn:Disconnect() abLeftConn=nil end]====],
+         [====[        if abCharConn then abCharConn:Disconnect() abCharConn=nil end
+        if abRemovingConn then abRemovingConn:Disconnect() abRemovingConn=nil end
+        if abLeftConn then abLeftConn:Disconnect() abLeftConn=nil end]====]},
+        {[====[        abPending=false
+        abTarget=nil
+        abClearAll()]====],
+         [====[        abPending=false
+        abSmoothSerial+=1
+        abTarget=nil
+        abClearAll()]====]},
+        {[====[        abLeftConn=Players.PlayerRemoving:Connect(function(p)
+            if p==abTarget then abStop("AUTO BRING OFF. Target left server.") end
+        end)]====],
+         [====[        abRemovingConn=other.CharacterRemoving:Connect(function(oldCharacter)
+            if abEnabled and rev==abSerial and abTarget==other then
+                -- Some voids remove a character before Humanoid.Died fires.
+                abPending=true
+                abInfo("AUTO BRING: character lost or voided. Waiting for respawn...")
+            end
+        end)
+        abLeftConn=Players.PlayerRemoving:Connect(function(p)
+            if p==abTarget then abStop("AUTO BRING OFF. Target left server.") end
+        end)]====]},
+        {[====[                    local gap=(myRoot.Position-theirRoot.Position).Magnitude
+                    local now=os.clock()]====],
+         [====[                    local gap=(myRoot.Position-theirRoot.Position).Magnitude
+                    local now=os.clock()
+                    if theirRoot.Position.Y<=workspace.FallenPartsDestroyHeight+25
+                        and not abPending then
+                        abPending=true
+                        abInfo("AUTO BRING: target in void. Attempting Bring; recovering on respawn.")
+                    end]====]},
+        {[====[    local function abBringOnRespawn(character,rev)]====],
+         [====[    -- The original V184 helper handles one clean upright return
+    -- after the game's own Bring sequence has released the local character.
+    -- No anchoring / repeated self-TP / extra BodyVelocity movers.
+    local function abSmoothSenderBack(character,home,rev)
+        if type(V184SmoothHome)~="function" then return end
+        abSmoothSerial+=1
+        local mySerial=abSmoothSerial
+        task.spawn(function()
+            local deadline=os.clock()+2.5
+            task.wait(0.12)
+            while abEnabled and rev==abSerial and mySerial==abSmoothSerial
+                and Gui.Parent and os.clock()<deadline do
+                if Player.Character~=character then return end
+                local root=character:FindFirstChild("HumanoidRootPart")
+                local hum=character:FindFirstChildOfClass("Humanoid")
+                if not root or not hum or hum.Health<=0 then return end
+                if SharedTeleportOwner==nil
+                    and os.clock()>=SharedTeleportCooldownUntil
+                    and not DeathTPIsEscaping
+                    and Gui:GetAttribute("AntiGrabRecovering")~=true
+                    and Gui:GetAttribute("AntiRagdollClassroomTripActive")~=true then
+                    local speed=root.AssemblyLinearVelocity.Magnitude
+                    local spin=root.AssemblyAngularVelocity.Magnitude
+                    local tilt=root.CFrame.UpVector.Y
+                    local offset=(root.Position-home.Position).Magnitude
+                    if offset>7 or speed>55 or spin>8 or tilt<0.6 then
+                        pcall(V184SmoothHome,character,home)
+                    end
+                    return
+                end
+                task.wait(0.08)
+            end
+        end)
+    end
+
+    local function abBringOnRespawn(character,rev)]====]},
+        {[====[                    local destination=myRoot.Position
+                    local invoked,ok,reason=pcall(function()
+                        return bridge:Invoke(abTarget,destination)
+                    end)]====],
+         [====[                    local destination=myRoot.Position
+                    local home=own:GetPivot()
+                    local invoked,ok,reason=pcall(function()
+                        return bridge:Invoke(abTarget,destination)
+                    end)
+                    abSmoothSenderBack(own,home,rev)]====]},
+        {[====[                            local destination=myRoot.Position
+                            local called,ok,reason=pcall(function()
+                                return bridge:Invoke(other,destination)
+                            end)]====],
+         [====[                            local destination=myRoot.Position
+                            local home=own:GetPivot()
+                            local called,ok,reason=pcall(function()
+                                return bridge:Invoke(other,destination)
+                            end)
+                            abSmoothSenderBack(own,home,rev)]====]},
+        {[====[            if running and token==serial and target then
+                setMessage(("FARMING %s | %d G attempts; watching next death.")
+                    :format(target.Name,pressed))
+            end]====],
+         [====[            if running and token==serial and target then
+                setMessage(("FARMING %s | %d fast G attempts; watching next death.")
+                    :format(target.Name,pressed))
+            end]====]}
+    }
+    for i,pair in ipairs(edits) do
+        local revised=once(candidate,pair[1],pair[2])
+        if not revised then
+            warn("[VOID HUB V220] Expected anchor missing/ambiguous "..i.."; V219 retained")
+            success=false
+            break
+        end
+        candidate=revised
+    end
+    if success then
+        local compiled,why=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V220] FARM fast 7.5s G, 15-stud bring, void recovery, smooth sender enabled")
+        else
+            warn("[VOID HUB V220] Compile failed; V219 retained: "..tostring(why))
+        end
     end
 end
 
