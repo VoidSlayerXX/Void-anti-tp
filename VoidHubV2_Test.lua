@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V226c] Verified GitHub loader, double Bring and G input fixed anchor")
-local _cacheIdentity = {"V226c-double-bring-G-fixed-anchor-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V227] Verified GitHub loader, FARM and AUTO BRING archived")
+local _cacheIdentity = {"V227-FARM-AUTO-BRING-archived-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8855,6 +8855,103 @@ do
             print("[VOID HUB V226] Double Bring + G delivery diagnostics ready")
         else
             warn("[VOID HUB V226] Compile failed; V225 preserved: "..tostring(why))
+        end
+    end
+end
+
+
+
+-- V227: Archive FARM + AUTO BRING in the backup branch, remove both
+-- modules/UI from the live build after older patch modules have finished.
+-- Core Bring controls, defense, Freeze, Forcefield, and No-Hit untouched.
+do
+    local function uniqueReplace(src,old,new)
+        local a,b=string.find(src,old,1,true)
+        if not a or string.find(src,old,b+1,true) then return nil end
+        return string.sub(src,1,a-1)..new..string.sub(src,b+1)
+    end
+    local candidate=_body
+    local farmStart="-- FARM V215: selected player must die within 30 studs to trigger G burst."
+    local layoutStart="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(candidate,farmStart,1,true)
+    local b=a and string.find(candidate,layoutStart,a+#farmStart,true)
+    local success= a and b
+        and not string.find(candidate,farmStart,a+#farmStart,true)
+        and not string.find(candidate,layoutStart,b+#layoutStart,true)
+        and b>a
+    if success then
+        -- Remove entire FARM do-block, including its AUTO BRING button,
+        -- automatic workers, death handlers, label, and event connections.
+        candidate=string.sub(candidate,1,a-1)..string.sub(candidate,b)
+    else
+        warn("[VOID HUB V227] FARM block boundary changed; original build retained")
+    end
+    if success then
+        local old=[======[
+        y = addSection(p, nav, "FARM / AUTO BRING", "03   DEATH FARM & RESPAWN CONTROL", y)
+        y = y + place(p, "AttackFarmCard", nil, 0, y) + 18
+        y = addSection(p, nav, "BRING", "04   CARRY / TELEPORT TOOLS", y)
+        y = y + place(p, "AttackCarryControl", nil, 0, y) + 22]======]
+        local new=[======[
+        y = addSection(p, nav, "BRING", "03   CARRY / TELEPORT TOOLS", y)
+        y = y + place(p, "AttackCarryControl", nil, 0, y) + 22]======]
+        candidate=uniqueReplace(candidate,old,new)
+        if not candidate then
+            success=false
+            warn("[VOID HUB V227] Attack page layout changed; original retained")
+        end
+    end
+    if success then
+        local changes={
+            {'addSection(p, nav, "PLAYER LISTS", "05   WHITELIST / BLACKLIST"',
+             'addSection(p, nav, "PLAYER LISTS", "04   WHITELIST / BLACKLIST"'},
+            {'addSection(p, nav, "FREEZE / TOOLS", "06   FREEZE / REQUEST MANAGEMENT"',
+             'addSection(p, nav, "FREEZE / TOOLS", "05   FREEZE / REQUEST MANAGEMENT"'},
+            {'addSection(p, nav, "COMBAT", "07   ATTACK / RANGE / ANIMATIONS"',
+             'addSection(p, nav, "COMBAT", "06   ATTACK / RANGE / ANIMATIONS"'},
+            {"Counter, farm, bring, forcefield and combat controls",
+             "Counter, bring, forcefield and combat controls"},
+        }
+        for _,change in ipairs(changes) do
+            local replacement=uniqueReplace(candidate,change[1],change[2])
+            if not replacement then
+                success=false
+                warn("[VOID HUB V227] Attack label signature changed; original retained")
+                break
+            end
+            candidate=replacement
+        end
+    end
+    if success then
+        -- Remove only the private AUTO BRING BindableFunction bridge.
+        -- The underlying standard Bring / Carry controls stay intact.
+        local bridgeStart="    -- V216: use the already-working Bring(target, desiredPosition)."
+        local bridgeEnd="    instantSky.Activated:Connect(function()"
+        local c=string.find(candidate,bridgeStart,1,true)
+        local d=c and string.find(candidate,bridgeEnd,c+#bridgeStart,true)
+        if c and d and d>c
+            and not string.find(candidate,bridgeStart,c+#bridgeStart,true) then
+            candidate=string.sub(candidate,1,c-1)..string.sub(candidate,d)
+        else
+            success=false
+            warn("[VOID HUB V227] AUTO BRING bridge signature changed; original retained")
+        end
+    end
+    if success then
+        local stillFarm=string.find(candidate,"AttackFarmCard",1,true)
+        local stillBridge=string.find(candidate,"VoidHubV216_AutoBringBridge",1,true)
+        if stillFarm or stillBridge then
+            success=false
+            warn("[VOID HUB V227] FARM/AUTO BRING references remain; original retained")
+        end
+    end
+    if success then
+        local compiled,why=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V227] FARM + AUTO BRING removed; archived in backup branch")
+        else
+            warn("[VOID HUB V227] Compile failed; original retained: "..tostring(why))
         end
     end
 end
