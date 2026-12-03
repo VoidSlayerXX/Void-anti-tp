@@ -7304,7 +7304,10 @@ do
             end
             while valid() and os.clock()<expires do
                 if SharedTeleportOwner~=nil or DeathTPIsEscaping
-                    or isManualGrabWindow()
+                    -- Our OWN simulated G pulses temporarily mark the manual G
+                    -- window; do not end the burst after its first press.
+                    or (pressed==0 and isManualGrabWindow())
+                    or UISFarm:IsKeyDown(Enum.KeyCode.G)
                     or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
                     or Gui:GetAttribute("AntiGrabRecovering")==true
                     or myHum.PlatformStand or myHum.Sit or myRoot.Anchored then
