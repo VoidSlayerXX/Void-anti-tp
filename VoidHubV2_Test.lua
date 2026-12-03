@@ -30,7 +30,7 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 print("[VOID HUB V221] Verified GitHub loader, Gym PvP front1 Auto Bring")
-local _cacheIdentity = {"V221-gym-pvp-front1-2026-12-03",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V221b-gym-pvp-front1-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8186,7 +8186,7 @@ do
          [====[        abNextRangeBringAt=0
         abInitialBringPending=true
         abStartRangeMonitor(rev)]====]},
-        {[====[    local function abStartRangeMonitor(rev)]====],
+        {[====[    local function abBringOnRespawn(character,rev)]====],
          [======[
     local abGymZones={}
     local abGymZonesScannedAt=-math.huge
@@ -8279,7 +8279,7 @@ do
         return point,nil
     end
 
-    local function abStartRangeMonitor(rev)]======]},
+    local function abBringOnRespawn(character,rev)]======]},
         {[====[                    if gap>15 and now>=abNextRangeBringAt]====],
          [====[                    local gymPoint=abGymFrontDestination(myRoot)
                     local targetOutside=gymPoint and not abInsideGymPvP(theirRoot.Position)
