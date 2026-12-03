@@ -30,7 +30,7 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 print("[VOID HUB V220] Verified GitHub loader, fast FARM and 15-stud void-recovery Bring")
-local _cacheIdentity = {"V220-farm-void-smooth-15stud-2026-12-03",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V220b-farm-void-smooth-15stud-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8030,8 +8030,8 @@ do
          [====[    -- V220: monitor live target at 15 studs, including after void / respawn.]====]},
         {[====[                    if gap>8 and now>=abNextRangeBringAt]====],
          [====[                    if gap>15 and now>=abNextRangeBringAt]====]},
-        {[====[            ". Keeps target within 8 studs; also requests Bring after respawn."]====],
-         [====[            ". Keeps target within 15 studs and retries after void/respawn."]====]},
+        {[====[            ..". Keeps target within 8 studs; also requests Bring after respawn."]====],
+         [====[            ..". Keeps target within 15 studs and retries after void/respawn."]====]},
         {[====[    autoStatus.Text="AUTO BRING OFF. Turn ON to keep this player within 8 studs and Bring after respawn."]====],
          [====[    autoStatus.Text="AUTO BRING OFF. Turn ON to keep this player within 15 studs and recover after void/respawn."]====]},
         {[====[    local abDiedConn,abHealthConn,abCharConn,abLeftConn]====],
