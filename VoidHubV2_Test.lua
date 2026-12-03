@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V230] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V230-countertp-400-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V231] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V231-customname-style-tracker-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V230_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V230 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V231_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V231 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7011,7 +7011,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(12.0,function()
-            local ok=pcall(writefile,"VoidHubV2_V230_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V231_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7255,6 +7255,343 @@ end
             ..string.sub(_source,at)
     else
         warn("[VOID HUB V229] Final core compilation anchor missing; old build kept")
+    end
+end
+
+
+-- V231: install nickname and current counter changes after all older patches.
+do
+    local anchor="local _compiled, _compileErr"
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local patch=[========[
+
+-- V231: saved safe GUI nickname in the existing Settings panel.
+-- V2 is a fixed edition suffix. No separate UI loop or new page.
+do
+    local anchor="setSegment(type(savedUI.misc.lastTab)"
+    local at=string.find(_body,anchor,1,true)
+    if not at or string.find(_body,anchor,at+#anchor,true) then
+        warn("[VOID HUB V231] Name settings placement unavailable")
+    else
+        local installer=[======[
+;(function()
+    local panel=Main:FindFirstChild("V188ThemePanel")
+    local title=Main:FindFirstChild("Title")
+    local settings=Main:FindFirstChild("V188ThemeSettings")
+    if not panel or not title or not settings
+        or panel:FindFirstChild("V231HubName") then return end
+    local saveButton=panel:FindFirstChild("SaveTheme")
+    local resetButton=panel:FindFirstChild("ResetTheme")
+    local cancelButton=panel:FindFirstChild("CancelTheme")
+    local closeButton=panel:FindFirstChild("Close")
+    local status=panel:FindFirstChild("Status")
+    if not saveButton or not resetButton or not cancelButton
+        or not closeButton then return end
+
+    local denied={
+        "fuck","shit","bitch","nigg","fagg","cunt","rape",
+        "porn","sex","nazi","hitler","retard","asshole",
+        "pussy","dick","slut","whore","pedo","kys","suicide"
+    }
+    local function safeName(raw)
+        if type(raw)~="string" then return nil end
+        local trimmed=raw:match("^%s*(.-)%s*$") or ""
+        trimmed=trimmed:gsub("%s+"," ")
+        if #trimmed<2 or #trimmed>16 or trimmed:find("[^%w ]") then
+            return nil
+        end
+        local folded=trimmed:lower():gsub("0","o"):gsub("1","i")
+            :gsub("3","e"):gsub("4","a"):gsub("5","s")
+            :gsub("7","t"):gsub("[^%w]","")
+        for _,bad in ipairs(denied) do
+            if folded:find(bad,1,true) then return nil end
+        end
+        return trimmed
+    end
+    local savedName=safeName(savedUI.misc.V231HubName) or "VoidHub"
+    local function applyName(name)
+        title.Size=UDim2.fromOffset(360,28)
+        title.Text=name.." V2"
+    end
+    local function note(message)
+        if status and status.Parent then status.Text=message end
+    end
+    local function addRound(object)
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,8)
+        corner.Parent=object
+    end
+
+    panel.Size=UDim2.fromOffset(500,450)
+    for _,button in ipairs({saveButton,resetButton,cancelButton}) do
+        button.Position=UDim2.fromOffset(button.Position.X.Offset,344)
+    end
+    if status then
+        status.Position=UDim2.fromOffset(18,398)
+        status.Size=UDim2.fromOffset(462,39)
+    end
+    local caption=Instance.new("TextLabel")
+    caption.Name="V231NameLabel"
+    caption.BackgroundTransparency=1
+    caption.Position=UDim2.fromOffset(18,255)
+    caption.Size=UDim2.fromOffset(456,22)
+    caption.ZIndex=77
+    caption.Font=Enum.Font.GothamBold
+    caption.TextSize=11
+    caption.TextXAlignment=Enum.TextXAlignment.Left
+    caption.TextColor3=Color3.fromRGB(218,225,239)
+    caption.Text="GUI NAME   /   V2 ALWAYS STAYS"
+    caption.Parent=panel
+
+    local field=Instance.new("TextBox")
+    field.Name="V231HubName"
+    field.Size=UDim2.fromOffset(464,38)
+    field.Position=UDim2.fromOffset(18,280)
+    field.ZIndex=77
+    field.BackgroundColor3=Color3.fromRGB(43,51,66)
+    field.TextColor3=Color3.fromRGB(248,250,253)
+    field.PlaceholderColor3=Color3.fromRGB(151,161,180)
+    field.Font=Enum.Font.GothamBold
+    field.TextSize=14
+    field.ClearTextOnFocus=false
+    field.PlaceholderText="Mogger, King, Legend..."
+    field.Text=savedName
+    field.Parent=panel
+    addRound(field)
+
+    local function previewName()
+        local clean=safeName(field.Text)
+        if not clean then
+            note("Name rejected. Use 2–16 letters/numbers/spaces; keep it friendly.")
+            return false
+        end
+        applyName(clean)
+        note("Preview: "..clean.." V2. Press SAVE THEME to keep it.")
+        return true
+    end
+
+    field.FocusLost:Connect(previewName)
+    saveButton.Activated:Connect(function()
+        local clean=safeName(field.Text)
+        if not clean then
+            note("Name not saved: choose a friendly 2–16 character name.")
+            return
+        end
+        savedName=clean
+        field.Text=clean
+        savedUI.misc.V231HubName=clean
+        applyName(clean)
+        saveUISettings()
+        note(diskSaveAvailable
+            and "Saved "..clean.." V2 with your GUI settings."
+            or "Saved "..clean.." V2 for this session.")
+    end)
+    resetButton.Activated:Connect(function()
+        savedName="VoidHub"
+        field.Text=savedName
+        savedUI.misc.V231HubName=savedName
+        applyName(savedName)
+        saveUISettings()
+        note("Default name restored: VoidHub V2.")
+    end)
+    local function discardName()
+        field.Text=savedName
+        applyName(savedName)
+    end
+    closeButton.Activated:Connect(discardName)
+    cancelButton.Activated:Connect(discardName)
+    settings.Activated:Connect(function()
+        if not panel.Visible then
+            discardName()
+        else
+            field.Text=savedName
+        end
+    end)
+    applyName(savedName)
+end)()
+
+]======]
+        local candidate=string.sub(_body,1,at-1)
+            ..installer..string.sub(_body,at)
+        local compiled,reason=_v192Preflight(candidate)
+        if compiled then
+            _body=candidate
+            print("[VOID HUB V231] Safe saved GUI nickname + permanent V2 edition ready")
+        else
+            warn("[VOID HUB V231] GUI naming failed compile: "..tostring(reason))
+        end
+    end
+end
+
+-- V231: guard, headless, and gojo damage attribution in the CURRENT
+-- V213-restored Counter TP. Reuse existing nearby AnimationPlayed listeners.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V231] Counter section unavailable; previous tracker retained")
+    else
+        local section=string.sub(_body,a,b-1)
+        local missing={}
+        local function change(label,old,new)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                missing[#missing+1]=label
+                return
+            end
+            section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+        end
+        change("attack evidence state",
+            "    local nearTimes = {}",
+[==[    local nearTimes = {}
+    -- Recent animations are only corroboration for verified LOCAL hits.
+    -- Each attacker gets their own timestamp; unrelated players are ignored.
+    local recentStyleAttackAt = {}]==])
+        change("clear evidence on toggle/respawn",
+            "        table.clear(nearTimes)",
+[==[        table.clear(nearTimes)
+        table.clear(recentStyleAttackAt)]==])
+        change("style source classifier",
+[==[        local elapsed = 0
+        local hit
+        local function observeAttacker(other)]==],
+[==[        local elapsed = 0
+        local hit
+        local function isStyleFighter(other,c)
+            -- These styles may use generic animation names.
+            -- Inspect only nearby characters and currently equipped style.
+            local parts={}
+            local tool=c and c:FindFirstChildOfClass("Tool")
+            if tool then parts[#parts+1]=tool.Name end
+            for _,holder in ipairs({c,other}) do
+                if holder then
+                    for _,key in ipairs({"FightingStyle","CombatStyle",
+                        "CurrentStyle","Style"}) do
+                        local attribute=holder:GetAttribute(key)
+                        if type(attribute)=="string" then
+                            parts[#parts+1]=attribute
+                        end
+                        local child=holder:FindFirstChild(key)
+                        if child and child:IsA("StringValue") then
+                            parts[#parts+1]=child.Value
+                        end
+                    end
+                end
+            end
+            local tag=table.concat(parts," "):lower():gsub("[^%w]","")
+            return tag:find("headless",1,true)~=nil
+                or tag:find("gojo",1,true)~=nil
+                or tag:find("guard",1,true)~=nil
+        end
+        local function observeAttacker(other)]==])
+        change("style-aware animation evidence",
+[==[                local combat = name:find("punch", 1, true)
+                    or name:find("jab", 1, true)
+                    or name:find("swing", 1, true)
+                    or name:find("uppercut", 1, true)
+                    or name:find("attack", 1, true)
+                    or name:find("kick", 1, true)
+                    or name:find("strike", 1, true)
+                    or name:find("melee", 1, true)
+                    or name:find("combat", 1, true)
+                    or name:match("%f[%w]m1%f[%W]")
+                if combat and hit then hit("Nearby attack", 0, nil, other) end]==],
+[==[                local combat = name:find("punch", 1, true)
+                    or name:find("jab", 1, true)
+                    or name:find("swing", 1, true)
+                    or name:find("uppercut", 1, true)
+                    or name:find("attack", 1, true)
+                    or name:find("kick", 1, true)
+                    or name:find("strike", 1, true)
+                    or name:find("melee", 1, true)
+                    or name:find("combat", 1, true)
+                    or name:find("slash", 1, true)
+                    or name:find("combo", 1, true)
+                    or name:find("barrage", 1, true)
+                    or name:find("smash", 1, true)
+                    or name:match("%f[%w]m1%f[%W]")
+                local passive = name:find("idle",1,true)
+                    or name:find("walk",1,true)
+                    or name:find("dance",1,true)
+                    or name:find("emote",1,true)
+                    or name:find("block",1,true)
+                    or name:find("parry",1,true)
+                    or name:find("equip",1,true)
+                    or name:find("stance",1,true)
+                    or name:find("guardidle",1,true)
+                local action=false
+                pcall(function()
+                    action=track.Priority.Value
+                        >=Enum.AnimationPriority.Action.Value
+                end)
+                local styleStrike=(not passive) and action
+                    and isStyleFighter(other,c)
+                if (combat or styleStrike) and not passive then
+                    -- Unknown style actions never send a counter by themselves.
+                    -- A local damage event can identify one recent attacker.
+                    recentStyleAttackAt[other.UserId]=os.clock()
+                end
+                if combat and not passive and hit then
+                    hit("Nearby attack",0,nil,other)
+                end]==])
+        change("unique style strike attribution on damage",
+[==[            if explicitAttacker and nearby(explicitAttacker, root) then
+                target, reason = explicitAttacker, "nearby punch animation"
+            else
+                target, reason = findAttacker(hum, root)
+            end
+            if not target then]==],
+[==[            if explicitAttacker and nearby(explicitAttacker, root) then
+                target, reason = explicitAttacker, "nearby punch animation"
+            else
+                target, reason = findAttacker(hum, root)
+            end
+            if not target and actualDamage then
+                local unique,count=nil,0
+                for _,other in ipairs(Players:GetPlayers()) do
+                    local timestamp=recentStyleAttackAt[other.UserId]
+                    if timestamp and now-timestamp>=0 and now-timestamp<=0.48
+                        and nearby(other,root)
+                        and not inPlayerList(State.Whitelist,other) then
+                        count+=1
+                        unique=other
+                        if count>1 then break end
+                    end
+                end
+                if count==1 then
+                    target,reason=unique,"style strike correlated with damage"
+                end
+            end
+            if not target then]==])
+        change("quicker delayed damage-tag retry",
+            "for _, delaySeconds in ipairs({0.07, 0.19, 0.33}) do",
+            "for _, delaySeconds in ipairs({0.035, 0.10, 0.23, 0.39}) do")
+        if #missing>0 then
+            warn("[VOID HUB V231] Counter tracker unchanged: "
+                ..table.concat(missing,", "))
+        else
+            local candidate=string.sub(_body,1,a-1)
+                ..section..string.sub(_body,b)
+            local compiled,reason=_v192Preflight(candidate)
+            if compiled then
+                _body=candidate
+                print("[VOID HUB V231] Guard/Headless/Gojo evidence tracker active; INSTA 400 retained")
+            else
+                warn("[VOID HUB V231] Counter compile failed; previous tracker retained: "
+                    ..tostring(reason))
+            end
+        end
+    end
+end
+
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    else
+        warn("[VOID HUB V231] Final core compiler anchor unavailable")
     end
 end
 
