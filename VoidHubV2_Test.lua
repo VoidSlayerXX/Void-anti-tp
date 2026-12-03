@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V246] Guard and multi-style Counter tracking; V243 Spider and V245 Bring retained")
-local _cacheIdentity = {"V246-Guard-allstyle-counter-preserve-Spider-Bring-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V247] Protected-target and moving-hit Counter safety; upright self trips disabled")
+local _cacheIdentity = {"V247-safe-moving-counter-self-trip-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V246_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V246 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V247_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V247 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V246_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V247_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7925,6 +7925,248 @@ do
         end
     end
 end
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    end
+end
+
+-- V247: Stop unintended Anti-Ragdoll self trips on ordinary hits.
+-- Protect Counter TP from shielded / safe players and give moving attacks
+-- the configured 26-stud detection range. V243 Spider fix remains intact.
+do
+    local marker="local _compiled, _compileErr"
+    local at=string.find(_source,marker,1,true)
+    if not at or string.find(_source,marker,at+#marker,true) then
+        warn("[VOID HUB V247] Final compiler anchor unavailable; V246 retained")
+    else
+        local patch=[========[
+-- V247A: Keep legitimate knockdown recovery, but do not teleport the
+-- owner merely because eight normal damage events occurred while upright.
+do
+    local first="-- ANTI RAGDOLL V22"
+    local last="-- DEFENSE: AUTO BLOCK V187"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b then
+        local section=string.sub(_body,a,b-1)
+        local old=[==[            if recentHits >= HIT_THRESHOLD then
+                recentHits = 0
+                eightHitRecoveryUntil = now + EIGHT_HIT_RECOVERY_SECONDS
+                -- A fresh eight-hit milestone requests ONE self-only
+                -- classroom visit, independent of upright/ragdoll state.
+                -- A verified grab or another teleport owner must finish
+                -- first, never bypass those shared ownership protections.
+                local accepted=requestClassroomRecovery(c,h,r,mine,"eight hits")
+                if accepted then
+                    local queued=pendingTrip~=nil
+                    message=queued
+                        and "8 hits: classroom trip queued after active defense."
+                        or "8 hits: self-only classroom trip and return started."
+                    warn("[VOID HUB ANTI RAGDOLL V211] EIGHT_HIT "
+                        ..(queued and "QUEUED" or "STARTED")
+                        .." | owner="..tostring(SharedTeleportOwner))
+                else
+                    local held=activeGrab(h,r)
+                    if held then
+                        message="8 hits: verified carry owns this incident."
+                    elseif classroomTrip~=nil then
+                        message="8 hits: existing classroom return still active."
+                    else
+                        message="8 hits: trip paused by recovery/cooldown."
+                    end
+                    warn("[VOID HUB ANTI RAGDOLL V211] EIGHT_HIT PAUSED"
+                        .." | owner="..tostring(SharedTeleportOwner)
+                        .." | grab="..tostring(held))
+                    if knockdown[h:GetState()] or h.PlatformStand or r.Anchored then
+                        recover(c,h,r,mine)
+                    end
+                end]==]
+        local revised=[==[            if recentHits >= HIT_THRESHOLD then
+                recentHits = 0
+                eightHitRecoveryUntil = now + EIGHT_HIT_RECOVERY_SECONDS
+                local genuinelyDown = knockdown[h:GetState()] == true
+                    or h.PlatformStand or r.Anchored
+                if genuinelyDown then
+                    local accepted=requestClassroomRecovery(c,h,r,mine,"eight-hit knockdown")
+                    if accepted then
+                        message="8 hits + ragdoll: recovery trip activated."
+                    else
+                        recover(c,h,r,mine)
+                        message="8 hits + ragdoll: local recovery active."
+                    end
+                else
+                    -- Walking, blocking, or ordinary HP damage is NOT
+                    -- a reason to teleport the owner to the classroom.
+                    message="8 hits while upright: no self teleport."
+                    warn("[VOID HUB V247] SELF TRIP BLOCKED: normal upright damage")
+                end]==]
+        local x,y=string.find(section,old,1,true)
+        if x and not string.find(section,old,y+1,true) then
+            section=string.sub(section,1,x-1)..revised..string.sub(section,y+1)
+            local oldHint='"\\n8 damage events: classroom out/back; knockdown: get-up."'
+            local hi,hj=string.find(section,oldHint,1,true)
+            if hi and not string.find(section,oldHint,hj+1,true) then
+                section=string.sub(section,1,hi-1)
+                    ..'"\\n8 hits upright: no self-TP; real knockdown: recovery."'
+                    ..string.sub(section,hj+1)
+            end
+            local nextBody=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local fn,why=loadstring(nextBody)
+            if type(fn)=="function" then
+                _body=nextBody
+                warn("[VOID HUB V247] ANTI RAGDOLL: no forced self TP while upright")
+            else
+                warn("[VOID HUB V247] AntiRagdoll preflight failed: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V247] Eight-hit logic differs; AntiRagdoll left unchanged")
+        end
+    else
+        warn("[VOID HUB V247] AntiRagdoll boundaries missing")
+    end
+end
+
+-- V247B: Make the existing Counter reject whitelisted / visibly protected
+-- opponents before invoking a server event that could move the caller.
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b then
+        local section=string.sub(_body,a,b-1)
+        local updates={}
+        local function change(label,old,new)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                warn("[VOID HUB V247] Counter optional "..label.." unavailable")
+                return
+            end
+            section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+            updates[#updates+1]=label
+        end
+        local safety=[==[
+    local function v247TargetProtected(other)
+        if not other or other==Player or other.Parent~=Players
+            or inPlayerList(State.Whitelist,other) then return true end
+        local c=other.Character
+        local h=c and c:FindFirstChildOfClass("Humanoid")
+        if not c or not h or h.Health<=0 then return true end
+        if c:FindFirstChildOfClass("ForceField") then return true end
+        for _,holder in ipairs({other,c}) do
+            for _,key in ipairs({"InSafeZone","IsInSafeZone","SafeZone",
+                "IsSafe","Safe","Protected","Invulnerable",
+                "SpawnProtected"}) do
+                if holder:GetAttribute(key)==true then return true end
+                local val=holder:FindFirstChild(key)
+                if val and val:IsA("BoolValue") and val.Value then return true end
+            end
+            for _,key in ipairs({"PvPEnabled","PVPEnabled",
+                "CanBeAttacked","CombatEnabled"}) do
+                if holder:GetAttribute(key)==false then return true end
+                local val=holder:FindFirstChild(key)
+                if val and val:IsA("BoolValue") and not val.Value then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+]==]
+        change("target-protection helper",
+            "    local function nearby(other, root)",
+            safety.."    local function nearby(other, root)")
+        change("target and distance gate",
+[==[        if not other or other == Player or other.Parent ~= Players
+            or inPlayerList(State.Whitelist, other) then return false end]==],
+[==[        if v247TargetProtected(other) then return false end]==])
+        change("Counter range default",
+            "    local radius, attempts = 9, 0",
+            "    local radius, attempts = 26, 0")
+        change("Counter radius saved clamp",
+            "radius = math.clamp(math.floor(n + 0.5), 1, 9)",
+            "radius = math.clamp(math.floor(n + 0.5), 1, 26)")
+        change("Counter fixed nine range", 
+[==[        radius = 9
+        if radiusBox.Text ~= "9" then radiusBox.Text = "9" end]==],
+[==[        radius = 26
+        if radiusBox.Text ~= "26" then radiusBox.Text = "26" end]==])
+        change("Counter startup input",
+            'radiusBox.Text = "9"',
+            'radiusBox.Text = "26"')
+        change("Counter move-era near history",
+            "and now - nearTimes[other.UserId] <= 0.70",
+            "and now - nearTimes[other.UserId] <= 1.20")
+        change("Counter queued send target protection",
+[==[            or inPlayerList(State.Whitelist,target)
+            or isManualGrabWindow() or DeathTPIsEscaping]==],
+[==[            or inPlayerList(State.Whitelist,target)
+            or v247TargetProtected(target)
+            or isManualGrabWindow() or DeathTPIsEscaping]==])
+        if #updates>0 then
+            local nextBody=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local fn,why=loadstring(nextBody)
+            if type(fn)=="function" then
+                _body=nextBody
+                warn("[VOID HUB V247] COUNTER safer protected-target gate / moving range updates="..table.concat(updates,","))
+            else
+                warn("[VOID HUB V247] Counter preflight failed, previous matcher preserved: "..tostring(why))
+            end
+        end
+    else
+        warn("[VOID HUB V247] Counter boundaries missing")
+    end
+end
+
+-- V247C: Last safety gate at the INSTA bridge; do not call a
+-- server event for a clearly protected/invulnerable character.
+do
+    local old="            return tryBringSequence(target,true,400,nil,true)"
+    local new=[==[            local c=target.Character
+            local h=c and c:FindFirstChildOfClass("Humanoid")
+            if not c or not h or h.Health<=0 then
+                return false,"Counter target unavailable or respawning"
+            end
+            if c:FindFirstChildOfClass("ForceField") then
+                return false,"Counter blocked: target has spawn protection"
+            end
+            for _,holder in ipairs({target,c}) do
+                for _,key in ipairs({"InSafeZone","IsInSafeZone","SafeZone",
+                    "IsSafe","Safe","Protected","Invulnerable",
+                    "SpawnProtected"}) do
+                    if holder:GetAttribute(key)==true then
+                        return false,"Counter blocked: protected target"
+                    end
+                    local val=holder:FindFirstChild(key)
+                    if val and val:IsA("BoolValue") and val.Value then
+                        return false,"Counter blocked: protected target"
+                    end
+                end
+                for _,key in ipairs({"PvPEnabled","PVPEnabled",
+                    "CanBeAttacked","CombatEnabled"}) do
+                    if holder:GetAttribute(key)==false then
+                        return false,"Counter blocked: target not PvP-enabled"
+                    end
+                end
+            end
+            return tryBringSequence(target,true,400,nil,true)]==]
+    local x,y=string.find(_body,old,1,true)
+    if x and not string.find(_body,old,y+1,true) then
+        local nextBody=string.sub(_body,1,x-1)..new..string.sub(_body,y+1)
+        local fn,why=loadstring(nextBody)
+        if type(fn)=="function" then
+            _body=nextBody
+            warn("[VOID HUB V247] INSTA bridge protected target check active")
+        else
+            warn("[VOID HUB V247] INSTA protection preflight failed: "..tostring(why))
+        end
+    else
+        warn("[VOID HUB V247] Counter INSTA bridge marker missing")
+    end
+end
+
 ]========]
         _source=string.sub(_source,1,at-1)..patch
             ..string.sub(_source,at)
