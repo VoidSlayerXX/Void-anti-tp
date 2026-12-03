@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V226] Verified GitHub loader, double Bring and G input diagnostics")
-local _cacheIdentity = {"V226-double-bring-G-input-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V226b] Verified GitHub loader, double Bring and G input calibration")
+local _cacheIdentity = {"V226b-double-bring-G-calibration-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8656,6 +8656,7 @@ do
     -- Dispatch to Roblox-focused input first. The previous keypress()
     -- could succeed at OS level while Roblox never received G.
     local lastFarmGMethod="none"
+    local farmGLastIndex=0
     local function pulseG()
         if UISFarm:GetFocusedTextBox() then
             return false,"Text box focused"
@@ -8698,18 +8699,39 @@ do
             task.wait(0.08)
             return pcall(keyrelease,0x47)
         end
-        -- Methods are attempted in descending order of likely Roblox focus.
+        -- Alternate available input backends until one is observable by
+        -- the local client. A successful pcall alone is NOT proof that
+        -- Roblox actually received the G key.
         local attempts={
-            {"VirtualInputManager",sendWithVIM},
             {"Solara Input",sendWithSolaraInput},
+            {"VirtualInputManager",sendWithVIM},
             {"Executor keypress",sendWithKeypress}
         }
-        for _,method in ipairs(attempts) do
+        local firstIndex=(farmGLastIndex%#attempts)+1
+        local fallbackName=nil
+        for step=0,#attempts-1 do
+            local index=((firstIndex+step-1)%#attempts)+1
+            local method=attempts[index]
+            local observed=0
+            local conn=UISFarm.InputBegan:Connect(function(event)
+                if event.KeyCode==Enum.KeyCode.G then observed+=1 end
+            end)
             local ran,accepted=pcall(method[2])
+            task.wait(0.025)
+            conn:Disconnect()
             if ran and accepted then
-                lastFarmGMethod=method[1]
-                return true,lastFarmGMethod
+                if observed>0 then
+                    farmGLastIndex=index-1
+                    lastFarmGMethod=method[1].." (client input seen)"
+                    return true,lastFarmGMethod
+                end
+                if not fallbackName then fallbackName=method[1] end
             end
+        end
+        farmGLastIndex=firstIndex%#attempts
+        if fallbackName then
+            lastFarmGMethod=fallbackName.." (G not seen by client)"
+            return true,lastFarmGMethod
         end
         lastFarmGMethod="No supported input method"
         return false,lastFarmGMethod
