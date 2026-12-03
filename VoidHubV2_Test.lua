@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V228] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V228-startup-performance-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V229] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V229-autoblock-emote-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V228_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V228 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V229_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V229 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7011,7 +7011,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(12.0,function()
-            local ok=pcall(writefile,"VoidHubV2_V228_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V229_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7148,6 +7148,117 @@ do
     replaceOnce(
         "for _i = 1, #_codes do\n    local _code = _codes[_i]",
         "local _v190LZWLastYield=os.clock()\nfor _i = 1, #_codes do\n    if _i%2048==0 and os.clock()-_v190LZWLastYield>=0.006 then\n        _v190LZWLastYield=os.clock()\n        task.wait()\n    end\n    local _code = _codes[_i]")
+end
+
+
+-- V229: inject this scoped fix after existing V195 and V228 improvements.
+do
+    local anchor="local _compiled, _compileErr"
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local patch=[========[
+
+-- V229: improve Auto Block response for all styles / equipped Midnight Blade
+-- and preserve the player's emotes. Patch only the existing Auto Block module.
+do
+    local first="-- DEFENSE: AUTO BLOCK V187"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,"\nend\n",a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V229] Auto Block boundary not found; previous build kept")
+    else
+        local last=b+4
+        local section=string.sub(_body,a,last)
+        local missing={}
+        local function change(label,old,new)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                missing[#missing+1]=label
+                return
+            end
+            section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+        end
+        change("normal threat distance",
+            "local BLOCK_THREAT_RADIUS = 28",
+            "local BLOCK_THREAT_RADIUS = 34")
+        change("bounded defense tick",
+            "local AUTO_LOGIC_CHECK_INTERVAL = 0.03 -- held F monitor",
+            "local AUTO_LOGIC_CHECK_INTERVAL = 0.02 -- held F monitor")
+        change("threat cache refresh",
+            "if now - threatLastScan < 0.04 then",
+            "if now - threatLastScan < 0.025 then")
+        change("F rearm",
+            "local AUTO_F_REARM_SECONDS = 0.07",
+            "local AUTO_F_REARM_SECONDS = 0.055")
+        change("blade-specific proximity",
+[==[                if theirRoot and theirHum and theirHum.Health > 0
+                    and (theirRoot.Position - ownRoot.Position).Magnitude <= BLOCK_THREAT_RADIUS then
+                    threatFound = true
+                    lastThreatSeen = now
+                    break
+                end]==],
+[==[                if theirRoot and theirHum and theirHum.Health > 0 then
+                    local distance=(theirRoot.Position-ownRoot.Position).Magnitude
+                    local threatRadius=BLOCK_THREAT_RADIUS
+                    -- Tool names are hints only. When Midnight Blade is
+                    -- equipped, start the same real-F guard a little earlier.
+                    if distance>BLOCK_THREAT_RADIUS and distance<=42 then
+                        local equipped=theirChar:FindFirstChildOfClass("Tool")
+                        local name=equipped
+                            and tostring(equipped.Name):lower():gsub("[^%w]","")
+                            or ""
+                        if name:find("midnightblade",1,true) then
+                            threatRadius=42
+                        end
+                    end
+                    if distance<=threatRadius then
+                        threatFound=true
+                        lastThreatSeen=now
+                        break
+                    end
+                end]==])
+        change("do not suppress a real emote",
+            "if not shouldHideBlockPose() or not isAutomaticFTrack(track) then return end",
+[==[if not shouldHideBlockPose() or not isAutomaticFTrack(track)
+            or VoidHubEmoteActive(Player.Character) then return end]==])
+        change("never forcibly stop animated tracks",
+            "if track.IsPlaying then track:Stop(0) end",
+[==[-- Keep the game-owned animation track playing. Only the identified
+            -- synthetic F block pose is weight-faded above, so another
+            -- fighting style or emote never loses its animation playback.]==])
+        change("pause F during an existing emote",
+[==[or UIS:IsKeyDown(Enum.KeyCode.G) or isPunching() then]==],
+[==[or UIS:IsKeyDown(Enum.KeyCode.G) or isPunching()
+            or VoidHubEmoteActive(Player.Character) then]==])
+        change("release F for an emote",
+[==[                and not UIS:IsKeyDown(Enum.KeyCode.G)
+                and now >= manualPauseUntil]==],
+[==[                and not UIS:IsKeyDown(Enum.KeyCode.G)
+                and not VoidHubEmoteActive(character)
+                and now >= manualPauseUntil]==])
+        if #missing>0 then
+            warn("[VOID HUB V229] Auto Block unchanged: "
+                ..table.concat(missing,", "))
+        else
+            local compiled,reason=loadstring(section)
+            if compiled then
+                _body=string.sub(_body,1,a-1)..section
+                    ..string.sub(_body,last+1)
+                print("[VOID HUB V229] Faster all-style guard, Midnight Blade range, emote-safe visuals")
+            else
+                warn("[VOID HUB V229] Auto Block compile failed; previous build kept: "
+                    ..tostring(reason))
+            end
+        end
+    end
+end
+
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    else
+        warn("[VOID HUB V229] Final core compilation anchor missing; old build kept")
+    end
 end
 
 -- The compiled outer closure has its own lexical scope. Provide the exact
