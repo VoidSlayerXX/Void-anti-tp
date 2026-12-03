@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V248] Quiet smooth Bring ALL; V247 Counter and Anti Ragdoll retained")
-local _cacheIdentity = {"V248-clean-quiet-BringAll-preserve-V247-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V249] Whitelist-safe Counter detection; V248 quiet Bring ALL retained")
+local _cacheIdentity = {"V249-protected-strike-attribution-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V248_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V248 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V249_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V249 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V248_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V249_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -8270,6 +8270,174 @@ do
 end
 ]========]
         _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    end
+end
+
+-- V249: Whitelist source attribution; never redirect a protected hit to a bystander.
+do
+    local anchor="local _compiled, _compileErr"
+    local at=string.find(_source,anchor,1,true)
+    if not at or string.find(_source,anchor,at+#anchor,true) then
+        warn("[VOID HUB V249] Source compiler anchor missing")
+    else
+        local code=[========[
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V249] Counter module not located")
+    else
+        local section=string.sub(_body,a,b-1)
+        local missing={}
+        local function change(label,old,new)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                missing[#missing+1]=label
+            else
+                section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+            end
+        end
+        -- WHITELISTED PLAYERS: eligible as evidence ONLY, not TP targets.
+        change("whitelist as observer",
+            "    local function nearby(other, root)",
+[==[    local function nearby(other, root)
+        -- V249 WHITELIST OBSERVATION ONLY, not permission to target.
+        if other and other~=Player and other.Parent==Players
+            and inPlayerList(State.Whitelist,other) then
+            local c=other.Character
+            local r=c and c:FindFirstChild("HumanoidRootPart")
+            local h=c and c:FindFirstChildOfClass("Humanoid")
+            return root~=nil and r~=nil and h~=nil and h.Health>0
+                and (r.Position-root.Position).Magnitude<=radius
+        end]==])
+        change("whitelist counted as possible attacker",
+            "        local function close(other)",
+[==[        local function close(other)
+            if other and other~=Player and other.Parent==Players
+                and inPlayerList(State.Whitelist,other) then
+                return nearby(other,root)
+            end]==])
+        local v7Filter=[==[            if close(candidate)
+                and not inPlayerList(State.Whitelist, candidate) then]==]
+        if string.find(section,v7Filter,1,true) then
+            change("V7 counts all competing attackers",v7Filter,
+                "            if close(candidate) then")
+        elseif not string.find(section,"local v7Player, v7Count",1,true) then
+            missing[#missing+1]="V7 matcher missing"
+        end
+        -- Some builds have a second style matcher which also filters
+        -- whitelisted sources before counting candidates.
+        local styleFilter=[==[                    if (styleRecent or spiderRecent)
+                        and nearby(other,root)
+                        and not inPlayerList(State.Whitelist,other) then]==]
+        if string.find(section,styleFilter,1,true) then
+            change("style matcher counts whitelist",styleFilter,
+[==[                    if (styleRecent or spiderRecent)
+                        and nearby(other,root) then]==])
+        end
+        -- Gate the existing hit() queue rather than adding another sender.
+        local h=string.find(section,
+            "        hit = function(signal, damage, retryId, explicitAttacker)",
+            1,true)
+        local x=h and string.find(section,"            if not target then",h,true)
+        if not x then
+            missing[#missing+1]="hit target decision missing"
+        else
+            local gate=[==[
+            -- V249: never send to a protected player, even if identified.
+            if target and inPlayerList(State.Whitelist,target) then
+                return
+            end
+            -- Cross-style ambiguity: a whitelisted player may have caused
+            -- the damage while a nonwhitelisted bystander was animating.
+            -- Only a direct server damage tag overrides this conservative
+            -- check; proximity or action priority does not.
+            if target and reason~="attacker tag"
+                and lastDamageAt and now-lastDamageAt>=0
+                and now-lastDamageAt<=2.60 then
+                local competing=false
+                local impact=lastDamageAt
+                for _,other in ipairs(Players:GetPlayers()) do
+                    if other~=target and inPlayerList(State.Whitelist,other)
+                        and nearby(other,root) then
+                        local fists=recentV5Fists[other]
+                        if fists then
+                            for _,e in ipairs(fists) do
+                                if e.character==other.Character
+                                    and e.at>=impact-1.25
+                                    and e.at<=impact+0.30 then
+                                    competing=true
+                                    break
+                                end
+                            end
+                        end
+                        local history=recentUnknownAnimations[other]
+                        if not competing and history then
+                            for _,e in ipairs(history) do
+                                local name=tostring(e.name or ""):lower()
+                                local passive=name:find("idle",1,true)
+                                    or name:find("walk",1,true)
+                                    or name:find("run",1,true)
+                                    or name:find("emote",1,true)
+                                    or name:find("dance",1,true)
+                                    or name:find("block",1,true)
+                                    or name:find("parry",1,true)
+                                    or name:find("equip",1,true)
+                                    or name:find("stance",1,true)
+                                local strike=name:find("punch",1,true)
+                                    or name:find("jab",1,true)
+                                    or name:find("attack",1,true)
+                                    or name:find("swing",1,true)
+                                    or name:find("slash",1,true)
+                                    or name:find("strike",1,true)
+                                    or name:find("kick",1,true)
+                                    or name:find("combo",1,true)
+                                    or name:find("melee",1,true)
+                                    or name:find("barrage",1,true)
+                                local action=(tonumber(e.priority) or 0)
+                                    >=Enum.AnimationPriority.Action.Value
+                                local known=e.id==V5_FIST_ID
+                                    or V7_STYLE_CANDIDATES[e.id]~=nil
+                                local window=e.id=="106489754681774"
+                                    and 2.50 or 1.25
+                                if e.character==other.Character
+                                    and e.at>=impact-window
+                                    and e.at<=impact+0.30
+                                    and (known or (not passive and
+                                        (strike or action))) then
+                                    competing=true
+                                    break
+                                end
+                            end
+                        end
+                        if competing then break end
+                    end
+                end
+                if competing then return end -- ambiguous, no random TP
+            end
+]==]
+            section=string.sub(section,1,x-1)..gate
+                ..string.sub(section,x)
+        end
+        if #missing>0 then
+            warn("[VOID HUB V249] Counter patch skipped: "..table.concat(missing,", "))
+        else
+            local updated=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local fn,err=loadstring(updated)
+            if type(fn)=="function" then
+                _body=updated
+                print("[VOID HUB V249] Whitelist-safe Counter attribution ready")
+            else
+                warn("[VOID HUB V249] Preflight failed; retaining V248: "..tostring(err))
+            end
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..code
             ..string.sub(_source,at)
     end
 end
