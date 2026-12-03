@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V242] Original V7 Spider-Man attacker matcher repair")
-local _cacheIdentity = {"V242-active-V7-spiderman-matcher-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V243] Original V7 Spider-Man attacker matcher repair, cache refreshed")
+local _cacheIdentity = {"V243-active-V7-spiderman-matcher-corrected-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V242_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V242 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V243_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V243 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7158,7 +7158,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V242_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V243_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7851,7 +7851,7 @@ do
                     local compiled,why=loadstring(complete)
                     if type(compiled)=="function" then
                         _body=complete
-                        warn("[VOID HUB V242] ACTIVE V7 MATCHER patched: Spider-Man damage evidence, unique target; bridge unchanged")
+                        warn("[VOID HUB V243] ACTIVE V7 MATCHER patched: Spider-Man damage evidence, unique target; bridge unchanged")
                     else
                         warn("[VOID HUB V242] Preflight failed, old matcher retained: "..tostring(why))
                     end
