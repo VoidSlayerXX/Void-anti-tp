@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V222] Verified GitHub loader, No Hit Animations includes G")
-local _cacheIdentity = {"V222-no-hit-G-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V223] Verified GitHub loader, two-step Gym PvP Bring")
+local _cacheIdentity = {"V223-two-step-gym-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8326,6 +8326,212 @@ do
             print("[VOID HUB V221] Gym PvP verified 1-stud front destination; 15-stud monitor active")
         else
             warn("[VOID HUB V221] Compile failed; preserving V220: "..tostring(why))
+        end
+    end
+end
+
+
+
+-- V223: Two-stage Gym PvP re-entry for AUTO BRING.
+-- Attempt a safe, verified outside-zone staging point, then a clean inside
+-- Bring 1 stud in front of the local player. Never invent Gym coordinates.
+do
+    local function single(src,old,new)
+        local a,b=string.find(src,old,1,true)
+        if not a or string.find(src,old,b+1,true) then return nil end
+        return string.sub(src,1,a-1)..new..string.sub(src,b+1)
+    end
+    local candidate=_body
+    local ready=true
+    local entry="    local function abBringOnRespawn(character,rev)"
+    local helpers=[======[
+    -- V223 safety: the outside point must be outside EVERY detected Gym PvP
+    -- volume AND stand over collidable ground at approximately Gym height.
+    local abTwoStepBusy=false
+    local function abFindOutsideGymPoint(inside,own,other)
+        local options={}
+        for _,zone in ipairs(abGymZones) do
+            if zone.Parent and zone:IsDescendantOf(workspace) then
+                local p=zone.CFrame:PointToObjectSpace(inside)
+                local hx,hz=zone.Size.X*0.5,zone.Size.Z*0.5
+                if math.abs(p.X)<=hx and math.abs(p.Z)<=hz then
+                    local faces={
+                        Vector3.new(hx+4,p.Y,p.Z),
+                        Vector3.new(-hx-4,p.Y,p.Z),
+                        Vector3.new(p.X,p.Y,hz+4),
+                        Vector3.new(p.X,p.Y,-hz-4)
+                    }
+                    for _,localPoint in ipairs(faces) do
+                        local position=zone.CFrame:PointToWorldSpace(localPoint)
+                        if not abInsideGymPvP(position) then
+                            options[#options+1]={
+                                pos=position,
+                                distance=(position-inside).Magnitude,
+                                zone=zone
+                            }
+                        end
+                    end
+                end
+            end
+        end
+        table.sort(options,function(a,b) return a.distance<b.distance end)
+        local params=RaycastParams.new()
+        params.FilterType=Enum.RaycastFilterType.Exclude
+        params.IgnoreWater=true
+        for _,entry in ipairs(options) do
+            local exclude={own,entry.zone}
+            if other and other.Character then
+                exclude[#exclude+1]=other.Character
+            end
+            params.FilterDescendantsInstances=exclude
+            local rayOrigin=entry.pos+Vector3.new(0,15,0)
+            local ray=workspace:Raycast(rayOrigin,Vector3.new(0,-65,0),params)
+            if ray and ray.Instance and ray.Instance.CanCollide
+                and ray.Normal.Y>=0.7 then
+                local foot=ray.Position+Vector3.new(0,3,0)
+                if math.abs(foot.Y-inside.Y)<=7
+                    and foot.Y>workspace.FallenPartsDestroyHeight+35
+                    and not abInsideGymPvP(foot) then
+                    return foot,nil
+                end
+            end
+        end
+        return nil,"No safe outside Gym PvP staging point found"
+    end
+
+    local function abTwoStageGymBring(other,bridge,inside,own,rev)
+        if abTwoStepBusy then return false,false,"Another two-step Bring is active" end
+        if not abEnabled or rev~=abSerial or other~=abTarget
+            or not own or Player.Character~=own then
+            return false,false,"Auto Bring stopped or character changed"
+        end
+        abTwoStepBusy=true
+        local called,accepted,reason=pcall(function()
+            local startingCharacter=other.Character
+            local outside,outsideReason=abFindOutsideGymPoint(inside,own,other)
+            if not outside then
+                -- Keep normal Bring working when map has no safe outside
+                -- position. Never manufacture an unsafe void destination.
+                local sent,yes,why=pcall(function()
+                    return bridge:Invoke(other,inside)
+                end)
+                if not sent then return false,tostring(yes) end
+                if not yes then return false,tostring(why) end
+                return true,"Direct inside Bring; "..tostring(outsideReason)
+            end
+
+            local home=own:GetPivot()
+            local sent,yes,why=pcall(function()
+                return bridge:Invoke(other,outside)
+            end)
+            if not sent or not yes then
+                return false,"Outside stage rejected: "..tostring(sent and why or yes)
+            end
+            -- Restore the sender's stable upright pose after stage one.
+            abSmoothSenderBack(own,home,rev)
+
+            local deadline=os.clock()+5.0
+            local function valid()
+                return abEnabled and rev==abSerial and abTarget==other
+                    and other.Parent==Players and other.Character==startingCharacter
+                    and Player.Character==own and Gui.Parent
+            end
+            local clear=false
+            while valid() and os.clock()<deadline do
+                if SharedTeleportOwner==nil
+                    and os.clock()>=SharedTeleportCooldownUntil
+                    and not DeathTPIsEscaping
+                    and Gui:GetAttribute("AntiGrabRecovering")~=true
+                    and Gui:GetAttribute("AntiRagdollClassroomTripActive")~=true
+                    and not isManualGrabWindow() then
+                    clear=true
+                    break
+                end
+                task.wait(0.12)
+            end
+            if not valid() then return false,"Target/character changed between stages" end
+            if not clear then return false,"Waiting for teleport handoff timed out" end
+
+            local liveRoot=own:FindFirstChild("HumanoidRootPart")
+            local insideNow,zoneReason=abGymFrontDestination(liveRoot)
+            if not insideNow or not abInsideGymPvP(insideNow) then
+                return false,"Inside stage cancelled: "..tostring(zoneReason)
+            end
+            local sent2,yes2,why2=pcall(function()
+                return bridge:Invoke(other,insideNow)
+            end)
+            if not sent2 or not yes2 then
+                return false,"Inside stage rejected: "..tostring(sent2 and why2 or yes2)
+            end
+            return true,"Two-step outside -> inside Bring requested"
+        end)
+        abTwoStepBusy=false
+        -- Do not immediately start a second cycle on the next monitor tick.
+        abNextRangeBringAt=math.max(abNextRangeBringAt,os.clock()+1.3)
+        if not called then return false,false,tostring(accepted) end
+        return true,accepted,reason
+    end
+
+]======]
+    candidate=single(candidate,entry,helpers..entry)
+    if not candidate then
+        ready=false
+        warn("[VOID HUB V223] Gym Bring scope changed; V222 preserved")
+    end
+    if ready then
+        local prior=[====[                                called,ok,reason=pcall(function()
+                                    return bridge:Invoke(other,destination)
+                                end)
+                                if called and ok then
+                                    abInitialBringPending=false
+                                    abSmoothSenderBack(own,home,rev)
+                                end]====]
+        local revised=[====[                                called,ok,reason=abTwoStageGymBring(
+                                    other,bridge,destination,own,rev)
+                                if called and ok then
+                                    abInitialBringPending=false
+                                    abSmoothSenderBack(own,home,rev)
+                                end]====]
+        candidate=single(candidate,prior,revised)
+        if not candidate then
+            ready=false
+            warn("[VOID HUB V223] Range Bring call changed; V222 preserved")
+        end
+    end
+    if ready then
+        local prior=[====[                        invoked,ok,reason=pcall(function()
+                            return bridge:Invoke(abTarget,destination)
+                        end)
+                        if invoked and ok then
+                            abSmoothSenderBack(own,home,rev)
+                        end]====]
+        local revised=[====[                        invoked,ok,reason=abTwoStageGymBring(
+                            abTarget,bridge,destination,own,rev)
+                        if invoked and ok then
+                            abSmoothSenderBack(own,home,rev)
+                        end]====]
+        candidate=single(candidate,prior,revised)
+        if not candidate then
+            ready=false
+            warn("[VOID HUB V223] Respawn Bring call changed; V222 preserved")
+        end
+    end
+    if ready then
+        local earlier="    autoStatus.Text=\"AUTO BRING OFF. Bring 1 stud ahead ONLY inside a detected Gym PvP zone. Range: 15 studs.\""
+        local later="    autoStatus.Text=\"AUTO BRING: Gym two-step outside then 1 stud ahead inside PvP. Range 15 studs; safe-ground check.\""
+        candidate=single(candidate,earlier,later)
+        if not candidate then
+            ready=false
+            warn("[VOID HUB V223] Status label changed; V222 preserved")
+        end
+    end
+    if ready then
+        local compiled,why=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V223] Two-stage Gym Bring with outside ground validation and inside PvP re-entry ready")
+        else
+            warn("[VOID HUB V223] Compile failed; V222 preserved: "..tostring(why))
         end
     end
 end
