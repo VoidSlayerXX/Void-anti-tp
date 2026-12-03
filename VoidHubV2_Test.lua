@@ -7473,8 +7473,8 @@ do
                  "farmCard.Size=UDim2.fromOffset(880,220)"},
                 {"farmPage.CanvasSize=UDim2.fromOffset(0,bottom+210)",
                  "farmPage.CanvasSize=UDim2.fromOffset(0,bottom+248)"},
-                {"button.BackgroundColor3=Color3.fromRGB(228,233,243)",
-                 "button.BackgroundColor3=Color3.fromRGB(34,38,46)"},
+                {"\\n    button.BackgroundColor3=Color3.fromRGB(228,233,243)",
+                 "\\n    button.BackgroundColor3=Color3.fromRGB(34,38,46)"},
                 {"button.TextColor3=Color3.fromRGB(25,30,42)",
                  "button.TextColor3=Color3.fromRGB(245,247,252)"},
                 {"button.BackgroundColor3=Color3.fromRGB(235,94,118)",
@@ -7705,14 +7705,14 @@ do
                     if not candidate then good=false end
                     if good then
                         local numbering={
-                            {"PLAYER LISTS\", \"04   WHITELIST / BLACKLIST",
-                             "PLAYER LISTS\", \"05   WHITELIST / BLACKLIST"},
-                            {"FREEZE / TOOLS\", \"05   FREEZE / REQUEST MANAGEMENT",
-                             "FREEZE / TOOLS\", \"06   FREEZE / REQUEST MANAGEMENT"},
-                            {"COMBAT\", \"06   ATTACK / RANGE / ANIMATIONS",
-                             "COMBAT\", \"07   ATTACK / RANGE / ANIMATIONS"}
+                            {[======[addSection(p, nav, "PLAYER LISTS", "04   WHITELIST / BLACKLIST"]======],
+                             [======[addSection(p, nav, "PLAYER LISTS", "05   WHITELIST / BLACKLIST"]======]},
+                            {[======[addSection(p, nav, "FREEZE / TOOLS", "05   FREEZE / REQUEST MANAGEMENT"]======],
+                             [======[addSection(p, nav, "FREEZE / TOOLS", "06   FREEZE / REQUEST MANAGEMENT"]======]},
+                            {[======[addSection(p, nav, "COMBAT", "06   ATTACK / RANGE / ANIMATIONS"]======],
+                             [======[addSection(p, nav, "COMBAT", "07   ATTACK / RANGE / ANIMATIONS"]======]}
                         }
-                        for _,pair in ipairs(numbering) do
+                                                for _,pair in ipairs(numbering) do
                             local revised=uniqueEdit(candidate,pair[1],pair[2])
                             if not revised then good=false;break end
                             candidate=revised
