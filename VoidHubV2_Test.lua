@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V215] Verified GitHub loader, FARM death within 30 studs")
-local _cacheIdentity = {"V215-farm-death-30stud-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V216] Verified GitHub loader, Auto Bring and ordered Attack tab")
+local _cacheIdentity = {"V216-farm-autobring-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -49,8 +49,8 @@ end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
-local _v190ReadyFile = "VoidHubV2_V215_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V215 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V216_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V216 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7398,6 +7398,349 @@ do
     end
 end
 
+
+-- V216: Independent AUTO BRING toggle for the FARM target.
+-- Reuse the exact working Bring-to-position function after one real respawn.
+-- Arrange FARM near Bring in the Attack section, using graphite/silver UI.
+-- Retain existing V215 corpse FARM, V213 counter, V211 ragdoll and others.
+do
+    local function uniqueEdit(src,old,new)
+        local x,y=string.find(src,old,1,true)
+        if not x or string.find(src,old,y+1,true) then return nil end
+        return string.sub(src,1,x-1)..new..string.sub(src,y+1)
+    end
+    local beforeBring=_body
+
+    -- 1) Expose normal Bring from its lexical scope (not INSTA and not a new remote).
+    local moduleFirst="    local function doInstaOne("
+    local moduleLast="    -- Anti Grab V181:"
+    local ma=string.find(_body,moduleFirst,1,true)
+    local mb=ma and string.find(_body,moduleLast,ma+#moduleFirst,true)
+    local bridgeOK=false
+    if ma and mb then
+        local section=string.sub(_body,ma,mb-1)
+        local anchor="    instantSky.Activated:Connect(function()"
+        local addon=[======[
+    -- V216: use the already-working Bring(target, desiredPosition).
+    -- Keep the sender and stop/return safety in the original Bring module.
+    ;(function()
+        local bridge=Instance.new("BindableFunction")
+        bridge.Name="VoidHubV216_AutoBringBridge"
+        bridge.Parent=Gui
+        bridge.OnInvoke=function(other,desiredPosition)
+            if typeof(other)~="Instance" or not other:IsA("Player")
+                or other==Player or other.Parent~=Players
+                or isBringProtected(other) then
+                return false,"Invalid or protected player"
+            end
+            if typeof(desiredPosition)~="Vector3" then
+                return false,"Missing destination"
+            end
+            return tryBringSequence(other,false,nil,desiredPosition)
+        end
+    end)()
+
+]======]
+        local revised=uniqueEdit(section,anchor,addon..anchor)
+        if revised then
+            local candidate=string.sub(_body,1,ma-1)..revised..string.sub(_body,mb)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                bridgeOK=true
+                print("[VOID HUB V216] Existing Bring sender exposed to AUTO BRING")
+            else
+                warn("[VOID HUB V216] Bring bridge compile failed: "..tostring(why))
+            end
+        end
+    end
+    if not bridgeOK then
+        warn("[VOID HUB V216] Bring scope missing; AUTO BRING unavailable")
+    else
+        -- 2) Upgrade the existing FARM card. The buttons are independent,
+        -- but both use the same typed player-name field.
+        local marker="-- FARM V215: selected player must die within 30 studs to trigger G burst."
+        local footer="finishPersistentRestore(Main)"
+        local a=string.find(_body,marker,1,true)
+        local b=a and string.find(_body,footer,a+#marker,true)
+        local layout="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+        if not a or not b then
+            warn("[VOID HUB V216] FARM V215 not found; existing FARM retained")
+        else
+            local farm=string.sub(_body,a,b-1)
+            local changes={
+                {"farmCard.Size=UDim2.fromOffset(880,174)",
+                 "farmCard.Size=UDim2.fromOffset(880,220)"},
+                {"farmPage.CanvasSize=UDim2.fromOffset(0,bottom+210)",
+                 "farmPage.CanvasSize=UDim2.fromOffset(0,bottom+248)"},
+                {"button.BackgroundColor3=Color3.fromRGB(228,233,243)",
+                 "button.BackgroundColor3=Color3.fromRGB(34,38,46)"},
+                {"button.TextColor3=Color3.fromRGB(25,30,42)",
+                 "button.TextColor3=Color3.fromRGB(245,247,252)"},
+                {"button.BackgroundColor3=Color3.fromRGB(235,94,118)",
+                 "button.BackgroundColor3=Color3.fromRGB(85,95,111)"},
+                {"status.Position=UDim2.fromOffset(16,92)",
+                 "status.Position=UDim2.fromOffset(16,100)"},
+                {"status.Size=UDim2.fromOffset(845,64)",
+                 "status.Size=UDim2.fromOffset(845,46)"},
+                {"status.TextColor3=Color3.fromRGB(62,70,88)",
+                 "status.TextColor3=Color3.fromRGB(203,210,222)"},
+                {"        button.BackgroundColor3=Color3.fromRGB(228,233,243)",
+                 "        button.BackgroundColor3=Color3.fromRGB(34,38,46)"},
+            }
+            local good=true
+            for i,pair in ipairs(changes) do
+                local edited=uniqueEdit(farm,pair[1],pair[2])
+                if not edited then
+                    warn("[VOID HUB V216] FARM layout style signature "..i.." changed")
+                    good=false;break
+                end
+                farm=edited
+            end
+            if good then
+                local anchor="    local running,target,serial=false,nil,0"
+                local uiAddon=[======[
+    local autoButton=Instance.new("TextButton")
+    autoButton.Name="FarmAutoBringToggle"
+    autoButton.Position=UDim2.fromOffset(582,46)
+    autoButton.Size=UDim2.fromOffset(275,38)
+    autoButton.Text="AUTO BRING: OFF"
+    autoButton.Font=Enum.Font.GothamBold
+    autoButton.TextSize=13
+    autoButton.BackgroundColor3=Color3.fromRGB(34,38,46)
+    autoButton.TextColor3=Color3.fromRGB(245,247,252)
+    autoButton.AutoButtonColor=true
+    autoButton.Parent=farmCard
+    corner(autoButton,8)
+    stroke(autoButton,Color3.fromRGB(165,175,192),1)
+
+    local autoStatus=Instance.new("TextLabel")
+    autoStatus.Name="FarmAutoBringStatus"
+    autoStatus.Position=UDim2.fromOffset(16,149)
+    autoStatus.Size=UDim2.fromOffset(842,53)
+    autoStatus.BackgroundTransparency=1
+    autoStatus.Font=Enum.Font.Gotham
+    autoStatus.TextSize=12
+    autoStatus.TextColor3=Color3.fromRGB(203,210,222)
+    autoStatus.TextWrapped=true
+    autoStatus.TextXAlignment=Enum.TextXAlignment.Left
+    autoStatus.TextYAlignment=Enum.TextYAlignment.Top
+    autoStatus.Text="AUTO BRING OFF. Turn ON to bring this player to your current position each time they die and respawn."
+    autoStatus.Parent=farmCard
+
+]======]
+                farm=uniqueEdit(farm,anchor,uiAddon..anchor)
+                if not farm then good=false end
+            end
+            if good then
+                local anchor="    persistentToggle(button,function()"
+                local autoLogic=[======[
+    -- Independent AUTO BRING, keyed to the same target-name input.
+    -- One requested Bring per completed death/respawn, at most 2 guarded
+    -- attempts for temporary availability issues; no carry-request spam.
+    local abEnabled,abTarget,abSerial=false,nil,0
+    local abDiedConn,abHealthConn,abCharConn,abLeftConn
+    local abPending=false
+    local function abInfo(msg)
+        if Gui.Parent and autoStatus.Parent then autoStatus.Text=msg end
+    end
+    local function abClearDeath()
+        if abDiedConn then abDiedConn:Disconnect() abDiedConn=nil end
+        if abHealthConn then abHealthConn:Disconnect() abHealthConn=nil end
+    end
+    local function abClearAll()
+        abClearDeath()
+        if abCharConn then abCharConn:Disconnect() abCharConn=nil end
+        if abLeftConn then abLeftConn:Disconnect() abLeftConn=nil end
+    end
+    local function abStop(msg)
+        abEnabled=false
+        abSerial+=1
+        abPending=false
+        abTarget=nil
+        abClearAll()
+        autoButton.Text="AUTO BRING: OFF"
+        autoButton.BackgroundColor3=Color3.fromRGB(34,38,46)
+        if msg then abInfo(msg) end
+    end
+    local function abWatchDeath(character,rev)
+        abClearDeath()
+        if not abEnabled or rev~=abSerial or not abTarget
+            or character~=abTarget.Character then return end
+        task.spawn(function()
+            local hum=character:FindFirstChildOfClass("Humanoid")
+                or character:WaitForChild("Humanoid",5)
+            if not abEnabled or rev~=abSerial
+                or not abTarget or character~=abTarget.Character
+                or not hum then return end
+            local flagged=false
+            local function markDead()
+                if not abEnabled or rev~=abSerial or flagged then return end
+                flagged=true
+                abPending=true
+                abInfo("AUTO BRING: "..abTarget.Name.." died. Waiting for respawn...")
+            end
+            abDiedConn=hum.Died:Connect(markDead)
+            abHealthConn=hum.HealthChanged:Connect(function(hp)
+                if hp<=0 then markDead() end
+            end)
+            if hum.Health<=0 then markDead() end
+        end)
+    end
+    local function abBringOnRespawn(character,rev)
+        if not abEnabled or rev~=abSerial or not abTarget then return end
+        -- No initial-spawn bring; wait for a real dead-to-alive transition.
+        if not abPending then
+            abWatchDeath(character,rev)
+            return
+        end
+        abPending=false
+        abWatchDeath(character,rev)
+        task.spawn(function()
+            local deadline=os.clock()+6
+            local attempts=0
+            local bridge=Gui:FindFirstChild("VoidHubV216_AutoBringBridge")
+            if not bridge or not bridge:IsA("BindableFunction") then
+                abInfo("AUTO BRING unavailable: Bring bridge missing.")
+                return
+            end
+            while abEnabled and rev==abSerial and abTarget
+                and abTarget.Character==character and Gui.Parent
+                and os.clock()<deadline do
+                local own=Player.Character
+                local myRoot=own and own:FindFirstChild("HumanoidRootPart")
+                local myHum=own and own:FindFirstChildOfClass("Humanoid")
+                local h=character:FindFirstChildOfClass("Humanoid")
+                local r=character:FindFirstChild("HumanoidRootPart")
+                if not myRoot or not myHum or myHum.Health<=0
+                    or not h or not r or h.Health<=0
+                    or not r:IsDescendantOf(workspace) then
+                    task.wait(0.20)
+                elseif SharedTeleportOwner~=nil
+                    or os.clock()<SharedTeleportCooldownUntil
+                    or isManualGrabWindow() or DeathTPIsEscaping
+                    or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
+                    or Gui:GetAttribute("AntiGrabRecovering")==true
+                    or myRoot.Anchored or myHum.PlatformStand or myHum.Sit then
+                    task.wait(0.20)
+                else
+                    attempts+=1
+                    -- Capture YOUR live position only when the respawn is ready.
+                    local destination=myRoot.Position
+                    local invoked,ok,reason=pcall(function()
+                        return bridge:Invoke(abTarget,destination)
+                    end)
+                    if invoked and ok then
+                        abInfo("AUTO BRING: request sent for "..abTarget.Name
+                            .." after respawn; awaiting next death.")
+                        warn("[VOID HUB AUTO BRING V216] Requested "..abTarget.Name
+                            .." to "..tostring(destination)..
+                            " (arrival is server-controlled)")
+                        return
+                    end
+                    abInfo("AUTO BRING: attempt "..attempts.." not accepted: "
+                        ..tostring(invoked and reason or ok))
+                    if attempts>=2 then return end
+                    task.wait(0.50)
+                end
+            end
+        end)
+    end
+    persistentToggle(autoButton,function()
+        if abEnabled then
+            abStop("AUTO BRING OFF. No respawn requests.")
+            return
+        end
+        local other,reason=findTarget(nameBox.Text)
+        if not other then abInfo(tostring(reason)) return end
+        if inPlayerList(State.Whitelist,other) then
+            abInfo("AUTO BRING: whitelisted player; cannot enable.")
+            return
+        end
+        abEnabled=true
+        abTarget=other
+        abSerial+=1
+        abPending=false
+        local rev=abSerial
+        autoButton.Text="AUTO BRING: ON"
+        autoButton.BackgroundColor3=Color3.fromRGB(85,95,111)
+        abInfo("AUTO BRING ON for "..other.Name
+            ..". Watches death then requests Bring on respawn.")
+        abCharConn=other.CharacterAdded:Connect(function(char)
+            if abEnabled and rev==abSerial then
+                abBringOnRespawn(char,rev)
+            end
+        end)
+        abLeftConn=Players.PlayerRemoving:Connect(function(p)
+            if p==abTarget then abStop("AUTO BRING OFF. Target left server.") end
+        end)
+        if other.Character then abWatchDeath(other.Character,rev) end
+    end)
+    Gui.Destroying:Connect(function() abStop(nil) end)
+
+]======]
+                farm=uniqueEdit(farm,anchor,autoLogic..anchor)
+                if not farm then good=false end
+            end
+            if good then
+                local withoutFarm=string.sub(_body,1,a-1)..string.sub(_body,b)
+                local location=string.find(withoutFarm,layout,1,true)
+                if not location or string.find(withoutFarm,layout,location+#layout,true) then
+                    warn("[VOID HUB V216] Layout anchor ambiguous, keeping existing UI")
+                    good=false
+                else
+                    -- FARM creation now precedes visual layout, so existing
+                    -- polishCard()/place() styles it like every other card.
+                    local candidate=string.sub(withoutFarm,1,location-1)
+                        ..farm.."\n"..string.sub(withoutFarm,location)
+                    local oldLayout=[======[
+        y = addSection(p, nav, "BRING", "03   CARRY / TELEPORT TOOLS", y)
+        y = y + place(p, "AttackCarryControl", nil, 0, y) + 22]======]
+                    local newLayout=[======[
+        y = addSection(p, nav, "FARM / AUTO BRING", "03   DEATH FARM & RESPAWN CONTROL", y)
+        y = y + place(p, "AttackFarmCard", nil, 0, y) + 18
+        y = addSection(p, nav, "BRING", "04   CARRY / TELEPORT TOOLS", y)
+        y = y + place(p, "AttackCarryControl", nil, 0, y) + 22]======]
+                    candidate=uniqueEdit(candidate,oldLayout,newLayout)
+                    if not candidate then good=false end
+                    if good then
+                        local numbering={
+                            {"PLAYER LISTS\", \"04   WHITELIST / BLACKLIST",
+                             "PLAYER LISTS\", \"05   WHITELIST / BLACKLIST"},
+                            {"FREEZE / TOOLS\", \"05   FREEZE / REQUEST MANAGEMENT",
+                             "FREEZE / TOOLS\", \"06   FREEZE / REQUEST MANAGEMENT"},
+                            {"COMBAT\", \"06   ATTACK / RANGE / ANIMATIONS",
+                             "COMBAT\", \"07   ATTACK / RANGE / ANIMATIONS"}
+                        }
+                        for _,pair in ipairs(numbering) do
+                            local revised=uniqueEdit(candidate,pair[1],pair[2])
+                            if not revised then good=false;break end
+                            candidate=revised
+                        end
+                    end
+                    if good then
+                        local revised=uniqueEdit(candidate,
+                            "Quick access to combat, targets and carry tools",
+                            "Counter, farm, bring, forcefield and combat controls")
+                        if revised then candidate=revised end
+                        local compiled,why=loadstring(candidate)
+                        if type(compiled)=="function" then
+                            _body=candidate
+                            print("[VOID HUB V216] FARM / AUTO BRING section arranged in Attack; monochrome colors ready")
+                        else
+                            warn("[VOID HUB V216] Compile failed; V215 preserved: "..tostring(why))
+                        end
+                    else
+                        warn("[VOID HUB V216] Attack ordering anchor changed; V215 preserved")
+                    end
+                end
+            else
+                warn("[VOID HUB V216] FARM additions missing expected signatures; V215 preserved")
+            end
+        end
+    end
+end
+
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
@@ -7513,7 +7856,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.5,function()
-            local ok=pcall(writefile,"VoidHubV2_V215_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V216_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
