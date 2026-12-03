@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V216] Verified GitHub loader, Auto Bring and ordered Attack tab")
-local _cacheIdentity = {"V216-farm-autobring-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V217] Verified GitHub loader, stable farm and 10-stud Auto Bring")
+local _cacheIdentity = {"V217-farm-positionhold-bring10-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -7740,6 +7740,256 @@ do
         end
     end
 end
+
+
+-- V217: Position-hold FARM during nearby deaths; continuous 10-stud AUTO BRING.
+-- Small, runtime-compiled edits to the V216 body; keep V216 intact on failure.
+do
+    local function uniqueEdit(src,needle,replacement)
+        local a,b=string.find(src,needle,1,true)
+        if not a or string.find(src,needle,b+1,true) then return nil end
+        return string.sub(src,1,a-1)..replacement..string.sub(src,b+1)
+    end
+    local success=true
+    local candidate=_body
+    local first="    local function farmOnDeath(char, token)"
+    local last="    local function watchCharacter(char,token)"
+    local a=string.find(candidate,first,1,true)
+    local b=a and string.find(candidate,last,a+#first,true)
+    if not a or not b or string.find(candidate,first,a+#first,true)
+        or string.find(candidate,last,b+#last,true) then
+        success=false
+        warn("[VOID HUB V217] FARM death handler unavailable; V216 preserved")
+    else
+        local improvedFarm=[======[
+    -- V217: stable, upright position hold while sending the normal G burst.
+    local function farmOnDeath(char, token)
+        if not running or token~=serial or not target
+            or char~=target.Character then return end
+        local mine=Player.Character
+        local myRoot=mine and mine:FindFirstChild("HumanoidRootPart")
+        local myHum=mine and mine:FindFirstChildOfClass("Humanoid")
+        local corpseRoot=char:FindFirstChild("HumanoidRootPart")
+        if not myRoot or not myHum or myHum.Health<=0
+            or not corpseRoot or not corpseRoot.Parent then return end
+
+        local corpsePosition=corpseRoot.Position
+        local range=(myRoot.Position-corpsePosition).Magnitude
+        if range>MAX_DEATH_DISTANCE then
+            setMessage(("FARMING %s | Death %.1f studs away (max 30).")
+                :format(target.Name,range))
+            return
+        end
+        if corpsePosition.Y<=workspace.FallenPartsDestroyHeight+30 then
+            setMessage("FARMING | Death outside valid map bounds.")
+            return
+        end
+        if SharedTeleportOwner~=nil or DeathTPIsEscaping
+            or isManualGrabWindow()
+            or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
+            or Gui:GetAttribute("AntiGrabRecovering")==true
+            or myHum.PlatformStand or myHum.Sit or myRoot.Anchored then
+            setMessage("FARMING | Movement currently owned by a defense.")
+            return
+        end
+
+        -- Never copy a fallen ragdoll's roll/pitch onto our own humanoid.
+        -- A little vertical separation keeps our root out of its collision box.
+        local forward=myRoot.CFrame.LookVector
+        local flat=Vector3.new(forward.X,0,forward.Z)
+        if flat.Magnitude<0.01 then flat=Vector3.new(0,0,-1) end
+        local onCorpse=corpsePosition+Vector3.new(0,2.6,0)
+        local stayCFrame=CFrame.lookAt(onCorpse,onCorpse+flat.Unit)
+        setMessage(("FARMING %s | Death %.1f/30 studs. Holding position + G...")
+            :format(target.Name,range))
+
+        task.spawn(function()
+            local expires=os.clock()+G_BURST_SECONDS
+            local pressed=0
+            local lastCorrection=-math.huge
+            local hold=true
+            local function valid()
+                return hold and running and token==serial and target
+                    and target.Character==char
+                    and Player.Character==mine and mine.Parent
+                    and myRoot.Parent and myHum.Health>0
+                    and corpseRoot.Parent and Gui.Parent
+            end
+            local function defenseBusy()
+                return SharedTeleportOwner~=nil or DeathTPIsEscaping
+                    or (pressed==0 and isManualGrabWindow())
+                    or UISFarm:IsKeyDown(Enum.KeyCode.G)
+                    or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
+                    or Gui:GetAttribute("AntiGrabRecovering")==true
+                    or myHum.PlatformStand or myHum.Sit or myRoot.Anchored
+            end
+            local function stabilize()
+                if not valid() or defenseBusy() then return false end
+                local now=os.clock()
+                local distance=(myRoot.Position-onCorpse).Magnitude
+                local ok=pcall(function()
+                    -- Stop existing knockback before and after each correction.
+                    myRoot.AssemblyLinearVelocity=Vector3.zero
+                    myRoot.AssemblyAngularVelocity=Vector3.zero
+                    if (lastCorrection<0 or distance>0.85)
+                        and now-lastCorrection>=0.08 then
+                        AntiTPIntentionalTeleportUntil=math.max(
+                            AntiTPIntentionalTeleportUntil,now+0.30)
+                        mine:PivotTo(stayCFrame)
+                        lastCorrection=now
+                        myRoot.AssemblyLinearVelocity=Vector3.zero
+                        myRoot.AssemblyAngularVelocity=Vector3.zero
+                    end
+                end)
+                return ok
+            end
+
+            -- Separate lightweight hold: G presses contain waits, so a few
+            -- corrective teleports in the G loop were too slow for knockback.
+            task.spawn(function()
+                while valid() and os.clock()<expires do
+                    if not stabilize() then
+                        hold=false
+                        break
+                    end
+                    task.wait(0.05)
+                end
+            end)
+            while valid() and os.clock()<expires do
+                if defenseBusy() or not stabilize() then break end
+                if not pulseG() then
+                    if not lastGErrorShown then
+                        lastGErrorShown=true
+                        warn("[VOID HUB FARM V217] Executor cannot simulate G")
+                    end
+                    setMessage("FARMING | Executor cannot simulate G.")
+                    break
+                end
+                pressed+=1
+                task.wait(G_INTERVAL)
+            end
+            hold=false
+            if running and token==serial and target then
+                setMessage(("FARMING %s | %d G attempts; watching next death.")
+                    :format(target.Name,pressed))
+            end
+        end)
+    end
+
+]======]
+        candidate=string.sub(candidate,1,a-1)..improvedFarm..string.sub(candidate,b)
+    end
+
+    if success then
+        candidate=uniqueEdit(candidate,
+            "    local abPending=false",
+            "    local abPending=false\n    local abNextRangeBringAt=0\n    local abRangeBringBusy=false")
+        if not candidate then success=false end
+    end
+    if success then
+        candidate=uniqueEdit(candidate,
+            "                    attempts+=1\n                    -- Capture YOUR live position",
+            "                    attempts+=1\n                    abNextRangeBringAt=os.clock()+1.6\n                    -- Capture YOUR live position")
+        if not candidate then success=false end
+    end
+    if success then
+        local monitor=[======[
+    -- V217: after toggling ON, keep selected live target within 10 studs.
+    -- Check infrequently, share a cooldown with respawn Bring, and never
+    -- compete with another defense or perform simultaneous Bring requests.
+    local function abStartRangeMonitor(rev)
+        task.spawn(function()
+            local missingBridgeReported=false
+            while abEnabled and rev==abSerial and abTarget and Gui.Parent do
+                local other=abTarget
+                local character=other.Character
+                local own=Player.Character
+                local myRoot=own and own:FindFirstChild("HumanoidRootPart")
+                local myHum=own and own:FindFirstChildOfClass("Humanoid")
+                local theirRoot=character and character:FindFirstChild("HumanoidRootPart")
+                local theirHum=character and character:FindFirstChildOfClass("Humanoid")
+                if myRoot and myHum and myHum.Health>0
+                    and theirRoot and theirHum and theirHum.Health>0
+                    and theirRoot:IsDescendantOf(workspace)
+                    and not inPlayerList(State.Whitelist,other) then
+                    local gap=(myRoot.Position-theirRoot.Position).Magnitude
+                    local now=os.clock()
+                    if gap>10 and now>=abNextRangeBringAt
+                        and not abRangeBringBusy
+                        and SharedTeleportOwner==nil
+                        and now>=SharedTeleportCooldownUntil
+                        and not DeathTPIsEscaping
+                        and not isManualGrabWindow()
+                        and Gui:GetAttribute("AntiRagdollClassroomTripActive")~=true
+                        and Gui:GetAttribute("AntiGrabRecovering")~=true
+                        and not myRoot.Anchored
+                        and not myHum.PlatformStand and not myHum.Sit then
+                        local bridge=Gui:FindFirstChild("VoidHubV216_AutoBringBridge")
+                        if bridge and bridge:IsA("BindableFunction") then
+                            abNextRangeBringAt=now+1.6
+                            abRangeBringBusy=true
+                            local destination=myRoot.Position
+                            local called,ok,reason=pcall(function()
+                                return bridge:Invoke(other,destination)
+                            end)
+                            abRangeBringBusy=false
+                            if abEnabled and rev==abSerial and abTarget==other then
+                                if called and ok then
+                                    abInfo(("AUTO BRING: %s was %.1f studs away. Bring requested.")
+                                        :format(other.Name,gap))
+                                else
+                                    abInfo("AUTO BRING: request rejected: "..
+                                        tostring(called and reason or ok))
+                                end
+                            end
+                        elseif not missingBridgeReported then
+                            missingBridgeReported=true
+                            abInfo("AUTO BRING unavailable: Bring bridge missing.")
+                        end
+                    end
+                end
+                task.wait(0.18)
+            end
+        end)
+    end
+
+]======]
+        candidate=uniqueEdit(candidate,
+            "    persistentToggle(autoButton,function()",
+            monitor.."    persistentToggle(autoButton,function()")
+        if not candidate then success=false end
+    end
+    if success then
+        candidate=uniqueEdit(candidate,
+            "        if other.Character then abWatchDeath(other.Character,rev) end",
+            "        if other.Character then abWatchDeath(other.Character,rev) end\n        abNextRangeBringAt=0\n        abStartRangeMonitor(rev)")
+        if not candidate then success=false end
+    end
+    if success then
+        candidate=uniqueEdit(candidate,
+            '". Watches death then requests Bring on respawn."',
+            '". Keeps target within 10 studs; also requests Bring after respawn."')
+        if not candidate then success=false end
+    end
+    if success then
+        candidate=uniqueEdit(candidate,
+            'autoStatus.Text="AUTO BRING OFF. Turn ON to bring this player to your current position each time they die and respawn."',
+            'autoStatus.Text="AUTO BRING OFF. Turn ON to keep this player within 10 studs and Bring after respawn."')
+        if not candidate then success=false end
+    end
+    if success then
+        local compiled,why=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V217] FARM hold + continuous 10-stud AUTO BRING ready")
+        else
+            warn("[VOID HUB V217] Compile failed; V216 preserved: "..tostring(why))
+        end
+    else
+        warn("[VOID HUB V217] Expected anchor changed; V216 preserved")
+    end
+end
+
 
 ]==========]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
