@@ -29,8 +29,8 @@ local _cacheEnv = nil
 pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
-print("[VOID HUB V224] Verified GitHub loader, triple Auto Bring without Gym detection")
-local _cacheIdentity = {"V224-triple-bring-no-zone-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V225] Verified GitHub loader, FARM death/G and smooth triple Bring")
+local _cacheIdentity = {"V225-farm-death-smooth-bring-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -8335,6 +8335,302 @@ do
             print("[VOID HUB V224] Triple Bring installed: no Gym/PvP detection")
         else
             warn("[VOID HUB V224] Compile failed; prior version retained: "..tostring(why))
+        end
+    end
+end
+
+
+
+-- V225: reliable FARM death event + fast G, single-return triple Bring.
+-- Preserve whitelist, defense locks, no-hit-animation and UI.
+do
+    local candidate=_body
+    local a=string.find(candidate,"    local function farmOnDeath(char, token)",1,true)
+    local b=a and string.find(candidate,"    persistentToggle(button,function()",a+8,true)
+    local success=a and b and not string.find(candidate,"    local function farmOnDeath(char, token)",a+8,true)
+        and not string.find(candidate,"    persistentToggle(button,function()",b+8,true)
+    if success then
+        local replacement=[======[
+    -- V225: snapshot a close target position BEFORE HumanoidRootPart vanishes.
+    -- Movement locks pause the attempt instead of discarding the death.
+    local function farmOnDeath(char,token,deathPosition)
+        if not running or token~=serial or not target
+            or typeof(deathPosition)~="Vector3" then return end
+        local mine=Player.Character
+        local myRoot=mine and mine:FindFirstChild("HumanoidRootPart")
+        local myHum=mine and mine:FindFirstChildOfClass("Humanoid")
+        if not myRoot or not myHum or myHum.Health<=0 then return end
+        local distance=(myRoot.Position-deathPosition).Magnitude
+        if distance>MAX_DEATH_DISTANCE then
+            setMessage(("FARMING %s | Death %.1f studs away, max 30.")
+                :format(target.Name,distance))
+            return
+        end
+        if deathPosition.Y<=workspace.FallenPartsDestroyHeight+30 then
+            setMessage("FARMING | Death location near void; no unsafe TP.")
+            return
+        end
+
+        local face=myRoot.CFrame.LookVector
+        local flat=Vector3.new(face.X,0,face.Z)
+        if flat.Magnitude<0.02 then flat=Vector3.new(0,0,-1) end
+        flat=flat.Unit
+        local started=os.clock()
+        local expires=started+G_BURST_SECONDS
+        local lastCorpsePos=deathPosition
+        local lastInputError=false
+        local lastTick=-math.huge
+        local teleports=0
+        local presses=0
+        local hold=true
+        setMessage(("FARMING %s | Nearby death %.1f/30. TP + G starting...")
+            :format(target.Name,distance))
+
+        task.spawn(function()
+            local function valid()
+                return hold and running and serial==token
+                    and target and Gui.Parent
+                    and Player.Character==mine and mine.Parent
+                    and myRoot.Parent and myHum.Health>0
+                    and (target.Character==char or target.Character==nil)
+                    and os.clock()<expires
+            end
+            local function busy()
+                return SharedTeleportOwner~=nil
+                    or DeathTPIsEscaping
+                    or Gui:GetAttribute("AntiRagdollClassroomTripActive")==true
+                    or Gui:GetAttribute("AntiGrabRecovering")==true
+                    or myRoot.Anchored
+                    or myHum.PlatformStand or myHum.Sit
+            end
+            local function stabilize()
+                if not valid() or busy() then return false end
+                local corpseRoot=char:FindFirstChild("HumanoidRootPart")
+                if corpseRoot and corpseRoot.Parent then
+                    local ok,newPos=pcall(function() return corpseRoot.Position end)
+                    if ok and (newPos-deathPosition).Magnitude<=12
+                        and newPos.Y>workspace.FallenPartsDestroyHeight+30 then
+                        lastCorpsePos=newPos
+                    end
+                end
+                local destination=lastCorpsePos+Vector3.new(0,2,0)
+                local upright=CFrame.lookAt(destination,destination+flat)
+                local now=os.clock()
+                if now-lastTick<0.055 then return true end
+                local ok=pcall(function()
+                    AntiTPIntentionalTeleportUntil=math.max(
+                        AntiTPIntentionalTeleportUntil,now+0.30)
+                    myRoot.AssemblyLinearVelocity=Vector3.zero
+                    myRoot.AssemblyAngularVelocity=Vector3.zero
+                    mine:PivotTo(upright)
+                    myRoot.AssemblyLinearVelocity=Vector3.zero
+                    myRoot.AssemblyAngularVelocity=Vector3.zero
+                end)
+                if ok then
+                    teleports+=1
+                    lastTick=now
+                end
+                return ok
+            end
+
+            -- Position hold and G inputs are separate bounded workers.
+            -- The hold can correct knockback while an input is in progress.
+            task.spawn(function()
+                while valid() do
+                    if not busy() then
+                        local ok=stabilize()
+                        if not ok then
+                            hold=false
+                            break
+                        end
+                    end
+                    task.wait(0.055)
+                end
+            end)
+
+            local firstMovement=false
+            local temporarilyBusyNoted=false
+            while valid() do
+                if busy() then
+                    if not temporarilyBusyNoted then
+                        temporarilyBusyNoted=true
+                        setMessage("FARMING | Waiting for defense movement to finish...")
+                    end
+                    task.wait(0.07)
+                else
+                    temporarilyBusyNoted=false
+                    -- Allow initial TP time to settle before sending G.
+                    if not firstMovement then
+                        if not stabilize() then
+                            hold=false
+                            break
+                        end
+                        firstMovement=true
+                        task.wait(0.045)
+                    end
+                    if not valid() then break end
+                    if UISFarm:GetFocusedTextBox() then
+                        setMessage("FARMING | Close focused text box for G input.")
+                        task.wait(0.15)
+                    else
+                        local ok=pulseG()
+                        if not ok then
+                            if not lastInputError then
+                                lastInputError=true
+                                setMessage("FARMING | G input unavailable in executor.")
+                            end
+                            break
+                        end
+                        presses+=1
+                        task.wait(G_INTERVAL)
+                    end
+                end
+            end
+            hold=false
+            if running and token==serial and target then
+                setMessage(("FARMING %s | %d TP corrections, %d G inputs. Watching death.")
+                    :format(target.Name,teleports,presses))
+            end
+        end)
+    end
+
+    local function watchCharacter(char,token)
+        if not running or token~=serial or not char then return end
+        if playerDieConn then playerDieConn:Disconnect() playerDieConn=nil end
+        task.spawn(labelCharacter,char)
+        task.spawn(function()
+            local hum=char:FindFirstChildOfClass("Humanoid")
+                or char:WaitForChild("Humanoid",5)
+            if not hum or not running or token~=serial or not target
+                or target.Character~=char then return end
+
+            local mostRecentPosition=nil
+            local mostRecentAt=-math.huge
+            local triggered=false
+            local function takeSnapshot()
+                local root=char:FindFirstChild("HumanoidRootPart")
+                if root and root.Parent then
+                    mostRecentPosition=root.Position
+                    mostRecentAt=os.clock()
+                end
+            end
+            local function fire()
+                if triggered or not running or token~=serial then return end
+                triggered=true
+                takeSnapshot()
+                -- Position last observed while the character was still alive.
+                -- Ignore stale snapshots from long before a removal.
+                if mostRecentPosition and os.clock()-mostRecentAt<=0.9 then
+                    farmOnDeath(char,token,mostRecentPosition)
+                else
+                    setMessage("FARMING | Death detected but position unavailable.")
+                end
+            end
+            takeSnapshot()
+            -- Attach death listeners first; a label wait must not miss death.
+            local dc=hum.Died:Connect(fire)
+            playerDieConn=dc
+            local hc=hum.HealthChanged:Connect(function(hp)
+                if hp<=0 then fire() end
+            end)
+            local rc=target.CharacterRemoving:Connect(function(removed)
+                if removed==char then fire() end
+            end)
+            if hum.Health<=0 then fire() end
+            while running and serial==token and target
+                and target.Character==char and not triggered do
+                takeSnapshot()
+                if hum.Health<=0 then fire() break end
+                task.wait(0.065)
+            end
+            hc:Disconnect()
+            rc:Disconnect()
+            if playerDieConn==dc then
+                playerDieConn:Disconnect()
+                playerDieConn=nil
+            else
+                dc:Disconnect()
+            end
+        end)
+    end
+]======]
+        candidate=string.sub(candidate,1,a-1)..replacement..string.sub(candidate,b)
+    else
+        warn("[VOID HUB V225] FARM handler anchor changed; V224 preserved")
+    end
+
+    -- A focused textbox is never a successful G press.
+    if success then
+        local first=string.find(candidate,"    local function pulseG()",1,true)
+        local last=first and string.find(candidate,"    local function farmOnDeath(char,token,deathPosition)",first+15,true)
+        if first and last then
+            local prefix=string.sub(candidate,1,first-1)
+            local segment=string.sub(candidate,first,last-1)
+            local suffix=string.sub(candidate,last)
+            local old="if UISFarm:GetFocusedTextBox() then return true end"
+            local x,y=string.find(segment,old,1,true)
+            if x and not string.find(segment,old,y+1,true) then
+                segment=string.sub(segment,1,x-1)
+                    .."if UISFarm:GetFocusedTextBox() then return false end"
+                    ..string.sub(segment,y+1)
+                candidate=prefix..segment..suffix
+            else
+                success=false
+                warn("[VOID HUB V225] G input focus guard unavailable")
+            end
+        else
+            success=false
+            warn("[VOID HUB V225] G input function unavailable")
+        end
+    end
+
+    -- V224 invoked one smooth self-return for EVERY stage. Keep a single
+    -- guarded return after the 3-step sequence to prevent self-TP fighting.
+    if success then
+        local old=[====[                abSmoothSenderBack(own,savedHome,rev)
+                -- Small settle window; wait for game transport lock before
+                -- the next stage rather than firing all three at once.
+                task.wait(0.10)
+                return true,nil]====]
+        local new=[====[                -- Wait for each transport to release; no mid-stage
+                -- self-teleport, momentum reset or competing return worker.
+                task.wait(0.14)
+                return true,nil]====]
+        local x,y=string.find(candidate,old,1,true)
+        if x and not string.find(candidate,old,y+1,true) then
+            candidate=string.sub(candidate,1,x-1)..new..string.sub(candidate,y+1)
+        else
+            success=false
+            warn("[VOID HUB V225] Triple Bring stage anchor missing")
+        end
+    end
+    if success then
+        local old=[====[        end)
+        abTripleBringBusy=false
+        abNextRangeBringAt=math.max(abNextRangeBringAt,os.clock()+1.25)]====]
+        local new=[====[        end)
+        -- Return once at the end, including partial failures. Never force a
+        -- reposition while another defense owns movement.
+        if Player.Character==own then
+            abSmoothSenderBack(own,savedHome,rev)
+        end
+        abTripleBringBusy=false
+        abNextRangeBringAt=math.max(abNextRangeBringAt,os.clock()+1.25)]====]
+        local x,y=string.find(candidate,old,1,true)
+        if x and not string.find(candidate,old,y+1,true) then
+            candidate=string.sub(candidate,1,x-1)..new..string.sub(candidate,y+1)
+        else
+            success=false
+            warn("[VOID HUB V225] Triple Bring return anchor missing")
+        end
+    end
+    if success then
+        local compiled,why=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V225] Reliable nearby-death FARM + G; triple Bring single calm return")
+        else
+            warn("[VOID HUB V225] Compile failed; V224 preserved: "..tostring(why))
         end
     end
 end
