@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V237] Verified GitHub loader, startup performance update")
-local _cacheIdentity = {"V237-name-color-inside-settings-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V238] Verified GitHub loader, startup performance update")
+local _cacheIdentity = {"V238-spiderman-counter-animation-2026-12-03",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V237_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V237 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V238_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V238 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7158,7 +7158,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V237_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V238_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -7475,6 +7475,8 @@ do
             return tag:find("headless",1,true)~=nil
                 or tag:find("gojo",1,true)~=nil
                 or tag:find("guard",1,true)~=nil
+                or tag:find("spiderman",1,true)~=nil
+                or tag:find("spider",1,true)~=nil
         end
         local function observeAttacker(other)]==])
         change("style-aware animation evidence",
@@ -7503,6 +7505,10 @@ do
                     or name:find("barrage", 1, true)
                     or name:find("smash", 1, true)
                     or name:match("%f[%w]m1%f[%W]")
+                -- Spiderman style ID identified in user F9 hit-tracker log.
+                -- Never hardcode UserIds as targets.
+                local animationAsset=animation and tostring(animation.AnimationId):match("(%d+)$")
+                local spidermanStrike=animationAsset=="106489754681774"
                 local passive = name:find("idle",1,true)
                     or name:find("walk",1,true)
                     or name:find("dance",1,true)
@@ -7517,15 +7523,15 @@ do
                     action=track.Priority.Value
                         >=Enum.AnimationPriority.Action.Value
                 end)
-                local styleStrike=(not passive) and action
-                    and isStyleFighter(other,c)
+                local styleStrike=(not passive)
+                    and (spidermanStrike or (action and isStyleFighter(other,c)))
                 if (combat or styleStrike) and not passive then
                     -- Unknown style actions never send a counter by themselves.
                     -- A local damage event can identify one recent attacker.
                     recentStyleAttackAt[other.UserId]=os.clock()
                 end
-                if combat and not passive and hit then
-                    hit("Nearby attack",0,nil,other)
+                if (combat or spidermanStrike) and not passive and hit then
+                    hit(spidermanStrike and "Spiderman strike" or "Nearby attack",0,nil,other)
                 end]==])
         change("unique style strike attribution on damage",
 [==[            if explicitAttacker and nearby(explicitAttacker, root) then
@@ -7568,7 +7574,7 @@ do
             local compiled,reason=loadstring(section)
             if compiled then
                 _body=candidate
-                print("[VOID HUB V231] Guard/Headless/Gojo evidence tracker active; INSTA 400 retained")
+                print("[VOID HUB V238] Guard/Headless/Gojo/Spiderman evidence tracker active; INSTA 400 retained")
             else
                 warn("[VOID HUB V231] Counter compile failed; previous tracker retained: "
                     ..tostring(reason))
