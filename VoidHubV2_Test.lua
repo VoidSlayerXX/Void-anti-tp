@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V250] Auto Block rapid TP animation fix; V249 Counter & V248 Bring preserved")
-local _cacheIdentity = {"V250-rapid-tp-block-animation-2026-12-03",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V251] AntiGrab simultaneous Counter TP grab evidence; V250 animation fix retained")
+local _cacheIdentity = {"V251-anti-grab-moving-counter-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V250_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V250 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V251_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V251 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V250_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V251_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -8563,6 +8563,214 @@ end
 ]========]
         _source=string.sub(_source,1,at-1)..inject
             ..string.sub(_source,at)
+    end
+end
+
+-- V251: Anti-Grab pending incoming carrier while Counter TP owns a handoff.
+-- Observe only identified incoming carriers; do not counter nearby bystanders.
+do
+    local mark="local _compiled, _compileErr"
+    local at=string.find(_source,mark,1,true)
+    if not at or string.find(_source,mark,at+#mark,true) then
+        warn("[VOID HUB V251] Compiler anchor missing; AntiGrab remains V250")
+    else
+        local code=[========[
+do
+    local first="    -- Anti Grab V181:"
+    local last="-- DEFENSE: ANTI TP (SELF ONLY)"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V251] AntiGrab section not found, keeping V250")
+    else
+        local block=string.sub(_body,a,b-1)
+        local missing={}
+        local function one(label,old,new)
+            local x,y=string.find(block,old,1,true)
+            if not x or string.find(block,old,y+1,true) then
+                missing[#missing+1]=label
+            else
+                block=string.sub(block,1,x-1)..new..string.sub(block,y+1)
+            end
+        end
+
+        one("pending carrier state",
+            "    local movingCarryEvidenceUntil = -math.huge",
+[==[    local movingCarryEvidenceUntil = -math.huge
+    -- V251: a confirmed incoming grab cannot disappear just because our
+    -- Counter TP is sending an outbound CarryRequest at the same time.
+    local v251Carrier,v251Char=nil,nil
+    local v251SeenAt,v251Until=-math.huge,-math.huge
+    local v251LastLinkCheck=-math.huge]==])
+
+        -- The original overlap observer waited for PlatformStand=true
+        -- before remembering ANY new grab. Moving/jumping victims need
+        -- a confirmed incoming identity or joint, not a static pose.
+        local evt="    local function onIncomingCarryEvent(eventName, ...)"
+        local eventAddition=[==[    local function v251ValidIncoming(p)
+        if not p or p==Player or p.Parent~=Players then return false end
+        local outgoing=tonumber(Gui:GetAttribute(
+            "CounterTPOutgoingTargetUserId"))
+        if outgoing and outgoing==p.UserId then return false end
+        if isForcefieldOutgoingTarget(p) then return false end
+        local g=tonumber(Gui:GetAttribute(
+            "ManualGOutboundUntil_"..tostring(p.UserId))) or -math.huge
+        return os.clock()>=g
+    end
+
+    local function v251RememberCarrier(c,p)
+        if not c or c~=currentCharacter or not v251ValidIncoming(p) then
+            return false
+        end
+        local now=os.clock()
+        v251Carrier,v251Char=p,c
+        v251SeenAt,v251Until=now,now+3.0
+        lastIncomingCarryAt=now
+        movingCarryEvidenceUntil=now+0.80
+        Gui:SetAttribute("AntiGrabPriorityUntil",now+0.80)
+        return true
+    end
+
+    local function onIncomingCarryEvent(eventName, ...)
+        -- Record a genuine OTHER carrier while Counter TP is busy.
+        -- The existing Counter TP overlap gate below still prevents
+        -- outgoing echoes from firing StopCarry prematurely.
+        if alive and enabled and eventName=="CarryStarted"
+            and isOwnCounterTPWindow()
+            and not DeathTPIsEscaping and not isManualGrabWindow() then
+            local c,h,r=getParts()
+            if c and c==currentCharacter and h and r then
+                local linked=linkedIncomingCarrier(r)
+                local chosen=v251ValidIncoming(linked) and linked or nil
+                if not chosen then
+                    -- Require an explicit Player/Character event argument.
+                    -- Never infer a carrier from a nearby spectator.
+                    local single,count=nil,0
+                    for i=1,select("#",...) do
+                        local arg=select(i,...)
+                        local p=nil
+                        if typeof(arg)=="Instance" then
+                            if arg:IsA("Player") then p=arg
+                            elseif arg:IsA("Model") then
+                                p=Players:GetPlayerFromCharacter(arg)
+                            end
+                        end
+                        if v251ValidIncoming(p) and p~=single then
+                            single,count=p,count+1
+                        end
+                    end
+                    if count==1 then chosen=single end
+                end
+                if chosen then v251RememberCarrier(c,chosen) end
+            end
+        end]==]
+        one("Counter-TP-time incoming event attribution",evt,eventAddition)
+
+        -- Keep the original single Heartbeat manager. It can watch a
+        -- verified incoming joint even while Counter TP handles remotes.
+        -- Only LOCAL immobilization is released during overlap; remote
+        -- release and the existing classroom counter wait for handoff end.
+        local oldHeartbeat=[==[    bindGlobal(RunService.Heartbeat, function(dt)
+        enforceReturnLock()
+        if not alive or not enabled then return end
+        if #classroomCounterQueue > 0 then startClassroomCounterWorker() end
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end]==]
+        local oldBase=[==[    bindGlobal(RunService.Heartbeat, function(dt)
+        enforceReturnLock()
+        if not alive or not enabled then return end
+        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end]==]
+        local newHeartbeat=[==[    bindGlobal(RunService.Heartbeat, function(dt)
+        enforceReturnLock()
+        if not alive or not enabled then return end
+        if #classroomCounterQueue > 0 then startClassroomCounterWorker() end
+        local c, h, r = getParts()
+        if not c or c ~= currentCharacter then return end
+        local v251Now=os.clock()
+        if v251Char~=c or v251Now>v251Until
+            or (v251Carrier and v251Carrier.Parent~=Players) then
+            v251Carrier,v251Char=nil,nil
+            v251SeenAt,v251Until=-math.huge,-math.huge
+        end
+        if isOwnCounterTPWindow() then
+            -- 20-30 Hz joint evidence also works while walking/jumping.
+            -- No proximity-only triggering, and never use our outgoing target.
+            if v251Now-v251LastLinkCheck>=0.035
+                and not isManualGrabWindow() and not DeathTPIsEscaping
+                and not onlyOwnForcefieldJoint(r) then
+                v251LastLinkCheck=v251Now
+                local linked=linkedIncomingCarrier(r)
+                if linked and v251ValidIncoming(linked) then
+                    v251RememberCarrier(c,linked)
+                end
+            end
+            if v251Carrier and
+                (h.PlatformStand or h.Sit or r.Anchored
+                    or h:GetState()==Enum.HumanoidStateType.Physics) then
+                -- Local animation/movement unlock, never a server StopCarry
+                -- that would cancel Counter TP's own outgoing handshake.
+                pcall(function() releaseMovement(h,r) end)
+            end
+            return
+        end
+        if isOwnOutgoingBringWindow() then return end
+        if v251Carrier and not isOwnBriefBring(h)
+            and not DeathTPIsEscaping and not isManualGrabWindow() then
+            local carrier=v251Carrier
+            local linked=linkedIncomingCarrier(r)
+            local held=h.PlatformStand or (h.Sit and h.SeatPart==nil)
+                or r.Anchored or h:GetState()==Enum.HumanoidStateType.Physics
+            local recent=v251Now-v251SeenAt<=0.80
+            if linked==carrier or held then
+                -- Queue BEFORE clearing the held state. The existing queue
+                -- separately verifies localAvatarIsGrabbed and target ID.
+                queueClassroomCounter(c,r,"confirmed",carrier)
+                cancelIncomingGrab(true)
+                pcall(function() releaseMovement(h,r) end)
+                v251Carrier,v251Char=nil,nil
+                v251SeenAt,v251Until=-math.huge,-math.huge
+            elseif recent then
+                -- Identity was signaled but lock/joint may replicate later.
+                -- Keep observing; no speculative teleport or remote spam.
+            elseif v251Now-v251SeenAt>1.35 then
+                v251Carrier,v251Char=nil,nil
+                v251SeenAt,v251Until=-math.huge,-math.huge
+            end
+        end]==]
+        if string.find(block,oldHeartbeat,1,true) then
+            one("simultaneous Counter TP joint/return observer",
+                oldHeartbeat,newHeartbeat)
+        elseif string.find(block,oldBase,1,true) then
+            -- Older V153 patch may not have applied; keep the queue
+            -- scheduler explicitly alive across the entire handoff.
+            one("simultaneous Counter TP observer (legacy)",
+                oldBase,newHeartbeat)
+        else
+            missing[#missing+1]="Heartbeat owner handoff"
+        end
+
+        if #missing>0 then
+            warn("[VOID HUB V251] AntiGrab patch skipped; no partial edits: "
+                ..table.concat(missing,", "))
+        else
+            local candidate=string.sub(_body,1,a-1)..block
+                ..string.sub(_body,b)
+            local fn,why=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V251] ANTI GRAB: pending verified moving/jumping grabs during Counter TP")
+            else
+                warn("[VOID HUB V251] Syntax preflight failed; V250 kept: "
+                    ..tostring(why))
+            end
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..code..string.sub(_source,at)
     end
 end
 
