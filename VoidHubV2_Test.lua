@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V251] AntiGrab simultaneous Counter TP grab evidence; V250 animation fix retained")
-local _cacheIdentity = {"V251-anti-grab-moving-counter-2026-12-04",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V252] Delta local register scope fix; V251 AntiGrab retained")
+local _cacheIdentity = {"V252-delta-register-scope-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V251_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V251 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V252_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V252 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V251_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V252_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -8766,6 +8766,49 @@ do
                 warn("[VOID HUB V251] Syntax preflight failed; V250 kept: "
                     ..tostring(why))
             end
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..code..string.sub(_source,at)
+    end
+end
+
+-- V252: isolate the large Forcefield module to avoid Luau 200-local limit.
+-- This is a lexical scope-only change: keep existing Forcefield logic intact.
+do
+    local compiler="local _compiled, _compileErr"
+    local at=string.find(_source,compiler,1,true)
+    if not at or string.find(_source,compiler,at+#compiler,true) then
+        warn("[VOID HUB V252] Final compile anchor missing; previous build kept")
+    else
+        local code=[========[
+do
+    local first="-- V2 FORCEFIELD V119: radius-based sequential push intervals, safe self-return."
+    local last="-- V2 only: Counter TP uses the working Anti-Grab targeted classroom"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true)
+        or string.find(_body,last,b+#last,true) then
+        warn("[VOID HUB V252] Forcefield isolation markers missing; old body retained")
+    else
+        -- Its existing do/end block already keeps its locals private.
+        -- A new function boundary additionally gives the module its OWN
+        -- 200-local register budget instead of sharing the huge GUI
+        -- initialization function's registers (Delta compiler error).
+        local before=string.sub(_body,1,a-1)
+        local module=string.sub(_body,a,b-1)
+        local after=string.sub(_body,b)
+        local candidate=before.."(function()\n"..module
+            .."\nend)()\n\n"..after
+        local fn,reason=loadstring(candidate)
+        if type(fn)=="function" then
+            _body=candidate
+            print("[VOID HUB V252] Forcefield isolated: Delta local-register budget repaired")
+        else
+            warn("[VOID HUB V252] Forcefield scope preflight rejected: "
+                ..tostring(reason))
+            -- No partial replacement; previous V251 version remains.
         end
     end
 end
