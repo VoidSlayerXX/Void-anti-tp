@@ -10534,6 +10534,10 @@ end
 -- Saved Freeze/Defense/UI settings and manual Gymban operation are unchanged.
 do
     local compiler="local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\""
+    -- Prefer the V186 cached compiler; support the earlier direct compiler too.
+    if not string.find(_source,compiler,1,true) then
+        compiler="local _compiled, _compileErr = loadstring(_body)"
+    end
     local at=string.find(_source,compiler,1,true)
     if at and not string.find(_source,compiler,at+#compiler,true) then
         local patch=[========[
@@ -10574,6 +10578,10 @@ end
 -- Keep all feature code, saved Gymban OFF fix, and GUI behavior unchanged.
 do
     local compiler="local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\""
+    -- Prefer the V186 cached compiler; support the earlier direct compiler too.
+    if not string.find(_source,compiler,1,true) then
+        compiler="local _compiled, _compileErr = loadstring(_body)"
+    end
     local at=string.find(_source,compiler,1,true)
     if at and not string.find(_source,compiler,at+#compiler,true) then
         local injection=[==========[
