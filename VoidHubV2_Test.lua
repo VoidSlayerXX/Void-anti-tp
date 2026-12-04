@@ -718,7 +718,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V283-static-header-postload-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V284-whitelist-overlap-attribution-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -744,8 +744,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V283_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V283 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V284_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V284 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -8297,7 +8297,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V283_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V284_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -11136,6 +11136,90 @@ end
         _source=string.sub(_source,1,at-1)..injection..string.sub(_source,at)
     else
         warn("[VOID HUB V279] Auto Block compiler hook unavailable")
+    end
+end
+
+-- V284: Counter TP false-target protection in mixed whitelist crowds.
+-- No new remote sender or polling loop: only the existing hit() decision.
+do
+    local marker="local _compiled, _compileErr"
+    local at=string.find(_source,marker,1,true)
+    if not at or string.find(_source,marker,at+#marker,true) then
+        warn("[VOID HUB V284] Core compiler hook unavailable; previous Counter retained")
+    else
+        local patch=[========[
+do
+    local first="-- DEFENSE: COUNTER TP (TARGETED CARRY/EVENT, NO BUBBLE)"
+    local last="-- VOID HUB V1 / UNIFIED COMMAND CENTER LAYOUT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V284] Counter section missing; not modifying other features")
+    else
+        local section=string.sub(_body,a,b-1)
+        local start=string.find(section,
+            "        hit = function(signal, damage, retryId, explicitAttacker)",1,true)
+        local decision=start and string.find(section,
+            "            if not target then",start,true)
+        if not decision then
+            warn("[VOID HUB V284] Counter attribution gate missing; no unsafe replacement")
+        elseif string.find(section,"V284_WHITELIST_OVERLAP",1,true) then
+            print("[VOID HUB V284] Counter overlap safety already installed")
+        else
+            local safety=[==[
+            -- V284_WHITELIST_OVERLAP: HP loss and another player's animation
+            -- do not prove that the other player caused the damage.
+            -- In a mixed whitelist crowd, require a direct damage-source tag.
+            if target and reason~="attacker tag" then
+                -- No animation-only counters without a current local HP hit.
+                if not actualDamage
+                    and (not lastDamageAt
+                        or now-lastDamageAt<0
+                        or now-lastDamageAt>0.22) then
+                    return
+                end
+                local suspectRoot=target.Character
+                    and target.Character:FindFirstChild("HumanoidRootPart")
+                for _,protected in ipairs(Players:GetPlayers()) do
+                    if protected~=Player
+                        and inPlayerList(State.Whitelist,protected) then
+                        local protectedRoot=protected.Character
+                            and protected.Character:FindFirstChild("HumanoidRootPart")
+                        if protectedRoot then
+                            local closeToOwner=root
+                                and (protectedRoot.Position-root.Position).Magnitude
+                                    <=radius
+                            local overlappingSuspect=suspectRoot
+                                and (protectedRoot.Position-suspectRoot.Position).Magnitude
+                                    <=10
+                            if closeToOwner or overlappingSuspect then
+                                warn("[VOID HUB COUNTER TP V284] SKIPPED "
+                                    ..target.Name
+                                    .." | whitelist overlap; attacker not confirmed")
+                                return
+                            end
+                        end
+                    end
+                end
+            end
+]==]
+            local candidate=string.sub(_body,1,a-1)
+                ..string.sub(section,1,decision-1)..safety
+                ..string.sub(section,decision)..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V284] Counter whitelist-overlap safety active")
+            else
+                warn("[VOID HUB V284] Counter safety compile failed; previous logic kept: "
+                    ..tostring(why))
+            end
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
     end
 end
 
