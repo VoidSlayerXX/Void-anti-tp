@@ -361,104 +361,22 @@ local function _v279ApplyFuturisticUI()
             return f
         end
 
-        -- V280: put the rotating V where the V2 suffix appears beside the custom name.
+        -- V282: Restore the original static Name V2 title.
+        -- Remove old V280 rotating badge, status scan and animated border rails.
+        for _,effectName in ipairs({
+            "V279RotatingV","V279FutureStatus","V279HeaderRail",
+            "V279TopRail","V279CornerL","V279CornerR"
+        }) do
+            local effect=main:FindFirstChild(effectName)
+            if effect then effect:Destroy() end
+        end
         local title=main:FindFirstChild("Title")
-        local textService=game:GetService("TextService")
-        local logo=frame("V279RotatingV",main,UDim2.fromOffset(160,15),
-            UDim2.fromOffset(25,25))
-        logo.BackgroundColor3=Color3.fromRGB(21,21,23)
-        logo.BackgroundTransparency=0.10
-        logo.ZIndex=12
-        local corner=Instance.new("UICorner",logo)
-        corner.CornerRadius=UDim.new(0,6)
-        local outline=Instance.new("UIStroke",logo)
-        outline.Color=W
-        outline.Thickness=1.2
-        outline.Transparency=0.23
-        local glyph=Instance.new("TextLabel",logo)
-        glyph.Name="V279Glyph"
-        glyph.BackgroundTransparency=1
-        glyph.Text="V"
-        glyph.TextColor3=W
-        glyph.Font=Enum.Font.GothamBlack
-        glyph.TextSize=18
-        glyph.TextXAlignment=Enum.TextXAlignment.Center
-        glyph.Size=UDim2.fromScale(1,1)
-        glyph.ZIndex=13
-        local syncingName=false
-        local function placeLogo()
-            if not title or not title:IsA("TextLabel") or not title.Parent then
-                logo.Visible=false
-                return
+        if title and title:IsA("TextLabel") then
+            local label=title.Text or ""
+            if label~="" and not string.find(label,"%s+[Vv]2%s*$") then
+                title.Text=label.." V2"
             end
-            local name=title.Text or ""
-            local clean=name:gsub("%s+[Vv]2%s*$","")
-            if clean~=name and clean~="" then
-                syncingName=true
-                title.Text=clean
-                syncingName=false
-                name=clean
-            end
-            local width=textService:GetTextSize(name,title.TextSize,title.Font,
-                Vector2.new(900,45)).X
-            local x=title.Position.X.Offset
-                +title.Position.X.Scale*main.AbsoluteSize.X
-            local y=title.Position.Y.Offset
-                +title.Position.Y.Scale*main.AbsoluteSize.Y
-            logo.Position=UDim2.fromOffset(math.floor(x+width+7),
-                math.floor(y+math.max(0,(title.Size.Y.Offset-25)*0.5)))
-            logo.Visible=true
         end
-        if title then
-            title:GetPropertyChangedSignal("Text"):Connect(function()
-                if not syncingName then task.defer(placeLogo) end
-            end)
-            title:GetPropertyChangedSignal("TextSize"):Connect(placeLogo)
-            title:GetPropertyChangedSignal("Position"):Connect(placeLogo)
-            task.defer(placeLogo)
-        else
-            logo.Visible=false
-            warn("[VOID HUB V280] Header title unavailable")
-        end
-        tween(logo,13,{Rotation=360},Enum.EasingStyle.Linear,-1)
-        tween(outline,1.4,{Transparency=0.62},Enum.EasingStyle.Sine,-1,true)
-
-        local status=Instance.new("TextLabel",main)
-        status.Name="V279FutureStatus"
-        status.Position=UDim2.fromOffset(329,15)
-        status.Size=UDim2.fromOffset(210,23)
-        status.BackgroundTransparency=1
-        status.Text="◆  FUTURE NOIR   /   V2 SYSTEM"
-        status.TextColor3=soft
-        status.Font=Enum.Font.Code
-        status.TextSize=12
-        status.TextXAlignment=Enum.TextXAlignment.Left
-        status.ZIndex=11
-
-        local rail=frame("V279HeaderRail",main,UDim2.fromOffset(330,41),
-            UDim2.fromOffset(220,2))
-        rail.BackgroundColor3=Color3.fromRGB(89,89,93)
-        rail.BackgroundTransparency=0.45
-        rail.ClipsDescendants=true
-        rail.ZIndex=8
-        local scan=frame("V279HeaderScan",rail,UDim2.fromOffset(-50,0),
-            UDim2.fromOffset(45,2))
-        scan.BackgroundColor3=W
-        scan.BackgroundTransparency=0.05
-        scan.ZIndex=9
-        tween(scan,3.2,{Position=UDim2.fromOffset(230,0)},
-            Enum.EasingStyle.Linear,-1)
-
-        local topLine=frame("V279TopRail",main,UDim2.fromOffset(15,2),
-            UDim2.new(1,-30,0,1))
-        topLine.BackgroundTransparency=0.66
-        topLine.ZIndex=3
-        local bracketLeft=frame("V279CornerL",main,UDim2.fromOffset(11,10),
-            UDim2.fromOffset(2,26))
-        bracketLeft.BackgroundTransparency=0.62
-        local bracketRight=frame("V279CornerR",main,UDim2.new(1,-13,0,10),
-            UDim2.fromOffset(2,26))
-        bracketRight.BackgroundTransparency=0.62
 
         -- V281: button sounds removed; visual feedback remains.
         local function styleButton(button)
@@ -511,7 +429,7 @@ local function _v279ApplyFuturisticUI()
             if mainConn then mainConn:Disconnect();mainConn=nil end
             if headConn then headConn:Disconnect();headConn=nil end
         end)
-        print("[VOID HUB V280] V logo follows title; buttons are silent")
+        print("[VOID HUB V282] Static V2 title restored; animated rails removed; buttons silent")
     end)
     if not ok then
         warn("[VOID HUB V279] Cosmetic UI unavailable: "..tostring(why))
