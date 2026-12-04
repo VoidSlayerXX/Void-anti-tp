@@ -332,7 +332,6 @@ local function _v279ApplyFuturisticUI()
     local ok,why=pcall(function()
         local Players=game:GetService("Players")
         local TweenService=game:GetService("TweenService")
-        local SoundService=game:GetService("SoundService")
         local me=Players.LocalPlayer
         local playerGui=me and me:FindFirstChildOfClass("PlayerGui")
         local gui=playerGui and playerGui:FindFirstChild("VoidHubV1")
@@ -361,30 +360,66 @@ local function _v279ApplyFuturisticUI()
             f.ZIndex=2
             return f
         end
-        -- Preserve any user-configured name, theme values, navigation and layout.
-        -- The rotating V is an independent noninteractive header decoration.
-        local logo=frame("V279RotatingV",main,UDim2.fromOffset(277,9),
-            UDim2.fromOffset(36,36))
+
+        -- V280: put the rotating V where the V2 suffix appears beside the custom name.
+        local title=main:FindFirstChild("Title")
+        local textService=game:GetService("TextService")
+        local logo=frame("V279RotatingV",main,UDim2.fromOffset(160,15),
+            UDim2.fromOffset(25,25))
         logo.BackgroundColor3=Color3.fromRGB(21,21,23)
-        logo.BackgroundTransparency=0.12
-        logo.Rotation=0
+        logo.BackgroundTransparency=0.10
         logo.ZIndex=12
         local corner=Instance.new("UICorner",logo)
-        corner.CornerRadius=UDim.new(0,7)
+        corner.CornerRadius=UDim.new(0,6)
         local outline=Instance.new("UIStroke",logo)
         outline.Color=W
-        outline.Thickness=1.3
-        outline.Transparency=0.28
-        local v=Instance.new("TextLabel",logo)
-        v.Name="V279Glyph"
-        v.BackgroundTransparency=1
-        v.Text="V"
-        v.TextColor3=W
-        v.Font=Enum.Font.GothamBlack
-        v.TextSize=23
-        v.TextXAlignment=Enum.TextXAlignment.Center
-        v.Size=UDim2.fromScale(1,1)
-        v.ZIndex=13
+        outline.Thickness=1.2
+        outline.Transparency=0.23
+        local glyph=Instance.new("TextLabel",logo)
+        glyph.Name="V279Glyph"
+        glyph.BackgroundTransparency=1
+        glyph.Text="V"
+        glyph.TextColor3=W
+        glyph.Font=Enum.Font.GothamBlack
+        glyph.TextSize=18
+        glyph.TextXAlignment=Enum.TextXAlignment.Center
+        glyph.Size=UDim2.fromScale(1,1)
+        glyph.ZIndex=13
+        local syncingName=false
+        local function placeLogo()
+            if not title or not title:IsA("TextLabel") or not title.Parent then
+                logo.Visible=false
+                return
+            end
+            local name=title.Text or ""
+            local clean=name:gsub("%s+[Vv]2%s*$","")
+            if clean~=name and clean~="" then
+                syncingName=true
+                title.Text=clean
+                syncingName=false
+                name=clean
+            end
+            local width=textService:GetTextSize(name,title.TextSize,title.Font,
+                Vector2.new(900,45)).X
+            local x=title.Position.X.Offset
+                +title.Position.X.Scale*main.AbsoluteSize.X
+            local y=title.Position.Y.Offset
+                +title.Position.Y.Scale*main.AbsoluteSize.Y
+            logo.Position=UDim2.fromOffset(math.floor(x+width+7),
+                math.floor(y+math.max(0,(title.Size.Y.Offset-25)*0.5)))
+            logo.Visible=true
+        end
+        if title then
+            title:GetPropertyChangedSignal("Text"):Connect(function()
+                if not syncingName then task.defer(placeLogo) end
+            end)
+            title:GetPropertyChangedSignal("TextSize"):Connect(placeLogo)
+            title:GetPropertyChangedSignal("Position"):Connect(placeLogo)
+            task.defer(placeLogo)
+        else
+            logo.Visible=false
+            warn("[VOID HUB V280] Header title unavailable")
+        end
         tween(logo,13,{Rotation=360},Enum.EasingStyle.Linear,-1)
         tween(outline,1.4,{Transparency=0.62},Enum.EasingStyle.Sine,-1,true)
 
@@ -425,32 +460,7 @@ local function _v279ApplyFuturisticUI()
             UDim2.fromOffset(2,26))
         bracketRight.BackgroundTransparency=0.62
 
-        -- Low-volume click / confirmation sounds. Local only, no music.
-        local click=Instance.new("Sound")
-        click.Name="VoidHubV279_Click"
-        click.SoundId="rbxasset://sounds/snap.mp3"
-        click.Volume=0.16
-        click.PlaybackSpeed=1.13
-        click.Parent=SoundService
-        local confirm=Instance.new("Sound")
-        confirm.Name="VoidHubV279_Confirm"
-        confirm.SoundId="rbxasset://sounds/electronicpingshort.wav"
-        confirm.Volume=0.12
-        confirm.PlaybackSpeed=1.15
-        confirm.Parent=SoundService
-        local recentSound=0
-        local function playSound(button)
-            local now=os.clock()
-            if now-recentSound<0.085 then return end
-            recentSound=now
-            local name=string.lower(button.Name or "")
-            local sound=(name:find("help",1,true) or name:find("settings",1,true)
-                or name:find("close",1,true)) and confirm or click
-            if sound.Parent then
-                pcall(function() sound.TimePosition=0;sound:Play() end)
-            end
-        end
-        local function styleButton(button)
+        -- V280: buttons are intentionally silent.\n        local function styleButton(button)
             if not (button:IsA("TextButton") or button:IsA("ImageButton"))
                 or button:GetAttribute("V279Styled") then return end
             button:SetAttribute("V279Styled",true)
@@ -479,7 +489,6 @@ local function _v279ApplyFuturisticUI()
             end)
             button.Activated:Connect(function()
                 if not button.Parent then return end
-                playSound(button)
                 tween(outline,0.08,{Transparency=0.06})
                 task.delay(0.10,function()
                     if button.Parent then
@@ -500,10 +509,8 @@ local function _v279ApplyFuturisticUI()
         gui.Destroying:Connect(function()
             if mainConn then mainConn:Disconnect();mainConn=nil end
             if headConn then headConn:Disconnect();headConn=nil end
-            if click then click:Destroy();click=nil end
-            if confirm then confirm:Destroy();confirm=nil end
         end)
-        print("[VOID HUB V279] Future Noir V rotating / animated UI / sounds ready")
+        print("[VOID HUB V280] V logo follows title; buttons are silent")
     end)
     if not ok then
         warn("[VOID HUB V279] Cosmetic UI unavailable: "..tostring(why))
@@ -767,7 +774,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V279-future-gui-auto-block-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V280-title-V-rotation-silent-buttons-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -793,8 +800,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V279_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V279 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V280_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V280 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -8346,7 +8353,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V279_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V280_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
