@@ -635,6 +635,13 @@ local function _v266InstallMiniActions()
         local deadline=os.clock()+18
         repeat
             gui=pg:FindFirstChild("VoidHubV1")
+            for _,candidate in ipairs(pg:GetChildren()) do
+                if candidate.Name=="VoidHubV1"
+                    and candidate:GetAttribute("V268CoreReady") then
+                    gui=candidate
+                    break
+                end
+            end
             main=gui and gui:FindFirstChild("Main",true)
             dock=main and main:FindFirstChild(
                 "VoidHubV117_DockedPlayerProfile",true)
@@ -661,8 +668,8 @@ local function _v266InstallMiniActions()
         -- Visible marker confirms the new UI, not necessarily server movement.
         local edition=main:FindFirstChild("Edition",true)
         if edition and edition:IsA("TextLabel")
-            and not string.find(edition.Text,"UI268",1,true) then
-            edition.Text=edition.Text.." / UI268"
+            and not string.find(edition.Text,"UI269",1,true) then
+            edition.Text=edition.Text.." / UI269"
         end
         local active=true
         local function getTarget(panel)
@@ -769,7 +776,7 @@ local function _v266InstallMiniActions()
             local help=shell:FindFirstChild("Feedback")
             if help and help:IsA("TextLabel") then
                 help.Position=UDim2.fromOffset(12,274)
-                help.Text="V268 / U Bring • N Locker • J Jail"
+                help.Text="V269 / U Bring • N Locker • J Jail"
             end
         end
         if dock then
@@ -782,7 +789,7 @@ local function _v266InstallMiniActions()
             intro.Position=UDim2.fromOffset(14,447)
             intro.Size=UDim2.fromOffset(326,21)
             intro.BackgroundTransparency=1
-            intro.Text="V268  PLAYER ACTIONS  /  ONE & ALL"
+            intro.Text="V269  PLAYER ACTIONS  /  ONE & ALL"
             intro.TextColor3=Color3.fromRGB(238,239,242)
             intro.Font=Enum.Font.GothamBold
             intro.TextSize=13
@@ -818,7 +825,7 @@ local function _v266InstallMiniActions()
     if not ok then warn("[VOID HUB V267] Mini GUI install failed: "..tostring(why)) end
 end
 
-local _cacheIdentity = {"V268-shared-core-dispatcher-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V269-callback-bridge-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -844,8 +851,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V268_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V268 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V269_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V269 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -8006,7 +8013,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V268_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V269_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10550,6 +10557,159 @@ end
             ..string.sub(_source,compilerAt)
     else
         warn("[VOID HUB V268] Packed core compiler anchor unavailable")
+    end
+end
+
+
+-- V269: Reuse existing Gui.Destroying callback's register slot to
+-- initialize action events. This is independent of the V268 injection.
+do
+    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,compiler,1,true)
+    if at and not string.find(_source,compiler,at+#compiler,true) then
+        local patch=[========[
+do
+    local first='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+    local last='    -- Anti Grab V181:'
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b then
+        local section=string.sub(_body,a,b-1)
+        local start="    Gui.Destroying:Connect(function()"
+        local finish="    end)\n    updateRules()\nend"
+        local i,j=string.find(section,start,1,true)
+        local x,y=string.find(section,finish,j and j+1 or 1,true)
+        if i and x and x>j
+            and not string.find(section,start,j+1,true)
+            and not string.find(section,finish,y+1,true) then
+            local newStart=[==[
+    Gui.Destroying:Connect((function()
+        local localBusy=false
+        local destinations={
+            locker=Vector3.new(81.0669937133789,4.828463077545166,73.2466812133789),
+            jail=Vector3.new(-9.670867919921875,4.304945468902588,49.68714141845703)
+        }
+        local function request(kind,who)
+            if not Gui.Parent or shuttingDown or localBusy
+                or type(who)~="string" or #who==0 or #who>64 then return end
+            local name=who:match("^%s*(.-)%s*$"):gsub("^@","")
+            if name=="" then return end
+            local all=(name:lower()=="all")
+            local own=Player.Character
+            local root=own and own:FindFirstChild("HumanoidRootPart")
+            if not root then
+                status.Text="Player character not ready for "..string.upper(kind)
+                return
+            end
+            if sendingAll or bringBusy or gymbanRunning
+                or SharedTeleportOwner~=nil
+                or Gui:GetAttribute("V128ChatQueueActive")==true then
+                status.Text=string.upper(kind)..": Another teleport action is active."
+                return
+            end
+            local targets={}
+            if all then
+                for _,other in ipairs(Players:GetPlayers()) do
+                    if other~=Player and other.Parent==Players
+                        and not isBringProtected(other) then
+                        targets[#targets+1]=other
+                    end
+                end
+                table.sort(targets,function(a,b) return a.UserId<b.UserId end)
+            else
+                local one,why=resolveBringTarget(name)
+                if not one or isBringProtected(one) then
+                    status.Text=string.upper(kind)..": "..tostring(why or "Not eligible")
+                    return
+                end
+                targets[1]=one
+            end
+            if #targets==0 then
+                status.Text=string.upper(kind)..": No eligible players."
+                return
+            end
+            local saved=root.CFrame
+            local destination=destinations[kind] or saved.Position
+            localBusy=true
+            Gui:SetAttribute("V128ChatQueueActive",true)
+            status.Text=string.upper(kind)..": Processing "..#targets.." player(s)"
+            task.spawn(function()
+                local okay,err=pcall(function()
+                    local sent,failed=0,0
+                    for _,target in ipairs(targets) do
+                        if not Gui.Parent or shuttingDown
+                            or Player.Character~=own then break end
+                        local deadline=os.clock()+3.5
+                        while Gui.Parent and not shuttingDown
+                            and (bringBusy or SharedTeleportOwner~=nil
+                                or os.clock()<SharedTeleportCooldownUntil)
+                            and os.clock()<deadline do
+                            task.wait(0.05)
+                        end
+                        if target.Parent==Players and not isBringProtected(target)
+                            and not bringBusy and SharedTeleportOwner==nil
+                            and os.clock()>=SharedTeleportCooldownUntil then
+                            local called,result=pcall(function()
+                                return tryBringSequence(target,false,nil,destination)
+                            end)
+                            if called and result then sent+=1 else failed+=1 end
+                        else
+                            failed+=1
+                        end
+                    end
+                    if Gui.Parent and not shuttingDown then
+                        status.Text=string.upper(kind)..": "..sent
+                            .." requests sent, "..failed.." skipped."
+                    end
+                end)
+                if Gui.Parent then
+                    Gui:SetAttribute("V128ChatQueueActive",false)
+                    if not okay then
+                        status.Text=string.upper(kind)..": Action error, check F9."
+                        warn("[VOID HUB V268] Action error: "..tostring(err))
+                    end
+                end
+                localBusy=false
+            end)
+        end
+        for _,kind in ipairs({"bring","locker","jail"}) do
+            local name="VoidHubV268_"..kind:sub(1,1):upper()..kind:sub(2).."Request"
+            local signal=Gui:FindFirstChild(name)
+            if not signal then
+                signal=Instance.new("BindableEvent")
+                signal.Name=name
+                signal.Parent=Gui
+            end
+            signal.Event:Connect(function(who) request(kind,who) end)
+        end
+        Gui:SetAttribute("V268CoreReady",true)
+        print("[VOID HUB V268] Bring, Locker, Jail dispatchers READY")
+        return function()
+]==]
+            local newEnd="    end end)()\n    updateRules()\nend"
+            local candidate=string.sub(_body,1,a-1)
+                ..string.sub(section,1,i-1)..newStart
+                ..string.sub(section,j+1,x-1)..newEnd
+                ..string.sub(section,y+1)..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V269] Action core compiled successfully")
+            else
+                warn("[VOID HUB V269] Action core compilation failed: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V269] Action footer missing")
+        end
+    else
+        warn("[VOID HUB V269] Bring module not found")
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    else
+        warn("[VOID HUB V269] Core compiler not found")
     end
 end
 
