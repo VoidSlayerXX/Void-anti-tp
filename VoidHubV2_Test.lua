@@ -326,6 +326,190 @@ local function _v261ApplyUI()
 end
 
 
+
+-- V279 FUTURE NOIR MAIN GUI. Cosmetic only; uses the existing feature buttons.
+local function _v279ApplyFuturisticUI()
+    local ok,why=pcall(function()
+        local Players=game:GetService("Players")
+        local TweenService=game:GetService("TweenService")
+        local SoundService=game:GetService("SoundService")
+        local me=Players.LocalPlayer
+        local playerGui=me and me:FindFirstChildOfClass("PlayerGui")
+        local gui=playerGui and playerGui:FindFirstChild("VoidHubV1")
+        local main=gui and gui:FindFirstChild("Main",true)
+        if not (gui and main and gui.Parent and main.Parent) then return end
+        if gui:GetAttribute("V279FutureNoirInstalled") then return end
+        gui:SetAttribute("V279FutureNoirInstalled",true)
+        local W=Color3.fromRGB(245,245,247)
+        local soft=Color3.fromRGB(184,184,190)
+        local function tween(object,duration,values,style,repeatCount,reverses)
+            if not object or not object.Parent then return nil end
+            local a=TweenService:Create(object,TweenInfo.new(duration,
+                style or Enum.EasingStyle.Quad,Enum.EasingDirection.Out,
+                repeatCount or 0,reverses or false),values)
+            a:Play()
+            return a
+        end
+        local function frame(name,parent,pos,size)
+            local f=Instance.new("Frame")
+            f.Name=name;f.Parent=parent
+            f.BorderSizePixel=0
+            f.BackgroundColor3=W
+            f.Position=pos
+            f.Size=size
+            f.Active=false
+            f.ZIndex=2
+            return f
+        end
+        -- Preserve any user-configured name, theme values, navigation and layout.
+        -- The rotating V is an independent noninteractive header decoration.
+        local logo=frame("V279RotatingV",main,UDim2.fromOffset(277,9),
+            UDim2.fromOffset(36,36))
+        logo.BackgroundColor3=Color3.fromRGB(21,21,23)
+        logo.BackgroundTransparency=0.12
+        logo.Rotation=0
+        logo.ZIndex=12
+        local corner=Instance.new("UICorner",logo)
+        corner.CornerRadius=UDim.new(0,7)
+        local outline=Instance.new("UIStroke",logo)
+        outline.Color=W
+        outline.Thickness=1.3
+        outline.Transparency=0.28
+        local v=Instance.new("TextLabel",logo)
+        v.Name="V279Glyph"
+        v.BackgroundTransparency=1
+        v.Text="V"
+        v.TextColor3=W
+        v.Font=Enum.Font.GothamBlack
+        v.TextSize=23
+        v.TextXAlignment=Enum.TextXAlignment.Center
+        v.Size=UDim2.fromScale(1,1)
+        v.ZIndex=13
+        tween(logo,13,{Rotation=360},Enum.EasingStyle.Linear,-1)
+        tween(outline,1.4,{Transparency=0.62},Enum.EasingStyle.Sine,-1,true)
+
+        local status=Instance.new("TextLabel",main)
+        status.Name="V279FutureStatus"
+        status.Position=UDim2.fromOffset(329,15)
+        status.Size=UDim2.fromOffset(210,23)
+        status.BackgroundTransparency=1
+        status.Text="◆  FUTURE NOIR   /   V2 SYSTEM"
+        status.TextColor3=soft
+        status.Font=Enum.Font.Code
+        status.TextSize=12
+        status.TextXAlignment=Enum.TextXAlignment.Left
+        status.ZIndex=11
+
+        local rail=frame("V279HeaderRail",main,UDim2.fromOffset(330,41),
+            UDim2.fromOffset(220,2))
+        rail.BackgroundColor3=Color3.fromRGB(89,89,93)
+        rail.BackgroundTransparency=0.45
+        rail.ClipsDescendants=true
+        rail.ZIndex=8
+        local scan=frame("V279HeaderScan",rail,UDim2.fromOffset(-50,0),
+            UDim2.fromOffset(45,2))
+        scan.BackgroundColor3=W
+        scan.BackgroundTransparency=0.05
+        scan.ZIndex=9
+        tween(scan,3.2,{Position=UDim2.fromOffset(230,0)},
+            Enum.EasingStyle.Linear,-1)
+
+        local topLine=frame("V279TopRail",main,UDim2.fromOffset(15,2),
+            UDim2.new(1,-30,0,1))
+        topLine.BackgroundTransparency=0.66
+        topLine.ZIndex=3
+        local bracketLeft=frame("V279CornerL",main,UDim2.fromOffset(11,10),
+            UDim2.fromOffset(2,26))
+        bracketLeft.BackgroundTransparency=0.62
+        local bracketRight=frame("V279CornerR",main,UDim2.new(1,-13,0,10),
+            UDim2.fromOffset(2,26))
+        bracketRight.BackgroundTransparency=0.62
+
+        -- Low-volume click / confirmation sounds. Local only, no music.
+        local click=Instance.new("Sound")
+        click.Name="VoidHubV279_Click"
+        click.SoundId="rbxasset://sounds/snap.mp3"
+        click.Volume=0.16
+        click.PlaybackSpeed=1.13
+        click.Parent=SoundService
+        local confirm=Instance.new("Sound")
+        confirm.Name="VoidHubV279_Confirm"
+        confirm.SoundId="rbxasset://sounds/electronicpingshort.wav"
+        confirm.Volume=0.12
+        confirm.PlaybackSpeed=1.15
+        confirm.Parent=SoundService
+        local recentSound=0
+        local function playSound(button)
+            local now=os.clock()
+            if now-recentSound<0.085 then return end
+            recentSound=now
+            local name=string.lower(button.Name or "")
+            local sound=(name:find("help",1,true) or name:find("settings",1,true)
+                or name:find("close",1,true)) and confirm or click
+            if sound.Parent then
+                pcall(function() sound.TimePosition=0;sound:Play() end)
+            end
+        end
+        local function styleButton(button)
+            if not (button:IsA("TextButton") or button:IsA("ImageButton"))
+                or button:GetAttribute("V279Styled") then return end
+            button:SetAttribute("V279Styled",true)
+            local outline=button:FindFirstChild("V279PulseStroke")
+            if not outline then
+                outline=Instance.new("UIStroke")
+                outline.Name="V279PulseStroke"
+                outline.Color=W
+                outline.Thickness=0.9
+                outline.Transparency=0.82
+                outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+                outline.Parent=button
+            end
+            if not button:FindFirstChildOfClass("UICorner") then
+                local round=Instance.new("UICorner")
+                round.CornerRadius=UDim.new(0,7)
+                round.Parent=button
+            end
+            -- Never overwrite Text, BackgroundColor3, enabled state or callbacks:
+            -- saved settings, selected tabs, whitelist and feature toggles own those.
+            button.MouseEnter:Connect(function()
+                if button.Parent then tween(outline,0.15,{Transparency=0.24}) end
+            end)
+            button.MouseLeave:Connect(function()
+                if button.Parent then tween(outline,0.18,{Transparency=0.82}) end
+            end)
+            button.Activated:Connect(function()
+                if not button.Parent then return end
+                playSound(button)
+                tween(outline,0.08,{Transparency=0.06})
+                task.delay(0.10,function()
+                    if button.Parent then
+                        tween(outline,0.20,{Transparency=0.82})
+                    end
+                end)
+            end)
+        end
+        for _,item in ipairs(main:GetDescendants()) do styleButton(item) end
+        local mainConn=main.DescendantAdded:Connect(styleButton)
+        -- Head menu lives in PlayerGui; apply the same button feedback there.
+        local popup=playerGui and playerGui:FindFirstChild("VoidHubV255_HeadPlayerActions")
+        local headConn=nil
+        if popup then
+            for _,item in ipairs(popup:GetDescendants()) do styleButton(item) end
+            headConn=popup.DescendantAdded:Connect(styleButton)
+        end
+        gui.Destroying:Connect(function()
+            if mainConn then mainConn:Disconnect();mainConn=nil end
+            if headConn then headConn:Disconnect();headConn=nil end
+            if click then click:Destroy();click=nil end
+            if confirm then confirm:Destroy();confirm=nil end
+        end)
+        print("[VOID HUB V279] Future Noir V rotating / animated UI / sounds ready")
+    end)
+    if not ok then
+        warn("[VOID HUB V279] Cosmetic UI unavailable: "..tostring(why))
+    end
+end
+
 -- V262: finite, self-only movement hold during Bring/Locker/Jail.
 local function _v262PostLoad()
     local ok,reason=pcall(function()
@@ -583,7 +767,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V278-future-noir-intro-hook-fixed-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V279-future-gui-auto-block-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -599,6 +783,7 @@ if type(_cacheEntry) == "table" and _cacheEntry.key == _cacheKey
     and type(_cacheEntry.finalBody) == "string" then
     local result=_cacheEntry.compiledOuter()
     task.defer(_v261ApplyUI)
+    task.defer(_v279ApplyFuturisticUI)
     task.defer(_v262PostLoad)
     task.defer(_v265InstallHeadE)
     return result
@@ -608,8 +793,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V278_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V278 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V279_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V279 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -628,6 +813,7 @@ if type(readfile) == "function" and not _v228NoDiskCache then
                         _cacheEnv.__VOIDHUB_V190_CACHE_WRITTEN = _v190ReadyPrefix
                     end
                     task.defer(_v261ApplyUI)
+    task.defer(_v279ApplyFuturisticUI)
                     task.defer(_v262PostLoad)
                     task.defer(_v265InstallHeadE)
                     return result
@@ -8160,7 +8346,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V278_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V279_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10924,6 +11110,7 @@ if type(_fn)~="function" then
 end
 local _v261Result=_fn()
 task.defer(_v261ApplyUI)
+    task.defer(_v279ApplyFuturisticUI)
 task.defer(_v262PostLoad)
 task.defer(_v265InstallHeadE)
 return _v261Result
