@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V254] Delta GUI register fix; V251 defenses retained")
-local _cacheIdentity = {"V254-delta-gui-register-scope-2026-12-04",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V255] E player head menu with Locker N, Jail J, Add Friend X; V254 retained")
+local _cacheIdentity = {"V255-head-player-menu-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V254_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V254 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V255_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V255 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -462,164 +462,272 @@ local changes = {
         dockClose.Activated:Connect(dockHide)
     end
 
-    -- V191: standalone E-key profile when the main hub is closed.
-    -- Reuses the same selected player and original action callbacks.
-    -- The main-hub dock and the floating profile can never appear together.
+    -- V255: E on a player -> interactive menu above THAT player's head
+    -- while Main is closed. Keep the original dock when Main is open.
+    -- A zero-size visibility marker keeps V117 shortcuts / E toggle intact.
     ;(function()
-        local floating = dock:Clone()
+        local floating = Instance.new("Frame")
         floating.Name = "VoidHubV191_StandalonePlayerProfile"
-        floating.AnchorPoint = Vector2.new(0.5,0.5)
+        floating.Size = UDim2.fromOffset(0,0)
+        floating.BackgroundTransparency = 1
         floating.Visible = false
-        floating.Active = true
+        floating.Active = false
         floating.Parent = Gui
-        local floatScale = floating:FindFirstChildOfClass("UIScale")
-        if not floatScale then
-            floatScale = Instance.new("UIScale")
-            floatScale.Parent = floating
-        end
-        local FLOAT_SCALE = 0.74
-        local function placeFloating()
-            local camera = workspace.CurrentCamera
-            local viewport = camera and camera.ViewportSize
-                or Vector2.new(1280,720)
-            FLOAT_SCALE = math.clamp(math.min(0.78,
-                (viewport.X-28)/352,(viewport.Y-28)/466),0.48,0.78)
-            floatScale.Scale = FLOAT_SCALE
-            floating.Position = UDim2.new(1,
-                -(352*FLOAT_SCALE*0.5+18),0.5,0)
-        end
-        placeFloating()
 
-        -- Cache the visible fields only once; no cloned workers or scans.
-        local copies = {}
-        for _, name in ipairs({
-            "PlayerHeadshot","DisplayName","Username",
-            "ProtectionBadge","HealthText","DistanceText",
-            "HealthFill","Feedback"
-        }) do
-            local sourceNode = dock:FindFirstChild(name,true)
-            local targetNode = floating:FindFirstChild(name,true)
-            if sourceNode and targetNode then
-                copies[#copies+1] = {sourceNode,targetNode,name}
-            end
-        end
-        local statusCopies = {}
-        for _, name in ipairs({"FreezeRow","GymbanRow","WhitelistRow"}) do
-            local sourceRow = dock:FindFirstChild(name,true)
-            local floatRow = floating:FindFirstChild(name,true)
-            local sourceStatus = sourceRow and sourceRow:FindFirstChild("State")
-            local floatStatus = floatRow and floatRow:FindFirstChild("State")
-            if sourceStatus and floatStatus then
-                statusCopies[#statusCopies+1] = {sourceStatus,floatStatus}
-            end
-        end
-        local function syncFloating()
-            if not floating.Visible then return end
-            for _, pair in ipairs(copies) do
-                local a,b,name = pair[1],pair[2],pair[3]
-                if name=="PlayerHeadshot" then
-                    b.Image=a.Image
-                elseif name=="HealthFill" then
-                    b.Size=a.Size
-                else
-                    b.Text=a.Text
-                    if name=="ProtectionBadge" then
-                        b.BackgroundColor3=a.BackgroundColor3
-                    end
-                end
-            end
-            for _, pair in ipairs(statusCopies) do
-                local a,b=pair[1],pair[2]
-                b.Text=a.Text
-                b.TextColor3=a.TextColor3
-                b.BackgroundColor3=a.BackgroundColor3
-            end
+        local popup = Instance.new("BillboardGui")
+        popup.Name = "VoidHubV255_HeadPlayerActions"
+        popup.Size = UDim2.fromOffset(326, 250)
+        popup.StudsOffsetWorldSpace = Vector3.new(0, 3.25, 0)
+        popup.AlwaysOnTop = true
+        popup.MaxDistance = 72
+        popup.LightInfluence = 0
+        popup.Enabled = false
+        popup.Active = true
+        popup.Parent = PlayerGui
+
+        local shell = Instance.new("Frame")
+        shell.Name = "VoidV255HeadMenu"
+        shell.Size = UDim2.fromScale(1,1)
+        shell.BackgroundColor3 = Color3.fromRGB(13,13,15)
+        shell.BackgroundTransparency = 0.06
+        shell.BorderSizePixel = 0
+        shell.Active = true
+        shell.Parent = popup
+        local round = Instance.new("UICorner")
+        round.CornerRadius = UDim.new(0,13)
+        round.Parent = shell
+        local border = Instance.new("UIStroke")
+        border.Color = Color3.fromRGB(235,235,238)
+        border.Thickness = 1.4
+        border.Transparency = 0.14
+        border.Parent = shell
+
+        local function label(name, text, x,y,w,h,size,muted)
+            local t=Instance.new("TextLabel")
+            t.Name=name
+            t.BackgroundTransparency=1
+            t.Position=UDim2.fromOffset(x,y)
+            t.Size=UDim2.fromOffset(w,h)
+            t.Font=Enum.Font.GothamSemibold
+            t.TextSize=size
+            t.TextColor3=muted and Color3.fromRGB(172,172,178)
+                or Color3.fromRGB(250,250,250)
+            t.TextXAlignment=Enum.TextXAlignment.Left
+            t.TextYAlignment=Enum.TextYAlignment.Center
+            t.TextTruncate=Enum.TextTruncate.AtEnd
+            t.Text=text
+            t.Parent=shell
+            return t
         end
 
-        local previousRefresh = dockRefresh
-        local warnedRefresh = false
-        dockRefresh = function()
-            if not floating.Visible then
-                return previousRefresh()
-            end
-            -- The dock lives in hidden Main; briefly mark it visible to
-            -- reuse the existing updater without rendering another panel.
-            local wasVisible=dock.Visible
-            dock.Visible=true
-            local ok,why=pcall(previousRefresh)
-            dock.Visible=wasVisible
-            if not ok then
-                if not warnedRefresh then
-                    warnedRefresh=true
-                    warn("[VOID HUB V191] Player profile refresh: "..tostring(why))
-                end
+        local portrait=Instance.new("ImageLabel")
+        portrait.Name="Headshot"
+        portrait.Position=UDim2.fromOffset(12,12)
+        portrait.Size=UDim2.fromOffset(48,48)
+        portrait.BackgroundColor3=Color3.fromRGB(38,38,42)
+        portrait.BorderSizePixel=0
+        portrait.Parent=shell
+        local imgRound=Instance.new("UICorner")
+        imgRound.CornerRadius=UDim.new(1,0)
+        imgRound.Parent=portrait
+        local display=label("DisplayName","PLAYER",71,8,220,22,15,false)
+        local username=label("Username","@username",71,29,220,16,11,true)
+        local detail=label("Info","HP --  |  -- STUDS",71,48,235,17,11,true)
+        local protection=label("Protection","TARGET ACTIONS",12,72,240,20,10,true)
+        local feedback=label("Feedback","E: select player • M: close",12,217,302,24,10,true)
+
+        local function makeButton(name,text,x,y,w)
+            local b=Instance.new("TextButton")
+            b.Name=name
+            b.Position=UDim2.fromOffset(x,y)
+            b.Size=UDim2.fromOffset(w,36)
+            b.BackgroundColor3=Color3.fromRGB(39,39,43)
+            b.TextColor3=Color3.fromRGB(250,250,250)
+            b.Text=text
+            b.TextSize=10
+            b.Font=Enum.Font.GothamBold
+            b.BorderSizePixel=0
+            b.AutoButtonColor=true
+            b.Active=true
+            b.Parent=shell
+            local c=Instance.new("UICorner")
+            c.CornerRadius=UDim.new(0,8)
+            c.Parent=b
+            return b
+        end
+        local freeze=makeButton("Freeze","K  FREEZE",12,98,71)
+        local gymban=makeButton("Gymban","B  GYMBAN",88,98,72)
+        local safe=makeButton("Safe","P  SAFE",165,98,72)
+        local void=makeButton("Void","V  VOID",242,98,72)
+        local locker=makeButton("Locker","N  LOCKER",12,144,96)
+        local jail=makeButton("Jail","J  JAIL",115,144,96)
+        local addFriend=makeButton("AddFriend","X  FRIEND",218,144,96)
+        local close=makeButton("Close","CLOSE  (M)",218,185,96)
+
+        local function menuVisible()
+            return popup.Parent and popup.Enabled and floating.Visible
+                and not Holder.Visible and not Main.Visible
+                and dockTarget and dockTarget~=Player
+                and dockTarget.Parent==Players
+        end
+
+        local function refreshHead()
+            if not menuVisible() then return end
+            local p=dockTarget
+            local ch=p.Character
+            local head=ch and (ch:FindFirstChild("Head")
+                or ch:FindFirstChild("HumanoidRootPart"))
+            if not head or not head:IsA("BasePart") then
+                popup.Enabled=false
+                floating.Visible=false
+                popup.Adornee=nil
                 return
             end
-            syncFloating()
+            popup.Adornee=head
+            display.Text=p.DisplayName or p.Name
+            username.Text="@"..p.Name
+            portrait.Image="rbxthumb://type=AvatarHeadShot&id="
+                ..tostring(p.UserId).."&w=150&h=150"
+            local hum=ch and ch:FindFirstChildOfClass("Humanoid")
+            local root=ch and ch:FindFirstChild("HumanoidRootPart")
+            local own=Player.Character
+                and Player.Character:FindFirstChild("HumanoidRootPart")
+            local hp=hum and (tostring(math.floor(hum.Health+0.5))
+                .."/"..tostring(math.floor(hum.MaxHealth+0.5))) or "--"
+            local dist=root and own
+                and tostring(math.floor((root.Position-own.Position).Magnitude+0.5))
+                or "--"
+            detail.Text="HP "..hp.."   |   "..dist.." STUDS"
+            local isProtected=protected(p)
+            protection.Text=isProtected and "WHITELISTED • PROTECTED"
+                or "PLAYER ACTIONS"
+            protection.TextColor3=isProtected
+                and Color3.fromRGB(255,255,255)
+                or Color3.fromRGB(170,170,175)
         end
 
-        local previousOpen=dockOpen
+        local function selectedAction(which)
+            if not menuVisible() then return end
+            local p=dockTarget
+            current=p
+            if which=="locker" or which=="jail" then
+                local signal=Gui:FindFirstChild(which=="locker"
+                    and "VoidHubV255_LockerRequest"
+                    or "VoidHubV255_JailRequest")
+                if signal and signal:IsA("BindableEvent") then
+                    signal:Fire(p.Name)
+                    feedback.Text=string.upper(which).." requested for @"..p.Name
+                else
+                    feedback.Text="Locker / Jail control not initialized."
+                end
+            elseif which=="friend" then
+                local ok,why=pcall(function()
+                    game:GetService("StarterGui"):SetCore(
+                        "PromptSendFriendRequest",p)
+                end)
+                feedback.Text=ok and ("Friend request prompt for @"..p.Name)
+                    or "Roblox friend prompt unavailable."
+                if not ok then
+                    warn("[VOID HUB V255] Friend prompt: "..tostring(why))
+                end
+            elseif which=="freeze" then
+                runDockAction(toggleFreeze)
+                feedback.Text="Freeze control for @"..p.Name
+            elseif which=="gymban" then
+                runDockAction(toggleGymban)
+                feedback.Text="Gymban control for @"..p.Name
+            elseif which=="safe" then
+                runDockAction(toggleWhitelist)
+                feedback.Text="Whitelist control for @"..p.Name
+            elseif which=="void" then
+                runDockAction(requestVoid)
+                feedback.Text="Void requested for @"..p.Name
+            end
+            refreshHead()
+        end
+        freeze.Activated:Connect(function() selectedAction("freeze") end)
+        gymban.Activated:Connect(function() selectedAction("gymban") end)
+        safe.Activated:Connect(function() selectedAction("safe") end)
+        void.Activated:Connect(function() selectedAction("void") end)
+        locker.Activated:Connect(function() selectedAction("locker") end)
+        jail.Activated:Connect(function() selectedAction("jail") end)
+        addFriend.Activated:Connect(function() selectedAction("friend") end)
+        close.Activated:Connect(function() dockHide() end)
+
+        local originalRefresh=dockRefresh
+        dockRefresh=function()
+            if popup.Enabled and floating.Visible then
+                -- Main remains closed. Refresh its existing player fields
+                -- invisibly so the original callbacks see the same state.
+                local oldVisible=dock.Visible
+                dock.Visible=true
+                local ok,why=pcall(originalRefresh)
+                dock.Visible=oldVisible
+                if not ok then
+                    warn("[VOID HUB V255] Head refresh: "..tostring(why))
+                end
+                refreshHead()
+            else
+                originalRefresh()
+            end
+        end
+
+        local originalOpen=dockOpen
         dockOpen=function()
             if not Gui.Parent or shuttingDown or not dockTarget then return end
+            popup.Enabled=false
+            floating.Visible=false
+            popup.Adornee=nil
             if Holder.Visible and Main.Visible then
-                floating.Visible=false
-                return previousOpen()
+                return originalOpen()
             end
-            -- Opening with the main panel closed: floating copy ONLY.
-            closingRevision += 1
+            local ch=dockTarget.Character
+            local head=ch and (ch:FindFirstChild("Head")
+                or ch:FindFirstChild("HumanoidRootPart"))
+            if not head or not head:IsA("BasePart") then return end
+            closingRevision+=1
             closingDock=false
             dock.Visible=false
-            placeFloating()
+            popup.Adornee=head
             floating.Visible=true
-            floating.BackgroundTransparency=0
-            floatScale.Scale=0.25
-            animate(floatScale,{Scale=FLOAT_SCALE},0.20)
+            popup.Enabled=true
+            feedback.Text="N Locker • J Jail • X Friend"
             dockRefresh()
         end
 
-        local previousHide=dockHide
+        local originalHide=dockHide
         dockHide=function()
-            if floating.Visible then
-                floating.Visible=false
-            end
-            previousHide()
+            floating.Visible=false
+            popup.Enabled=false
+            popup.Adornee=nil
+            originalHide()
         end
 
-        local function wireFloat(name,action)
-            local control=floating:FindFirstChild(name,true)
-            if control and control:IsA("GuiButton") then
-                control.Activated:Connect(function()
-                    if not floating.Visible then return end
-                    runDockAction(action)
-                end)
+        -- Controls work both by clicking and by pressing the indicated key.
+        bindGlobal(UIS.InputBegan,function(key,processed)
+            if processed or not menuVisible()
+                or UIS:GetFocusedTextBox() then return end
+            if key.KeyCode==Enum.KeyCode.N then
+                selectedAction("locker")
+            elseif key.KeyCode==Enum.KeyCode.J then
+                selectedAction("jail")
+            elseif key.KeyCode==Enum.KeyCode.X then
+                selectedAction("friend")
             end
-        end
-        wireFloat("FreezeRow",toggleFreeze)
-        wireFloat("FreezeShortcut",toggleFreeze)
-        wireFloat("GymbanRow",toggleGymban)
-        wireFloat("GymbanShortcut",toggleGymban)
-        wireFloat("WhitelistRow",toggleWhitelist)
-        wireFloat("WhitelistShortcut",toggleWhitelist)
-        wireFloat("VoidOneShot",requestVoid)
-        wireFloat("VoidVAction",requestVoid)
-        local floatClose=floating:FindFirstChild("Close",true)
-        if floatClose and floatClose:IsA("GuiButton") then
-            floatClose.Activated:Connect(function() dockHide() end)
-        end
-        -- Switching back to main hub closes the floating copy immediately.
-        -- Closing the main hub does NOT automatically open any mini GUI:
-        -- pressing E is what opens it.
+        end)
+
+        -- Opening the main GUI closes the head menu; it must never
+        -- automatically reappear when the user closes the main GUI.
         bindGlobal(Holder:GetPropertyChangedSignal("Visible"),function()
-            floating.Visible=false
-            dock.Visible=false
-            closingRevision += 1
-            closingDock=false
+            if Holder.Visible then dockHide() end
         end)
         bindGlobal(Gui:GetPropertyChangedSignal("Enabled"),function()
-            if not Gui.Enabled then
-                floating.Visible=false
-                dock.Visible=false
-            end
+            if not Gui.Enabled then dockHide() end
+        end)
+        Gui.Destroying:Connect(function()
+            popup.Enabled=false
+            popup.Adornee=nil
+            popup:Destroy()
         end)
     end)()
 
@@ -1028,6 +1136,25 @@ local add=[========[
             jailButton.Activated:Connect(function()
                 local who=buttonTarget()
                 if who then onOtherChatCommand(".jail "..who) end
+            end)
+
+            -- V255: Head menu uses exactly the existing .locker/.jail
+            -- handlers. BindableEvents don't send extra chat messages.
+            local v255Locker=Instance.new("BindableEvent")
+            v255Locker.Name="VoidHubV255_LockerRequest"
+            v255Locker.Parent=Gui
+            v255Locker.Event:Connect(function(who)
+                if type(who)=="string" and #who>0 and #who<=64 then
+                    onLockerMessage(".locker "..who)
+                end
+            end)
+            local v255Jail=Instance.new("BindableEvent")
+            v255Jail.Name="VoidHubV255_JailRequest"
+            v255Jail.Parent=Gui
+            v255Jail.Event:Connect(function(who)
+                if type(who)=="string" and #who>0 and #who<=64 then
+                    onOtherChatCommand(".jail "..who)
+                end
             end)
 
             -- Both chat APIs are supported; duplicate echoes are filtered.
@@ -6988,7 +7115,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V254_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V255_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
