@@ -411,51 +411,7 @@ local function _v262PostLoad()
         end
         if busy() then begin() end
         gui.Destroying:Connect(function() dead=true;stop() end)
-        -- Selected-player menu only: U = Bring. Existing Bring button remains.
-        local popup=pg:FindFirstChild("VoidHubV255_HeadPlayerActions")
-        local shell=popup and popup:FindFirstChild("VoidV255HeadMenu")
-        if shell and not shell:FindFirstChild("V262Bring")
-            and not shell:FindFirstChild("V270Bring") then
-            local btn=Instance.new("TextButton")
-            btn.Name="V262Bring"
-            btn.Size=UDim2.fromOffset(96,36)
-            btn.Position=UDim2.fromOffset(12,185)
-            btn.BackgroundColor3=Color3.fromRGB(39,39,43)
-            btn.TextColor3=Color3.fromRGB(250,250,250)
-            btn.Text="U  BRING"
-            btn.TextSize=10
-            btn.Font=Enum.Font.GothamBold
-            btn.AutoButtonColor=true
-            btn.Active=true
-            btn.Parent=shell
-            local corner=Instance.new("UICorner")
-            corner.CornerRadius=UDim.new(0,8)
-            corner.Parent=btn
-            local function request()
-                if dead or not popup.Parent or not popup.Enabled then return end
-                local main=gui:FindFirstChild("Main",true)
-                if main and main.Visible then return end
-                local label=shell:FindFirstChild("Username")
-                local who=label and label.Text:match("^@([%w_]+)$")
-                local signal=gui:FindFirstChild("VoidHubV262_BringRequest")
-                local feedback=shell:FindFirstChild("Feedback")
-                if not who or not signal or not signal:IsA("BindableEvent") then
-                    if feedback then feedback.Text="U BRING unavailable; see F9 V262" end
-                    return
-                end
-                signal:Fire(who)
-                if feedback then feedback.Text="BRING requested for @"..who end
-            end
-            btn.Activated:Connect(request)
-            UIS.InputBegan:Connect(function(input,processed)
-                if dead or processed or UIS:GetFocusedTextBox() then return end
-                if input.KeyCode==Enum.KeyCode.U
-                    and popup.Enabled and popup.Adornee then request() end
-            end)
-        else
-            warn("[VOID HUB V262] Player head menu not available for Bring U")
-        end
-        print("[VOID HUB V262] Smooth position hold and U Bring button installed")
+        print("[VOID HUB V272] Position hold initialized; U Bring removed")
     end)
     if not ok then warn("[VOID HUB V262] Post-load failed: "..tostring(reason)) end
 end
@@ -617,7 +573,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V271-reuse-main-actions-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V272-remove-bring-U-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -642,8 +598,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V271_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V271 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V272_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V272 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -1080,8 +1036,7 @@ local changes = {
             corner.Parent=btn
             btn.Activated:Connect(function() request(kind,scope) end)
         end
-        add("V270Bring","U BRING",14,474,154,"bring","one")
-        add("V270BringAll","BRING ALL",183,474,154,"bring","all")
+        add("V270BringAll","BRING ALL",14,474,323,"bring","all")
         add("V270Locker","LOCKER",14,517,154,"locker","one")
         add("V270LockerAll","LOCKER ALL",183,517,154,"locker","all")
         add("V270Jail","JAIL",14,560,154,"jail","one")
@@ -1091,13 +1046,12 @@ local changes = {
             if not Gui.Parent or not dock.Visible or not Main.Visible
                 or UIS:GetFocusedTextBox() then return end
             local key=input.KeyCode
-            if key==Enum.KeyCode.U then request("bring","one")
-            elseif key==Enum.KeyCode.N then request("locker","one")
+            if key==Enum.KeyCode.N then request("locker","one")
             elseif key==Enum.KeyCode.J then request("jail","one")
             elseif key==Enum.KeyCode.X then request("friend","one")
             end
         end)
-        print("[VOID HUB V271] Dock buttons and U/N/J/X keys wired")
+        print("[VOID HUB V272] Dock buttons and N/J/X keys wired")
     end)()
 
 
@@ -1251,8 +1205,7 @@ local changes = {
         -- V270: one extra row below the existing head actions.
         popup.Size=UDim2.fromOffset(326,298)
         shell.Size=UDim2.fromOffset(326,298)
-        local bringOne=makeButton("V270Bring","U  BRING",12,185,96)
-        local bringAll=makeButton("V270BringAll","BRING ALL",12,230,96)
+        local bringAll=makeButton("V270BringAll","BRING ALL",12,185,96)
         local lockerAll=makeButton("V270LockerAll","LOCKER ALL",115,230,96)
         local jailAll=makeButton("V270JailAll","JAIL ALL",218,230,96)
         feedback.Position=UDim2.fromOffset(12,271)
@@ -1373,7 +1326,6 @@ local changes = {
             feedback.Text=string.upper(kind).." requested: "..who
             print("[VOID HUB V270] Head "..kind.." -> "..who)
         end
-        bringOne.Activated:Connect(function() quickHead("bring","one") end)
         bringAll.Activated:Connect(function() quickHead("bring","all") end)
         lockerAll.Activated:Connect(function() quickHead("locker","all") end)
         jailAll.Activated:Connect(function() quickHead("jail","all") end)
@@ -1460,8 +1412,6 @@ local changes = {
                 selectedAction("void")
             elseif key.KeyCode==Enum.KeyCode.P then
                 selectedAction("safe")
-            elseif key.KeyCode==Enum.KeyCode.U then
-                quickHead("bring","one")
             elseif key.KeyCode==Enum.KeyCode.N then
                 selectedAction("locker")
             elseif key.KeyCode==Enum.KeyCode.J then
@@ -7928,7 +7878,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V271_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V272_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
