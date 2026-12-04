@@ -30,7 +30,7 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V266] Mini GUI action parity and working Bring U; V265 E retained")
+print("[VOID HUB V266B] Mini GUI parity with main Bring callback; V265 E retained")
 
 -- V261 POST-LOAD LAYOUT. Operates on the real GUI after the core finishes.
 -- Unlike the previous source-string injection, this runs for every loader path.
@@ -762,7 +762,7 @@ local function _v266InstallMiniActions()
     if not ok then warn("[VOID HUB V266] Mini GUI install failed: "..tostring(why)) end
 end
 
-local _cacheIdentity = {"V266-mini-actions-bring-U-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V266b-mini-actions-bring-U-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -788,8 +788,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V266_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V266 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V266b_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V266B PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7950,7 +7950,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V266_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V266b_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10241,6 +10241,22 @@ do
     local b=a and string.find(_body,last,a+#first,true)
     if a and b and not string.find(_body,first,a+#first,true) then
         local section=string.sub(_body,a,b-1)
+        -- If V262's older callback refactor never applied, export the
+        -- original Bring button callback here with NO behavior changes.
+        local callbackStart="    bring.Activated:Connect(function()"
+        local callbackEnd="    end)\n\n    instantSky.Activated:Connect(function()"
+        local startA,startB=string.find(section,callbackStart,1,true)
+        local stopA,stopB=string.find(section,callbackEnd,1,true)
+        if startA and stopA and stopA>startB
+            and not string.find(section,callbackStart,startB+1,true)
+            and not string.find(section,callbackEnd,stopB+1,true) then
+            section=string.sub(section,1,startA-1)
+                .."    local function V266MainBringAction()"
+                ..string.sub(section,startB+1,stopA-1)
+                .."    end\n    bring.Activated:Connect(V266MainBringAction)\n\n"
+                .."    instantSky.Activated:Connect(function()"
+                ..string.sub(section,stopB+1)
+        end
         local anchor="    instantSky.Activated:Connect(function()"
         local x=string.find(section,anchor,1,true)
         if x and not string.find(section,anchor,x+#anchor,true) then
@@ -10268,20 +10284,21 @@ do
                     status.Text="Another Bring/teleport is active."
                     return
                 end
-                -- The existing main Bring button owns its full target
-                -- resolution, queue and return code. Invoke its callback
-                -- via a temporary proxy only when it has a named handler.
-                local one,why=resolveBringTarget(key)
-                if key:lower()=="all" then
-                    -- Send through the main Bring action via the exported
-                    -- V262 callback when available; never add a new worker.
-                    if type(V262BringAction)=="function" then
-                        V262BringAction()
-                        return
-                    end
-                    status.Text="BRING ALL: use main GUI (handler not exported)."
+                -- Always reuse the existing main Bring callback for
+                -- ONE or ALL; no extra queue and no separate teleport code.
+                local action=type(V262BringAction)=="function"
+                    and V262BringAction or V266MainBringAction
+                if type(action)=="function" then
+                    action()
                     return
                 end
+                if key:lower()=="all" then
+                    status.Text="BRING ALL handler unavailable; check F9."
+                    return
+                end
+                -- Defensive fallback for one player if a future version
+                -- removes the named callback but preserves tryBringSequence.
+                local one,why=resolveBringTarget(key)
                 if not one then
                     status.Text=why or "No matching Bring player."
                     return
