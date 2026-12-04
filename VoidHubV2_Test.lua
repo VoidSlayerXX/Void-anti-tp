@@ -9196,6 +9196,187 @@ end
     end
 end
 
+
+-- V258 CLEAN UI REFRESH: one-time presentation fixes only. Gameplay modules untouched.
+-- Insert after settings restore, with a compile preflight and no Heartbeat loops.
+do
+    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,compiler,1,true)
+    if at and not string.find(_source,compiler,at+#compiler,true) then
+        local patch=[========[
+do
+    local anchor="\nfinishPersistentRestore(Main)\n"
+    local at=string.find(_body,anchor,1,true)
+    if at and not string.find(_body,anchor,at+#anchor,true) then
+        local refresh=[=====[
+;(function()
+    local ok,why=pcall(function()
+        if not Main or not Main.Parent or type(pages)~="table" then return end
+        -- Preserve internal segment keys and callbacks; rename only visible labels.
+        local labels={
+            {"Defense","01  DEFENSE"},
+            {"Movement","02  MOVE"},
+            {"Attack","03  PVP / TOOLS"},
+            {"Visual","04  VISUALS"},
+            {"Abuse","05  MONITOR"}
+        }
+        for _,entry in ipairs(labels) do
+            local btn=segmentButtons and segmentButtons[entry[1]]
+            if btn and btn:IsA("TextButton") then
+                btn.Text=entry[2]
+                btn.Font=Enum.Font.GothamBold
+                btn.TextScaled=false
+                btn.TextSize=12
+                btn.TextTruncate=Enum.TextTruncate.AtEnd
+            end
+        end
+        local edition=Main:FindFirstChild("Edition")
+        if edition and edition:IsA("TextLabel") then
+            edition.Text="V2  |  CLEAN UI"
+        end
+        local tint=Main.BackgroundColor3
+        local luma=tint.R*0.2126+tint.G*0.7152+tint.B*0.0722
+        local ink=luma<0.43 and Color3.fromRGB(238,240,244)
+            or Color3.fromRGB(31,34,39)
+        local defense=pages["Defense"]
+        local attack=pages["Attack"]
+        if not (defense and attack) then return end
+        local counter=defense:FindFirstChild("AttackCounterTP",true)
+            or attack:FindFirstChild("AttackCounterTP",true)
+        if counter and counter:IsA("GuiObject") then
+            -- V257 moved Counter TP to Defense; give it a visible section and
+            -- a reachable shortcut without changing its toggle/callbacks.
+            counter.Parent=defense
+            local bottom=90
+            for _,obj in ipairs(defense:GetChildren()) do
+                if obj~=counter and obj:IsA("GuiObject")
+                    and obj.Name~="V258CounterHeading"
+                    and obj.Name~="V258CounterRule" then
+                    local y=obj.Position.Y.Offset
+                        +obj.Position.Y.Scale*defense.AbsoluteSize.Y
+                        +obj.Size.Y.Offset+obj.Size.Y.Scale*defense.AbsoluteSize.Y
+                    if y>bottom then bottom=y end
+                end
+            end
+            local sectionY=math.ceil(bottom)+18
+            local heading=Instance.new("TextLabel")
+            heading.Name="V258CounterHeading"
+            heading.BackgroundTransparency=1
+            heading.Position=UDim2.fromOffset(8,sectionY)
+            heading.Size=UDim2.fromOffset(860,29)
+            heading.Text="05   COUNTER TP  /  HIT PROTECTION"
+            heading.Font=Enum.Font.GothamBold
+            heading.TextColor3=ink
+            heading.TextSize=13
+            heading.TextXAlignment=Enum.TextXAlignment.Left
+            heading.Parent=defense
+            local rule=Instance.new("Frame")
+            rule.Name="V258CounterRule"
+            rule.BorderSizePixel=0
+            rule.BackgroundColor3=ink
+            rule.BackgroundTransparency=0.72
+            rule.Position=UDim2.fromOffset(8,sectionY+31)
+            rule.Size=UDim2.fromOffset(865,1)
+            rule.Parent=defense
+            counter.Position=UDim2.fromOffset(0,sectionY+45)
+            local bottomCounter=counter.Position.Y.Offset+counter.Size.Y.Offset
+                +counter.Size.Y.Scale*defense.AbsoluteSize.Y+42
+            defense.CanvasSize=UDim2.fromOffset(0,
+                math.max(defense.CanvasSize.Y.Offset,math.ceil(bottomCounter)))
+            local nav=Content and Content:FindFirstChild("V1QuickNavigation_Defense")
+            if nav then
+                local template=nav:FindFirstChild("QuickGo4")
+                if template and template:IsA("TextButton") then
+                    local w=164
+                    for i=1,4 do
+                        local btn=nav:FindFirstChild("QuickGo"..i)
+                        if btn and btn:IsA("TextButton") then
+                            btn.Position=UDim2.fromOffset(14+(i-1)*172,36)
+                            btn.Size=UDim2.fromOffset(w,31)
+                        end
+                    end
+                    local quick=template:Clone()
+                    quick.Name="QuickGoCounterTP"
+                    quick.Text="COUNTER TP"
+                    quick:SetAttribute("IsCurrentSection",false)
+                    quick.Position=UDim2.fromOffset(14+4*172,36)
+                    quick.Size=UDim2.fromOffset(w,31)
+                    quick.Parent=nav
+                    local jump=math.max(0,sectionY-98)
+                    quick.Activated:Connect(function()
+                        if defense.Parent and Gui and Gui.Parent then
+                            local maxY=math.max(0,defense.CanvasSize.Y.Offset
+                                -defense.AbsoluteSize.Y)
+                            defense.CanvasPosition=Vector2.new(0,math.clamp(jump,0,maxY))
+                        end
+                    end)
+                end
+            end
+        end
+        -- Replace the now-empty Attack / Counter TP area with a helpful link.
+        for _,child in ipairs(attack:GetChildren()) do
+            if child:IsA("TextLabel") and child.Name=="V1SectionTitle"
+                and child.Text:find("ON-HIT COUNTER",1,true) then
+                child.Text="01   DEFENSE SHORTCUT"
+            end
+        end
+        if not attack:FindFirstChild("V258DefenseHint") then
+            local hint=Instance.new("TextLabel")
+            hint.Name="V258DefenseHint"
+            hint.BackgroundTransparency=1
+            hint.Position=UDim2.fromOffset(16,151)
+            hint.Size=UDim2.fromOffset(620,68)
+            hint.Text="Counter TP is a protection feature.\nFind it under DEFENSE, with Anti Grab and Anti TP."
+            hint.TextWrapped=true
+            hint.Font=Enum.Font.Gotham
+            hint.TextSize=13
+            hint.TextColor3=ink
+            hint.TextXAlignment=Enum.TextXAlignment.Left
+            hint.Parent=attack
+            local go=Instance.new("TextButton")
+            go.Name="V258GoDefense"
+            go.Size=UDim2.fromOffset(195,38)
+            go.Position=UDim2.fromOffset(665,167)
+            go.BackgroundColor3=Color3.fromRGB(32,34,39)
+            go.TextColor3=Color3.fromRGB(247,247,247)
+            go.Text="OPEN DEFENSE"
+            go.TextSize=12
+            go.Font=Enum.Font.GothamBold
+            go.AutoButtonColor=true
+            go.Parent=attack
+            local radius=Instance.new("UICorner")
+            radius.CornerRadius=UDim.new(0,9)
+            radius.Parent=go
+            go.Activated:Connect(function()
+                if not Gui.Parent then return end
+                setSegment("Defense")
+            end)
+        end
+        -- No polling or new gameplay remotes: this pass runs once at startup.
+        print("[VOID HUB V258] Clean navigation and Counter TP section ready")
+    end)
+    if not ok then warn("[VOID HUB V258] UI refresh skipped: "..tostring(why)) end
+end)()
+]=====]
+        local candidate=string.sub(_body,1,at+#anchor-1)..refresh
+            ..string.sub(_body,at+#anchor)
+        local fn,why=loadstring(candidate)
+        if type(fn)=="function" then
+            _body=candidate
+        else
+            warn("[VOID HUB V258] UI preflight failed; original layout kept: "
+                ..tostring(why))
+        end
+    else
+        warn("[VOID HUB V258] UI insertion anchor unavailable")
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    end
+end
+
 -- V237: old separate NAME / COLOR button removed; controls live in SETTINGS.
 
 -- The compiled outer closure has its own lexical scope. Provide the exact
