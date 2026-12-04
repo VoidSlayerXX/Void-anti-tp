@@ -624,26 +624,42 @@ local function _v266InstallMiniActions()
         local Players=game:GetService("Players")
         local UIS=game:GetService("UserInputService")
         local player=Players.LocalPlayer
-        local pg=player and player:FindFirstChildOfClass("PlayerGui")
-        local gui=pg and pg:FindFirstChild("VoidHubV1")
-        if not gui or not gui.Parent or gui:GetAttribute("V266MiniInstalled") then
+        local pg=player and player:WaitForChild("PlayerGui",10)
+        if not pg then
+            warn("[VOID HUB V267] PlayerGui not ready")
             return
         end
-        local main=gui:FindFirstChild("Main",true)
-        local dock=main and main:FindFirstChild(
-            "VoidHubV117_DockedPlayerProfile")
-        local popup=pg:FindFirstChild("VoidHubV255_HeadPlayerActions")
-        local shell=popup and popup:FindFirstChild("VoidV255HeadMenu")
+        -- V267: The UI may appear several frames after the packed code returns.
+        -- Wait for the real menu, instead of permanently skipping this patch.
+        local gui,main,dock,popup,shell
+        local deadline=os.clock()+18
+        repeat
+            gui=pg:FindFirstChild("VoidHubV1")
+            main=gui and gui:FindFirstChild("Main",true)
+            dock=main and main:FindFirstChild(
+                "VoidHubV117_DockedPlayerProfile",true)
+            popup=pg:FindFirstChild("VoidHubV255_HeadPlayerActions")
+            shell=popup and popup:FindFirstChild("VoidV255HeadMenu",true)
+            if gui and gui.Parent and main and (dock or shell) then break end
+            task.wait(0.25)
+        until os.clock()>deadline
+        if not gui or not gui.Parent or not main or (not dock and not shell) then
+            warn("[VOID HUB V267] Mini GUI tree not found; check F9")
+            return
+        end
+        if gui:GetAttribute("V267MiniInstalled") then return end
         local bridge=gui:FindFirstChild("VoidHubV266_BringRequest")
+            or gui:FindFirstChild("VoidHubV262_BringRequest")
         if not bridge or not bridge:IsA("BindableEvent") then
-            warn("[VOID HUB V266] Bring bridge missing; mini controls not installed")
-            return
+            warn("[VOID HUB V267] Bring bridge missing; UI will still install")
         end
-        if not dock and not shell then
-            warn("[VOID HUB V266] No existing player mini GUIs found")
-            return
+        gui:SetAttribute("V267MiniInstalled",true)
+        -- Distinct on-screen build marker: proof that V267 actually ran.
+        local edition=main:FindFirstChild("Edition",true)
+        if edition and edition:IsA("TextLabel")
+            and not string.find(edition.Text,"UI267",1,true) then
+            edition.Text=edition.Text.." / UI267"
         end
-        gui:SetAttribute("V266MiniInstalled",true)
         local active=true
         local function getTarget(panel)
             local field=panel and panel:FindFirstChild("Username",true)
@@ -656,8 +672,12 @@ local function _v266InstallMiniActions()
         local function fireAction(kind,scope,panel)
             if not active or not gui.Parent then return end
             local target=getTarget(panel)
-            if not target then
-                warn("[VOID HUB V266] No selected player for "..kind)
+            if scope~="all" and not target then
+                warn("[VOID HUB V267] No selected player for "..kind)
+                local feedback=panel and panel:FindFirstChild("Feedback",true)
+                if feedback and feedback:IsA("TextLabel") then
+                    feedback.Text="Choose a player before using "..kind
+                end
                 return
             end
             local who=scope=="all" and "all" or target.Name
@@ -676,11 +696,22 @@ local function _v266InstallMiniActions()
                 or (kind=="locker" and "VoidHubV255_LockerRequest"
                     or "VoidHubV255_JailRequest")
             local event=gui:FindFirstChild(eventName)
+            if kind=="bring" and (not event or not event:IsA("BindableEvent")) then
+                event=gui:FindFirstChild("VoidHubV262_BringRequest")
+            end
             if event and event:IsA("BindableEvent") then
                 event:Fire(who)
-                print("[VOID HUB V266] Mini "..kind.." request: "..who)
+                print("[VOID HUB V267] Mini "..kind.." request: "..who)
+                local feedback=panel and panel:FindFirstChild("Feedback",true)
+                if feedback and feedback:IsA("TextLabel") then
+                    feedback.Text=string.upper(kind).." requested: "..who
+                end
             else
-                warn("[VOID HUB V266] Missing action bridge: "..eventName)
+                warn("[VOID HUB V267] Missing action bridge: "..eventName)
+                local feedback=panel and panel:FindFirstChild("Feedback",true)
+                if feedback and feedback:IsA("TextLabel") then
+                    feedback.Text="Action unavailable; check F9"
+                end
             end
         end
         local function button(panel,name,title,x,y,w,kind,scope)
@@ -713,21 +744,30 @@ local function _v266InstallMiniActions()
         if shell then
             local old=shell:FindFirstChild("V262Bring")
             if old then old:Destroy() end
+            shell.ClipsDescendants=false
+            if popup then popup.Size=UDim2.fromOffset(326,302) end
+            shell.Size=UDim2.fromOffset(326,302)
             button(shell,"V266HeadBring","U  BRING",12,185,96,"bring","one")
+            button(shell,"V267HeadBringAll","BRING ALL",12,230,96,"bring","all")
+            button(shell,"V267HeadLockerAll","LOCKER ALL",115,230,96,"locker","all")
+            button(shell,"V267HeadJailAll","JAIL ALL",218,230,96,"jail","all")
             local help=shell:FindFirstChild("Feedback")
             if help and help:IsA("TextLabel") then
-                help.Text="U Bring • N Locker • J Jail"
+                help.Position=UDim2.fromOffset(12,274)
+                help.Text="V267 / U Bring • N Locker • J Jail"
             end
         end
         if dock then
             dock.ClipsDescendants=false
             dock.Size=UDim2.fromOffset(352,605)
+            local previous=dock:FindFirstChild("V266QuickCommandTitle")
+            if previous then previous:Destroy() end
             local intro=Instance.new("TextLabel")
             intro.Name="V266QuickCommandTitle"
             intro.Position=UDim2.fromOffset(14,447)
             intro.Size=UDim2.fromOffset(326,21)
             intro.BackgroundTransparency=1
-            intro.Text="PLAYER ACTIONS  /  ONE & ALL"
+            intro.Text="V267  PLAYER ACTIONS  /  ONE & ALL"
             intro.TextColor3=Color3.fromRGB(238,239,242)
             intro.Font=Enum.Font.GothamBold
             intro.TextSize=13
@@ -757,12 +797,12 @@ local function _v266InstallMiniActions()
             inputConnection:Disconnect()
         end)
         gui:SetAttribute("V266BringInstalled",true)
-        print("[VOID HUB V266] Mini GUI actions and U Bring ready")
+        print("[VOID HUB V267] Mini/head buttons installed; U Bring ready")
     end)
-    if not ok then warn("[VOID HUB V266] Mini GUI install failed: "..tostring(why)) end
+    if not ok then warn("[VOID HUB V267] Mini GUI install failed: "..tostring(why)) end
 end
 
-local _cacheIdentity = {"V266b-mini-actions-bring-U-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V267-mini-ready-bridge-fallback-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -788,8 +828,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V266b_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V266B PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V267_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V267 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7950,7 +7990,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V266b_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V267_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
