@@ -30,7 +30,7 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V264] Gymban 400 fixed home and E respawn fix; V261-V263 retained")
+print("[VOID HUB V265] Dedicated E input recovery; Gymban 400 and V261-V264 retained")
 
 -- V261 POST-LOAD LAYOUT. Operates on the real GUI after the core finishes.
 -- Unlike the previous source-string injection, this runs for every loader path.
@@ -459,7 +459,164 @@ local function _v262PostLoad()
     if not ok then warn("[VOID HUB V262] Post-load failed: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V264-gymban400-head-respawn-2026-12-04",tostring(_expected),tostring(#_data)}
+
+-- V265: reliable E player selection AFTER core load, not an inner source patch.
+-- Reuses the original V255 head menu via V265_OpenHead; no duplicate GUI.
+local function _v265InstallHeadE()
+    local ok,reason=pcall(function()
+        local Players=game:GetService("Players")
+        local UIS=game:GetService("UserInputService")
+        local player=Players.LocalPlayer
+        local pg=player and player:FindFirstChildOfClass("PlayerGui")
+        local gui=pg and pg:FindFirstChild("VoidHubV1")
+        if not gui or not gui.Parent then
+            warn("[VOID HUB V265] No active hub GUI")
+            return
+        end
+        if gui:GetAttribute("V265EInstalled")==true then return end
+        local bridge=gui:FindFirstChild("VoidHubV265_OpenHead")
+        if not bridge or not bridge:IsA("BindableEvent") then
+            warn("[VOID HUB V265] Missing selected-player bridge; "
+                .."check V123/V255 warnings in F9")
+            return
+        end
+        gui:SetAttribute("V265EInstalled",true)
+        local active=true
+        local lastRequestAt=-math.huge
+        local function activePopup()
+            return pg:FindFirstChild("VoidHubV255_HeadPlayerActions")
+        end
+        local function keepPersistent()
+            local popup=activePopup()
+            if popup and popup:IsA("BillboardGui") then
+                local pass,err=pcall(function()
+                    popup.ResetOnSpawn=false
+                end)
+                if not pass then
+                    warn("[VOID HUB V265] Head ResetOnSpawn unavailable: "..tostring(err))
+                end
+            end
+        end
+        keepPersistent()
+        pg.ChildAdded:Connect(function(obj)
+            if not active then return end
+            if obj.Name=="VoidHubV255_HeadPlayerActions" then
+                task.defer(keepPersistent)
+            end
+        end)
+        local function fromPart(part)
+            local current=part
+            for i=1,8 do
+                if not current or current==workspace then break end
+                if current:IsA("Model") then
+                    local other=Players:GetPlayerFromCharacter(current)
+                    if other and other~=player and other.Parent==Players then
+                        return other
+                    end
+                end
+                current=current.Parent
+            end
+        end
+        local function resolveTarget()
+            local cam=workspace.CurrentCamera
+            if not cam then return nil end
+            local mouse=player:GetMouse()
+            local candidate=mouse and fromPart(mouse.Target)
+            if candidate then return candidate end
+            local size=cam.ViewportSize
+            local positions={UIS:GetMouseLocation(),
+                Vector2.new(size.X*0.5,size.Y*0.5)}
+            local params=RaycastParams.new()
+            params.FilterType=Enum.RaycastFilterType.Exclude
+            params.FilterDescendantsInstances=player.Character
+                and {player.Character} or {}
+            for _,point in ipairs(positions) do
+                local ray=cam:ViewportPointToRay(point.X,point.Y)
+                local hit=workspace:Raycast(
+                    ray.Origin,ray.Direction*200,params)
+                candidate=hit and fromPart(hit.Instance)
+                if candidate then return candidate end
+            end
+            -- Raycast can miss moving avatar limbs. Select the closest
+            -- visible player near the mouse or middle of the screen.
+            local best,bestScore=nil,math.huge
+            for _,other in ipairs(Players:GetPlayers()) do
+                if other~=player then
+                    local character=other.Character
+                    local h=character and (character:FindFirstChild("Head")
+                        or character:FindFirstChild("HumanoidRootPart"))
+                    if h and h:IsA("BasePart") then
+                        local projected,visible=cam:WorldToViewportPoint(h.Position)
+                        if visible then
+                            local distance=(cam.CFrame.Position-h.Position).Magnitude
+                            if distance<=120 then
+                                local at=Vector2.new(projected.X,projected.Y)
+                                local nearest=math.min(
+                                    (at-positions[1]).Magnitude,
+                                    (at-positions[2]).Magnitude)
+                                if nearest<math.min(130,size.Y*0.19)
+                                    and nearest<bestScore then
+                                    best,bestScore=other,nearest
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            return best
+        end
+        local inputConnection=UIS.InputBegan:Connect(function(input,processed)
+            if not active or input.KeyCode~=Enum.KeyCode.E
+                or UIS:GetFocusedTextBox()
+                or not gui.Parent or not gui.Enabled then return end
+            local main=gui:FindFirstChild("Main",true)
+            local holder=gui:FindFirstChild("Holder")
+            if (main and main.Visible) or (holder and holder.Visible) then return end
+            local popup=activePopup()
+            if popup and popup.Enabled then return end
+            if os.clock()-lastRequestAt<0.22 then return end
+            lastRequestAt=os.clock()
+            task.defer(function()
+                if not active or not gui.Parent then return end
+                local nowPopup=activePopup()
+                if nowPopup and nowPopup.Enabled then return end
+                local other=resolveTarget()
+                if not other then
+                    -- Only log when E is actually pressed; no polling spam.
+                    warn("[VOID HUB V265] E received; aim at a player to open head menu")
+                    return
+                end
+                bridge:Fire(other)
+                task.defer(function()
+                    local shown=activePopup()
+                    if shown and shown.Enabled then
+                        print("[VOID HUB V265] E OPENED player head menu: @"..other.Name)
+                    else
+                        warn("[VOID HUB V265] E target selected but popup stayed closed")
+                    end
+                end)
+            end)
+        end)
+        local respawn=player.CharacterAdded:Connect(function()
+            if not active then return end
+            local popup=activePopup()
+            if popup then
+                popup.Enabled=false
+                popup.Adornee=nil
+            end
+            task.defer(keepPersistent)
+        end)
+        gui.Destroying:Connect(function()
+            active=false
+            inputConnection:Disconnect()
+            respawn:Disconnect()
+        end)
+        print("[VOID HUB V265] E-to-head input bridge installed; respawn-safe")
+    end)
+    if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
+end
+
+local _cacheIdentity = {"V265-head-e-bridge-respawn-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -476,6 +633,7 @@ if type(_cacheEntry) == "table" and _cacheEntry.key == _cacheKey
     local result=_cacheEntry.compiledOuter()
     task.defer(_v261ApplyUI)
     task.defer(_v262PostLoad)
+    task.defer(_v265InstallHeadE)
     return result
 end
 
@@ -483,8 +641,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V264_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V264 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V265_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V265 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -504,6 +662,7 @@ if type(readfile) == "function" and not _v228NoDiskCache then
                     end
                     task.defer(_v261ApplyUI)
                     task.defer(_v262PostLoad)
+                    task.defer(_v265InstallHeadE)
                     return result
                 end
                 warn("[VOID HUB V190] Prepared startup failed; recovering via original loader: "
@@ -1149,6 +1308,28 @@ local changes = {
             popup.Adornee=nil
             originalHide()
         end
+
+
+        -- V265: external E-key handler reaches the EXISTING selected-player
+        -- menu through this event. Its original controls and callbacks remain.
+        ;(function()
+            local bridge=Instance.new("BindableEvent")
+            bridge.Name="VoidHubV265_OpenHead"
+            bridge.Parent=Gui
+            bridge.Event:Connect(function(other)
+                if not Gui.Parent or not Gui.Enabled
+                    or Holder.Visible or Main.Visible or not other
+                    or other==Player or other.Parent~=Players then return end
+                local character=other.Character
+                local head=character and
+                    (character:FindFirstChild("Head")
+                    or character:FindFirstChild("HumanoidRootPart"))
+                if not head or not head:IsA("BasePart") then return end
+                dockTarget=other
+                current=other
+                dockOpen()
+            end)
+        end)()
 
         -- Controls work both by clicking and by pressing the indicated key.
         bindGlobal(UIS.InputBegan,function(key,processed)
@@ -7621,7 +7802,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V264_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V265_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -9923,4 +10104,5 @@ end
 local _v261Result=_fn()
 task.defer(_v261ApplyUI)
 task.defer(_v262PostLoad)
+task.defer(_v265InstallHeadE)
 return _v261Result
