@@ -30,7 +30,7 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V265] Dedicated E input recovery; Gymban 400 and V261-V264 retained")
+print("[VOID HUB V266] Mini GUI action parity and working Bring U; V265 E retained")
 
 -- V261 POST-LOAD LAYOUT. Operates on the real GUI after the core finishes.
 -- Unlike the previous source-string injection, this runs for every loader path.
@@ -447,7 +447,8 @@ local function _v262PostLoad()
             end
             btn.Activated:Connect(request)
             UIS.InputBegan:Connect(function(input,processed)
-                if dead or processed or UIS:GetFocusedTextBox() then return end
+                if dead or gui:GetAttribute("V266BringInstalled")==true
+                    or processed or UIS:GetFocusedTextBox() then return end
                 if input.KeyCode==Enum.KeyCode.U
                     and popup.Enabled and popup.Adornee then request() end
             end)
@@ -616,7 +617,152 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V265-head-e-bridge-respawn-2026-12-04",tostring(_expected),tostring(#_data)}
+
+-- V266: shared quick actions for both head and docked player mini GUIs.
+local function _v266InstallMiniActions()
+    local ok,why=pcall(function()
+        local Players=game:GetService("Players")
+        local UIS=game:GetService("UserInputService")
+        local player=Players.LocalPlayer
+        local pg=player and player:FindFirstChildOfClass("PlayerGui")
+        local gui=pg and pg:FindFirstChild("VoidHubV1")
+        if not gui or not gui.Parent or gui:GetAttribute("V266MiniInstalled") then
+            return
+        end
+        local main=gui:FindFirstChild("Main",true)
+        local dock=main and main:FindFirstChild(
+            "VoidHubV117_DockedPlayerProfile")
+        local popup=pg:FindFirstChild("VoidHubV255_HeadPlayerActions")
+        local shell=popup and popup:FindFirstChild("VoidV255HeadMenu")
+        local bridge=gui:FindFirstChild("VoidHubV266_BringRequest")
+        if not bridge or not bridge:IsA("BindableEvent") then
+            warn("[VOID HUB V266] Bring bridge missing; mini controls not installed")
+            return
+        end
+        if not dock and not shell then
+            warn("[VOID HUB V266] No existing player mini GUIs found")
+            return
+        end
+        gui:SetAttribute("V266MiniInstalled",true)
+        local active=true
+        local function getTarget(panel)
+            local field=panel and panel:FindFirstChild("Username",true)
+            local name=field and field.Text:match("^@([%w_]+)$")
+            if not name then return nil end
+            local target=Players:FindFirstChild(name)
+            if not target or target==player then return nil end
+            return target
+        end
+        local function fireAction(kind,scope,panel)
+            if not active or not gui.Parent then return end
+            local target=getTarget(panel)
+            if not target then
+                warn("[VOID HUB V266] No selected player for "..kind)
+                return
+            end
+            local who=scope=="all" and "all" or target.Name
+            if kind=="friend" then
+                local okFriend,reason=pcall(function()
+                    game:GetService("StarterGui"):SetCore(
+                        "PromptSendFriendRequest",target)
+                end)
+                if not okFriend then
+                    warn("[VOID HUB V266] Friend prompt: "..tostring(reason))
+                end
+                return
+            end
+            local eventName=kind=="bring"
+                and "VoidHubV266_BringRequest"
+                or (kind=="locker" and "VoidHubV255_LockerRequest"
+                    or "VoidHubV255_JailRequest")
+            local event=gui:FindFirstChild(eventName)
+            if event and event:IsA("BindableEvent") then
+                event:Fire(who)
+                print("[VOID HUB V266] Mini "..kind.." request: "..who)
+            else
+                warn("[VOID HUB V266] Missing action bridge: "..eventName)
+            end
+        end
+        local function button(panel,name,title,x,y,w,kind,scope)
+            local old=panel:FindFirstChild(name)
+            if old then old:Destroy() end
+            local btn=Instance.new("TextButton")
+            btn.Name=name
+            btn.Text=title
+            btn.Font=Enum.Font.GothamBold
+            btn.TextSize=13
+            btn.TextColor3=Color3.fromRGB(245,245,247)
+            btn.BackgroundColor3=Color3.fromRGB(44,45,49)
+            btn.BorderSizePixel=0
+            btn.AutoButtonColor=true
+            btn.Active=true
+            btn.Size=UDim2.fromOffset(w,36)
+            btn.Position=UDim2.fromOffset(x,y)
+            btn.ZIndex=30
+            btn.Parent=panel
+            local corner=Instance.new("UICorner")
+            corner.CornerRadius=UDim.new(0,7)
+            corner.Parent=btn
+            btn.Activated:Connect(function()
+                fireAction(kind,scope,panel)
+            end)
+            return btn
+        end
+        -- Replace the unverified V262 Bring listener, without touching
+        -- the original V255 head-menu freeze/gymban/locker/jail callbacks.
+        if shell then
+            local old=shell:FindFirstChild("V262Bring")
+            if old then old:Destroy() end
+            button(shell,"V266HeadBring","U  BRING",12,185,96,"bring","one")
+            local help=shell:FindFirstChild("Feedback")
+            if help and help:IsA("TextLabel") then
+                help.Text="U Bring • N Locker • J Jail"
+            end
+        end
+        if dock then
+            dock.ClipsDescendants=false
+            dock.Size=UDim2.fromOffset(352,605)
+            local intro=Instance.new("TextLabel")
+            intro.Name="V266QuickCommandTitle"
+            intro.Position=UDim2.fromOffset(14,447)
+            intro.Size=UDim2.fromOffset(326,21)
+            intro.BackgroundTransparency=1
+            intro.Text="PLAYER ACTIONS  /  ONE & ALL"
+            intro.TextColor3=Color3.fromRGB(238,239,242)
+            intro.Font=Enum.Font.GothamBold
+            intro.TextSize=13
+            intro.TextXAlignment=Enum.TextXAlignment.Left
+            intro.ZIndex=30
+            intro.Parent=dock
+            button(dock,"V266DockBring","U  BRING",14,475,154,"bring","one")
+            button(dock,"V266DockBringAll","BRING ALL",183,475,154,"bring","all")
+            button(dock,"V266DockLocker","LOCKER",14,518,154,"locker","one")
+            button(dock,"V266DockLockerAll","LOCKER ALL",183,518,154,"locker","all")
+            button(dock,"V266DockJail","JAIL",14,561,154,"jail","one")
+            button(dock,"V266DockJailAll","JAIL ALL",183,561,154,"jail","all")
+        end
+        local inputConnection=UIS.InputBegan:Connect(function(key,processed)
+            if not active or processed or key.KeyCode~=Enum.KeyCode.U
+                or UIS:GetFocusedTextBox() then return end
+            if shell and popup and popup.Enabled and popup.Adornee
+                and main and not main.Visible then
+                fireAction("bring","one",shell)
+            elseif dock and dock.Visible
+                and main and main.Visible then
+                fireAction("bring","one",dock)
+            end
+        end)
+        gui.Destroying:Connect(function()
+            active=false
+            inputConnection:Disconnect()
+        end)
+        gui:SetAttribute("V266BringInstalled",true)
+        print("[VOID HUB V266] Mini GUI actions and U Bring ready")
+    end)
+    if not ok then warn("[VOID HUB V266] Mini GUI install failed: "..tostring(why)) end
+end
+
+local _cacheIdentity = {"V266-mini-actions-bring-U-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -634,6 +780,7 @@ if type(_cacheEntry) == "table" and _cacheEntry.key == _cacheKey
     task.defer(_v261ApplyUI)
     task.defer(_v262PostLoad)
     task.defer(_v265InstallHeadE)
+    task.defer(_v266InstallMiniActions)
     return result
 end
 
@@ -641,8 +788,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V265_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V265 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V266_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V266 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -663,6 +810,7 @@ if type(readfile) == "function" and not _v228NoDiskCache then
                     task.defer(_v261ApplyUI)
                     task.defer(_v262PostLoad)
                     task.defer(_v265InstallHeadE)
+                    task.defer(_v266InstallMiniActions)
                     return result
                 end
                 warn("[VOID HUB V190] Prepared startup failed; recovering via original loader: "
@@ -7802,7 +7950,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V265_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V266_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10078,6 +10226,111 @@ end
     end
 end
 
+
+-- V266: Independent Bring request endpoint. Unlike the V262 button refactor,
+-- this directly reuses the existing validated Bring ONE/ALL logic.
+do
+    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,compiler,1,true)
+    if at and not string.find(_source,compiler,at+#compiler,true) then
+        local update=[========[
+do
+    local first='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+    local last="    -- Anti Grab V181:"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b and not string.find(_body,first,a+#first,true) then
+        local section=string.sub(_body,a,b-1)
+        local anchor="    instantSky.Activated:Connect(function()"
+        local x=string.find(section,anchor,1,true)
+        if x and not string.find(section,anchor,x+#anchor,true) then
+            local bridge=[==[
+    -- V266: Give the head and docked mini GUI one stable Bring endpoint.
+    -- A new independent closure avoids refactoring the main Bring button.
+    ;(function()
+        local signal=Instance.new("BindableEvent")
+        signal.Name="VoidHubV266_BringRequest"
+        signal.Parent=Gui
+        signal.Event:Connect(function(who)
+            if type(who)~="string" or #who==0 or #who>64
+                or not Gui.Parent or shuttingDown then return end
+            local key=who:match("^%s*(.-)%s*$")
+            if key=="" then return end
+            -- Use the SAME original UI Bring handler for both ONE and ALL.
+            local before=input.Text
+            input.Text=key
+            local invoked,reason=pcall(function()
+                if gymbanRunning then
+                    status.Text="Turn GYMBAN OFF before BRING."
+                    return
+                end
+                if sendingAll or bringBusy or SharedTeleportOwner~=nil then
+                    status.Text="Another Bring/teleport is active."
+                    return
+                end
+                -- The existing main Bring button owns its full target
+                -- resolution, queue and return code. Invoke its callback
+                -- via a temporary proxy only when it has a named handler.
+                local one,why=resolveBringTarget(key)
+                if key:lower()=="all" then
+                    -- Send through the main Bring action via the exported
+                    -- V262 callback when available; never add a new worker.
+                    if type(V262BringAction)=="function" then
+                        V262BringAction()
+                        return
+                    end
+                    status.Text="BRING ALL: use main GUI (handler not exported)."
+                    return
+                end
+                if not one then
+                    status.Text=why or "No matching Bring player."
+                    return
+                end
+                if isBringProtected(one) then
+                    status.Text=one.Name.." is protected by whitelist."
+                    return
+                end
+                task.spawn(function()
+                    local ok,textResult=tryBringSequence(one)
+                    if Gui.Parent then
+                        status.Text=one.Name..": "..tostring(textResult)
+                    end
+                end)
+            end)
+            input.Text=before
+            if not invoked then
+                status.Text="BRING menu request failed; see F9."
+                warn("[VOID HUB V266] Bring request failed: "..tostring(reason))
+            end
+        end)
+    end)()
+
+]==]
+            local revised=string.sub(_body,1,a-1)
+                ..string.sub(section,1,x-1)..bridge
+                ..string.sub(section,x)..string.sub(_body,b)
+            local fn,why=loadstring(revised)
+            if type(fn)=="function" then
+                _body=revised
+                print("[VOID HUB V266] Stable mini/head Bring bridge active")
+            else
+                warn("[VOID HUB V266] Bring bridge preflight failed: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V266] Bring callback insertion anchor unavailable")
+        end
+    else
+        warn("[VOID HUB V266] Existing Bring controls not found")
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..update
+            ..string.sub(_source,at)
+    else
+        warn("[VOID HUB V266] Compiler anchor missing")
+    end
+end
+
 -- V237: old separate NAME / COLOR button removed; controls live in SETTINGS.
 
 -- The compiled outer closure has its own lexical scope. Provide the exact
@@ -10105,4 +10358,5 @@ local _v261Result=_fn()
 task.defer(_v261ApplyUI)
 task.defer(_v262PostLoad)
 task.defer(_v265InstallHeadE)
+task.defer(_v266InstallMiniActions)
 return _v261Result
