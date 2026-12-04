@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V257] Counter TP in Defense; V256 head menu retained")
-local _cacheIdentity = {"V257-counter-tp-defense-tab-2026-12-04",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V260] Fresh GUI navigation fix; older compiled cache invalidated")
+local _cacheIdentity = {"V260-layout-navigation-cache-bust-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V257_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V257 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V260_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V260 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7129,7 +7129,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V257_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V260_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -9232,7 +9232,7 @@ do
         end
         local edition=Main:FindFirstChild("Edition")
         if edition and edition:IsA("TextLabel") then
-            edition.Text="V2  |  CLEAN UI"
+            edition.Text="V2  |  UI FIX 260"
         end
         local defense=pages["Defense"]
         local attack=pages["Attack"]
@@ -9463,7 +9463,7 @@ do
                 end
             end
         end
-        print("[VOID HUB V259] Counter TP first, Attack gap removed, navigation repaired")
+        print("[VOID HUB V260] Counter TP first, Attack gap removed, navigation rebuilt")
     end)
     if not ok then warn("[VOID HUB V259] GUI correction skipped: "..tostring(why)) end
 end)()
