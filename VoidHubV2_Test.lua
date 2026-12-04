@@ -30,7 +30,7 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V263] E head menu input recovery; V261/V262 retained")
+print("[VOID HUB V264] Gymban 400 fixed home and E respawn fix; V261-V263 retained")
 
 -- V261 POST-LOAD LAYOUT. Operates on the real GUI after the core finishes.
 -- Unlike the previous source-string injection, this runs for every loader path.
@@ -459,7 +459,7 @@ local function _v262PostLoad()
     if not ok then warn("[VOID HUB V262] Post-load failed: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V263-E-head-recovery-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V264-gymban400-head-respawn-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -483,8 +483,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V263_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V263 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V264_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V264 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7621,7 +7621,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V263_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V264_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -9772,6 +9772,128 @@ end
 ]========]
         _source=string.sub(_source,1,at-1)..patch
             ..string.sub(_source,at)
+    end
+end
+
+
+-- V264: Gymban height 400, fixed home, and player head-menu respawn fix.
+-- Patch the verified unpacked core; do NOT alter the INSTA 700 setting.
+do
+    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,compiler,1,true)
+    if at and not string.find(_source,compiler,at+#compiler,true) then
+        local update=[========[
+do
+    local original=_body
+    local revised=_body
+    local patches={
+        {
+            "Gymban sky height 400",
+            [==[    local GYMBAN_SKY_CARRY_ARG3 = 700]==],
+            [==[    local GYMBAN_SKY_CARRY_ARG3 = 400]==]
+        },
+        {
+            "Use Gymban height rather than general INSTA",
+            [==[            (instantArg3Override or INSTANT_SKY_CARRY_ARG3), 0]==],
+            [==[            (instantArg3Override or (gymbanRunning
+                and GYMBAN_SKY_CARRY_ARG3) or INSTANT_SKY_CARRY_ARG3), 0]==]
+        },
+        {
+            "Keep Gymban activation position fixed and correct moderate drift",
+            [==[            elseif validState and not nearClassroom
+                and (position - EVENT_CFRAME.Position).Magnitude > 95
+                and step < maxStep
+                and r.Position.Y > workspace.FallenPartsDestroyHeight + 65 then
+                -- Advance the safe point on healthy walking, not during
+                -- a teleport. Character movement stays fully unrestricted.
+                savedSafeCFrame = r.CFrame
+                lastSafeAt = now]==],
+            [==[            elseif validState
+                and (position - savedSafeCFrame.Position).Magnitude > 3.5
+                and not bringBusy and SharedTeleportOwner == nil
+                and now - gymbanSelfLastCorrectionAt >= 0.24 then
+                -- Same original starting position while Gymban remains ON.
+                -- Never push during the Carry/Teleport/Stop handshake.
+                local corrected=pcall(function()
+                    currentCharacter:PivotTo(savedSafeCFrame)
+                    r.AssemblyLinearVelocity=Vector3.zero
+                    r.AssemblyAngularVelocity=Vector3.zero
+                end)
+                if corrected then
+                    gymbanSelfLastCorrectionAt=now
+                    gymbanSelfPauseUntil=math.max(
+                        gymbanSelfPauseUntil,now+0.10)
+                    position=r.Position
+                end]==]
+        },
+        {
+            "Keep head BillboardGui after the player's respawn",
+            [==[        popup.Name = "VoidHubV255_HeadPlayerActions"
+        popup.Size = UDim2.fromOffset(326, 250)]==],
+            [==[        popup.Name = "VoidHubV255_HeadPlayerActions"
+        -- BillboardGui is a LayerCollector. Default ResetOnSpawn=true
+        -- destroys this player-head menu when the local avatar respawns.
+        popup.ResetOnSpawn = false
+        popup.Size = UDim2.fromOffset(326, 250)]==]
+        },
+        {
+            "Restore E head-menu readiness on respawn",
+            [==[        Gui.Destroying:Connect(function()
+            popup.Enabled=false
+            popup.Adornee=nil
+            popup:Destroy()
+        end)]==],
+            [==[        -- One event listener, no polling. Clear stale selection
+        -- after a local respawn so the normal E handler works again.
+        bindGlobal(Player.CharacterAdded,function()
+            popup.Enabled=false
+            popup.Adornee=nil
+            floating.Visible=false
+            dockTarget=nil
+            task.defer(function()
+                if not Gui.Parent then return end
+                if not popup.Parent then
+                    pcall(function() popup.Parent=PlayerGui end)
+                end
+            end)
+        end)
+        Gui.Destroying:Connect(function()
+            popup.Enabled=false
+            popup.Adornee=nil
+            popup:Destroy()
+        end)]==]
+        }
+    }
+    local good=true
+    for _,edit in ipairs(patches) do
+        local old,new=edit[2],edit[3]
+        local first,last=string.find(revised,old,1,true)
+        if not first or string.find(revised,old,last+1,true) then
+            good=false
+            warn("[VOID HUB V264] Core anchor missing/duplicate: "..edit[1])
+            break
+        end
+        revised=string.sub(revised,1,first-1)
+            ..new..string.sub(revised,last+1)
+    end
+    if good then
+        local fn,why=loadstring(revised)
+        if type(fn)=="function" then
+            _body=revised
+            print("[VOID HUB V264] Gymban 400 + fixed home; head E survives respawn")
+        else
+            warn("[VOID HUB V264] Core preflight failed; previous build retained: "
+                ..tostring(why))
+        end
+    else
+        _body=original
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..update
+            ..string.sub(_source,at)
+    else
+        warn("[VOID HUB V264] Packed core compiler anchor unavailable")
     end
 end
 
