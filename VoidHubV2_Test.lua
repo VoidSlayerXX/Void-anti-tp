@@ -583,7 +583,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V277-help-guide-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V278-future-noir-intro-hook-fixed-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -608,8 +608,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V277_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V277 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V278_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V278 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -8160,7 +8160,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V277_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V278_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10533,7 +10533,7 @@ end
 -- V275: Gymban must start OFF even if older saved settings say ON.
 -- Saved Freeze/Defense/UI settings and manual Gymban operation are unchanged.
 do
-    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local compiler="local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\""
     local at=string.find(_source,compiler,1,true)
     if at and not string.find(_source,compiler,at+#compiler,true) then
         local patch=[========[
@@ -10573,7 +10573,7 @@ end
 -- V276 FUTURE NOIR: replace cosmetic intro only in the unpacked core.
 -- Keep all feature code, saved Gymban OFF fix, and GUI behavior unchanged.
 do
-    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local compiler="local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\""
     local at=string.find(_source,compiler,1,true)
     if at and not string.find(_source,compiler,at+#compiler,true) then
         local injection=[==========[
@@ -10586,7 +10586,8 @@ do
         and b-a>5000 and b-a<20000 then
         local replacement=[========[
 local function showVoidSlayerIntro()
-    -- V276 / FUTURE NOIR: monochrome cinematic start, readiness-gated.
+    -- V278 / FUTURE NOIR: monochrome cinematic start, readiness-gated.
+    -- Loader hook repaired so the intro replacement runs.
     -- A few tween-driven effects only; no RenderStepped or sound assets.
     for _, name in ipairs({"VoidHubV1_Intro","VoidHubV2_Intro"}) do
         local prior=PlayerGui:FindFirstChild(name)
