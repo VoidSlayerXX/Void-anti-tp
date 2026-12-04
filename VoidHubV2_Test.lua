@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V253] Broad Delta local register scope fix; V251 defenses retained")
-local _cacheIdentity = {"V253-delta-multi-module-scopes-2026-12-04",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V254] Delta GUI register fix; V251 defenses retained")
+local _cacheIdentity = {"V254-delta-gui-register-scope-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V253_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V253 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V254_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V254 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -6988,7 +6988,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V253_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V254_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -8898,6 +8898,89 @@ end
 ]========]
         _source=string.sub(_source,1,at-1)
             ..injection..string.sub(_source,at)
+    end
+end
+
+-- V254: fix Delta 200-register overflow in V2 GUI's main scope.
+-- Export only variables referenced by later sections; isolate the rest.
+do
+    local anchor="local _compiled, _compileErr"
+    local at=string.find(_source,anchor,1,true)
+    if not at or string.find(_source,anchor,at+#anchor,true) then
+        warn("[VOID HUB V254] Final body compiler anchor unavailable")
+    else
+        local fix=[========[
+-- V254: Move Visual/Whitelist/Launcher UI locals into a separate
+-- function, keeping the six references consumed by subsequent sections.
+-- This prevents the massive main GUI function from exhausting Luau's
+-- 200-local-register limit in Delta.
+do
+    local first='local visualPage = pages["Visual"]'
+    local last='-- BEGIN FREEZE(3).TXT ORIGINAL FUNCTIONS (EXACT)'
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true)
+        or string.find(_body,last,b+#last,true) then
+        warn("[VOID HUB V254] Visual section boundaries unavailable")
+    else
+        local section=string.sub(_body,a,b-1)
+        local missing={}
+        local function one(label,old,new)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                missing[#missing+1]=label
+            else
+                section=string.sub(section,1,x-1)..new
+                    ..string.sub(section,y+1)
+            end
+        end
+        -- These six names are used in later modules (UI reflow, theme,
+        -- list synchronization and final display). Preserve upvalues.
+        one("ESP card bridge",
+            'local espCard = makeFeatureCard(visualPage, "ESP", 0)',
+            'espCard = makeFeatureCard(visualPage, "ESP", 0)')
+        one("Tracer card bridge",
+            'local tracersCard = makeFeatureCard(visualPage, "Tracers", 106)',
+            'tracersCard = makeFeatureCard(visualPage, "Tracers", 106)')
+        one("Whitelist synchronization bridge",
+            "local function syncCarryLists()",
+            "syncCarryLists = function()")
+        one("List edit revision bridge",
+            "local listEditRevision = 0",
+            "listEditRevision = 0")
+        one("Tracer canvas bridge",
+            'local tracerCanvas = Instance.new("Frame")',
+            'tracerCanvas = Instance.new("Frame")')
+        one("Main panel bridge",
+            "local function setPanel(open)",
+            "setPanel = function(open)")
+        if #missing>0 then
+            warn("[VOID HUB V254] Visual isolation skipped: "
+                ..table.concat(missing,", "))
+        else
+            local exported=[==[
+local espCard, tracersCard, syncCarryLists
+local listEditRevision, tracerCanvas, setPanel
+;(function()
+]==]
+            -- Close the function before the legacy Freeze adapter.
+            local candidate=string.sub(_body,1,a-1)
+                ..exported..section.."\nend)()\n\n"
+                ..string.sub(_body,b)
+            local fn,why=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                warn("[VOID HUB V254] Delta register fix verified: Visual GUI isolated")
+            else
+                warn("[VOID HUB V254] Visual isolation compile failed; "
+                    .."original retained: "..tostring(why))
+            end
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..fix
+            ..string.sub(_source,at)
     end
 end
 
