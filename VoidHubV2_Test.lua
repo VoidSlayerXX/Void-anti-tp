@@ -47,6 +47,43 @@ local function _v261ApplyUI()
             warn("[VOID HUB V261] Main GUI/page tree not found after startup")
             return
         end
+        -- V274: Restore the visible original Bring button in the MAIN Attack page.
+        -- Keep its existing Activated callback; only update the label and U key.
+        do
+            local carry=attack:FindFirstChild("AttackCarryControl",true)
+            local btn=carry and carry:FindFirstChild("Bring")
+            if btn and btn:IsA("TextButton") then
+                btn.Text="U  BRING"
+                btn.TextSize=13
+                btn.Visible=true
+                if not gui:GetAttribute("V274BringShortcutInstalled") then
+                    gui:SetAttribute("V274BringShortcutInstalled",true)
+                    local inputService=game:GetService("UserInputService")
+                    local shortcut=inputService.InputBegan:Connect(function(key,processed)
+                        if processed or key.KeyCode~=Enum.KeyCode.U
+                            or inputService:GetFocusedTextBox()
+                            or not gui.Parent or not gui.Enabled or not main.Visible
+                            or not attack.Visible then return end
+                        -- The existing mini menu owns U while it is open.
+                        local dock=main:FindFirstChild("VoidHubV117_DockedPlayerProfile")
+                        if dock and dock.Visible then return end
+                        local target=carry:FindFirstChild("TargetUsername")
+                        local signal=gui:FindFirstChild("VoidHubV271_BringRequest")
+                        if target and target:IsA("TextBox")
+                            and signal and signal:IsA("BindableEvent") then
+                            local who=(target.Text or ""):match("^%s*(.-)%s*$")
+                            if who~="" then signal:Fire(who) end
+                        end
+                    end)
+                    gui.Destroying:Connect(function()
+                        if shortcut then shortcut:Disconnect();shortcut=nil end
+                    end)
+                end
+                print("[VOID HUB V274] Main Attack U BRING button visible")
+            else
+                warn("[VOID HUB V274] Original Bring control missing")
+            end
+        end
         if gui:GetAttribute("VoidHubUI261") then return end
         -- Keep the player's custom GUI name and all feature callbacks untouched.
         local edition=main:FindFirstChild("Edition")
@@ -573,7 +610,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V273-restore-bring-U-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V274-show-U-bring-main-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -598,8 +635,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V273_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V273 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V274_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V274 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7895,7 +7932,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V273_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V274_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
