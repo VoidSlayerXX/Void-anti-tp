@@ -30,8 +30,292 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V260] Fresh GUI navigation fix; older compiled cache invalidated")
-local _cacheIdentity = {"V260-layout-navigation-cache-bust-2026-12-04",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V261] Post-load layout refresh; all caches versioned")
+
+-- V261 POST-LOAD LAYOUT. Operates on the real GUI after the core finishes.
+-- Unlike the previous source-string injection, this runs for every loader path.
+local function _v261ApplyUI()
+    local ok,err=pcall(function()
+        local player=game:GetService("Players").LocalPlayer
+        local playerGui=player and player:FindFirstChildOfClass("PlayerGui")
+        local gui=playerGui and playerGui:FindFirstChild("VoidHubV1")
+        local main=gui and gui:FindFirstChild("Main",true)
+        local content=main and main:FindFirstChild("Content")
+        local defense=content and content:FindFirstChild("Defense")
+        local attack=content and content:FindFirstChild("Attack")
+        if not (gui and main and content and defense and attack) then
+            warn("[VOID HUB V261] Main GUI/page tree not found after startup")
+            return
+        end
+        if gui:GetAttribute("VoidHubUI261") then return end
+        -- Keep the player's custom GUI name and all feature callbacks untouched.
+        local edition=main:FindFirstChild("Edition")
+        if edition and edition:IsA("TextLabel") then
+            local oldText=edition.Text or "V2"
+            if not string.find(oldText,"UI261",1,true) then
+                edition.Text=oldText.." / UI261"
+            end
+        end
+        local tabs={
+            Defense="DEFENSE",Attack="PVP / TOOLS",
+            Movement="MOVEMENT",Visual="VISUALS",Abuse="MONITOR"
+        }
+        for key,label in pairs(tabs) do
+            local tab=main:FindFirstChild(key)
+            if tab and tab:IsA("TextButton") then
+                tab.Text=label
+                tab.TextSize=12
+            end
+        end
+
+        local function bottomOf(page)
+            local bottom=490
+            for _,item in ipairs(page:GetChildren()) do
+                if item:IsA("GuiObject") and item.Visible then
+                    bottom=math.max(bottom,item.Position.Y.Offset
+                        +item.Size.Y.Offset
+                        +item.Size.Y.Scale*page.AbsoluteSize.Y+34)
+                end
+            end
+            return math.ceil(bottom)
+        end
+        local counter=defense:FindFirstChild("AttackCounterTP",true)
+            or attack:FindFirstChild("AttackCounterTP",true)
+        if counter and counter:IsA("GuiObject") then
+            counter.Parent=defense
+        else
+            warn("[VOID HUB V261] Counter TP card unavailable")
+        end
+
+        -- ATTACK: eliminate the entire vacant first section, then move all
+        -- actual attack cards and section decorations up together.
+        local forceStart=nil
+        for _,node in ipairs(attack:GetChildren()) do
+            if node:IsA("TextLabel") and node.Name=="V1SectionTitle"
+                and string.find(node.Text,"PROXIMITY BUBBLE",1,true) then
+                forceStart=node.Position.Y.Offset-2
+                break
+            end
+        end
+        if forceStart and forceStart>90 then
+            local delta=forceStart-90
+            for _,node in ipairs(attack:GetChildren()) do
+                if node:IsA("GuiObject") then
+                    local y=node.Position.Y.Offset
+                    if node.Name=="V258DefenseHint" or node.Name=="V258GoDefense" then
+                        node:Destroy()
+                    elseif y>=84 and y<forceStart then
+                        -- The old on-hit header (not a feature control) is obsolete.
+                        if node.Name:sub(1,9)=="V1Section"
+                            or node.Name=="V259CounterHeading" then
+                            node:Destroy()
+                        end
+                    elseif y>=forceStart then
+                        local pos=node.Position
+                        node.Position=UDim2.new(pos.X.Scale,pos.X.Offset,
+                            pos.Y.Scale,pos.Y.Offset-delta)
+                    end
+                end
+            end
+            for _,node in ipairs(attack:GetChildren()) do
+                if node:IsA("TextLabel") and node.Name=="V1SectionTitle" then
+                    local n=tonumber(node.Text:match("^(%d%d)"))
+                    if n and n>=2 then
+                        node.Text=string.format("%02d",n-1)..node.Text:sub(3)
+                    end
+                end
+            end
+            attack.CanvasSize=UDim2.fromOffset(0,math.max(
+                490,bottomOf(attack),attack.CanvasSize.Y.Offset-delta))
+            attack.CanvasPosition=Vector2.new(0,0)
+        else
+            warn("[VOID HUB V261] Forcefield anchor missing, Attack gap not altered")
+        end
+
+        -- DEFENSE: Counter TP is the first feature, followed by the existing
+        -- defense sections. No recreation or reconnection of feature controls.
+        if counter and counter.Parent==defense then
+            for _,node in ipairs(defense:GetChildren()) do
+                if node.Name=="V258CounterHeading"
+                    or node.Name=="V258CounterRule"
+                    or node.Name=="V259CounterHeading"
+                    or node.Name=="V259CounterDivider" then
+                    node:Destroy()
+                end
+            end
+            local height=math.max(155,counter.Size.Y.Offset
+                +counter.Size.Y.Scale*defense.AbsoluteSize.Y,
+                counter.AbsoluteSize.Y)
+            local delta=height+68
+            for _,node in ipairs(defense:GetChildren()) do
+                if node~=counter and node:IsA("GuiObject") then
+                    local pos=node.Position
+                    node.Position=UDim2.new(pos.X.Scale,pos.X.Offset,
+                        pos.Y.Scale,pos.Y.Offset+delta)
+                end
+            end
+            local shade=main.BackgroundColor3
+            local brightness=shade.R*0.21+shade.G*0.72+shade.B*0.07
+            local textColor=brightness<0.45
+                and Color3.fromRGB(240,241,245)
+                or Color3.fromRGB(25,27,32)
+            local heading=Instance.new("TextLabel")
+            heading.Name="V261CounterSection"
+            heading.Size=UDim2.fromOffset(865,30)
+            heading.Position=UDim2.fromOffset(10,90)
+            heading.BackgroundTransparency=1
+            heading.Text="01   COUNTER TP  /  HIT PROTECTION"
+            heading.Font=Enum.Font.GothamBold
+            heading.TextSize=13
+            heading.TextXAlignment=Enum.TextXAlignment.Left
+            heading.TextColor3=textColor
+            heading.Parent=defense
+            local line=Instance.new("Frame")
+            line.Name="V261CounterRule"
+            line.Position=UDim2.fromOffset(10,124)
+            line.Size=UDim2.fromOffset(865,1)
+            line.BorderSizePixel=0
+            line.BackgroundColor3=textColor
+            line.BackgroundTransparency=0.73
+            line.Parent=defense
+            counter.Position=UDim2.fromOffset(0,137)
+            counter.Visible=true
+            for _,node in ipairs(defense:GetChildren()) do
+                if node:IsA("TextLabel") and node.Name=="V1SectionTitle" then
+                    local n=tonumber(node.Text:match("^(%d%d)"))
+                    if n and n<=4 then
+                        node.Text=string.format("%02d",n+1)..node.Text:sub(3)
+                    end
+                end
+            end
+            defense.CanvasSize=UDim2.fromOffset(0,math.max(
+                bottomOf(defense),defense.CanvasSize.Y.Offset+delta))
+            defense.CanvasPosition=Vector2.new(0,0)
+        end
+
+        -- Recreate the navigation from the final section positions. The
+        -- original buttons use stale fixed coordinates; hiding the original
+        -- frame ensures those callbacks can no longer receive clicks.
+        local navLabels={
+            Defense={"GRAB / RAGDOLL","ANTI TP","AUTO BLOCK","RECOVERY"},
+            Attack={"FORCEFIELD","BRING","PLAYER LISTS","FREEZE / TOOLS","COMBAT"},
+            Movement={"SPEED","FOLLOW / TP","ORBIT","ANNOUNCE"},
+            Visual={"OVERLAYS","HEALTH BARS"}
+        }
+        for _,pageName in ipairs({"Defense","Attack","Movement","Visual"}) do
+            local page=content:FindFirstChild(pageName)
+            local oldNav=content:FindFirstChild("V1QuickNavigation_"..pageName)
+            if page and oldNav and oldNav:IsA("Frame") then
+                local headings={}
+                for _,node in ipairs(page:GetChildren()) do
+                    if node:IsA("TextLabel") and node.Name=="V1SectionTitle" then
+                        headings[#headings+1]=node
+                    end
+                end
+                table.sort(headings,function(a,b)
+                    return a.Position.Y.Offset<b.Position.Y.Offset
+                end)
+                local entries={}
+                if pageName=="Defense" and counter and counter.Parent==defense then
+                    entries[#entries+1]={label="COUNTER TP",y=90}
+                end
+                for index,heading in ipairs(headings) do
+                    entries[#entries+1]={
+                        label=navLabels[pageName][index] or heading.Text,
+                        heading=heading
+                    }
+                end
+                if #entries>0 then
+                    local template=oldNav:FindFirstChild("QuickGo1")
+                    if template and template:IsA("TextButton") then
+                        local nav=oldNav:Clone()
+                        oldNav.Name="V261InactiveNav_"..pageName
+                        oldNav.Visible=false
+                        nav.Name="V1QuickNavigation_"..pageName
+                        for _,child in ipairs(nav:GetChildren()) do
+                            if child:IsA("TextButton") then child:Destroy() end
+                        end
+                        local head=nav:FindFirstChild("NavigationTitle")
+                        if head and head:IsA("TextLabel") then
+                            head.Text=pageName=="Attack" and "PVP / TOOLS"
+                                or string.upper(pageName)
+                        end
+                        local sub=nav:FindFirstChild("NavigationSubtitle")
+                        if sub and sub:IsA("TextLabel") then
+                            sub.Text="Direct section navigation"
+                        end
+                        local gap=7
+                        local buttonWidth=math.floor(
+                            (880-28-gap*(#entries-1))/#entries)
+                        local buttons={}
+                        for index,entry in ipairs(entries) do
+                            local button=template:Clone()
+                            button.Name="V261Shortcut"..index
+                            button.Text=entry.label
+                            button.Size=UDim2.fromOffset(buttonWidth,31)
+                            button.Position=UDim2.fromOffset(
+                                14+(index-1)*(buttonWidth+gap),36)
+                            button.TextSize=#entries>5 and 11 or 12
+                            button.TextTruncate=Enum.TextTruncate.AtEnd
+                            button.Active=true
+                            button.Visible=true
+                            button.Parent=nav
+                            buttons[index]=button
+                            button.Activated:Connect(function()
+                                if not page.Parent or not gui.Parent then return end
+                                local y=entry.heading and entry.heading.Parent==page
+                                    and (entry.heading.Position.Y.Offset-2)
+                                    or entry.y or 90
+                                local maxY=math.max(0,
+                                    page.CanvasSize.Y.Offset-page.AbsoluteSize.Y)
+                                page.CanvasPosition=Vector2.new(0,
+                                    math.clamp(y-86,0,maxY))
+                            end)
+                        end
+                        nav.Parent=content
+                        nav.Visible=page.Visible
+                        local function sync()
+                            if not page.Parent or not nav.Parent then return end
+                            local current=page.CanvasPosition.Y+105
+                            local active=1
+                            for index,entry in ipairs(entries) do
+                                local y=entry.heading and entry.heading.Parent==page
+                                    and (entry.heading.Position.Y.Offset-2)
+                                    or entry.y or 90
+                                if current>=y then active=index end
+                            end
+                            for index,button in ipairs(buttons) do
+                                if button.Parent then
+                                    local selected=active==index
+                                    button.BackgroundColor3=selected
+                                        and Color3.fromRGB(244,247,251)
+                                        or Color3.fromRGB(47,48,54)
+                                    button.TextColor3=selected
+                                        and Color3.fromRGB(19,21,26)
+                                        or Color3.fromRGB(245,246,249)
+                                end
+                            end
+                        end
+                        page:GetPropertyChangedSignal("CanvasPosition"):Connect(sync)
+                        sync()
+                    else
+                        warn("[VOID HUB V261] Missing nav button template: "..pageName)
+                    end
+                end
+            else
+                warn("[VOID HUB V261] Missing navigation frame: "..pageName)
+            end
+        end
+        gui:SetAttribute("VoidHubUI261",true)
+        print("[VOID HUB V261] POST-LOAD UI APPLIED: "
+            .."Counter TP on top, Attack gap removed, shortcuts rebuilt")
+    end)
+    if not ok then
+        warn("[VOID HUB V261] POST-LOAD UI FAILED: "..tostring(err))
+    end
+end
+
+local _cacheIdentity = {"V261-direct-postload-ui-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -45,15 +329,17 @@ local _cacheEntry = type(_cacheEnv) == "table"
 if type(_cacheEntry) == "table" and _cacheEntry.key == _cacheKey
     and type(_cacheEntry.compiledOuter) == "function"
     and type(_cacheEntry.finalBody) == "string" then
-    return _cacheEntry.compiledOuter()
+    local result=_cacheEntry.compiledOuter()
+    task.defer(_v261ApplyUI)
+    return result
 end
 
 -- V190: skip BOTH decompressors and source rewrites after a verified build
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V260_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V260 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V261_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V261 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -71,6 +357,7 @@ if type(readfile) == "function" and not _v228NoDiskCache then
                         }
                         _cacheEnv.__VOIDHUB_V190_CACHE_WRITTEN = _v190ReadyPrefix
                     end
+                    task.defer(_v261ApplyUI)
                     return result
                 end
                 warn("[VOID HUB V190] Prepared startup failed; recovering via original loader: "
@@ -7129,7 +7416,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V260_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V261_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -9197,295 +9484,7 @@ end
 end
 
 
--- V259: Fix Attack gap, Counter TP priority, and exact-position navigation.
--- One-time GUI layout only. Preserve existing feature cards, callbacks, and saved state.
-do
-    local compiler="local _compiled, _compileErr = loadstring(_body)"
-    local at=string.find(_source,compiler,1,true)
-    if at and not string.find(_source,compiler,at+#compiler,true) then
-        local patch=[========[
-do
-    local anchor="\nfinishPersistentRestore(Main)\n"
-    local at=string.find(_body,anchor,1,true)
-    if at and not string.find(_body,anchor,at+#anchor,true) then
-        local refresh=[=====[
-;(function()
-    local ok,why=pcall(function()
-        if not Main or not Main.Parent or type(pages)~="table" then return end
-        -- Cosmetic tab names only; keep stable keys for state and keybinds.
-        local labels={
-            {"Defense","01  DEFENSE"},
-            {"Movement","02  MOVE"},
-            {"Attack","03  PVP / TOOLS"},
-            {"Visual","04  VISUALS"},
-            {"Abuse","05  MONITOR"}
-        }
-        for _,entry in ipairs(labels) do
-            local btn=segmentButtons and segmentButtons[entry[1]]
-            if btn and btn:IsA("TextButton") then
-                btn.Text=entry[2]
-                btn.Font=Enum.Font.GothamBold
-                btn.TextScaled=false
-                btn.TextSize=12
-                btn.TextTruncate=Enum.TextTruncate.AtEnd
-            end
-        end
-        local edition=Main:FindFirstChild("Edition")
-        if edition and edition:IsA("TextLabel") then
-            edition.Text="V2  |  UI FIX 260"
-        end
-        local defense=pages["Defense"]
-        local attack=pages["Attack"]
-        if not defense or not attack then return end
-        local dark=Main.BackgroundColor3.R*0.2126
-            +Main.BackgroundColor3.G*0.7152
-            +Main.BackgroundColor3.B*0.0722 < 0.43
-        local ink=dark and Color3.fromRGB(237,240,245)
-            or Color3.fromRGB(28,31,37)
-
-        -- Counter TP was moved from Attack, but the old Attack layout still
-        -- had a Counter TP section. Remove that empty section and shift every
-        -- subsequent item upward by exactly the removed height.
-        local forceY=nil
-        for _,obj in ipairs(attack:GetChildren()) do
-            if obj:IsA("TextLabel") and obj.Name=="V1SectionTitle"
-                and obj.Text:find("PROXIMITY BUBBLE",1,true) then
-                forceY=obj.Position.Y.Offset-2
-                break
-            end
-        end
-        if forceY and forceY>90 then
-            local shift=forceY-90
-            for _,obj in ipairs(attack:GetChildren()) do
-                if obj:IsA("GuiObject") then
-                    local y=obj.Position.Y.Offset
-                    if obj.Name=="V258DefenseHint" or obj.Name=="V258GoDefense" then
-                        obj:Destroy()
-                    elseif obj.Name:sub(1,9)=="V1Section"
-                        and y>=88 and y<forceY then
-                        obj:Destroy()
-                    elseif y>=forceY then
-                        local p=obj.Position
-                        obj.Position=UDim2.new(p.X.Scale,p.X.Offset,
-                            p.Y.Scale,p.Y.Offset-shift)
-                    end
-                end
-            end
-            attack.CanvasSize=UDim2.fromOffset(0,
-                math.max(490,attack.CanvasSize.Y.Offset-shift))
-            for _,obj in ipairs(attack:GetChildren()) do
-                if obj:IsA("TextLabel") and obj.Name=="V1SectionTitle" then
-                    local number=obj.Text:match("^(%d%d)")
-                    local n=number and tonumber(number)
-                    if n and n>=2 then
-                        obj.Text=string.format("%02d",n-1)
-                            ..obj.Text:sub(3)
-                    end
-                end
-            end
-        else
-            warn("[VOID HUB V259] Forcefield layout anchor not found; Attack spacing unchanged")
-        end
-
-        -- Place Counter TP at the top of Defense (below the fixed 78px nav).
-        -- Push all original Defense sections below it, without recreating the
-        -- existing toggles or disturbing their connected listeners.
-        local counter=defense:FindFirstChild("AttackCounterTP",true)
-            or attack:FindFirstChild("AttackCounterTP",true)
-        if counter and counter:IsA("GuiObject") then
-            counter.Parent=defense
-            local h=math.max(160,counter.Size.Y.Offset
-                +counter.Size.Y.Scale*defense.AbsoluteSize.Y,
-                counter.AbsoluteSize.Y)
-            local shift=h+63
-            for _,obj in ipairs(defense:GetChildren()) do
-                if obj~=counter and obj:IsA("GuiObject") then
-                    local p=obj.Position
-                    obj.Position=UDim2.new(p.X.Scale,p.X.Offset,
-                        p.Y.Scale,p.Y.Offset+shift)
-                end
-            end
-            local heading=Instance.new("TextLabel")
-            heading.Name="V259CounterHeading"
-            heading.BackgroundTransparency=1
-            heading.Position=UDim2.fromOffset(16,90)
-            heading.Size=UDim2.fromOffset(850,30)
-            heading.Text="01   COUNTER TP  /  HIT PROTECTION"
-            heading.Font=Enum.Font.GothamBold
-            heading.TextSize=13
-            heading.TextColor3=ink
-            heading.TextXAlignment=Enum.TextXAlignment.Left
-            heading.Parent=defense
-            local rule=Instance.new("Frame")
-            rule.Name="V259CounterDivider"
-            rule.BorderSizePixel=0
-            rule.BackgroundColor3=ink
-            rule.BackgroundTransparency=0.70
-            rule.Position=UDim2.fromOffset(8,122)
-            rule.Size=UDim2.fromOffset(864,1)
-            rule.Parent=defense
-            counter.Position=UDim2.fromOffset(0,135)
-            counter.Visible=true
-            for _,obj in ipairs(defense:GetChildren()) do
-                if obj:IsA("TextLabel") and obj.Name=="V1SectionTitle" then
-                    local number=obj.Text:match("^(%d%d)")
-                    local n=number and tonumber(number)
-                    if n and n<=4 then
-                        obj.Text=string.format("%02d",n+1)
-                            ..obj.Text:sub(3)
-                    end
-                end
-            end
-            local bottom=500
-            for _,obj in ipairs(defense:GetChildren()) do
-                if obj:IsA("GuiObject") then
-                    bottom=math.max(bottom,obj.Position.Y.Offset
-                        +obj.Size.Y.Offset
-                        +obj.Size.Y.Scale*defense.AbsoluteSize.Y+28)
-                end
-            end
-            defense.CanvasSize=UDim2.fromOffset(0,math.ceil(bottom))
-        else
-            warn("[VOID HUB V259] Counter TP card not found; Defense placement unchanged")
-        end
-
-        -- Old QuickGo callbacks had fixed scroll coordinates from the previous
-        -- layout. Replace the VISIBLE navigation with brand-new click targets.
-        -- Section destinations are read from the actual final GUI positions.
-        -- Legacy navs remain hidden so their old listeners cannot interfere.
-        local specs={
-            Defense={"GRAB / RAGDOLL","ANTI TP","AUTO BLOCK","RECOVERY"},
-            Attack={"FORCEFIELD","BRING","PLAYER LISTS","FREEZE","COMBAT"},
-            Movement={"SPEED","FOLLOW / TP","ORBIT","ANNOUNCE"},
-            Visual={"OVERLAYS","HEALTH BARS"}
-        }
-        for _,name in ipairs({"Defense","Movement","Attack","Visual"}) do
-            local page=pages[name]
-            local oldNav=Content and Content:FindFirstChild("V1QuickNavigation_"..name)
-            if page and oldNav and oldNav:IsA("Frame") then
-                local titles={}
-                for _,child in ipairs(page:GetChildren()) do
-                    if child:IsA("TextLabel")
-                        and child.Name=="V1SectionTitle" then
-                        titles[#titles+1]=child
-                    end
-                end
-                table.sort(titles,function(x,y)
-                    return x.Position.Y.Offset<y.Position.Y.Offset
-                end)
-                local entries={}
-                if name=="Defense" and counter and counter.Parent==defense then
-                    entries[#entries+1]={label="COUNTER TP",y=90}
-                end
-                for i,heading in ipairs(titles) do
-                    local label=(specs[name] or {})[i] or heading.Text
-                    entries[#entries+1]={
-                        label=label,
-                        y=math.max(0,heading.Position.Y.Offset-2),
-                        ref=heading
-                    }
-                end
-                if #entries>0 then
-                    local template=oldNav:FindFirstChild("QuickGo1")
-                    if template and template:IsA("TextButton") then
-                        local nav=oldNav:Clone()
-                        oldNav.Name="V259HiddenNavigation_"..name
-                        oldNav.Visible=false
-                        nav.Name="V1QuickNavigation_"..name
-                        for _,item in ipairs(nav:GetChildren()) do
-                            if item:IsA("TextButton") then item:Destroy() end
-                        end
-                        local head=nav:FindFirstChild("NavigationTitle")
-                        if head and head:IsA("TextLabel") then
-                            head.Text=name=="Attack" and "PVP / TOOLS" or
-                                (name=="Movement" and "MOVEMENT" or
-                                (name=="Visual" and "VISUALS" or "DEFENSE"))
-                        end
-                        local subtitle=nav:FindFirstChild("NavigationSubtitle")
-                        if subtitle and subtitle:IsA("TextLabel") then
-                            subtitle.Text="Jump to a section"
-                        end
-                        local n=#entries
-                        local gap=8
-                        local width=math.floor((880-28-(n-1)*gap)/n)
-                        local buttons={}
-                        for i,entry in ipairs(entries) do
-                            local btn=template:Clone()
-                            btn.Name="V259Go"..i
-                            btn.Visible=true
-                            btn.Text=entry.label
-                            btn.Size=UDim2.fromOffset(width,31)
-                            btn.Position=UDim2.fromOffset(
-                                14+(i-1)*(width+gap),36)
-                            btn.TextSize=math.min(13,
-                                n>=6 and 11 or 12)
-                            btn.TextTruncate=Enum.TextTruncate.AtEnd
-                            btn:SetAttribute("IsCurrentSection",false)
-                            btn.Parent=nav
-                            buttons[i]=btn
-                            btn.Activated:Connect(function()
-                                if not page.Parent or not Gui.Parent then return end
-                                local actualY=entry.ref and entry.ref.Parent==page
-                                    and entry.ref.Position.Y.Offset-2 or entry.y
-                                local maxY=math.max(0,
-                                    page.CanvasSize.Y.Offset-page.AbsoluteSize.Y)
-                                page.CanvasPosition=Vector2.new(0,
-                                    math.clamp(actualY-86,0,maxY))
-                            end)
-                        end
-                        nav.Parent=Content
-                        nav.Visible=page.Visible
-                        local function sync()
-                            if not page.Parent or not nav.Parent then return end
-                            local here=page.CanvasPosition.Y+100
-                            local selected=1
-                            for i,entry in ipairs(entries) do
-                                local y=entry.ref and entry.ref.Parent==page
-                                    and entry.ref.Position.Y.Offset-2 or entry.y
-                                if here>=y then selected=i end
-                            end
-                            for i,btn in ipairs(buttons) do
-                                if btn.Parent then
-                                    local selectedNow=i==selected
-                                    btn:SetAttribute("IsCurrentSection",selectedNow)
-                                    btn.BackgroundColor3=selectedNow
-                                        and Color3.fromRGB(244,247,251)
-                                        or Color3.fromRGB(47,48,54)
-                                    btn.TextColor3=selectedNow
-                                        and Color3.fromRGB(19,21,26)
-                                        or Color3.fromRGB(245,246,249)
-                                end
-                            end
-                        end
-                        page:GetPropertyChangedSignal("CanvasPosition"):Connect(sync)
-                        sync()
-                    end
-                end
-            end
-        end
-        print("[VOID HUB V260] Counter TP first, Attack gap removed, navigation rebuilt")
-    end)
-    if not ok then warn("[VOID HUB V259] GUI correction skipped: "..tostring(why)) end
-end)()
-]=====]
-        local candidate=string.sub(_body,1,at+#anchor-1)..refresh
-            ..string.sub(_body,at+#anchor)
-        local fn,why=loadstring(candidate)
-        if type(fn)=="function" then
-            _body=candidate
-        else
-            warn("[VOID HUB V259] GUI preflight failed; original layout kept: "
-                ..tostring(why))
-        end
-    else
-        warn("[VOID HUB V259] GUI insertion anchor unavailable")
-    end
-end
-]========]
-        _source=string.sub(_source,1,at-1)..patch
-            ..string.sub(_source,at)
-    end
-end
+-- V261: deprecated nested V259 UI injection removed; post-load refresh above owns layout.
 
 -- V237: old separate NAME / COLOR button removed; controls live in SETTINGS.
 
@@ -9510,4 +9509,6 @@ end
 if type(_fn)~="function" then
     error("VOID HUB packed compilation failed: "..tostring(_err))
 end
-return _fn()
+local _v261Result=_fn()
+task.defer(_v261ApplyUI)
+return _v261Result
