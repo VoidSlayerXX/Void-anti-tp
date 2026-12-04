@@ -30,7 +30,7 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V262] Smooth Bring/Locker/Jail and U menu; V261 layout preserved")
+print("[VOID HUB V263] E head menu input recovery; V261/V262 retained")
 
 -- V261 POST-LOAD LAYOUT. Operates on the real GUI after the core finishes.
 -- Unlike the previous source-string injection, this runs for every loader path.
@@ -459,7 +459,7 @@ local function _v262PostLoad()
     if not ok then warn("[VOID HUB V262] Post-load failed: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V262-smooth-bring-locker-jail-U-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V263-E-head-recovery-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -483,8 +483,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V262_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V262 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V263_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V263 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -1171,6 +1171,65 @@ local changes = {
         bindGlobal(Gui:GetPropertyChangedSignal("Enabled"),function()
             if not Gui.Enabled then dockHide() end
         end)
+
+        -- V263: E fallback using the EXISTING selected-player head menu.
+        -- Preserve E's regular close behavior and leave all buttons intact.
+        bindGlobal(UIS.InputBegan,function(key,processed)
+            if key.KeyCode~=Enum.KeyCode.E or not Gui.Parent
+                or not Gui.Enabled or UIS:GetFocusedTextBox()
+                or Holder.Visible or Main.Visible then return end
+            local alreadyOpen=popup.Enabled and floating.Visible
+            if alreadyOpen then return end
+            -- Run after normal E handlers so they retain first priority.
+            task.defer(function()
+                if not Gui.Parent or not Gui.Enabled
+                    or Holder.Visible or Main.Visible
+                    or (popup.Enabled and floating.Visible) then return end
+                local function findPlayer(part)
+                    local object=part
+                    for i=1,7 do
+                        if not object or object==workspace then break end
+                        if object:IsA("Model") then
+                            local other=Players:GetPlayerFromCharacter(object)
+                            if other and other~=Player
+                                and other.Parent==Players then return other end
+                        end
+                        object=object.Parent
+                    end
+                    return nil
+                end
+                local mouse=Player:GetMouse()
+                local other=mouse and findPlayer(mouse.Target)
+                if not other then
+                    local cam=workspace.CurrentCamera
+                    if cam then
+                        local viewport=cam.ViewportSize
+                        local ray=cam:ViewportPointToRay(
+                            viewport.X*0.5,viewport.Y*0.5)
+                        local filter=RaycastParams.new()
+                        filter.FilterType=Enum.RaycastFilterType.Exclude
+                        filter.FilterDescendantsInstances={
+                            Player.Character
+                        }
+                        local hit=workspace:Raycast(
+                            ray.Origin,ray.Direction*250,filter)
+                        other=hit and findPlayer(hit.Instance)
+                    end
+                end
+                local character=other and other.Character
+                local head=character and
+                    (character:FindFirstChild("Head")
+                     or character:FindFirstChild("HumanoidRootPart"))
+                if not head or not head:IsA("BasePart") then return end
+                current=other
+                dockTarget=other
+                dockOpen()
+                if popup.Enabled and floating.Visible then
+                    print("[VOID HUB V263] E recovered for @"..other.Name)
+                end
+            end)
+        end)
+
         Gui.Destroying:Connect(function()
             popup.Enabled=false
             popup.Adornee=nil
@@ -7562,7 +7621,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V262_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V263_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
