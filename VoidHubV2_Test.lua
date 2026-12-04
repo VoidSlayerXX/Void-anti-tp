@@ -334,11 +334,28 @@ local function _v279ApplyFuturisticUI()
         local TweenService=game:GetService("TweenService")
         local me=Players.LocalPlayer
         local playerGui=me and me:FindFirstChildOfClass("PlayerGui")
-        local gui=playerGui and playerGui:FindFirstChild("VoidHubV1")
-        local main=gui and gui:FindFirstChild("Main",true)
-        if not (gui and main and gui.Parent and main.Parent) then return end
-        if gui:GetAttribute("V279FutureNoirInstalled") then return end
-        gui:SetAttribute("V279FutureNoirInstalled",true)
+        if not playerGui and me then
+            playerGui=me:WaitForChild("PlayerGui",20)
+        end
+        if not playerGui then
+            warn("[VOID HUB V283] PlayerGui unavailable")
+            return
+        end
+        -- The packed core builds Main asynchronously. Earlier versions
+        -- checked once, missed it and silently left the old animated header.
+        local gui,main
+        local expires=os.clock()+35
+        repeat
+            gui=playerGui:FindFirstChild("VoidHubV1")
+            main=gui and gui:FindFirstChild("Main",true)
+            if gui and main and gui.Parent and main.Parent then break end
+            task.wait(0.2)
+        until os.clock()>expires
+        if not (gui and main and gui.Parent and main.Parent) then
+            warn("[VOID HUB V283] Main GUI not available for static header")
+            return
+        end
+        local alreadyStyled=gui:GetAttribute("V279FutureNoirInstalled")==true
         local W=Color3.fromRGB(245,245,247)
         local soft=Color3.fromRGB(184,184,190)
         local function tween(object,duration,values,style,repeatCount,reverses)
@@ -377,6 +394,14 @@ local function _v279ApplyFuturisticUI()
                 title.Text=label.." V2"
             end
         end
+
+        -- Cleanup always runs, even on a GUI styled by the old release.
+        -- Never register duplicate button event handlers.
+        if alreadyStyled then
+            print("[VOID HUB V283] Existing GUI header cleaned; rejoin to clear old title listeners")
+            return
+        end
+        gui:SetAttribute("V279FutureNoirInstalled",true)
 
         -- V281: button sounds removed; visual feedback remains.
         local function styleButton(button)
@@ -429,7 +454,7 @@ local function _v279ApplyFuturisticUI()
             if mainConn then mainConn:Disconnect();mainConn=nil end
             if headConn then headConn:Disconnect();headConn=nil end
         end)
-        print("[VOID HUB V282] Static V2 title restored; animated rails removed; buttons silent")
+        print("[VOID HUB V283] Static V2 title restored AFTER GUI startup; animated rails removed")
     end)
     if not ok then
         warn("[VOID HUB V279] Cosmetic UI unavailable: "..tostring(why))
@@ -693,7 +718,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V281-fix-styleButton-comment-syntax-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V283-static-header-postload-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -719,8 +744,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V281_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V281 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V283_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V283 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -8272,7 +8297,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V281_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V283_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
