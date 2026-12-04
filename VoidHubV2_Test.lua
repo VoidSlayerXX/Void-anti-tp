@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V256] Distance-scaled overhead E menu; V255 actions retained")
-local _cacheIdentity = {"V256-distance-scaled-head-menu-2026-12-04",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V257] Counter TP in Defense; V256 head menu retained")
+local _cacheIdentity = {"V257-counter-tp-defense-tab-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V256_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V256 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V257_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V257 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7129,7 +7129,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V256_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V257_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -9121,6 +9121,77 @@ local listEditRevision, tracerCanvas, setPanel
 end
 ]========]
         _source=string.sub(_source,1,at-1)..fix
+            ..string.sub(_source,at)
+    end
+end
+
+-- V257: Counter TP is a defensive response, not an Attack-tab tool.
+-- Reparent its existing card after all module construction/theme/layout
+-- passes. Do not touch its toggle, state, callbacks or server interactions.
+do
+    local compiler="local _compiled, _compileErr"
+    local at=string.find(_source,compiler,1,true)
+    if at and not string.find(_source,compiler,at+#compiler,true) then
+        local patch=[========[
+do
+    local anchor="finishPersistentRestore(Main)"
+    local at=string.find(_body,anchor,1,true)
+    if at and not string.find(_body,anchor,at+#anchor,true) then
+        local move=[==[
+-- V257: Move the existing Counter TP card into Defense, keeping all
+-- original functionality and persistent toggle registration unchanged.
+do
+    local defense = pages["Defense"]
+    local attack = pages["Attack"]
+    local counterCard = attack and attack:FindFirstChild("AttackCounterTP",true)
+    if defense and counterCard and counterCard:IsA("GuiObject") then
+        local bottom=32
+        for _, item in ipairs(defense:GetChildren()) do
+            if item:IsA("GuiObject") and item.Visible then
+                local top=item.Position.Y.Offset
+                    + item.Position.Y.Scale * defense.AbsoluteSize.Y
+                local height=item.Size.Y.Offset
+                    + item.Size.Y.Scale * defense.AbsoluteSize.Y
+                bottom=math.max(bottom,top+height)
+            end
+        end
+        local layout=defense:FindFirstChildOfClass("UIListLayout")
+        counterCard.Parent=defense
+        if layout then
+            counterCard.LayoutOrder=10000
+        else
+            counterCard.Position=UDim2.fromOffset(0,math.ceil(bottom)+18)
+        end
+        local required=layout and layout.AbsoluteContentSize.Y+36
+            or counterCard.Position.Y.Offset+counterCard.Size.Y.Offset+36
+        defense.CanvasSize=UDim2.fromOffset(0,
+            math.max(defense.CanvasSize.Y.Offset,math.ceil(required)))
+        local header=defense:FindFirstChild("DefenseHeading")
+        if header and header:IsA("TextLabel") then
+            header.Text="DEFENSE  |  Anti Grab • Anti TP • Counter TP • Anti Ragdoll • Anti Void • Auto Block"
+        end
+        print("[VOID HUB V257] Counter TP controls moved to Defense")
+    else
+        warn("[VOID HUB V257] Counter TP card not found for Defense layout")
+    end
+end
+
+]==]
+        local candidate=string.sub(_body,1,at-1)..move
+            ..string.sub(_body,at)
+        local fn,reason=loadstring(candidate)
+        if type(fn)=="function" then
+            _body=candidate
+        else
+            warn("[VOID HUB V257] Defensive tab move preflight: "
+                ..tostring(reason))
+        end
+    else
+        warn("[VOID HUB V257] Final layout anchor unavailable")
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..patch
             ..string.sub(_source,at)
     end
 end
