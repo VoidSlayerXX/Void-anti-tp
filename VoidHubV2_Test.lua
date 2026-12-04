@@ -10323,8 +10323,8 @@ do
     local first="local function showVoidSlayerIntro()"
     local last="\nshowVoidSlayerIntro()"
     local a=string.find(_body,first,1,true)
-    local b=a and string.find(_body,last,a+#first,1,true)
-    if a and b and not string.find(_body,first,a+#first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b and not string.find(_body,first,a+#first,true)
         and b-a>5000 and b-a<20000 then
         local replacement=[========[
 local function showVoidSlayerIntro()
@@ -10454,10 +10454,10 @@ local function showVoidSlayerIntro()
         Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1)
 
     local function bracket(x,y,w,h)
-        box("CornerH",shell,UDim2.fromOffset(x,y),
-            UDim2.fromOffset(w,2),white,0.1)
-        box("CornerV",shell,UDim2.fromOffset(x,y),
-            UDim2.fromOffset(2,h),white,0.1)
+        box("CornerH",shell,UDim2.fromOffset(x+math.min(0,w),y),
+            UDim2.fromOffset(math.abs(w),2),white,0.1)
+        box("CornerV",shell,UDim2.fromOffset(x,y+math.min(0,h)),
+            UDim2.fromOffset(2,math.abs(h)),white,0.1)
     end
     bracket(19,18,23,23)
     bracket(636,18,-23,23)
