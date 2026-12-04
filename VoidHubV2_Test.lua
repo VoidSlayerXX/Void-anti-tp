@@ -47,41 +47,14 @@ local function _v261ApplyUI()
             warn("[VOID HUB V261] Main GUI/page tree not found after startup")
             return
         end
-        -- V274: Restore the visible original Bring button in the MAIN Attack page.
-        -- Keep its existing Activated callback; only update the label and U key.
+        -- V275: Remove the U Bring shortcut; keep the original BRING button.
         do
             local carry=attack:FindFirstChild("AttackCarryControl",true)
             local btn=carry and carry:FindFirstChild("Bring")
             if btn and btn:IsA("TextButton") then
-                btn.Text="U  BRING"
-                btn.TextSize=13
+                btn.Text="BRING"
+                btn.TextSize=12
                 btn.Visible=true
-                if not gui:GetAttribute("V274BringShortcutInstalled") then
-                    gui:SetAttribute("V274BringShortcutInstalled",true)
-                    local inputService=game:GetService("UserInputService")
-                    local shortcut=inputService.InputBegan:Connect(function(key,processed)
-                        if processed or key.KeyCode~=Enum.KeyCode.U
-                            or inputService:GetFocusedTextBox()
-                            or not gui.Parent or not gui.Enabled or not main.Visible
-                            or not attack.Visible then return end
-                        -- The existing mini menu owns U while it is open.
-                        local dock=main:FindFirstChild("VoidHubV117_DockedPlayerProfile")
-                        if dock and dock.Visible then return end
-                        local target=carry:FindFirstChild("TargetUsername")
-                        local signal=gui:FindFirstChild("VoidHubV271_BringRequest")
-                        if target and target:IsA("TextBox")
-                            and signal and signal:IsA("BindableEvent") then
-                            local who=(target.Text or ""):match("^%s*(.-)%s*$")
-                            if who~="" then signal:Fire(who) end
-                        end
-                    end)
-                    gui.Destroying:Connect(function()
-                        if shortcut then shortcut:Disconnect();shortcut=nil end
-                    end)
-                end
-                print("[VOID HUB V274] Main Attack U BRING button visible")
-            else
-                warn("[VOID HUB V274] Original Bring control missing")
             end
         end
         if gui:GetAttribute("VoidHubUI261") then return end
@@ -610,7 +583,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V274-show-U-bring-main-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V275-no-U-bring-Gymban-off-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -635,8 +608,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V274_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V274 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V275_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V275 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -1078,24 +1051,23 @@ local changes = {
             corner.Parent=btn
             btn.Activated:Connect(function() request(kind,scope) end)
         end
-        add("V270Bring","U BRING",14,474,154,"bring","one")
-        add("V270BringAll","BRING ALL",183,474,154,"bring","all")
-        add("V270Locker","LOCKER",14,517,154,"locker","one")
+        -- V275: clear two-column groups; no U Bring shortcut.
+        add("V270BringAll","BRING ALL",14,474,323,"bring","all")
+        add("V270Locker","N LOCKER",14,517,154,"locker","one")
         add("V270LockerAll","LOCKER ALL",183,517,154,"locker","all")
-        add("V270Jail","JAIL",14,560,154,"jail","one")
+        add("V270Jail","J JAIL",14,560,154,"jail","one")
         add("V270JailAll","JAIL ALL",183,560,154,"jail","all")
-        add("V270Friend","X FRIEND",14,603,154,"friend","one")
+        add("V270Friend","X FRIEND",14,603,323,"friend","one")
         bindGlobal(UIS.InputBegan,function(input)
             if not Gui.Parent or not dock.Visible or not Main.Visible
                 or UIS:GetFocusedTextBox() then return end
             local key=input.KeyCode
-            if key==Enum.KeyCode.U then request("bring","one")
-            elseif key==Enum.KeyCode.N then request("locker","one")
+            if key==Enum.KeyCode.N then request("locker","one")
             elseif key==Enum.KeyCode.J then request("jail","one")
             elseif key==Enum.KeyCode.X then request("friend","one")
             end
         end)
-        print("[VOID HUB V273] Dock U/N/J/X shortcuts wired")
+        print("[VOID HUB V275] Mini N/J/X shortcuts wired; U Bring removed")
     end)()
 
 
@@ -1245,15 +1217,16 @@ local changes = {
         local locker=makeButton("Locker","N  LOCKER",12,144,96)
         local jail=makeButton("Jail","J  JAIL",115,144,96)
         local addFriend=makeButton("AddFriend","X  FRIEND",218,144,96)
-        local close=makeButton("Close","CLOSE  (M)",218,185,96)
-        -- V270: one extra row below the existing head actions.
-        popup.Size=UDim2.fromOffset(326,298)
-        shell.Size=UDim2.fromOffset(326,298)
-        local bringOne=makeButton("V270Bring","U  BRING",12,185,96)
-        local bringAll=makeButton("V270BringAll","BRING ALL",12,230,96)
-        local lockerAll=makeButton("V270LockerAll","LOCKER ALL",115,230,96)
-        local jailAll=makeButton("V270JailAll","JAIL ALL",218,230,96)
-        feedback.Position=UDim2.fromOffset(12,271)
+        -- V275: close in header, actions in aligned rows.
+        local close=makeButton("Close","X",291,10,27)
+        close.Size=UDim2.fromOffset(27,27)
+        close.TextSize=14
+        popup.Size=UDim2.fromOffset(326,270)
+        shell.Size=UDim2.fromOffset(326,270)
+        local bringAll=makeButton("V270BringAll","BRING ALL",12,188,96)
+        local lockerAll=makeButton("V270LockerAll","LOCKER ALL",115,188,96)
+        local jailAll=makeButton("V270JailAll","JAIL ALL",218,188,96)
+        feedback.Position=UDim2.fromOffset(12,235)
         feedback.TextSize=10
 
         local function menuVisible()
@@ -1371,7 +1344,6 @@ local changes = {
             feedback.Text=string.upper(kind).." requested: "..who
             print("[VOID HUB V270] Head "..kind.." -> "..who)
         end
-        bringOne.Activated:Connect(function() quickHead("bring","one") end)
         bringAll.Activated:Connect(function() quickHead("bring","all") end)
         lockerAll.Activated:Connect(function() quickHead("locker","all") end)
         jailAll.Activated:Connect(function() quickHead("jail","all") end)
@@ -1419,7 +1391,7 @@ local changes = {
             popup.Adornee=head
             floating.Visible=true
             popup.Enabled=true
-            feedback.Text="V270  /  N Locker • J Jail • X Friend"
+            feedback.Text="N Locker  •  J Jail  •  X Friend  •  M Close"
             dockRefresh()
         end
 
@@ -1464,8 +1436,6 @@ local changes = {
                 selectedAction("void")
             elseif key.KeyCode==Enum.KeyCode.P then
                 selectedAction("safe")
-            elseif key.KeyCode==Enum.KeyCode.U then
-                quickHead("bring","one")
             elseif key.KeyCode==Enum.KeyCode.N then
                 selectedAction("locker")
             elseif key.KeyCode==Enum.KeyCode.J then
@@ -7932,7 +7902,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V274_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V275_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10299,6 +10269,46 @@ end
             ..string.sub(_source,at)
     else
         warn("[VOID HUB V271] Core compiler injection point missing")
+    end
+end
+
+-- V275: Gymban must start OFF even if older saved settings say ON.
+-- Saved Freeze/Defense/UI settings and manual Gymban operation are unchanged.
+do
+    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,compiler,1,true)
+    if at and not string.find(_source,compiler,at+#compiler,true) then
+        local patch=[========[
+do
+    local anchor="local savedInputs, savedToggles, savedApply = {}, {}, {}"
+    local a=string.find(_body,anchor,1,true)
+    if a and not string.find(_body,anchor,a+#anchor,true) then
+        local before=[===[
+-- V275: saved Gymban modes are intentionally non-persistent.
+for key in pairs(savedUI.toggles) do
+    if type(key)=="string" and string.sub(key,-7)=="/Gymban" then
+        savedUI.toggles[key]=false
+    end
+end
+local savedProfiles=savedUI.misc.playerTargetProfiles
+if type(savedProfiles)=="table" then
+    for _,profile in pairs(savedProfiles) do
+        if type(profile)=="table" then profile.gym=false end
+    end
+end
+Gui:SetAttribute("V59GymManaged",false)
+Gui:SetAttribute("V59GymPanelStarted",false)
+]===]
+        _body=string.sub(_body,1,a-1)..before..string.sub(_body,a)
+        print("[VOID HUB V275] Saved Gymban and profile Gymban reset to OFF at startup")
+    else
+        warn("[VOID HUB V275] Gymban saved-state anchor unavailable")
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..patch..string.sub(_source,at)
+    else
+        warn("[VOID HUB V275] Compiler anchor unavailable")
     end
 end
 
