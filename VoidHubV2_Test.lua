@@ -617,7 +617,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V270b-mini-head-actions-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V271-reuse-main-actions-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -642,8 +642,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V270b_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V270B PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V271_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V271 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -999,7 +999,13 @@ local changes = {
         end
         -- The old V99 functions already validate whitelist, save and send.
         current = p
-        action()
+        local ok,why=pcall(action)
+        if not ok then
+            warn("[VOID HUB V271] Original action failed: "..tostring(why))
+            if dockFeedback then dockFeedback.Text="Action error; see F9 V271" end
+            return
+        end
+        print("[VOID HUB V271] Original player handler called for @"..p.Name)
         dockRefresh()
     end
     local function wire(name, action)
@@ -1041,7 +1047,7 @@ local changes = {
                 return
             end
             local signals={
-                bring="VoidHubV270_BringRequest",
+                bring="VoidHubV271_BringRequest",
                 locker="VoidHubV255_LockerRequest",
                 jail="VoidHubV255_JailRequest"
             }
@@ -1053,7 +1059,7 @@ local changes = {
             end
             ev:Fire(target)
             if dockFeedback then dockFeedback.Text=string.upper(kind).." requested: "..target end
-            print("[VOID HUB V270] Mini "..kind.." -> "..target)
+            print("[VOID HUB V271] MINI CLICK "..kind.." -> "..target)
         end
         local function add(name,title,x,y,w,kind,scope)
             local btn=Instance.new("TextButton")
@@ -1081,7 +1087,17 @@ local changes = {
         add("V270Jail","JAIL",14,560,154,"jail","one")
         add("V270JailAll","JAIL ALL",183,560,154,"jail","all")
         add("V270Friend","X FRIEND",14,603,154,"friend","one")
-        print("[VOID HUB V270] Docked mini action buttons created")
+        bindGlobal(UIS.InputBegan,function(input)
+            if not Gui.Parent or not dock.Visible or not Main.Visible
+                or UIS:GetFocusedTextBox() then return end
+            local key=input.KeyCode
+            if key==Enum.KeyCode.U then request("bring","one")
+            elseif key==Enum.KeyCode.N then request("locker","one")
+            elseif key==Enum.KeyCode.J then request("jail","one")
+            elseif key==Enum.KeyCode.X then request("friend","one")
+            end
+        end)
+        print("[VOID HUB V271] Dock buttons and U/N/J/X keys wired")
     end)()
 
 
@@ -1291,9 +1307,13 @@ local changes = {
         end
 
         local function selectedAction(which)
-            if not menuVisible() then return end
+            if not menuVisible() then
+                warn("[VOID HUB V271] Head action not ready: popup/target unavailable")
+                return
+            end
             local p=dockTarget
             current=p
+            print("[VOID HUB V271] Head clicked "..which.." @"..p.Name)
             if which=="locker" or which=="jail" then
                 local signal=Gui:FindFirstChild(which=="locker"
                     and "VoidHubV255_LockerRequest"
@@ -1340,7 +1360,7 @@ local changes = {
         local function quickHead(kind,scope)
             if not menuVisible() then return end
             local who=scope=="all" and "all" or dockTarget.Name
-            local sigName=kind=="bring" and "VoidHubV270_BringRequest"
+            local sigName=kind=="bring" and "VoidHubV271_BringRequest"
                 or (kind=="locker" and "VoidHubV255_LockerRequest"
                     or "VoidHubV255_JailRequest")
             local signal=Gui:FindFirstChild(sigName)
@@ -1431,9 +1451,16 @@ local changes = {
 
         -- Controls work both by clicking and by pressing the indicated key.
         bindGlobal(UIS.InputBegan,function(key,processed)
-            if processed or not menuVisible()
-                or UIS:GetFocusedTextBox() then return end
-            if key.KeyCode==Enum.KeyCode.U then
+            if not menuVisible() or UIS:GetFocusedTextBox() then return end
+            if key.KeyCode==Enum.KeyCode.K then
+                selectedAction("freeze")
+            elseif key.KeyCode==Enum.KeyCode.B then
+                selectedAction("gymban")
+            elseif key.KeyCode==Enum.KeyCode.V then
+                selectedAction("void")
+            elseif key.KeyCode==Enum.KeyCode.P then
+                selectedAction("safe")
+            elseif key.KeyCode==Enum.KeyCode.U then
                 quickHead("bring","one")
             elseif key.KeyCode==Enum.KeyCode.N then
                 selectedAction("locker")
@@ -1580,9 +1607,7 @@ changes[#changes+1] = {
                 return
             end
         end]====],
-[====[        local shortcutTarget = ((dock.Visible
-            or (Gui:FindFirstChild("VoidHubV191_StandalonePlayerProfile")
-                and Gui.VoidHubV191_StandalonePlayerProfile.Visible))
+[====[        local shortcutTarget = (dock.Visible
             and not closingDock
             and dockTarget and dockTarget.Parent == Players and dockTarget)
             or (menu.Enabled and current and current.Parent == Players and current)
@@ -1944,102 +1969,6 @@ local add=[========[
                 end
             end)
 
-
-            -- V270: one Bring signal with a live worker in the same scope as
-            -- the original tryBringSequence. No source injection in the huge
-            -- GUI initializer, and no duplicate worker from a GUI clone.
-            ;(function()
-                local existing=Gui:FindFirstChild("VoidHubV270_BringRequest")
-                if existing then existing:Destroy() end
-                local signal=Instance.new("BindableEvent")
-                signal.Name="VoidHubV270_BringRequest"
-                signal.Parent=Gui
-                local busy=false
-                signal.Event:Connect(function(raw)
-                    if busy or shuttingDown or not Gui.Parent
-                        or type(raw)~="string" or #raw<1 or #raw>64 then return end
-                    local key=raw:match("^%s*(.-)%s*$"):gsub("^@","")
-                    if key=="" then return end
-                    if sendingAll or bringBusy or gymbanRunning
-                        or SharedTeleportOwner~=nil
-                        or Gui:GetAttribute("V128ChatQueueActive")==true then
-                        status.Text="BRING: Another movement is active."
-                        return
-                    end
-                    local own=Player.Character
-                    local root=own and own:FindFirstChild("HumanoidRootPart")
-                    if not root then
-                        status.Text="BRING: Character not ready."
-                        return
-                    end
-                    local origin=root.CFrame
-                    local targets={}
-                    if key:lower()=="all" then
-                        for _,other in ipairs(Players:GetPlayers()) do
-                            if other~=Player and other.Parent==Players
-                                and not isBringProtected(other) then
-                                targets[#targets+1]=other
-                            end
-                        end
-                        table.sort(targets,function(a,b) return a.UserId<b.UserId end)
-                    else
-                        local other,reason=resolveBringTarget(key)
-                        if not other or isBringProtected(other) then
-                            status.Text="BRING: "..tostring(reason or "Protected player")
-                            return
-                        end
-                        targets[1]=other
-                    end
-                    if #targets==0 then
-                        status.Text="BRING: No eligible players."
-                        return
-                    end
-                    busy=true
-                    Gui:SetAttribute("V128ChatQueueActive",true)
-                    print("[VOID HUB V270] BRING action accepted: "..key)
-                    task.spawn(function()
-                        local worked,why=pcall(function()
-                            local done,failed=0,0
-                            for _,other in ipairs(targets) do
-                                if shuttingDown or not Gui.Parent
-                                    or Player.Character~=own then break end
-                                local deadline=os.clock()+3.5
-                                while Gui.Parent and not shuttingDown
-                                    and (bringBusy or SharedTeleportOwner~=nil
-                                        or os.clock()<SharedTeleportCooldownUntil)
-                                    and os.clock()<deadline do
-                                    task.wait(0.05)
-                                end
-                                if other.Parent==Players and not isBringProtected(other)
-                                    and not bringBusy and SharedTeleportOwner==nil
-                                    and os.clock()>=SharedTeleportCooldownUntil then
-                                    local called,accepted=pcall(function()
-                                        return tryBringSequence(
-                                            other,false,nil,origin.Position)
-                                    end)
-                                    if called and accepted then done+=1
-                                    else failed+=1 end
-                                else
-                                    failed+=1
-                                end
-                            end
-                            if Gui.Parent then
-                                status.Text=("BRING: %d requests, %d skipped; server decides movement.")
-                                    :format(done,failed)
-                            end
-                        end)
-                        busy=false
-                        if Gui.Parent then
-                            Gui:SetAttribute("V128ChatQueueActive",false)
-                        end
-                        if not worked then
-                            warn("[VOID HUB V270] BRING failed: "..tostring(why))
-                        end
-                    end)
-                end)
-                Gui:SetAttribute("V270BringReady",true)
-                print("[VOID HUB V270] Bring action bridge READY")
-            end)()
 
             -- Both chat APIs are supported; duplicate echoes are filtered.
             bindGlobal(Player.Chatted,function(message)
@@ -7999,7 +7928,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V270b_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V271_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10272,6 +10201,95 @@ end
             ..string.sub(_source,at)
     else
         warn("[VOID HUB V264] Packed core compiler anchor unavailable")
+    end
+end
+
+
+-- V271: Export the ORIGINAL Bring button's callback for the Mini and head UI.
+-- Keep original ONE/ALL queue, guard, whitelist and self-return behavior.
+do
+    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,compiler,1,true)
+    if at and not string.find(_source,compiler,at+#compiler,true) then
+        local update=[========[
+do
+    local first='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+    local last='    -- Anti Grab V181:'
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b then
+        warn("[VOID HUB V271] Bring control section missing; no new callback created")
+    else
+        local section=string.sub(_body,a,b-1)
+        local common=[==[
+        local signal=Instance.new("BindableEvent")
+        signal.Name="VoidHubV271_BringRequest"
+        signal.Parent=Gui
+        signal.Event:Connect(function(who)
+            if not Gui.Parent or shuttingDown or type(who)~="string"
+                or #who<1 or #who>64 then return end
+            local previous=input.Text
+            input.Text=who
+            local ok,reason=pcall(V271MainBring)
+            input.Text=previous
+            if not ok then
+                warn("[VOID HUB V271] Original Bring callback error: "..tostring(reason))
+            end
+        end)
+        Gui:SetAttribute("V271BringReady",true)
+        print("[VOID HUB V271] MAIN BRING CALLBACK READY")
+]==]
+        local finalAnchor="    instantSky.Activated:Connect(function()"
+        local p=string.find(section,finalAnchor,1,true)
+        local ready=false
+        if p and not string.find(section,finalAnchor,p+#finalAnchor,true) then
+            if string.find(section,"local function V262BringAction()",1,true) then
+                -- Older refactor exported the same main callback already.
+                local listener=string.gsub(common,"V271MainBring","V262BringAction")
+                section=string.sub(section,1,p-1)
+                    .."    ;(function()\n"..listener.."    end)()\n\n"
+                    ..string.sub(section,p)
+                ready=true
+            else
+                local old="    bring.Activated:Connect(function()"
+                local finish="    end)\n\n    instantSky.Activated:Connect(function()"
+                local x,y=string.find(section,old,1,true)
+                local z,w=string.find(section,finish,1,true)
+                if x and z and z>y
+                    and not string.find(section,old,y+1,true)
+                    and not string.find(section,finish,w+1,true) then
+                    section=string.sub(section,1,x-1)
+                        .."    bring.Activated:Connect((function()\n"
+                        .."        local function V271MainBring()"
+                        ..string.sub(section,y+1,z-1)
+                        .."    end\n"
+                        ..common
+                        .."        return V271MainBring\n"
+                        .."    end)())\n\n"
+                        ..string.sub(section,z+#("    end)\n\n"))
+                    ready=true
+                end
+            end
+        end
+        if ready then
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V271] Original Bring callback preflight OK")
+            else
+                warn("[VOID HUB V271] Original Bring callback failed compilation: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V271] Original Bring callback signature unavailable")
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..update
+            ..string.sub(_source,at)
+    else
+        warn("[VOID HUB V271] Core compiler injection point missing")
     end
 end
 
