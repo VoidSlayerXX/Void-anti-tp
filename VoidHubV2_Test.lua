@@ -573,7 +573,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V272-remove-bring-U-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V273-restore-bring-U-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -598,8 +598,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V272_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V272 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V273_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V273 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -1017,6 +1017,11 @@ local changes = {
             if dockFeedback then dockFeedback.Text=string.upper(kind).." requested: "..target end
             print("[VOID HUB V271] MINI CLICK "..kind.." -> "..target)
         end
+        Gui:GetAttributeChangedSignal("V273BringGymbanWarningTick"):Connect(function()
+            if dock.Parent and dock.Visible and dockFeedback then
+                dockFeedback.Text="GYMBAN ON - TURN IT OFF BEFORE BRING"
+            end
+        end)
         local function add(name,title,x,y,w,kind,scope)
             local btn=Instance.new("TextButton")
             btn.Name=name
@@ -1036,7 +1041,8 @@ local changes = {
             corner.Parent=btn
             btn.Activated:Connect(function() request(kind,scope) end)
         end
-        add("V270BringAll","BRING ALL",14,474,323,"bring","all")
+        add("V270Bring","U BRING",14,474,154,"bring","one")
+        add("V270BringAll","BRING ALL",183,474,154,"bring","all")
         add("V270Locker","LOCKER",14,517,154,"locker","one")
         add("V270LockerAll","LOCKER ALL",183,517,154,"locker","all")
         add("V270Jail","JAIL",14,560,154,"jail","one")
@@ -1046,12 +1052,13 @@ local changes = {
             if not Gui.Parent or not dock.Visible or not Main.Visible
                 or UIS:GetFocusedTextBox() then return end
             local key=input.KeyCode
-            if key==Enum.KeyCode.N then request("locker","one")
+            if key==Enum.KeyCode.U then request("bring","one")
+            elseif key==Enum.KeyCode.N then request("locker","one")
             elseif key==Enum.KeyCode.J then request("jail","one")
             elseif key==Enum.KeyCode.X then request("friend","one")
             end
         end)
-        print("[VOID HUB V272] Dock buttons and N/J/X keys wired")
+        print("[VOID HUB V273] Dock U/N/J/X shortcuts wired")
     end)()
 
 
@@ -1205,7 +1212,8 @@ local changes = {
         -- V270: one extra row below the existing head actions.
         popup.Size=UDim2.fromOffset(326,298)
         shell.Size=UDim2.fromOffset(326,298)
-        local bringAll=makeButton("V270BringAll","BRING ALL",12,185,96)
+        local bringOne=makeButton("V270Bring","U  BRING",12,185,96)
+        local bringAll=makeButton("V270BringAll","BRING ALL",12,230,96)
         local lockerAll=makeButton("V270LockerAll","LOCKER ALL",115,230,96)
         local jailAll=makeButton("V270JailAll","JAIL ALL",218,230,96)
         feedback.Position=UDim2.fromOffset(12,271)
@@ -1326,9 +1334,16 @@ local changes = {
             feedback.Text=string.upper(kind).." requested: "..who
             print("[VOID HUB V270] Head "..kind.." -> "..who)
         end
+        bringOne.Activated:Connect(function() quickHead("bring","one") end)
         bringAll.Activated:Connect(function() quickHead("bring","all") end)
         lockerAll.Activated:Connect(function() quickHead("locker","all") end)
         jailAll.Activated:Connect(function() quickHead("jail","all") end)
+
+        Gui:GetAttributeChangedSignal("V273BringGymbanWarningTick"):Connect(function()
+            if popup.Parent and popup.Enabled then
+                feedback.Text="GYMBAN ON - TURN IT OFF BEFORE BRING"
+            end
+        end)
 
         local originalRefresh=dockRefresh
         dockRefresh=function()
@@ -1412,6 +1427,8 @@ local changes = {
                 selectedAction("void")
             elseif key.KeyCode==Enum.KeyCode.P then
                 selectedAction("safe")
+            elseif key.KeyCode==Enum.KeyCode.U then
+                quickHead("bring","one")
             elseif key.KeyCode==Enum.KeyCode.N then
                 selectedAction("locker")
             elseif key.KeyCode==Enum.KeyCode.J then
@@ -7878,7 +7895,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V272_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V273_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10178,6 +10195,11 @@ do
         signal.Event:Connect(function(who)
             if not Gui.Parent or shuttingDown or type(who)~="string"
                 or #who<1 or #who>64 then return end
+            if gymbanRunning then
+                status.Text="Turn GYMBAN OFF before using BRING."
+                Gui:SetAttribute("V273BringGymbanWarningTick",os.clock())
+                return
+            end
             local previous=input.Text
             input.Text=who
             local ok,reason=pcall(V271MainBring)
