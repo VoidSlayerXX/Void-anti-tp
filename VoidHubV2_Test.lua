@@ -616,7 +616,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V265-head-e-bridge-respawn-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V270-real-mini-head-actions-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -641,8 +641,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V265_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V265 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V270_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V270 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -1016,6 +1016,74 @@ local changes = {
     wire("VoidOneShot", requestVoid)
     wire("VoidVAction", requestVoid)
 
+    -- V270: The dock is a clone. Add real actions, not unconnected copies.
+    ;(function()
+        dock.ClipsDescendants=false
+        dock.Size=UDim2.fromOffset(352,630)
+        local function request(kind,scope)
+            if not Gui.Parent then return end
+            local p=dockTarget
+            if scope~="all" and (not p or p==Player or p.Parent~=Players) then
+                if dockFeedback then dockFeedback.Text="Aim + E to select a player" end
+                return
+            end
+            local target=scope=="all" and "all" or p.Name
+            if kind=="friend" then
+                local ok,why=pcall(function()
+                    game:GetService("StarterGui"):SetCore("PromptSendFriendRequest",p)
+                end)
+                if dockFeedback then
+                    dockFeedback.Text=ok and "Friend request dialog opened"
+                        or "Roblox friend dialog unavailable"
+                end
+                if not ok then warn("[VOID HUB V270] Friend: "..tostring(why)) end
+                return
+            end
+            local signals={
+                bring="VoidHubV270_BringRequest",
+                locker="VoidHubV255_LockerRequest",
+                jail="VoidHubV255_JailRequest"
+            }
+            local ev=Gui:FindFirstChild(signals[kind] or "")
+            if not ev or not ev:IsA("BindableEvent") then
+                warn("[VOID HUB V270] Missing "..kind.." event: "..tostring(signals[kind]))
+                if dockFeedback then dockFeedback.Text=string.upper(kind).." unavailable; F9" end
+                return
+            end
+            ev:Fire(target)
+            if dockFeedback then dockFeedback.Text=string.upper(kind).." requested: "..target end
+            print("[VOID HUB V270] Mini "..kind.." -> "..target)
+        end
+        local function add(name,title,x,y,w,kind,scope)
+            local btn=Instance.new("TextButton")
+            btn.Name=name
+            btn.Text=title
+            btn.Font=Enum.Font.GothamBold
+            btn.TextSize=12
+            btn.TextColor3=Color3.fromRGB(245,245,247)
+            btn.BackgroundColor3=Color3.fromRGB(42,43,47)
+            btn.BorderSizePixel=0
+            btn.Size=UDim2.fromOffset(w,36)
+            btn.Position=UDim2.fromOffset(x,y)
+            btn.Active=true
+            btn.ZIndex=40
+            btn.Parent=dock
+            local corner=Instance.new("UICorner")
+            corner.CornerRadius=UDim.new(0,7)
+            corner.Parent=btn
+            btn.Activated:Connect(function() request(kind,scope) end)
+        end
+        add("V270Bring","U BRING",14,474,154,"bring","one")
+        add("V270BringAll","BRING ALL",183,474,154,"bring","all")
+        add("V270Locker","LOCKER",14,517,154,"locker","one")
+        add("V270LockerAll","LOCKER ALL",183,517,154,"locker","all")
+        add("V270Jail","JAIL",14,560,154,"jail","one")
+        add("V270JailAll","JAIL ALL",183,560,154,"jail","all")
+        add("V270Friend","X FRIEND",14,603,154,"friend","one")
+        print("[VOID HUB V270] Docked mini action buttons created")
+    end)()
+
+
     -- V118: show only after selecting a player, with a short scale/slide reveal.
     dockOpen = function()
         if not Gui.Parent or shuttingDown or not dockTarget then return end
@@ -1163,10 +1231,19 @@ local changes = {
         local jail=makeButton("Jail","J  JAIL",115,144,96)
         local addFriend=makeButton("AddFriend","X  FRIEND",218,144,96)
         local close=makeButton("Close","CLOSE  (M)",218,185,96)
+        -- V270: one extra row below the existing head actions.
+        popup.Size=UDim2.fromOffset(326,298)
+        shell.Size=UDim2.fromOffset(326,298)
+        local bringOne=makeButton("V270Bring","U  BRING",12,185,96)
+        local bringAll=makeButton("V270BringAll","BRING ALL",12,230,96)
+        local lockerAll=makeButton("V270LockerAll","LOCKER ALL",115,230,96)
+        local jailAll=makeButton("V270JailAll","JAIL ALL",218,230,96)
+        feedback.Position=UDim2.fromOffset(12,271)
+        feedback.TextSize=10
 
         local function menuVisible()
-            return popup.Parent and popup.Enabled and floating.Visible
-                and not Holder.Visible and not Main.Visible
+            return popup.Parent and popup.Enabled and popup.Adornee~=nil
+                and not Main.Visible
                 and dockTarget and dockTarget~=Player
                 and dockTarget.Parent==Players
         end
@@ -1259,6 +1336,26 @@ local changes = {
         jail.Activated:Connect(function() selectedAction("jail") end)
         addFriend.Activated:Connect(function() selectedAction("friend") end)
         close.Activated:Connect(function() dockHide() end)
+        local function quickHead(kind,scope)
+            if not menuVisible() then return end
+            local who=scope=="all" and "all" or dockTarget.Name
+            local sigName=kind=="bring" and "VoidHubV270_BringRequest"
+                or (kind=="locker" and "VoidHubV255_LockerRequest"
+                    or "VoidHubV255_JailRequest")
+            local signal=Gui:FindFirstChild(sigName)
+            if not signal or not signal:IsA("BindableEvent") then
+                feedback.Text=string.upper(kind).." bridge missing (F9)"
+                warn("[VOID HUB V270] Missing overhead "..kind.." bridge: "..sigName)
+                return
+            end
+            signal:Fire(who)
+            feedback.Text=string.upper(kind).." requested: "..who
+            print("[VOID HUB V270] Head "..kind.." -> "..who)
+        end
+        bringOne.Activated:Connect(function() quickHead("bring","one") end)
+        bringAll.Activated:Connect(function() quickHead("bring","all") end)
+        lockerAll.Activated:Connect(function() quickHead("locker","all") end)
+        jailAll.Activated:Connect(function() quickHead("jail","all") end)
 
         local originalRefresh=dockRefresh
         dockRefresh=function()
@@ -1297,7 +1394,7 @@ local changes = {
             popup.Adornee=head
             floating.Visible=true
             popup.Enabled=true
-            feedback.Text="N Locker • J Jail • X Friend"
+            feedback.Text="V270  /  N Locker • J Jail • X Friend"
             dockRefresh()
         end
 
@@ -1843,6 +1940,103 @@ local add=[========[
                     onOtherChatCommand(".jail "..who)
                 end
             end)
+
+
+            -- V270: one Bring signal with a live worker in the same scope as
+            -- the original tryBringSequence. No source injection in the huge
+            -- GUI initializer, and no duplicate worker from a GUI clone.
+            ;(function()
+                local existing=Gui:FindFirstChild("VoidHubV270_BringRequest")
+                if existing then existing:Destroy() end
+                local signal=Instance.new("BindableEvent")
+                signal.Name="VoidHubV270_BringRequest"
+                signal.Parent=Gui
+                local busy=false
+                signal.Event:Connect(function(raw)
+                    if busy or shuttingDown or not Gui.Parent
+                        or type(raw)~="string" or #raw<1 or #raw>64 then return end
+                    local key=raw:match("^%s*(.-)%s*$"):gsub("^@","")
+                    if key=="" then return end
+                    if sendingAll or bringBusy or gymbanRunning
+                        or SharedTeleportOwner~=nil
+                        or Gui:GetAttribute("V128ChatQueueActive")==true then
+                        status.Text="BRING: Another movement is active."
+                        return
+                    end
+                    local own=Player.Character
+                    local root=own and own:FindFirstChild("HumanoidRootPart")
+                    if not root then
+                        status.Text="BRING: Character not ready."
+                        return
+                    end
+                    local origin=root.CFrame
+                    local targets={}
+                    if key:lower()=="all" then
+                        for _,other in ipairs(Players:GetPlayers()) do
+                            if other~=Player and other.Parent==Players
+                                and not isBringProtected(other) then
+                                targets[#targets+1]=other
+                            end
+                        end
+                        table.sort(targets,function(a,b) return a.UserId<b.UserId end)
+                    else
+                        local other,reason=resolveBringTarget(key)
+                        if not other or isBringProtected(other) then
+                            status.Text="BRING: "..tostring(reason or "Protected player")
+                            return
+                        end
+                        targets[1]=other
+                    end
+                    if #targets==0 then
+                        status.Text="BRING: No eligible players."
+                        return
+                    end
+                    busy=true
+                    Gui:SetAttribute("V128ChatQueueActive",true)
+                    print("[VOID HUB V270] BRING action accepted: "..key)
+                    task.spawn(function()
+                        local worked,why=pcall(function()
+                            local done,failed=0,0
+                            for _,other in ipairs(targets) do
+                                if shuttingDown or not Gui.Parent
+                                    or Player.Character~=own then break end
+                                local deadline=os.clock()+3.5
+                                while Gui.Parent and not shuttingDown
+                                    and (bringBusy or SharedTeleportOwner~=nil
+                                        or os.clock()<SharedTeleportCooldownUntil)
+                                    and os.clock()<deadline do
+                                    task.wait(0.05)
+                                end
+                                if other.Parent==Players and not isBringProtected(other)
+                                    and not bringBusy and SharedTeleportOwner==nil
+                                    and os.clock()>=SharedTeleportCooldownUntil then
+                                    local called,accepted=pcall(function()
+                                        return tryBringSequence(
+                                            other,false,nil,origin.Position)
+                                    end)
+                                    if called and accepted then done+=1
+                                    else failed+=1 end
+                                else
+                                    failed+=1
+                                end
+                            end
+                            if Gui.Parent then
+                                status.Text=("BRING: %d requests, %d skipped; server decides movement.")
+                                    :format(done,failed)
+                            end
+                        end)
+                        busy=false
+                        if Gui.Parent then
+                            Gui:SetAttribute("V128ChatQueueActive",false)
+                        end
+                        if not worked then
+                            warn("[VOID HUB V270] BRING failed: "..tostring(why))
+                        end
+                    end)
+                end)
+                Gui:SetAttribute("V270BringReady",true)
+                print("[VOID HUB V270] Bring action bridge READY")
+            end)()
 
             -- Both chat APIs are supported; duplicate echoes are filtered.
             bindGlobal(Player.Chatted,function(message)
@@ -7802,7 +7996,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V265_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V270_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
