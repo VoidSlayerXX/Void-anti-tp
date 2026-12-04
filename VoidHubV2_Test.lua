@@ -30,7 +30,7 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V261] Post-load layout refresh; all caches versioned")
+print("[VOID HUB V262] Smooth Bring/Locker/Jail and U menu; V261 layout preserved")
 
 -- V261 POST-LOAD LAYOUT. Operates on the real GUI after the core finishes.
 -- Unlike the previous source-string injection, this runs for every loader path.
@@ -315,7 +315,151 @@ local function _v261ApplyUI()
     end
 end
 
-local _cacheIdentity = {"V261-direct-postload-ui-2026-12-04",tostring(_expected),tostring(#_data)}
+
+-- V262: finite, self-only movement hold during Bring/Locker/Jail.
+local function _v262PostLoad()
+    local ok,reason=pcall(function()
+        local Players=game:GetService("Players")
+        local UIS=game:GetService("UserInputService")
+        local RS=game:GetService("RunService")
+        local player=Players.LocalPlayer
+        local pg=player and player:FindFirstChildOfClass("PlayerGui")
+        local gui=pg and pg:FindFirstChild("VoidHubV1")
+        if not gui or gui:GetAttribute("V262Installed") then return end
+        gui:SetAttribute("V262Installed",true)
+        local origin,char,root,hum,prior,link=nil,nil,nil,nil,nil,nil
+        local lastBusy,correctedAt,corrections=0,0,0
+        local dead=false
+        local function busy()
+            return gui:GetAttribute("OutgoingBringActive")==true
+                or gui:GetAttribute("BringAllQueueActive")==true
+                or gui:GetAttribute("V128ChatQueueActive")==true
+                or gui:GetAttribute("V262LockerQueueActive")==true
+        end
+        local function stop()
+            if link then link:Disconnect();link=nil end
+            if hum and hum.Parent and prior then pcall(function()
+                if hum.WalkSpeed==0 then hum.WalkSpeed=prior.speed end
+                if hum.JumpPower==0 then hum.JumpPower=prior.power end
+                if hum.JumpHeight==0 then hum.JumpHeight=prior.height end
+                if not hum.AutoRotate then hum.AutoRotate=prior.rotate end
+            end) end
+            origin,char,root,hum,prior=nil,nil,nil,nil,nil
+            corrections=0
+            gui:SetAttribute("V262PositionHoldActive",false)
+        end
+        local function fix()
+            if not origin or not root or not root.Parent or not hum
+                or hum.Health<=0 or root.Anchored or hum.PlatformStand
+                or hum.Sit or player.Character~=char
+                or gui:GetAttribute("AntiGrabRecovering")==true
+                or gui:GetAttribute("OutgoingBringActive")==true
+                or corrections>=12 or os.clock()-correctedAt<0.15 then return end
+            if (root.Position-origin.Position).Magnitude>=2.2 then
+                local moved=pcall(function()
+                    char:PivotTo(origin)
+                    root.AssemblyLinearVelocity=Vector3.zero
+                    root.AssemblyAngularVelocity=Vector3.zero
+                end)
+                if moved then correctedAt=os.clock();corrections+=1 end
+            elseif root.AssemblyLinearVelocity.Magnitude>18 then
+                root.AssemblyLinearVelocity=Vector3.zero
+            end
+        end
+        local function begin()
+            if dead or origin or not gui.Parent then return end
+            local c=player.Character
+            local r=c and c:FindFirstChild("HumanoidRootPart")
+            local h=c and c:FindFirstChildOfClass("Humanoid")
+            if not r or not h or h.Health<=0 or r.Anchored
+                or h.PlatformStand or h.Sit then return end
+            origin,char,root,hum=r.CFrame,c,r,h
+            prior={speed=h.WalkSpeed,power=h.JumpPower,
+                height=h.JumpHeight,rotate=h.AutoRotate}
+            lastBusy=os.clock();correctedAt=-math.huge;corrections=0
+            gui:SetAttribute("V262PositionHoldActive",true)
+            local function lock()
+                if hum and hum.Parent then
+                    hum.WalkSpeed=0;hum.JumpPower=0
+                    hum.JumpHeight=0;hum.AutoRotate=false
+                end
+            end
+            pcall(lock)
+            local interval=0
+            link=RS.Heartbeat:Connect(function(dt)
+                if dead or not gui.Parent or player.Character~=char
+                    or not root or not root.Parent or not hum
+                    or hum.Health<=0 then stop();return end
+                local now=os.clock()
+                if busy() then lastBusy=now end
+                interval+=math.min(tonumber(dt) or 0,0.18)
+                if interval>=0.10 then
+                    interval=0
+                    if busy() then pcall(lock) end
+                    fix()
+                end
+                if not busy() and now-lastBusy>=0.90 then
+                    fix();stop()
+                end
+            end)
+        end
+        for _,name in ipairs({"OutgoingBringActive","BringAllQueueActive",
+            "V128ChatQueueActive","V262LockerQueueActive"}) do
+            gui:GetAttributeChangedSignal(name):Connect(function()
+                if busy() then begin() end
+            end)
+        end
+        if busy() then begin() end
+        gui.Destroying:Connect(function() dead=true;stop() end)
+        -- Selected-player menu only: U = Bring. Existing Bring button remains.
+        local popup=pg:FindFirstChild("VoidHubV255_HeadPlayerActions")
+        local shell=popup and popup:FindFirstChild("VoidV255HeadMenu")
+        if shell and not shell:FindFirstChild("V262Bring") then
+            local btn=Instance.new("TextButton")
+            btn.Name="V262Bring"
+            btn.Size=UDim2.fromOffset(96,36)
+            btn.Position=UDim2.fromOffset(12,185)
+            btn.BackgroundColor3=Color3.fromRGB(39,39,43)
+            btn.TextColor3=Color3.fromRGB(250,250,250)
+            btn.Text="U  BRING"
+            btn.TextSize=10
+            btn.Font=Enum.Font.GothamBold
+            btn.AutoButtonColor=true
+            btn.Active=true
+            btn.Parent=shell
+            local corner=Instance.new("UICorner")
+            corner.CornerRadius=UDim.new(0,8)
+            corner.Parent=btn
+            local function request()
+                if dead or not popup.Parent or not popup.Enabled then return end
+                local main=gui:FindFirstChild("Main",true)
+                if main and main.Visible then return end
+                local label=shell:FindFirstChild("Username")
+                local who=label and label.Text:match("^@([%w_]+)$")
+                local signal=gui:FindFirstChild("VoidHubV262_BringRequest")
+                local feedback=shell:FindFirstChild("Feedback")
+                if not who or not signal or not signal:IsA("BindableEvent") then
+                    if feedback then feedback.Text="U BRING unavailable; see F9 V262" end
+                    return
+                end
+                signal:Fire(who)
+                if feedback then feedback.Text="BRING requested for @"..who end
+            end
+            btn.Activated:Connect(request)
+            UIS.InputBegan:Connect(function(input,processed)
+                if dead or processed or UIS:GetFocusedTextBox() then return end
+                if input.KeyCode==Enum.KeyCode.U
+                    and popup.Enabled and popup.Adornee then request() end
+            end)
+        else
+            warn("[VOID HUB V262] Player head menu not available for Bring U")
+        end
+        print("[VOID HUB V262] Smooth position hold and U Bring button installed")
+    end)
+    if not ok then warn("[VOID HUB V262] Post-load failed: "..tostring(reason)) end
+end
+
+local _cacheIdentity = {"V262-smooth-bring-locker-jail-U-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -331,6 +475,7 @@ if type(_cacheEntry) == "table" and _cacheEntry.key == _cacheKey
     and type(_cacheEntry.finalBody) == "string" then
     local result=_cacheEntry.compiledOuter()
     task.defer(_v261ApplyUI)
+    task.defer(_v262PostLoad)
     return result
 end
 
@@ -338,8 +483,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V261_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V261 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V262_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V262 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -358,6 +503,7 @@ if type(readfile) == "function" and not _v228NoDiskCache then
                         _cacheEnv.__VOIDHUB_V190_CACHE_WRITTEN = _v190ReadyPrefix
                     end
                     task.defer(_v261ApplyUI)
+                    task.defer(_v262PostLoad)
                     return result
                 end
                 warn("[VOID HUB V190] Prepared startup failed; recovering via original loader: "
@@ -7416,7 +7562,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V261_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V262_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -9486,6 +9632,90 @@ end
 
 -- V261: deprecated nested V259 UI injection removed; post-load refresh above owns layout.
 
+
+-- V262 Bridge: send head U action to the existing Bring/ALL handler.
+do
+    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,compiler,1,true)
+    if at and not string.find(_source,compiler,at+#compiler,true) then
+        local patch=[========[
+do
+    local first='    local card = makeFeatureCard(page, "Bring / Carry", 0)'
+    local last="    -- Anti Grab V181:"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b and not string.find(_body,first,a+#first,true) then
+        local section=string.sub(_body,a,b-1)
+        local begin="    bring.Activated:Connect(function()"
+        local finish="    end)\n\n    instantSky.Activated:Connect(function()"
+        local x,y=string.find(section,begin,1,true)
+        local p,q=string.find(section,finish,1,true)
+        if x and p and p>y
+            and not string.find(section,begin,y+1,true)
+            and not string.find(section,finish,q+1,true) then
+            section=string.sub(section,1,x-1)
+                .."    local function V262BringAction()"
+                ..string.sub(section,y+1,p-1)
+                ..[==[
+    end
+    bring.Activated:Connect(V262BringAction)
+    ;(function()
+        local signal=Instance.new("BindableEvent")
+        signal.Name="VoidHubV262_BringRequest"
+        signal.Parent=Gui
+        signal.Event:Connect(function(who)
+            if not Gui.Parent or shuttingDown or type(who)~="string"
+                or #who<1 or #who>64 then return end
+            local old=input.Text
+            input.Text=who
+            V262BringAction()
+            input.Text=old
+        end)
+    end)()
+
+    instantSky.Activated:Connect(function()==]
+                ..string.sub(section,q+1)
+        else
+            warn("[VOID HUB V262] Bring callback signatures changed")
+        end
+        local older="                running = true\n                status.Text = (\"LOCKER:"
+        local newer="                    running = false\n                    if Gui.Parent then"
+        local function once(a,b)
+            local x,y=string.find(section,a,1,true)
+            if not x or string.find(section,a,y+1,true) then return false end
+            section=string.sub(section,1,x-1)..b..string.sub(section,y+1)
+            return true
+        end
+        local markedStart=once(older,
+            "                running = true\n"
+            .."                Gui:SetAttribute(\"V262LockerQueueActive\",true)\n"
+            .."                status.Text = (\"LOCKER:")
+        local markedEnd=once(newer,
+            "                    running = false\n"
+            .."                    Gui:SetAttribute(\"V262LockerQueueActive\",false)\n"
+            .."                    if Gui.Parent then")
+        if not (markedStart and markedEnd) then
+            warn("[VOID HUB V262] Locker queue markers missing; per-Bring guard remains")
+        end
+        local candidate=string.sub(_body,1,a-1)
+            ..section..string.sub(_body,b)
+        local fn,why=loadstring(candidate)
+        if type(fn)=="function" then
+            _body=candidate
+            print("[VOID HUB V262] Bring U bridge compiled successfully")
+        else
+            warn("[VOID HUB V262] Bring U patch rejected: "..tostring(why))
+        end
+    else
+        warn("[VOID HUB V262] Bring core section not found")
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..patch
+            ..string.sub(_source,at)
+    end
+end
+
 -- V237: old separate NAME / COLOR button removed; controls live in SETTINGS.
 
 -- The compiled outer closure has its own lexical scope. Provide the exact
@@ -9511,4 +9741,5 @@ if type(_fn)~="function" then
 end
 local _v261Result=_fn()
 task.defer(_v261ApplyUI)
+task.defer(_v262PostLoad)
 return _v261Result
