@@ -30,8 +30,8 @@ pcall(function()
     if type(getgenv) == "function" then _cacheEnv = getgenv() end
 end)
 local _v228StartupAt=os.clock()
-print("[VOID HUB V255] E player head menu with Locker N, Jail J, Add Friend X; V254 retained")
-local _cacheIdentity = {"V255-head-player-menu-2026-12-04",tostring(_expected),tostring(#_data)}
+print("[VOID HUB V256] Distance-scaled overhead E menu; V255 actions retained")
+local _cacheIdentity = {"V256-distance-scaled-head-menu-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -52,8 +52,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V255_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V255 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V256_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V256 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -487,12 +487,20 @@ local changes = {
 
         local shell = Instance.new("Frame")
         shell.Name = "VoidV255HeadMenu"
-        shell.Size = UDim2.fromScale(1,1)
+        -- V256: keep a fixed design canvas centered on the head marker.
+        -- Scale the whole interactive menu, not just its background.
+        shell.AnchorPoint = Vector2.new(0.5,0.5)
+        shell.Position = UDim2.fromScale(0.5,0.5)
+        shell.Size = UDim2.fromOffset(326,250)
         shell.BackgroundColor3 = Color3.fromRGB(13,13,15)
         shell.BackgroundTransparency = 0.06
         shell.BorderSizePixel = 0
         shell.Active = true
         shell.Parent = popup
+        local headScale = Instance.new("UIScale")
+        headScale.Name = "DistanceResponsiveScale"
+        headScale.Scale = 0.82 -- slightly smaller even when close
+        headScale.Parent = shell
         local round = Instance.new("UICorner")
         round.CornerRadius = UDim.new(0,13)
         round.Parent = shell
@@ -594,9 +602,15 @@ local changes = {
                 and Player.Character:FindFirstChild("HumanoidRootPart")
             local hp=hum and (tostring(math.floor(hum.Health+0.5))
                 .."/"..tostring(math.floor(hum.MaxHealth+0.5))) or "--"
-            local dist=root and own
-                and tostring(math.floor((root.Position-own.Position).Magnitude+0.5))
-                or "--"
+            local distance = root and own
+                and (root.Position-own.Position).Magnitude or 0
+            local dist = root and own
+                and tostring(math.floor(distance+0.5)) or "--"
+            -- V256: make the menu progressively smaller at a distance.
+            -- At 10 studs: 82%; 30 studs: 66%; 60+ studs: ~42%.
+            -- Existing 0.45s profile refresh handles this; no new loop.
+            headScale.Scale = math.clamp(
+                0.82 - math.max(0,distance-10)*0.008,0.42,0.82)
             detail.Text="HP "..hp.."   |   "..dist.." STUDS"
             local isProtected=protected(p)
             protection.Text=isProtected and "WHITELISTED • PROTECTED"
@@ -7115,7 +7129,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V255_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V256_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
