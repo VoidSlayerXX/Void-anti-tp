@@ -583,7 +583,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V275-no-U-bring-Gymban-off-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V276-future-noir-intro-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -608,8 +608,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V275_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V275 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V276_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V276 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -7902,7 +7902,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V275_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V276_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10309,6 +10309,326 @@ end
         _source=string.sub(_source,1,at-1)..patch..string.sub(_source,at)
     else
         warn("[VOID HUB V275] Compiler anchor unavailable")
+    end
+end
+
+-- V276 FUTURE NOIR: replace cosmetic intro only in the unpacked core.
+-- Keep all feature code, saved Gymban OFF fix, and GUI behavior unchanged.
+do
+    local compiler="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,compiler,1,true)
+    if at and not string.find(_source,compiler,at+#compiler,true) then
+        local injection=[==========[
+do
+    local first="local function showVoidSlayerIntro()"
+    local last="\nshowVoidSlayerIntro()"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,1,true)
+    if a and b and not string.find(_body,first,a+#first,1,true)
+        and b-a>5000 and b-a<20000 then
+        local replacement=[========[
+local function showVoidSlayerIntro()
+    -- V276 / FUTURE NOIR: monochrome cinematic start, readiness-gated.
+    -- A few tween-driven effects only; no RenderStepped or sound assets.
+    for _, name in ipairs({"VoidHubV1_Intro","VoidHubV2_Intro"}) do
+        local prior=PlayerGui:FindFirstChild(name)
+        if prior then prior:Destroy() end
+    end
+    local bootAt=os.clock()
+    local introGui=Instance.new("ScreenGui")
+    introGui.Name="VoidHubV2_Intro"
+    introGui.ResetOnSpawn=false
+    introGui.IgnoreGuiInset=true
+    introGui.DisplayOrder=100001
+    introGui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+    introGui.Parent=PlayerGui
+
+    local white=Color3.fromRGB(250,250,250)
+    local pale=Color3.fromRGB(205,205,205)
+    local dim=Color3.fromRGB(129,129,129)
+    local black=Color3.fromRGB(1,1,1)
+    local function make(class,parent,name)
+        local object=Instance.new(class)
+        object.Name=name
+        object.Parent=parent
+        return object
+    end
+    local function box(name,parent,pos,size,color,alpha)
+        local object=make("Frame",parent,name)
+        object.Position=pos
+        object.Size=size
+        object.BorderSizePixel=0
+        object.BackgroundColor3=color or black
+        object.BackgroundTransparency=alpha or 0
+        return object
+    end
+    local function label(name,parent,pos,size,value,font,px,color)
+        local object=make("TextLabel",parent,name)
+        object.BackgroundTransparency=1
+        object.Position=pos
+        object.Size=size
+        object.Text=value
+        object.Font=font or Enum.Font.GothamMedium
+        object.TextColor3=color or white
+        object.TextSize=px or 12
+        object.TextXAlignment=Enum.TextXAlignment.Left
+        object.TextYAlignment=Enum.TextYAlignment.Center
+        object.TextTruncate=Enum.TextTruncate.AtEnd
+        return object
+    end
+    local function stroke(parent,alpha,thickness)
+        local item=make("UIStroke",parent,"MonoStroke")
+        item.Color=white
+        item.Transparency=alpha or 0
+        item.Thickness=thickness or 1
+        return item
+    end
+    local function corner(parent,radius)
+        local item=make("UICorner",parent,"Radius")
+        item.CornerRadius=UDim.new(0,radius)
+        return item
+    end
+    local function tw(item,seconds,go,easing,direction,repeatCount,reverses)
+        local motion=TweenService:Create(item,TweenInfo.new(
+            seconds,easing or Enum.EasingStyle.Quad,
+            direction or Enum.EasingDirection.Out,
+            repeatCount or 0,reverses or false),go)
+        motion:Play()
+        return motion
+    end
+
+    local night=box("Blackout",introGui,UDim2.fromScale(0,0),
+        UDim2.fromScale(1,1),black,0)
+    local shade=make("UIGradient",night,"DarkAtmosphere")
+    shade.Color=ColorSequence.new({
+        ColorSequenceKeypoint.new(0,Color3.fromRGB(1,1,1)),
+        ColorSequenceKeypoint.new(0.5,Color3.fromRGB(12,12,12)),
+        ColorSequenceKeypoint.new(1,Color3.fromRGB(1,1,1))
+    })
+    shade.Rotation=120
+
+    -- Quiet HUD grid: fixed objects with no per-frame work.
+    for i=1,13 do
+        box("GridVertical"..i,night,UDim2.fromScale(i/14,0),
+            UDim2.new(0,1,1,0),white,0.973)
+    end
+    for i=1,7 do
+        box("GridHorizontal"..i,night,UDim2.fromScale(0,i/8),
+            UDim2.new(1,0,0,1),white,0.98)
+    end
+    local horizon=box("MovingScan",night,UDim2.fromScale(0,-0.04),
+        UDim2.new(1,0,0,1),white,0.83)
+    tw(horizon,7,{Position=UDim2.fromScale(0,1.04)},
+        Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1)
+
+    local shell=box("Console",night,UDim2.fromScale(0.5,0.5),
+        UDim2.fromOffset(658,356),Color3.fromRGB(8,8,8),0.02)
+    shell.AnchorPoint=Vector2.new(0.5,0.5)
+    shell.ClipsDescendants=true
+    local shellStroke=stroke(shell,0.46,1.2)
+    local scale=make("UIScale",shell,"ResponsiveReveal")
+    local viewport=workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+    local fit=viewport and math.clamp(
+        math.min(viewport.X/710,viewport.Y/424),0.43,1) or 1
+    scale.Scale=fit*0.83
+    shell.Rotation=-2
+    shell.BackgroundTransparency=1
+
+    local surface=make("UIGradient",shell,"Graphite")
+    surface.Color=ColorSequence.new({
+        ColorSequenceKeypoint.new(0,Color3.fromRGB(20,20,20)),
+        ColorSequenceKeypoint.new(0.48,Color3.fromRGB(8,8,8)),
+        ColorSequenceKeypoint.new(1,Color3.fromRGB(18,18,18))
+    })
+    surface.Rotation=30
+    local sheen=box("LightSweep",shell,UDim2.fromOffset(-230,0),
+        UDim2.fromOffset(155,356),white,0.94)
+    sheen.Rotation=18
+    local sheenFade=make("UIGradient",sheen,"SheenFade")
+    sheenFade.Transparency=NumberSequence.new({
+        NumberSequenceKeypoint.new(0,1),
+        NumberSequenceKeypoint.new(0.5,0.65),
+        NumberSequenceKeypoint.new(1,1)
+    })
+    tw(sheen,3.7,{Position=UDim2.fromOffset(800,0)},
+        Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1)
+
+    local function bracket(x,y,w,h)
+        box("CornerH",shell,UDim2.fromOffset(x,y),
+            UDim2.fromOffset(w,2),white,0.1)
+        box("CornerV",shell,UDim2.fromOffset(x,y),
+            UDim2.fromOffset(2,h),white,0.1)
+    end
+    bracket(19,18,23,23)
+    bracket(636,18,-23,23)
+    bracket(19,336,23,-23)
+    bracket(636,336,-23,-23)
+
+    local cap=label("SystemId",shell,UDim2.fromOffset(40,28),
+        UDim2.fromOffset(428,22),
+        "V O I D S L A Y E R   /   S Y S T E M   B O O T",
+        Enum.Font.GothamBold,10,pale)
+    local version=label("Version",shell,UDim2.fromOffset(541,28),
+        UDim2.fromOffset(75,22),"V 2 . 0",
+        Enum.Font.Code,13,white)
+    version.TextXAlignment=Enum.TextXAlignment.Right
+    box("TopRule",shell,UDim2.fromOffset(41,61),
+        UDim2.fromOffset(575,1),white,0.7)
+
+    -- The rotating diamond is the focal point; the V remains still.
+    local zone=box("EmblemZone",shell,UDim2.fromOffset(51,85),
+        UDim2.fromOffset(151,150),black,1)
+    local ring=box("OuterOrbit",zone,UDim2.fromOffset(12,10),
+        UDim2.fromOffset(128,128),black,1)
+    corner(ring,64)
+    local ringStroke=stroke(ring,0.72,1.2)
+    local diamond=box("SpinningDiamond",zone,UDim2.fromOffset(28,27),
+        UDim2.fromOffset(95,95),white,0.97)
+    diamond.Rotation=45
+    local diamondStroke=stroke(diamond,0.18,1.5)
+    tw(diamond,9,{Rotation=405},
+        Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1)
+    tw(ringStroke,1.3,{Transparency=0.32},Enum.EasingStyle.Sine,
+        Enum.EasingDirection.InOut,-1,true)
+    local glyph=label("VoidGlyph",zone,UDim2.fromOffset(31,40),
+        UDim2.fromOffset(91,85),"V",Enum.Font.GothamBlack,70,white)
+    glyph.TextXAlignment=Enum.TextXAlignment.Center
+    glyph.TextTransparency=1
+    local crossLeft=box("ReticleLeft",zone,UDim2.fromOffset(0,74),
+        UDim2.fromOffset(18,1),white,0.25)
+    box("ReticleRight",zone,UDim2.fromOffset(133,74),
+        UDim2.fromOffset(18,1),white,0.25)
+    box("ReticleTop",zone,UDim2.fromOffset(75,0),
+        UDim2.fromOffset(1,18),white,0.25)
+    box("ReticleBottom",zone,UDim2.fromOffset(75,131),
+        UDim2.fromOffset(1,19),white,0.25)
+
+    local title=label("HeroTitle",shell,UDim2.fromOffset(230,103),
+        UDim2.fromOffset(385,74),"VOID HUB",
+        Enum.Font.GothamBlack,52,white)
+    title.TextTransparency=1
+    local sub=label("HeroSub",shell,UDim2.fromOffset(233,169),
+        UDim2.fromOffset(376,22),
+        "F U T U R E   N O I R    /    P R I V A T E   C O N S O L E",
+        Enum.Font.GothamMedium,10,pale)
+    sub.TextTransparency=1
+    local tag=label("HeroTag",shell,UDim2.fromOffset(233,197),
+        UDim2.fromOffset(340,19),
+        "MONOCHROME INTERFACE  //  AUTHENTICATED",
+        Enum.Font.Code,11,dim)
+    tag.TextTransparency=1
+    box("MiddleRule",shell,UDim2.fromOffset(41,236),
+        UDim2.fromOffset(575,1),white,0.83)
+
+    local stage=label("CurrentPhase",shell,UDim2.fromOffset(42,249),
+        UDim2.fromOffset(438,22),"ESTABLISHING CONNECTION",
+        Enum.Font.GothamBold,12,pale)
+    local percent=label("BootPercentage",shell,UDim2.fromOffset(532,246),
+        UDim2.fromOffset(84,28),"00%",
+        Enum.Font.Code,19,white)
+    percent.TextXAlignment=Enum.TextXAlignment.Right
+    local segments={}
+    for i=1,18 do
+        segments[i]=box("LoadSegment"..i,shell,
+            UDim2.fromOffset(42+(i-1)*32,287),
+            UDim2.fromOffset(28,6),white,0.87)
+    end
+    local foot=label("BootFooter",shell,UDim2.fromOffset(42,313),
+        UDim2.fromOffset(545,24),
+        "DEFENSE  /  ATTACK  /  MOVEMENT  /  VISUALS   •   NO AUDIO",
+        Enum.Font.Code,10,dim)
+    local live=box("Activity",shell,UDim2.fromOffset(598,320),
+        UDim2.fromOffset(7,7),white,0.14)
+    corner(live,7)
+    tw(live,0.68,{BackgroundTransparency=0.88},
+        Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true)
+
+    -- Exit only after the actual feature builder signals readiness.
+    Gui.Destroying:Connect(function()
+        if introGui.Parent then introGui:Destroy() end
+    end)
+    task.spawn(function()
+        local success,why=pcall(function()
+            tw(shell,0.62,{BackgroundTransparency=0.02,Rotation=0},
+                Enum.EasingStyle.Quart)
+            tw(scale,0.72,{Scale=fit},Enum.EasingStyle.Back)
+            tw(glyph,0.46,{TextTransparency=0},Enum.EasingStyle.Quad)
+            tw(title,0.62,{TextTransparency=0},Enum.EasingStyle.Quart)
+            tw(sub,0.8,{TextTransparency=0})
+            tw(tag,1.0,{TextTransparency=0})
+            tw(shellStroke,0.8,{Transparency=0.22})
+            local last=-1
+            local previous=""
+            while introGui.Parent and Gui.Parent do
+                local elapsed=os.clock()-bootAt
+                local value=math.floor(math.min(93,5+elapsed*42))
+                if value~=last then
+                    last=value
+                    percent.Text=string.format("%02d%%",value)
+                    local filled=math.floor(value/100*#segments+0.5)
+                    for i,part in ipairs(segments) do
+                        part.BackgroundTransparency=i<=filled and 0.03 or 0.87
+                    end
+                end
+                local now
+                if guiFullyLoaded then now="ACCESS GRANTED  //  ONLINE"
+                elseif elapsed<0.65 then now="ESTABLISHING CONNECTION"
+                elseif elapsed<1.3 then now="DECRYPTING MODULES"
+                elseif elapsed<2.0 then now="ASSEMBLING CONTROL DECK"
+                else now="FINALIZING SYSTEM" end
+                if now~=previous then stage.Text=now;previous=now end
+                if guiFullyLoaded and elapsed>=1.35 then break end
+                task.wait(0.11)
+            end
+            if not introGui.Parent or not Gui.Parent then return end
+            stage.Text="SYSTEM ONLINE  //  WELCOME"
+            percent.Text="100%"
+            for _,part in ipairs(segments) do part.BackgroundTransparency=0 end
+            tw(ringStroke,0.24,{Transparency=0.04})
+            tw(diamondStroke,0.24,{Transparency=0.02})
+            task.wait(0.36)
+            if not introGui.Parent or not Gui.Parent then return end
+            tw(scale,0.36,{Scale=fit*1.04},Enum.EasingStyle.Quart)
+            for _,item in ipairs(shell:GetDescendants()) do
+                if item:IsA("TextLabel") then
+                    tw(item,0.29,{TextTransparency=1})
+                elseif item:IsA("UIStroke") then
+                    tw(item,0.29,{Transparency=1})
+                elseif item:IsA("Frame") then
+                    tw(item,0.29,{BackgroundTransparency=1})
+                end
+            end
+            tw(shell,0.30,{BackgroundTransparency=1})
+            task.wait(0.31)
+            tw(night,0.24,{BackgroundTransparency=1})
+            task.wait(0.26)
+        end)
+        if introGui.Parent then introGui:Destroy() end
+        if not success then
+            warn("[VOID HUB V276 INTRO] Fallback: "..tostring(why))
+        end
+    end)
+end
+
+]========]
+        local candidate=string.sub(_body,1,a-1)..replacement
+            ..string.sub(_body,b)
+        local compiled,reason=loadstring(candidate)
+        if type(compiled)=="function" then
+            _body=candidate
+            print("[VOID HUB V276] FUTURE NOIR intro compiled; all modules retained")
+        else
+            warn("[VOID HUB V276] Intro compile failed; prior intro retained: "
+                ..tostring(reason))
+        end
+    else
+        warn("[VOID HUB V276] Original intro boundary changed; prior intro retained")
+    end
+end
+]==========]
+        _source=string.sub(_source,1,at-1)..injection..string.sub(_source,at)
+    else
+        warn("[VOID HUB V276] Compiler anchor missing; prior intro retained")
     end
 end
 
