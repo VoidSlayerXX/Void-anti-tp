@@ -414,7 +414,8 @@ local function _v262PostLoad()
         -- Selected-player menu only: U = Bring. Existing Bring button remains.
         local popup=pg:FindFirstChild("VoidHubV255_HeadPlayerActions")
         local shell=popup and popup:FindFirstChild("VoidV255HeadMenu")
-        if shell and not shell:FindFirstChild("V262Bring") then
+        if shell and not shell:FindFirstChild("V262Bring")
+            and not shell:FindFirstChild("V270Bring") then
             local btn=Instance.new("TextButton")
             btn.Name="V262Bring"
             btn.Size=UDim2.fromOffset(96,36)
@@ -611,12 +612,12 @@ local function _v265InstallHeadE()
             inputConnection:Disconnect()
             respawn:Disconnect()
         end)
-        print("[VOID HUB V265] E-to-head input bridge installed; respawn-safe")
+        print("[VOID HUB V270] E-to-head input bridge installed; respawn-safe")
     end)
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V270-real-mini-head-actions-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V270b-mini-head-actions-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -641,8 +642,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V270_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V270 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V270b_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V270B PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -1019,7 +1020,7 @@ local changes = {
     -- V270: The dock is a clone. Add real actions, not unconnected copies.
     ;(function()
         dock.ClipsDescendants=false
-        dock.Size=UDim2.fromOffset(352,630)
+        dock.Size=UDim2.fromOffset(352,648)
         local function request(kind,scope)
             if not Gui.Parent then return end
             local p=dockTarget
@@ -1432,7 +1433,9 @@ local changes = {
         bindGlobal(UIS.InputBegan,function(key,processed)
             if processed or not menuVisible()
                 or UIS:GetFocusedTextBox() then return end
-            if key.KeyCode==Enum.KeyCode.N then
+            if key.KeyCode==Enum.KeyCode.U then
+                quickHead("bring","one")
+            elseif key.KeyCode==Enum.KeyCode.N then
                 selectedAction("locker")
             elseif key.KeyCode==Enum.KeyCode.J then
                 selectedAction("jail")
@@ -7996,7 +7999,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V270_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V270b_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
