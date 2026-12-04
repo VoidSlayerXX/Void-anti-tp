@@ -583,7 +583,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V276-future-noir-intro-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V277-help-guide-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -608,8 +608,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V276_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V276 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V277_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V277 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -4347,21 +4347,277 @@ do
    if hg then hg.Color=ColorSequence.new(W,W) end
   end
  end
+ -- V277: An actual in-GUI guide, grouped by feature and scrollable.
+ -- Help is cosmetic/informational; existing button actions are untouched.
  local help=Instance.new("TextButton",Main)
- help.Text="? HELP";help.TextSize=12;help.TextColor3=W
- help.BackgroundColor3=S;help.Size=UDim2.fromOffset(74,27)
- help.Position=UDim2.new(1,-92,1,-42);help.ZIndex=80
+ help.Name="VoidHubV277_HelpButton"
+ help.Text="?  HELP";help.TextSize=12;help.TextColor3=W
+ help.BackgroundColor3=S;help.Size=UDim2.fromOffset(96,28)
+ help.Position=UDim2.new(1,-114,1,-43);help.ZIndex=80
  Instance.new("UICorner",help).CornerRadius=UDim.new(0,8)
  button(help)
- local guide=Instance.new("TextLabel",Main)
- guide.Visible=false;guide.BackgroundColor3=D;guide.ZIndex=90
- guide.Position=UDim2.new(1,-353,1,-260)
- guide.Size=UDim2.fromOffset(332,209)
- guide.TextColor3=W;guide.TextWrapped=true
- guide.Font=Enum.Font.GothamMedium;guide.TextSize=13
- guide.Text="VOIDHUBV2 / GUIDE\n\nV / LeftCtrl  Hub\nE / Tap  Player mini\nK  Freeze    B  Gymban\nP  Whitelist   V  Void\nM  Close mini"
- Instance.new("UICorner",guide).CornerRadius=UDim.new(0,10)
- help.Activated:Connect(function() guide.Visible=not guide.Visible end)
+
+ local guide=Instance.new("Frame",Main)
+ guide.Name="VoidHubV277_GuideOverlay"
+ guide.Size=UDim2.fromScale(1,1)
+ guide.Position=UDim2.fromScale(0,0)
+ guide.BackgroundColor3=Color3.fromRGB(0,0,0)
+ guide.BackgroundTransparency=0.27
+ guide.BorderSizePixel=0
+ guide.Visible=false
+ guide.Active=true
+ guide.ZIndex=400
+
+ local panel=Instance.new("Frame",guide)
+ panel.Name="GuideWindow"
+ panel.AnchorPoint=Vector2.new(0.5,0.5)
+ panel.Position=UDim2.fromScale(0.5,0.5)
+ panel.Size=UDim2.fromOffset(720,460)
+ panel.BackgroundColor3=Color3.fromRGB(13,13,14)
+ panel.BorderSizePixel=0
+ panel.ZIndex=401
+ Instance.new("UICorner",panel).CornerRadius=UDim.new(0,13)
+ local frameLine=Instance.new("UIStroke",panel)
+ frameLine.Color=Color3.fromRGB(178,178,180)
+ frameLine.Transparency=0.35
+ frameLine.Thickness=1.1
+
+ local fit=Instance.new("UIScale",panel)
+ local function fitGuide()
+  local bounds=Main.AbsoluteSize
+  if bounds.X<=0 or bounds.Y<=0 then
+   fit.Scale=0.8
+  else
+   fit.Scale=math.clamp(math.min((bounds.X-24)/720,
+    (bounds.Y-24)/460),0.42,1)
+  end
+ end
+ fitGuide()
+ Main:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitGuide)
+
+ local function guideLabel(parent,name,value,x,y,w,h,size,color,bold)
+  local node=Instance.new("TextLabel",parent)
+  node.Name=name
+  node.BackgroundTransparency=1
+  node.Position=UDim2.fromOffset(x,y)
+  node.Size=UDim2.fromOffset(w,h)
+  node.ZIndex=404
+  node.Text=value
+  node.Font=bold and Enum.Font.GothamBold or Enum.Font.Gotham
+  node.TextColor3=color or W
+  node.TextSize=size or 12
+  node.TextXAlignment=Enum.TextXAlignment.Left
+  node.TextYAlignment=Enum.TextYAlignment.Center
+  node.TextTruncate=Enum.TextTruncate.AtEnd
+  return node
+ end
+ local head=guideLabel(panel,"Header","VOID HUB  /  USER GUIDE",
+  23,18,540,28,19,W,true)
+ local caption=guideLabel(panel,"GuideCaption",
+  "V2  //  Learn the controls and what each module does",
+  24,47,570,17,11,Color3.fromRGB(167,167,168),false)
+ local close=Instance.new("TextButton",panel)
+ close.Name="CloseGuide"
+ close.Position=UDim2.fromOffset(665,22)
+ close.Size=UDim2.fromOffset(32,30)
+ close.Text="X";close.TextSize=14;close.Font=Enum.Font.GothamBold
+ close.TextColor3=W
+ close.BackgroundColor3=Color3.fromRGB(43,43,45)
+ close.BorderSizePixel=0;close.ZIndex=408
+ Instance.new("UICorner",close).CornerRadius=UDim.new(0,7)
+ button(close)
+ local line=Instance.new("Frame",panel)
+ line.Position=UDim2.fromOffset(23,76)
+ line.Size=UDim2.fromOffset(674,1)
+ line.BackgroundColor3=Color3.fromRGB(94,94,96)
+ line.BackgroundTransparency=0.4
+ line.BorderSizePixel=0;line.ZIndex=403
+
+ local sectionList=Instance.new("Frame",panel)
+ sectionList.Name="Topics"
+ sectionList.Position=UDim2.fromOffset(20,91)
+ sectionList.Size=UDim2.fromOffset(163,321)
+ sectionList.BackgroundTransparency=1;sectionList.ZIndex=402
+ local view=Instance.new("ScrollingFrame",panel)
+ view.Name="HelpContents"
+ view.Position=UDim2.fromOffset(191,92)
+ view.Size=UDim2.fromOffset(505,317)
+ view.BackgroundColor3=Color3.fromRGB(22,22,24)
+ view.BorderSizePixel=0
+ view.ScrollBarThickness=3
+ view.ScrollBarImageColor3=Color3.fromRGB(180,180,180)
+ view.ScrollingDirection=Enum.ScrollingDirection.Y
+ view.CanvasSize=UDim2.fromOffset(0,500)
+ view.ZIndex=403
+ Instance.new("UICorner",view).CornerRadius=UDim.new(0,8)
+
+ local pages={
+  {
+   tab="START HERE",heading="WELCOME TO VOIDHUBV2",
+   summary="The essentials to get around the GUI.",
+   entries={
+    {"OPEN / CLOSE","Use the hub's main toggle key (V / LeftCtrl, if configured) to show the main window. Close it with its existing close control."},
+    {"FIND A FEATURE","Select DEFENSE, PVP / TOOLS, MOVEMENT, VISUALS or MONITOR. Use the navigation shortcuts to jump to a section."},
+    {"SELECT A PLAYER","Aim at a player and press E. With the main GUI closed, actions appear above their head; when the main GUI is open, the mini player panel appears. Tap the player on mobile."},
+    {"HELPFUL KEYS","On a selected player: K Freeze, B Gymban, P Whitelist, V Void, N Locker, J Jail, X Friend. M closes the selected-player menu."},
+    {"IMPORTANT","The removed U Bring shortcut is no longer used. BRING is still available from the main Attack section. The game server decides whether actions take effect."}
+   }
+  },
+  {
+   tab="DEFENSE",heading="DEFENSE / PROTECTION",
+   summary="Modules that aim to protect your own character.",
+   entries={
+    {"COUNTER TP","Tries to detect an attacking player and react to the hit, then return you to your previous position. Detection can vary with fighting styles and server timing."},
+    {"ANTI GRAB","Attempts to handle incoming grabs or carries and recover control when possible."},
+    {"AUTO BLOCK","Tries to block nearby incoming attacks automatically. Actual behavior depends on the game's combat events."},
+    {"ANTI TP + AUTO DECLINE","Protection against unwanted teleports, carry requests and similar interference. Can be switched independently."},
+    {"ANTI RAGDOLL + ANTI VOID","Ragdoll recovery and protection against falling or being moved into unsafe map areas."},
+    {"TIP","If movement feels unusual, turn off one protection toggle at a time to identify conflicting modules. No defense is guaranteed."}
+   }
+  },
+  {
+   tab="PVP / TOOLS",heading="ATTACK / PLAYER TOOLS",
+   summary="How to use the main action controls.",
+   entries={
+    {"BRING","Open PVP / TOOLS, enter an exact name or a unique part of a name, and press BRING. Enter ALL for the queue. Press BRING again to cancel an active ALL queue."},
+    {"INSTA","A separate action for a selected player. It is not the same as normal BRING and may use a different request path."},
+    {"GYMBAN","A repeating action. It starts OFF after loading; turn it on manually only when you want it. Switch it OFF before using BRING or INSTA."},
+    {"FREEZE / FORCEFIELD","Use these in the Attack tools area with their respective controls. Range, eligibility and results depend on the game/server."},
+    {"LOCKER / JAIL","Select a player or ALL from the appropriate controls or chat commands, when available. They operate separately from Bring."},
+    {"WHITELIST","Use it to protect or exempt players from supported actions. Not every action has the same whitelist rules."}
+   }
+  },
+  {
+   tab="PLAYER MENUS",heading="HEAD UI / MINI GUI",
+   summary="Quick actions for the player you selected with E.",
+   entries={
+    {"HEAD UI","When the main GUI is hidden, aim at a player and press E to open the compact panel over their head. The panel shows username, HP, distance and actions."},
+    {"MINI GUI","When the main GUI is open, selecting a player opens the docked panel. It contains the selected player's information and shortcuts."},
+    {"DIRECT ACTIONS","K Freeze, B Gymban, P Safe / Whitelist, V Void, N Locker, J Jail and X Friend are intended for the selected player."},
+    {"ALL ACTIONS","BRING ALL, LOCKER ALL and JAIL ALL affect the eligible player group rather than only the selected target."},
+    {"CLOSE / SWITCH","Press M or use the close button, then press E on another player. If the menu does not show, make sure you are aiming at an available player."},
+    {"NOTE","U Bring was removed from both menus. For a single Bring, use the main PVP / TOOLS entry instead."}
+   }
+  },
+  {
+   tab="MOVE / VISUAL",heading="MOVEMENT / VISUALS / MONITOR",
+   summary="Movement controls and information displays.",
+   entries={
+    {"MOVEMENT","Movement tools can include speed, TP Walk, Follow and Orbit, depending on the available feature cards."},
+    {"TP WALK","Changes how you move using its own toggle/settings. Disable it if you want standard character movement."},
+    {"PLAYER MONITOR","Use the player lists or MONITOR area to inspect available player names, distance and health information."},
+    {"VISUALS","Visual modules can show indicators such as HP bars and overlays without changing your current target."},
+    {"RESPAWN","Player-specific menus may need a fresh E selection after a respawn. The selected player must still be in-game."}
+   }
+  },
+  {
+   tab="SETTINGS / FAQ",heading="SETTINGS / FIXES",
+   summary="Personalization, saved choices and common problems.",
+   entries={
+    {"NAME + COLORS","Open SETTINGS to change the GUI name and its text/colors where the provided options allow it. Saved preferences may load again next time."},
+    {"WHY IS BRING NOT WORKING?","First check that GYMBAN is OFF. Make sure the target name is valid, no other Bring queue is running and the selected player is available."},
+    {"WHY DID GYMBAN TURN ON?","This build resets old saved Gymban switches and saved player Gymban selections to OFF at startup. Gymban can still be enabled manually."},
+    {"E DOES NOT SHOW A MENU","Close the main GUI if you want the overhead panel, aim at an active player's character and press E again. Try selecting them after respawn."},
+    {"LAG / CONFLICTS","Avoid running the loader multiple times simultaneously. Disable unneeded modules and read Roblox F9 output for specific errors."},
+    {"ABOUT RESULTS","VoidHub sends client-side controls and requests; the Roblox experience's server may reject or limit actions. There is no guarantee that a requested action succeeds."}
+   }
+  }
+ }
+ local tabButtons={}
+ local currentPage=0
+ local textSvc=game:GetService("TextService")
+ local function showPage(index)
+  if index==currentPage and #view:GetChildren()>0 then
+   view.CanvasPosition=Vector2.zero
+   return
+  end
+  currentPage=index
+  for _,item in ipairs(view:GetChildren()) do
+   if item:IsA("GuiObject") then item:Destroy() end
+  end
+  for n,b in ipairs(tabButtons) do
+   local active=n==index
+   b.BackgroundColor3=active and Color3.fromRGB(242,242,242)
+    or Color3.fromRGB(37,37,39)
+   b.TextColor3=active and Color3.fromRGB(15,15,16) or W
+  end
+  local page=pages[index]
+  local y=17
+  local title=guideLabel(view,"TopicTitle",page.heading,
+   15,y,470,25,15,W,true)
+  title.ZIndex=406
+  y+=32
+  local sub=guideLabel(view,"TopicSummary",page.summary,
+   15,y,463,28,11,Color3.fromRGB(182,182,184))
+  sub.TextWrapped=true;sub.ZIndex=406
+  y+=41
+  for n,entry in ipairs(page.entries) do
+   local h=guideLabel(view,"EntryTitle"..n,
+    entry[1],15,y,458,23,12,W,true)
+   h.ZIndex=406
+   y+=26
+   local lineHeight=textSvc:GetTextSize(entry[2],12,Enum.Font.Gotham,
+    Vector2.new(452,1500)).Y
+   local height=math.max(35,math.ceil(lineHeight)+13)
+   local body=guideLabel(view,"EntryBody"..n,entry[2],
+    15,y,452,height,12,Color3.fromRGB(199,199,201))
+   body.TextWrapped=true
+   body.TextYAlignment=Enum.TextYAlignment.Top
+   body.TextTruncate=Enum.TextTruncate.None
+   body.ZIndex=406
+   y+=height+13
+   local divider=Instance.new("Frame",view)
+   divider.Name="RowDivider"..n
+   divider.Position=UDim2.fromOffset(15,y-7)
+   divider.Size=UDim2.fromOffset(459,1)
+   divider.BackgroundColor3=Color3.fromRGB(63,63,66)
+   divider.BackgroundTransparency=0.43
+   divider.BorderSizePixel=0;divider.ZIndex=405
+  end
+  view.CanvasSize=UDim2.fromOffset(0,math.max(322,y+12))
+  view.CanvasPosition=Vector2.zero
+ end
+
+ for n,page in ipairs(pages) do
+  local tab=Instance.new("TextButton",sectionList)
+  tab.Name="Topic"..n
+  tab.Position=UDim2.fromOffset(0,(n-1)*49)
+  tab.Size=UDim2.fromOffset(160,40)
+  tab.BackgroundColor3=Color3.fromRGB(37,37,39)
+  tab.BorderSizePixel=0
+  tab.Text=string.format("%02d   %s",n,page.tab)
+  tab.TextColor3=W
+  tab.Font=Enum.Font.GothamSemibold
+  tab.TextSize=10
+  tab.TextXAlignment=Enum.TextXAlignment.Left
+  tab.ZIndex=407
+  local pad=Instance.new("UIPadding",tab)
+  pad.PaddingLeft=UDim.new(0,11)
+  Instance.new("UICorner",tab).CornerRadius=UDim.new(0,7)
+  tabButtons[n]=tab
+  tab.Activated:Connect(function() showPage(n) end)
+ end
+ local foot=guideLabel(panel,"GuideFooter",
+  "VOIDHUBV2  /  GUIDE  •  Features depend on the current game",
+  24,423,660,19,10,Color3.fromRGB(155,155,158),false)
+ foot.ZIndex=404
+ showPage(1)
+ local function hideGuide()
+  guide.Visible=false
+ end
+ close.Activated:Connect(hideGuide)
+ help.Activated:Connect(function()
+  guide.Visible=not guide.Visible
+  if guide.Visible then showPage(currentPage==0 and 1 or currentPage) end
+ end)
+ bindGlobal(Main:GetPropertyChangedSignal("Visible"),function()
+  if not Main.Visible then hideGuide() end
+ end)
+ bindGlobal(game:GetService("UserInputService").InputBegan,function(key)
+  if guide.Visible and key.KeyCode==Enum.KeyCode.Escape then
+   hideGuide()
+  end
+ end)
 end
 finishPersistentRestore(Main)]==])
 if ok then
@@ -7902,7 +8158,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V276_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V277_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
