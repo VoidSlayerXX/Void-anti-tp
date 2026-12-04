@@ -460,7 +460,8 @@ local function _v279ApplyFuturisticUI()
             UDim2.fromOffset(2,26))
         bracketRight.BackgroundTransparency=0.62
 
-        -- V280: buttons are intentionally silent.\n        local function styleButton(button)
+        -- V281: button sounds removed; visual feedback remains.
+        local function styleButton(button)
             if not (button:IsA("TextButton") or button:IsA("ImageButton"))
                 or button:GetAttribute("V279Styled") then return end
             button:SetAttribute("V279Styled",true)
@@ -774,7 +775,7 @@ local function _v265InstallHeadE()
     if not ok then warn("[VOID HUB V265] E install error: "..tostring(reason)) end
 end
 
-local _cacheIdentity = {"V280-title-V-rotation-silent-buttons-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V281-fix-styleButton-comment-syntax-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -800,8 +801,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V280_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V280 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V281_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V281 PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -8353,7 +8354,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V280_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V281_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
