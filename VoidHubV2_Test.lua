@@ -4348,6 +4348,7 @@ do
   end
  end
  -- V277: An actual in-GUI guide, grouped by feature and scrollable.
+ ;(function()
  -- Help is cosmetic/informational; existing button actions are untouched.
  local help=Instance.new("TextButton",Main)
  help.Name="VoidHubV277_HelpButton"
@@ -4618,6 +4619,7 @@ do
    hideGuide()
   end
  end)
+ end)()
 end
 finishPersistentRestore(Main)]==])
 if ok then
