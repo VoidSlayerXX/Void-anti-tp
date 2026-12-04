@@ -825,7 +825,7 @@ local function _v266InstallMiniActions()
     if not ok then warn("[VOID HUB V267] Mini GUI install failed: "..tostring(why)) end
 end
 
-local _cacheIdentity = {"V269-callback-bridge-2026-12-04",tostring(_expected),tostring(#_data)}
+local _cacheIdentity = {"V269b-callback-bridge-2026-12-04",tostring(_expected),tostring(#_data)}
 for i=1,#_data do
     local chunk = _data[i]
     _cacheIdentity[#_cacheIdentity+1] =
@@ -851,8 +851,8 @@ end
 -- was prepared in an earlier Roblox session. Optional file APIs only.
 local _v228NoDiskCache=type(_cacheEnv)=="table"
     and _cacheEnv.__VOIDHUB_V2_NO_DISK_CACHE==true
-local _v190ReadyFile = "VoidHubV2_V269_ready.lua"
-local _v190ReadyPrefix = "-- VOID HUB V269 PREPARED ".._cacheKey.."\n"
+local _v190ReadyFile = "VoidHubV2_V269b_ready.lua"
+local _v190ReadyPrefix = "-- VOID HUB V269B PREPARED ".._cacheKey.."\n"
 if type(readfile) == "function" and not _v228NoDiskCache then
     local readOk, saved = pcall(readfile, _v190ReadyFile)
     if readOk and type(saved) == "string"
@@ -8013,7 +8013,7 @@ pcall(function()
         end
         local readyBody=_body
         task.delay(1.2,function()
-            local ok=pcall(writefile,"VoidHubV2_V269_ready.lua",
+            local ok=pcall(writefile,"VoidHubV2_V269b_ready.lua",
                 _v190ReadyPrefix..readyBody)
             if not ok and type(env)=="table" then
                 env.__VOIDHUB_V190_CACHE_WRITTEN=nil
@@ -10686,7 +10686,7 @@ do
         print("[VOID HUB V268] Bring, Locker, Jail dispatchers READY")
         return function()
 ]==]
-            local newEnd="    end end)()\n    updateRules()\nend"
+            local newEnd="    end end)())\n    updateRules()\nend"
             local candidate=string.sub(_body,1,a-1)
                 ..string.sub(section,1,i-1)..newStart
                 ..string.sub(section,j+1,x-1)..newEnd
