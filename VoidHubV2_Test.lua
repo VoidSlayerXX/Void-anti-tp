@@ -11085,6 +11085,109 @@ end
     end
 end
 
+
+-- V279 AUTO BLOCK: faster proximity / rapid-hit response on all styles.
+-- Still uses the existing real F input, does not spoof HP or interrupt punches.
+do
+    local anchor="local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\""
+    if not string.find(_source,anchor,1,true) then
+        anchor="local _compiled, _compileErr = loadstring(_body)"
+    end
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local injection=[==========[
+do
+    local first="-- DEFENSE: AUTO BLOCK V187 - HELD REAL F BLOCK (NO FAKE HP)"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,"\nend\n",a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V279] Auto Block section unavailable; previous logic kept")
+    else
+        local part=string.sub(_body,a,b+4)
+        local valid=true
+        local function pattern(old,new,label)
+            local revised,count=string.gsub(part,old,new)
+            if count~=1 then
+                warn("[VOID HUB V279] Auto Block "..label.." mismatch: "..count)
+                valid=false
+            else part=revised end
+        end
+        local function exact(old,new,label)
+            local i,j=string.find(part,old,1,true)
+            if not i or string.find(part,old,(j or 0)+1,true) then
+                warn("[VOID HUB V279] Auto Block "..label.." anchor missing")
+                valid=false
+            else
+                part=string.sub(part,1,i-1)..new..string.sub(part,j+1)
+            end
+        end
+        pattern("local BLOCK_THREAT_RADIUS = %d+",
+            "local BLOCK_THREAT_RADIUS = 48","range")
+        pattern("local THREAT_GRACE_SECONDS = [%d%.]+",
+            "local THREAT_GRACE_SECONDS = 0.90","threat grace")
+        pattern("local AUTO_LOGIC_CHECK_INTERVAL = [%d%.]+",
+            "local AUTO_LOGIC_CHECK_INTERVAL = 0.025","F logic rate")
+        pattern("if now %- threatLastScan < [%d%.]+ then",
+            "if now - threatLastScan < 0.025 then","nearby scan")
+        pattern("Watching for players within %d+ studs%.",
+            "Watching for players within 48 studs.","status text")
+
+        exact("    local lastThreatSeen = -math.huge",
+            "    local lastThreatSeen = -math.huge\n"
+            .."    local recentDamageThreatUntil = -math.huge",
+            "damage window state")
+        exact("    local function threatNearby()\n        local now = os.clock()",
+            "    local function threatNearby()\n"
+            .."        local now = os.clock()\n"
+            .."        if now < recentDamageThreatUntil then return true end",
+            "rapid-hit threat")
+
+        exact("        -- No HealthChanged spoof: F is the real damage reduction mechanism.",
+            [==[
+        -- V279: recent real HP loss extends proximity defense briefly.
+        -- Do not change health or replay attacks. Preserve manual F/G priority.
+        do
+            local previousHealth=humanoid.Health
+            table.insert(characterConnections,humanoid.HealthChanged:Connect(function(hp)
+                if not alive or not enabled or thisGeneration~=generation
+                    or Player.Character~=character then return end
+                if hp+0.1<previousHealth then
+                    local at=os.clock()
+                    recentDamageThreatUntil=math.max(recentDamageThreatUntil,at+1.35)
+                    lastThreatSeen=at
+                    nextTapAction=math.min(nextTapAction,at)
+                end
+                previousHealth=hp
+            end))
+        end
+        -- No HealthChanged spoof: F is the real damage reduction mechanism.]==],
+            "HealthChanged observation")
+
+        exact("    local enabled, alive, keyDown = false, true, false",
+            "    local enabled, alive, keyDown = false, true, false\n"
+            ..'    Gui:SetAttribute("V279AutoBlockFastGuard",true)',
+            "active version indicator")
+        if valid then
+            local candidate=string.sub(_body,1,a-1)
+                ..part..string.sub(_body,b+5)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V279] Auto Block: 48 studs / fast response / damage window")
+            else
+                warn("[VOID HUB V279] Auto Block compile failed; old logic kept: "
+                    ..tostring(why))
+            end
+        end
+    end
+end
+]==========]
+        _source=string.sub(_source,1,at-1)..injection..string.sub(_source,at)
+    else
+        warn("[VOID HUB V279] Auto Block compiler hook unavailable")
+    end
+end
+
 -- V237: old separate NAME / COLOR button removed; controls live in SETTINGS.
 
 -- The compiled outer closure has its own lexical scope. Provide the exact
