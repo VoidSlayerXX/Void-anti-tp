@@ -1,4 +1,4 @@
--- VoidHubV2 V297: Keep G tracks animated and prevent early auto-F reactivation.
+-- VoidHubV2 V298: Ensure full No Hit G-track patch is installed before core compilation.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V297_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V297_COMPILED()
+    if type(_env.__VOIDHUB_V2_V298_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V298_COMPILED()
     end
 end
 local _out={}
@@ -237,7 +237,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V297\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V298\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -271,7 +271,7 @@ do
         "            manualGDown = false\n            manualPoseUntil = math.max(manualPoseUntil, os.clock() + math.max(MANUAL_G_GRACE, 2.0))\n            pauseAutoFor(MANUAL_G_GRACE)",
         "            manualGDown = false\n            manualPoseUntil = math.max(manualPoseUntil, os.clock() + math.max(MANUAL_G_GRACE, 2.0))\n            pauseAutoFor(math.max(MANUAL_G_GRACE, 2.0))",
         "keep Auto Block paused after releasing G")
-    local anchor="local _compiled, _compileErr"
+    local anchor='local _fn,_err\nif type(_cacheEntry)=="table"'
     local a=string.find(_source,anchor,1,true)
     if a and not string.find(_source,anchor,a+#anchor,true) then
         local laterPatch=[========[
@@ -318,13 +318,24 @@ do
     end
 end
 ]========]
-        _source=string.sub(_source,1,a-1)..laterPatch..string.sub(_source,a)
+        -- Install the No Hit patch inside the unpacked core, not inside this
+        -- outer builder (where the compile marker appears many times in strings).
+        local installer =
+            "do\n"
+            .."    local mark=\"local _compiled, _compileErr = loadstring(_body)\"\n"
+            .."    local pos=string.find(_source,mark,1,true)\n"
+            .."    if pos and not string.find(_source,mark,pos+#mark,true) then\n"
+            .."        _source=string.sub(_source,1,pos-1).."..string.format("%q",laterPatch).."..string.sub(_source,pos)\n"
+            .."        print(\"[VOID HUB V298] G animation exception installed in core\")\n"
+            .."    else warn(\"[VOID HUB V298] Inner compile marker unavailable\") end\n"
+            .."end\n"
+        _source=string.sub(_source,1,a-1)..installer..string.sub(_source,a)
     else
-        warn("[VOID HUB V296] Core compile anchor unavailable")
+        warn("[VOID HUB V298] Outer compiler anchor unavailable")
     end
 end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V297_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V298_COMPILED=_fn end
 return _fn()
