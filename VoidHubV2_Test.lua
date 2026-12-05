@@ -1,4 +1,4 @@
--- VoidHubV2 V296: Preserve G animation and V295 defenses.
+-- VoidHubV2 V297: Keep G tracks animated and prevent early auto-F reactivation.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V296_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V296_COMPILED()
+    if type(_env.__VOIDHUB_V2_V297_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V297_COMPILED()
     end
 end
 local _out={}
@@ -237,15 +237,15 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V296\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V297\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
-        "        local lastPunchAt=-math.huge\n        local lastGAt=-math.huge\n        local lastScan=-math.huge",
+        "        local lastPunchAt=-math.huge\n        local lastGAt=-math.huge\n        local gProtected=setmetatable({}, {__mode=\"k\"})\n        local lastScan=-math.huge",
         "G grace state")
     replaceOnce(
         "            if gui:GetAttribute(\"V295ManualFActive\")==true then return end\n            local yes,id,label=eligible(track)",
-        "            if gui:GetAttribute(\"V295ManualFActive\")==true\n                or UIS:IsKeyDown(Enum.KeyCode.G)\n                or os.clock()-lastGAt<1.25 then return end\n            local yes,id,label=eligible(track)",
+        "            if gProtected[track] or gui:GetAttribute(\"V295ManualFActive\")==true then return end\n            if UIS:IsKeyDown(Enum.KeyCode.G)\n                or os.clock()-lastGAt<2.0 then\n                gProtected[track]=true\n                local prior=hidden[track]\n                if prior then\n                    pcall(function() if track.IsPlaying then track:AdjustWeight(prior,0.08) end end)\n                    hidden[track]=nil\n                end\n                return\n            end\n            local yes,id,label=eligible(track)",
         "preserve G track")
     replaceOnce(
         "                or input.KeyCode==Enum.KeyCode.G then\n                lastPunchAt=os.clock()",
@@ -253,21 +253,29 @@ do
         "G press timestamp")
     replaceOnce(
         "            if gui:GetAttribute(\"V295ManualFActive\")==true then\n                for track,weight in pairs(hidden) do",
-        "            if gui:GetAttribute(\"V295ManualFActive\")==true\n                or UIS:IsKeyDown(Enum.KeyCode.G)\n                or os.clock()-lastGAt<1.25 then\n                for track,weight in pairs(hidden) do",
+        "            if gui:GetAttribute(\"V295ManualFActive\")==true\n                or UIS:IsKeyDown(Enum.KeyCode.G)\n                or os.clock()-lastGAt<2.0 then\n                for track,weight in pairs(hidden) do",
         "restore hidden tracks while G")
     replaceOnce(
         "manualPoseUntil = os.clock() + MANUAL_G_GRACE",
-        "manualPoseUntil = os.clock() + math.max(MANUAL_G_GRACE, 1.25)",
+        "manualPoseUntil = os.clock() + math.max(MANUAL_G_GRACE, 2.0)",
         "Auto Block G grace start")
     replaceOnce(
         "manualPoseUntil = math.max(manualPoseUntil, os.clock() + MANUAL_G_GRACE)",
-        "manualPoseUntil = math.max(manualPoseUntil, os.clock() + math.max(MANUAL_G_GRACE, 1.25))",
+        "manualPoseUntil = math.max(manualPoseUntil, os.clock() + math.max(MANUAL_G_GRACE, 2.0))",
         "Auto Block G grace end")
+    replaceOnce(
+        "            manualGDown = true\n            manualPoseUntil = os.clock() + math.max(MANUAL_G_GRACE, 2.0)\n            syntheticPoseUntil = -math.huge\n            pauseAutoFor(MANUAL_G_GRACE)",
+        "            manualGDown = true\n            manualPoseUntil = os.clock() + math.max(MANUAL_G_GRACE, 2.0)\n            syntheticPoseUntil = -math.huge\n            pauseAutoFor(math.max(MANUAL_G_GRACE, 2.0))",
+        "keep Auto Block paused after pressing G")
+    replaceOnce(
+        "            manualGDown = false\n            manualPoseUntil = math.max(manualPoseUntil, os.clock() + math.max(MANUAL_G_GRACE, 2.0))\n            pauseAutoFor(MANUAL_G_GRACE)",
+        "            manualGDown = false\n            manualPoseUntil = math.max(manualPoseUntil, os.clock() + math.max(MANUAL_G_GRACE, 2.0))\n            pauseAutoFor(math.max(MANUAL_G_GRACE, 2.0))",
+        "keep Auto Block paused after releasing G")
     local anchor="local _compiled, _compileErr"
     local a=string.find(_source,anchor,1,true)
     if a and not string.find(_source,anchor,a+#anchor,true) then
         local laterPatch=[========[
--- V296: exempt genuine G action from the No Hit animation filter.
+-- V297: protect genuine G animation tracks from the No Hit filter for their lifetime.
 do
     local first="-- ATTACK: NO HIT ANIMS (V131) - INCLUDE G-KEY ACTION ANIMATIONS"
     local last="local releasePCAuraHitbox = nil"
@@ -278,13 +286,21 @@ do
         local signature="local function inspectTrack("
         local x,y=string.find(section,signature,1,true)
         local lineEnd=x and string.find(section,"\n",y+1,true)
-        if lineEnd and not string.find(section,signature,y+1,true) then
-            local gate="        if UIS:IsKeyDown(Enum.KeyCode.G) then return end\n"
+        local trackArg=lineEnd and string.sub(section,y+1,lineEnd-1):match("^%s*([%a_][%w_]*)")
+        if lineEnd and trackArg and not string.find(section,signature,y+1,true) then
+            local condition="UIS:IsKeyDown(Enum.KeyCode.G)"
             local decl=string.find(section,"local gActionWindowUntil",1,true)
             if decl and decl<x then
-                gate="        if UIS:IsKeyDown(Enum.KeyCode.G)\n            or os.clock()<=gActionWindowUntil then return end\n"
+                condition=condition.." or os.clock()<=gActionWindowUntil"
             end
-            section=string.sub(section,1,lineEnd)..gate
+            local gate="        if __v297GAnimationTracks["..trackArg.."] then return end\n"
+                .."        if "..condition.." then\n"
+                .."            __v297GAnimationTracks["..trackArg.."]=true\n"
+                .."            return\n"
+                .."        end\n"
+            section=string.sub(section,1,x-1)
+                .."local __v297GAnimationTracks=setmetatable({}, {__mode=\"k\"})\n"
+                ..string.sub(section,x,lineEnd)..gate
                 ..string.sub(section,lineEnd+1)
             local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
             local fn,err=loadstring(candidate)
@@ -310,5 +326,5 @@ end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V296_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V297_COMPILED=_fn end
 return _fn()
