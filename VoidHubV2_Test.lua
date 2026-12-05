@@ -1,4 +1,4 @@
--- VoidHubV2 V295: Auto Block and Anti Ragdoll 8-hit protected package.
+-- VoidHubV2 V296: Preserve G animation and V295 defenses.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V295_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V295_COMPILED()
+    if type(_env.__VOIDHUB_V2_V296_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V296_COMPILED()
     end
 end
 local _out={}
@@ -222,7 +222,93 @@ for i=1,#_payload do
 end
 local _source=string.sub(table.concat(_out),1,1490614)
 if #_source~=1490614 then error("V2 package integrity check failed") end
+
+-- V296 G-action animation fix. This patches the decoded in-memory build,
+-- preserving the existing protected repository payload and original loader.
+do
+    local function replaceOnce(old,new,label)
+        local a,b=string.find(_source,old,1,true)
+        if not a or string.find(_source,old,b+1,true) then
+            warn("[VOID HUB V296] Missing/ambiguous "..label)
+            return false
+        end
+        _source=string.sub(_source,1,a-1)..new..string.sub(_source,b+1)
+        return true
+    end
+    replaceOnce(
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V296\"",
+        "fresh V296 cache")
+    replaceOnce(
+        "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
+        "        local lastPunchAt=-math.huge\n        local lastGAt=-math.huge\n        local lastScan=-math.huge",
+        "G grace state")
+    replaceOnce(
+        "            if gui:GetAttribute(\"V295ManualFActive\")==true then return end\n            local yes,id,label=eligible(track)",
+        "            if gui:GetAttribute(\"V295ManualFActive\")==true\n                or UIS:IsKeyDown(Enum.KeyCode.G)\n                or os.clock()-lastGAt<1.25 then return end\n            local yes,id,label=eligible(track)",
+        "preserve G track")
+    replaceOnce(
+        "                or input.KeyCode==Enum.KeyCode.G then\n                lastPunchAt=os.clock()",
+        "                or input.KeyCode==Enum.KeyCode.G then\n                lastPunchAt=os.clock()\n                if input.KeyCode==Enum.KeyCode.G then lastGAt=os.clock() end",
+        "G press timestamp")
+    replaceOnce(
+        "            if gui:GetAttribute(\"V295ManualFActive\")==true then\n                for track,weight in pairs(hidden) do",
+        "            if gui:GetAttribute(\"V295ManualFActive\")==true\n                or UIS:IsKeyDown(Enum.KeyCode.G)\n                or os.clock()-lastGAt<1.25 then\n                for track,weight in pairs(hidden) do",
+        "restore hidden tracks while G")
+    replaceOnce(
+        "manualPoseUntil = os.clock() + MANUAL_G_GRACE",
+        "manualPoseUntil = os.clock() + math.max(MANUAL_G_GRACE, 1.25)",
+        "Auto Block G grace start")
+    replaceOnce(
+        "manualPoseUntil = math.max(manualPoseUntil, os.clock() + MANUAL_G_GRACE)",
+        "manualPoseUntil = math.max(manualPoseUntil, os.clock() + math.max(MANUAL_G_GRACE, 1.25))",
+        "Auto Block G grace end")
+    local anchor="local _compiled, _compileErr"
+    local a=string.find(_source,anchor,1,true)
+    if a and not string.find(_source,anchor,a+#anchor,true) then
+        local laterPatch=[========[
+-- V296: exempt genuine G action from the No Hit animation filter.
+do
+    local first="-- ATTACK: NO HIT ANIMS (V131) - INCLUDE G-KEY ACTION ANIMATIONS"
+    local last="local releasePCAuraHitbox = nil"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b then
+        local section=string.sub(_body,a,b-1)
+        local signature="local function inspectTrack("
+        local x,y=string.find(section,signature,1,true)
+        local lineEnd=x and string.find(section,"\n",y+1,true)
+        if lineEnd and not string.find(section,signature,y+1,true) then
+            local gate="        if UIS:IsKeyDown(Enum.KeyCode.G) then return end\n"
+            local decl=string.find(section,"local gActionWindowUntil",1,true)
+            if decl and decl<x then
+                gate="        if UIS:IsKeyDown(Enum.KeyCode.G)\n            or os.clock()<=gActionWindowUntil then return end\n"
+            end
+            section=string.sub(section,1,lineEnd)..gate
+                ..string.sub(section,lineEnd+1)
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local fn,err=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V296] No Hit filter preserves G animations")
+            else
+                warn("[VOID HUB V296] No Hit G patch rejected: "..tostring(err))
+            end
+        else
+            warn("[VOID HUB V296] No Hit inspectTrack signature unavailable")
+        end
+    else
+        warn("[VOID HUB V296] No Hit source boundaries unavailable")
+    end
+end
+]========]
+        _source=string.sub(_source,1,a-1)..laterPatch..string.sub(_source,a)
+    else
+        warn("[VOID HUB V296] Core compile anchor unavailable")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V295_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V296_COMPILED=_fn end
 return _fn()
