@@ -1,4 +1,4 @@
--- VoidHubV2 V298: Ensure full No Hit G-track patch is installed before core compilation.
+-- VoidHubV2 V300: AFK-resume checkpoint rebase + preserved G-track patch.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V299_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V299_COMPILED()
+    if type(_env.__VOIDHUB_V2_V300_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V300_COMPILED()
     end
 end
 local _out={}
@@ -237,7 +237,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V299\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V300\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -336,7 +336,7 @@ end
 end
 
 
--- V299: AFK-resume protection. Rebase the Anti-TP checkpoint only on
+-- V300: AFK-resume protection. Rebase the Anti-TP checkpoint only on
 -- genuine player movement after a long idle period. Other defenses untouched.
 do
     local nestedInstaller=[========[
@@ -351,7 +351,7 @@ do
     local a=string.find(_body,first,1,true)
     local b=a and string.find(_body,last,a+#first,true)
     if not a or not b or string.find(_body,first,a+#first,true) then
-        warn("[VOID HUB V299] Anti-TP boundaries unavailable; unchanged")
+        warn("[VOID HUB V300] Anti-TP boundaries unavailable; unchanged")
     else
         local part=string.sub(_body,a,b-1)
         local function replaceUnique(old,new)
@@ -363,34 +363,37 @@ do
         local changed=replaceUnique(
             "    local lastPos, lastPosAt = nil, nil",
             "    local lastPos, lastPosAt = nil, nil\n"
-            .."    local v299LastMoveAt = os.clock()\n"
-            .."    local v299ResumeUntil = -math.huge")
+            .."    local v300LastMoveAt = os.clock()\n"
+            .."    local v300ResumeUntil = -math.huge")
         changed=replaceUnique(
             "        sampleClock = 0\n        rescueUntil = 0\n        rescueRevision += 1",
             "        sampleClock = 0\n        rescueUntil = 0\n"
-            .."        v299LastMoveAt = os.clock()\n"
-            .."        v299ResumeUntil = -math.huge\n"
+            .."        v300LastMoveAt = os.clock()\n"
+            .."        v300ResumeUntil = -math.huge\n"
             .."        rescueRevision += 1") and changed
         changed=replaceUnique(
             "        lastPos, lastPosAt = pos, now",
             [====[        lastPos, lastPosAt = pos, now
 
-        -- V299: after 4+ seconds without actual input movement, refresh
-        -- the baseline before evaluating the first physical movement.
-        -- Short, bounded grace prevents an AFK snapshot/lag correction
-        -- from dragging the character back to the old idle location.
+        -- V300: on first player-driven movement after idling, discard
+        -- the stale return checkpoint before any displacement decision.
+        -- Ground checks can fail on indoor floors or while moving, so
+        -- update the new baseline even when a raycast is inconclusive.
         local physicallyMoving = h.MoveDirection.Magnitude >= 0.08
         if physicallyMoving then
-            if now - v299LastMoveAt >= 4.0 then
-                v299ResumeUntil = now + 0.75
-                rescueRevision += 1 -- cancel any stale delayed returns
+            if now - v300LastMoveAt >= 4.0 then
+                v300ResumeUntil = now + 2.0
+                rescueRevision += 1 -- invalidate delayed Anti-TP returns
                 rescueUntil = 0
+                if h.Health > 0 and r.Parent then
+                    savedPivot, savedAt = c:GetPivot(), now
+                end
             end
-            v299LastMoveAt = now
+            v300LastMoveAt = now
         end
-        if now < v299ResumeUntil then
+        if now < v300ResumeUntil then
             sampleClock = 0
-            if isValidGround(c, h, r) then
+            if h.Health > 0 and r.Parent then
                 savedPivot, savedAt = c:GetPivot(), now
             end
             return
@@ -400,19 +403,19 @@ do
             local compiled,reason=loadstring(candidate)
             if type(compiled)=="function" then
                 _body=candidate
-                print("[VOID HUB V299] AFK resume checkpoint refresh installed")
+                print("[VOID HUB V300] AFK resume checkpoint refresh installed")
             else
-                warn("[VOID HUB V299] Anti-TP preflight failed; old core preserved: "..tostring(reason))
+                warn("[VOID HUB V300] Anti-TP preflight failed; old core preserved: "..tostring(reason))
             end
         else
-            warn("[VOID HUB V299] Anti-TP movement signatures changed; old core preserved")
+            warn("[VOID HUB V300] Anti-TP movement signatures changed; old core preserved")
         end
     end
 end
 ]==========]
         _source=string.sub(_source,1,pos-1)..antiTpPatch..string.sub(_source,pos)
     else
-        warn("[VOID HUB V299] Anti-TP compiler anchor unavailable")
+        warn("[VOID HUB V300] Anti-TP compiler anchor unavailable")
     end
 end
 ]========]
@@ -421,11 +424,11 @@ end
     if at and not string.find(_source,anchor,at+#anchor,true) then
         _source=string.sub(_source,1,at-1)..nestedInstaller..string.sub(_source,at)
     else
-        warn("[VOID HUB V299] Outer builder anchor unavailable")
+        warn("[VOID HUB V300] Outer builder anchor unavailable")
     end
 end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V299_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V300_COMPILED=_fn end
 return _fn()
