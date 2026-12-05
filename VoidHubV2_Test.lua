@@ -1,4 +1,4 @@
--- VoidHubV2 V300: AFK-resume checkpoint rebase + preserved G-track patch.
+-- VoidHubV2 V301: AFK-resume checkpoint rebase + preserved G-track patch.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V300_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V300_COMPILED()
+    if type(_env.__VOIDHUB_V2_V301_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V301_COMPILED()
     end
 end
 local _out={}
@@ -237,7 +237,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V300\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V301\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -336,7 +336,7 @@ end
 end
 
 
--- V300: AFK-resume protection. Rebase the Anti-TP checkpoint only on
+-- V301: AFK-resume protection. Rebase the Anti-TP checkpoint only on
 -- genuine player movement after a long idle period. Other defenses untouched.
 do
     local nestedInstaller=[========[
@@ -351,7 +351,7 @@ do
     local a=string.find(_body,first,1,true)
     local b=a and string.find(_body,last,a+#first,true)
     if not a or not b or string.find(_body,first,a+#first,true) then
-        warn("[VOID HUB V300] Anti-TP boundaries unavailable; unchanged")
+        warn("[VOID HUB V301] Anti-TP boundaries unavailable; unchanged")
     else
         local part=string.sub(_body,a,b-1)
         local function replaceUnique(old,new)
@@ -363,35 +363,35 @@ do
         local changed=replaceUnique(
             "    local lastPos, lastPosAt = nil, nil",
             "    local lastPos, lastPosAt = nil, nil\n"
-            .."    local v300LastMoveAt = os.clock()\n"
-            .."    local v300ResumeUntil = -math.huge")
+            .."    local v301LastMoveAt = os.clock()\n"
+            .."    local v301ResumeUntil = -math.huge")
         changed=replaceUnique(
             "        sampleClock = 0\n        rescueUntil = 0\n        rescueRevision += 1",
             "        sampleClock = 0\n        rescueUntil = 0\n"
-            .."        v300LastMoveAt = os.clock()\n"
-            .."        v300ResumeUntil = -math.huge\n"
+            .."        v301LastMoveAt = os.clock()\n"
+            .."        v301ResumeUntil = -math.huge\n"
             .."        rescueRevision += 1") and changed
         changed=replaceUnique(
             "        lastPos, lastPosAt = pos, now",
             [====[        lastPos, lastPosAt = pos, now
 
-        -- V300: on first player-driven movement after idling, discard
+        -- V301: on first player-driven movement after idling, discard
         -- the stale return checkpoint before any displacement decision.
         -- Ground checks can fail on indoor floors or while moving, so
         -- update the new baseline even when a raycast is inconclusive.
         local physicallyMoving = h.MoveDirection.Magnitude >= 0.08
         if physicallyMoving then
-            if now - v300LastMoveAt >= 4.0 then
-                v300ResumeUntil = now + 2.0
+            if now - v301LastMoveAt >= 4.0 then
+                v301ResumeUntil = now + 2.0
                 rescueRevision += 1 -- invalidate delayed Anti-TP returns
                 rescueUntil = 0
                 if h.Health > 0 and r.Parent then
                     savedPivot, savedAt = c:GetPivot(), now
                 end
             end
-            v300LastMoveAt = now
+            v301LastMoveAt = now
         end
-        if now < v300ResumeUntil then
+        if now < v301ResumeUntil then
             sampleClock = 0
             if h.Health > 0 and r.Parent then
                 savedPivot, savedAt = c:GetPivot(), now
@@ -403,19 +403,93 @@ do
             local compiled,reason=loadstring(candidate)
             if type(compiled)=="function" then
                 _body=candidate
-                print("[VOID HUB V300] AFK resume checkpoint refresh installed")
+                print("[VOID HUB V301] AFK resume checkpoint refresh installed")
             else
-                warn("[VOID HUB V300] Anti-TP preflight failed; old core preserved: "..tostring(reason))
+                warn("[VOID HUB V301] Anti-TP preflight failed; old core preserved: "..tostring(reason))
             end
         else
-            warn("[VOID HUB V300] Anti-TP movement signatures changed; old core preserved")
+            warn("[VOID HUB V301] Anti-TP movement signatures changed; old core preserved")
+        end
+    end
+end
+
+-- V301: Auto Block yields to real combat. Never hold a simulated
+-- F across player attacks or suppress unidentified fighting animations.
+do
+    local first="-- DEFENSE: AUTO BLOCK V187 - HELD REAL F BLOCK (NO FAKE HP)"
+    local last="-- Duplicate Defense Autodecline panel removed in V56."
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V301] Auto Block boundaries unavailable; retained existing core")
+    else
+        local part=string.sub(_body,a,b-1)
+        local original=part
+        local ok=true
+        local function change(old,new,label)
+            local x,y=string.find(part,old,1,true)
+            if not x or string.find(part,old,(y or 0)+1,true) then
+                warn("[VOID HUB V301] Missing/ambiguous "..label)
+                ok=false
+            else
+                part=string.sub(part,1,x-1)..new..string.sub(part,y+1)
+            end
+        end
+        change("local AUTO_F_REARM_SECONDS = 0.10",
+               "local AUTO_F_REARM_SECONDS = 0.45",
+               "rearm cooldown")
+        change("local PUNCH_GRACE_SECONDS = 0.35",
+               "local PUNCH_GRACE_SECONDS = 1.0",
+               "combat grace")
+        change("local MANUAL_G_GRACE = 0.55",
+               "local MANUAL_G_GRACE = 1.25",
+               "G animation grace")
+        -- No guessing via action priority or freshly-created tracks:
+        -- only explicit blocking poses may be hidden.
+        local x=string.find(part,"    local function isAutomaticFTrack(track)",1,true)
+        local y=x and string.find(part,"    local function fadeAutoBlockTrack(track)",x+1,true)
+        if x and y and not string.find(part,"    local function isAutomaticFTrack(track)",x+1,true) then
+            part=string.sub(part,1,x-1)
+                .."    local function isAutomaticFTrack(track)\n"
+                .."        return track ~= nil and isExactBlockAnimation(track)\n"
+                .."    end\n\n"
+                ..string.sub(part,y)
+        else
+            ok=false
+            warn("[VOID HUB V301] Block track boundaries unavailable")
+        end
+        change(
+            "        if ok then\n            blockHoldStarted = os.clock()\n        else",
+            "        if ok then\n"
+            .."            blockHoldStarted = os.clock()\n"
+            .."            -- Release the automatic F shortly after pressing it;\n"
+            .."            -- do not lock normal G / attack inputs for the encounter.\n"
+            .."            task.delay(0.065, function()\n"
+            .."                if alive and keyDown and not manualFDown\n"
+            .."                    and keyOwnerRevision == ownerRevision then\n"
+            .."                    releaseF(false, ownerRevision)\n"
+            .."                end\n"
+            .."            end)\n"
+            .."        else",
+            "bounded F tap")
+        if ok then
+            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+            local compiled,reason=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V301] Combat-first Auto Block installed")
+            else
+                warn("[VOID HUB V301] Auto Block compile rejected; old core retained: "..tostring(reason))
+            end
+        else
+            warn("[VOID HUB V301] Auto Block signature mismatch; old core retained")
         end
     end
 end
 ]==========]
         _source=string.sub(_source,1,pos-1)..antiTpPatch..string.sub(_source,pos)
     else
-        warn("[VOID HUB V300] Anti-TP compiler anchor unavailable")
+        warn("[VOID HUB V301] Anti-TP compiler anchor unavailable")
     end
 end
 ]========]
@@ -424,11 +498,11 @@ end
     if at and not string.find(_source,anchor,at+#anchor,true) then
         _source=string.sub(_source,1,at-1)..nestedInstaller..string.sub(_source,at)
     else
-        warn("[VOID HUB V300] Outer builder anchor unavailable")
+        warn("[VOID HUB V301] Outer builder anchor unavailable")
     end
 end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V300_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V301_COMPILED=_fn end
 return _fn()
