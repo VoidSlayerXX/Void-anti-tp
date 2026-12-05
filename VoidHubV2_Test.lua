@@ -189,7 +189,7 @@ if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
     if type(_env.__VOIDHUB_V2_V289_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V288_COMPILED()
+        return _env.__VOIDHUB_V2_V289_COMPILED()
     end
 end
 local _out={}
@@ -217,5 +217,5 @@ local _source=string.sub(table.concat(_out),1,1428013)
 if #_source~=1428013 then error("V2 package integrity check failed") end
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V288_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V289_COMPILED=_fn end
 return _fn()
