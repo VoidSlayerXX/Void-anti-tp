@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V298_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V298_COMPILED()
+    if type(_env.__VOIDHUB_V2_V299_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V299_COMPILED()
     end
 end
 local _out={}
@@ -237,7 +237,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V298\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V299\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -335,7 +335,97 @@ end
     end
 end
 
+
+-- V299: AFK-resume protection. Rebase the Anti-TP checkpoint only on
+-- genuine player movement after a long idle period. Other defenses untouched.
+do
+    local nestedInstaller=[========[
+do
+    local mark="local _compiled, _compileErr = loadstring(_body)"
+    local pos=string.find(_source,mark,1,true)
+    if pos and not string.find(_source,mark,pos+#mark,true) then
+        local antiTpPatch=[==========[
+do
+    local first="-- DEFENSE: ANTI TP (SELF ONLY)"
+    local last="-- Anti Void supplied by the user, integrated as a private module with panel lifecycle cleanup."
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V299] Anti-TP boundaries unavailable; unchanged")
+    else
+        local part=string.sub(_body,a,b-1)
+        local function replaceUnique(old,new)
+            local x,y=string.find(part,old,1,true)
+            if not x or string.find(part,old,y+1,true) then return false end
+            part=string.sub(part,1,x-1)..new..string.sub(part,y+1)
+            return true
+        end
+        local changed=replaceUnique(
+            "    local lastPos, lastPosAt = nil, nil",
+            "    local lastPos, lastPosAt = nil, nil\n"
+            .."    local v299LastMoveAt = os.clock()\n"
+            .."    local v299ResumeUntil = -math.huge")
+        changed=replaceUnique(
+            "        sampleClock = 0\n        rescueUntil = 0\n        rescueRevision += 1",
+            "        sampleClock = 0\n        rescueUntil = 0\n"
+            .."        v299LastMoveAt = os.clock()\n"
+            .."        v299ResumeUntil = -math.huge\n"
+            .."        rescueRevision += 1") and changed
+        changed=replaceUnique(
+            "        lastPos, lastPosAt = pos, now",
+            [====[        lastPos, lastPosAt = pos, now
+
+        -- V299: after 4+ seconds without actual input movement, refresh
+        -- the baseline before evaluating the first physical movement.
+        -- Short, bounded grace prevents an AFK snapshot/lag correction
+        -- from dragging the character back to the old idle location.
+        local physicallyMoving = h.MoveDirection.Magnitude >= 0.08
+        if physicallyMoving then
+            if now - v299LastMoveAt >= 4.0 then
+                v299ResumeUntil = now + 0.75
+                rescueRevision += 1 -- cancel any stale delayed returns
+                rescueUntil = 0
+            end
+            v299LastMoveAt = now
+        end
+        if now < v299ResumeUntil then
+            sampleClock = 0
+            if isValidGround(c, h, r) then
+                savedPivot, savedAt = c:GetPivot(), now
+            end
+            return
+        end]====]) and changed
+        if changed then
+            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+            local compiled,reason=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V299] AFK resume checkpoint refresh installed")
+            else
+                warn("[VOID HUB V299] Anti-TP preflight failed; old core preserved: "..tostring(reason))
+            end
+        else
+            warn("[VOID HUB V299] Anti-TP movement signatures changed; old core preserved")
+        end
+    end
+end
+]==========]
+        _source=string.sub(_source,1,pos-1)..antiTpPatch..string.sub(_source,pos)
+    else
+        warn("[VOID HUB V299] Anti-TP compiler anchor unavailable")
+    end
+end
+]========]
+    local anchor='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        _source=string.sub(_source,1,at-1)..nestedInstaller..string.sub(_source,at)
+    else
+        warn("[VOID HUB V299] Outer builder anchor unavailable")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V298_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V299_COMPILED=_fn end
 return _fn()
