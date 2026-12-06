@@ -1,4 +1,4 @@
--- VoidHubV2 V325: keep emote playing when walking via a separate track on the existing character Animator.
+-- VoidHubV2 V326: Lock Emote now captures unnamed game emotes and reports LOCKED only when captured.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1894,7 +1894,7 @@ local function _v314AntiFarmLockEmote()
         info.TextSize=12
         info.TextXAlignment=Enum.TextXAlignment.Left
         info.TextYAlignment=Enum.TextYAlignment.Top
-        info.Text="Keep your selected emote playing while walking or jumping."
+        info.Text="Turn ON, then play an emote. LOCKED means captured."
         info.Parent=card
         local toggle=Instance.new("TextButton")
         toggle.Name="LockEmoteToggle"
@@ -2030,38 +2030,68 @@ local function _v314AntiFarmLockEmote()
                 end)
             end
         end
+
+        local defaultAnimationIds={}
+        local recentActionKeyAt=-math.huge
+        local UIS=game:GetService("UserInputService")
+        bind(UIS.InputBegan,function(input,processed)
+            if processed then return end
+            if input.KeyCode==Enum.KeyCode.F or input.KeyCode==Enum.KeyCode.G then
+                recentActionKeyAt=os.clock()
+            end
+        end)
+        local function animationId(animation)
+            return tostring(animation and animation.AnimationId or ""):match("(%d+)$") or ""
+        end
         local function registerAvatarEmotes(h)
-            -- Recognize equipped catalog emotes even if Roblox gives an
-            -- AnimationTrack a generic name, without mistaking combat for one.
             pcall(function()
-                local description=h:GetAppliedDescription()
-                for _,ids in pairs(description:GetEmotes()) do
-                    for _,id in ipairs(ids) do
-                        knownEmoteIds[tostring(id)]=true
-                    end
+                local desc=h:GetAppliedDescription()
+                for _,ids in pairs(desc:GetEmotes()) do
+                    for _,id in ipairs(ids) do knownEmoteIds[tostring(id)]=true end
                 end
             end)
+            table.clear(defaultAnimationIds)
+            local c=h.Parent
+            local animate=c and c:FindFirstChild("Animate")
+            if animate then
+                for _,item in ipairs(animate:GetDescendants()) do
+                    if item:IsA("Animation") then
+                        local id=animationId(item)
+                        if id~="" then defaultAnimationIds[id]=true end
+                    end
+                end
+            end
         end
         local function rankEmote(track)
-            if not track then return 0 end
-            local name,id="", ""
+            if not track or owned[track] then return 0 end
+            local name,id,priority,looped,length="", "",nil,false,0
             local ok=pcall(function()
-                local animation=track.Animation
-                name=(tostring(track.Name or "").." "..
-                    tostring(animation and animation.Name or "")):lower()
-                id=tostring(animation and animation.AnimationId or "")
-                    :match("(%d+)$") or ""
+                local a=track.Animation
+                name=(tostring(track.Name or "").." "..tostring(a and a.Name or "")):lower()
+                id=animationId(a)
+                priority=track.Priority
+                looped=track.Looped
+                length=track.Length
             end)
-            if not ok then return 0 end
+            if not ok or id=="" then return 0 end
             for _,word in ipairs(excludedTerms) do
                 if name:find(word,1,true) then return 0 end
             end
-            if knownEmoteIds[id] then return 3 end
+            if knownEmoteIds[id] then return 5 end
             for _,word in ipairs(emoteTerms) do
-                if name:find(word,1,true) then return 2 end
+                if name:find(word,1,true) then return 4 end
             end
-            -- Never guess from Loop/Action alone: combat and Auto Block use
-            -- generic-named looping tracks that previously got locked.
+            -- V326: In-game emotes often use generic "Animation" names.
+            -- Reject default walk/idle/jump and recent F/G fighting inputs.
+            if defaultAnimationIds[id] or os.clock()-recentActionKeyAt<0.65
+                or not track.IsPlaying then return 0 end
+            if not (looped or length>=1.25) then return 0 end
+            if priority==Enum.AnimationPriority.Action
+                or priority==Enum.AnimationPriority.Action2
+                or priority==Enum.AnimationPriority.Action3
+                or priority==Enum.AnimationPriority.Action4 then return 2 end
+            -- Fallback for a long, looping custom Core-priority emote.
+            if looped and length>=1.8 then return 1 end
             return 0
         end
         local function restoreEmote(track)
@@ -2114,6 +2144,7 @@ local function _v314AntiFarmLockEmote()
             releaseTrack()
             lockedSource=source
             lockedTrack=overlay
+            owned[overlay]=true -- ignore our own replay in AnimationPlayed
             local okPlay=pcall(function()
                 overlay.Priority=Enum.AnimationPriority.Action4
                 overlay.Looped=true
@@ -2136,22 +2167,34 @@ local function _v314AntiFarmLockEmote()
                     restoreEmote(protected)
                 end)
             end)
-            info.Text="Emote locked while moving (other POV depends on game)."
+            info.Text="LOCKED! Walk or jump to test (other POV depends on game)."
+            print("[VOID HUB V326] Emote captured: "..tostring(animation.AnimationId))
             favorEmote()
         end
+
         local function scanCurrent()
-            if not animator or not enabled then return end
+            if not enabled then return end
+            if not animator or not animator.Parent then
+                info.Text="ON - waiting for character Animator..."
+                return
+            end
             local okTracks,tracks=pcall(function()
                 return animator:GetPlayingAnimationTracks()
             end)
-            if not okTracks then return end
+            if not okTracks then
+                info.Text="ON - cannot read animation tracks."
+                return
+            end
             local best,score=nil,0
             for _,track in ipairs(tracks) do
                 local value=rankEmote(track)
                 if value>score then best,score=track,value end
             end
-            if best then takeEmote(best)
-            else info.Text="ON — use an emote to lock it." end
+            if best then
+                takeEmote(best)
+            elseif not lockedTrack then
+                info.Text="ON - play an emote; waiting to capture."
+            end
         end
         local function attach(c)
             character=c
@@ -2169,16 +2212,27 @@ local function _v314AntiFarmLockEmote()
                 humanoid,animator=h,a
                 registerAvatarEmotes(h)
                 playedConnection=a.AnimationPlayed:Connect(function(track)
-                    if enabled then
+                    if enabled and not owned[track] then
                         task.defer(function()
-                            if alive and enabled then
+                            if alive and enabled and animator==a then
                                 takeEmote(track)
                                 favorEmote()
                             end
                         end)
+                        -- Let unknown in-game emotes finish loading their Length.
+                        task.delay(0.30,function()
+                            if alive and enabled and animator==a
+                                and not owned[track] then takeEmote(track) end
+                        end)
                     end
                 end)
-                if enabled then scanCurrent() end
+                if enabled then
+                    scanCurrent()
+                    task.delay(0.35,function()
+                        if alive and enabled and animator==a
+                            and not lockedTrack then scanCurrent() end
+                    end)
+                end
             end)
         end
         bind(player.CharacterAdded,attach)
@@ -2186,20 +2240,29 @@ local function _v314AntiFarmLockEmote()
         -- Light watchdog: repairs interrupted emotes without changing the
         -- character's Animator, movement, combat tracks or Humanoid state.
         task.spawn(function()
+            local nextSearch=0
             while alive do
                 task.wait(0.25)
                 if enabled and lockedTrack then
                     restoreEmote(lockedTrack)
                     favorEmote()
+                elseif enabled and os.clock()>=nextSearch then
+                    nextSearch=os.clock()+0.50
+                    scanCurrent()
                 end
             end
         end)
         bind(toggle.MouseButton1Click,function()
             enabled=not enabled
-            if enabled then scanCurrent()
+            if enabled then
+                info.Text="ON - play an emote; waiting to capture."
+                scanCurrent()
+                task.delay(0.30,function()
+                    if alive and enabled and not lockedTrack then scanCurrent() end
+                end)
             else
                 releaseTrack()
-                info.Text="Keep your selected emote playing while walking or jumping."
+                info.Text="Turn ON, then play an emote. LOCKED means captured."
             end
             style()
         end)
@@ -2307,8 +2370,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V325")
-        print("[VOID HUB V325] Movement organized; protected emote overlay installed in "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V326")
+        print("[VOID HUB V326] Movement organized; custom emote capture installed in "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
