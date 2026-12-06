@@ -1,4 +1,4 @@
--- VoidHubV2 V304: Remove Anti-TP AFK-resume behavior; preserve combat and defense fixes.
+-- VoidHubV2 V305: Reset Auto Block animations on death/respawn during TP Walk.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V303_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V303_COMPILED()
+    if type(_env.__VOIDHUB_V2_V305_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V305_COMPILED()
     end
 end
 local _out={}
@@ -237,7 +237,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V303\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V305\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -460,7 +460,21 @@ do
 end
 
 
+-- V305: Clear old F/animation state on death before TP Walk resumes.
+do
+    local marker='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local at=string.find(_source,marker,1,true)
+    if at and not string.find(_source,marker,at+#marker,true) then
+        local installer="do\n    local mark=\"local _compiled, _compileErr = loadstring(_body)\"\n    local pos=string.find(_source,mark,1,true)\n    if pos and not string.find(_source,mark,pos+#mark,true) then\n        local patch=\"\\n-- V305: Auto Block death/respawn animation reset (including TP Walk).\\n-- Preserve physical F/G and TP Walk movement; no default Animate rewriting.\\ndo\\n    local first=\\\"-- DEFENSE: AUTO BLOCK V187 - HELD REAL F BLOCK (NO FAKE HP)\\\"\\n    local last=\\\"-- Duplicate Defense Autodecline panel removed in V56.\\\"\\n    local a=string.find(_body,first,1,true)\\n    local b=a and string.find(_body,last,a+#first,true)\\n    if not a or not b or string.find(_body,first,a+#first,true) then\\n        warn(\\\"[VOID HUB V305] Auto Block boundaries unavailable; existing code retained\\\")\\n    else\\n        local part=string.sub(_body,a,b-1)\\n        local ok=true\\n        local function change(label,old,new)\\n            local x,y=string.find(part,old,1,true)\\n            if not x or string.find(part,old,(y or 0)+1,true) then\\n                warn(\\\"[VOID HUB V305] Missing/ambiguous \\\"..label)\\n                ok=false\\n                return\\n            end\\n            part=string.sub(part,1,x-1)..new..string.sub(part,y+1)\\n        end\\n\\n        change(\\\"new-character state reset\\\",\\n[==[        disconnectCharacter()\\n        local humanoid = character:FindFirstChildOfClass(\\\"Humanoid\\\")]==],\\n[==[        disconnectCharacter()\\n        -- Never reuse previously identified F tracks/IDs after respawn.\\n        table.clear(learnedAutomaticFIds)\\n        lastDetectedFId = nil\\n        lastPunchInput = -math.huge\\n        manualPauseUntil = os.clock() + 0.50\\n        local humanoid = character:FindFirstChildOfClass(\\\"Humanoid\\\")]==])\\n\\n        change(\\\"wait briefly for new Animate script\\\",\\n[==[            local animate = character:FindFirstChild(\\\"Animate\\\")]==],\\n[==[            -- TP Walk can start immediately after respawn. Ensure the new\\n            -- avatar Animate script is available before classifying tracks.\\n            local animate = character:FindFirstChild(\\\"Animate\\\")\\n                or character:WaitForChild(\\\"Animate\\\", 2)]==])\\n\\n        change(\\\"never fade old-character animations\\\",\\n[==[        return alive and enabled and activeAnimator ~= nil\\n            and (keyDown or now <= syntheticPoseUntil)]==],\\n[==[        return alive and enabled and activeAnimator ~= nil\\n            and Player.Character ~= nil\\n            and activeAnimator.Parent == Player.Character:FindFirstChildOfClass(\\\"Humanoid\\\")\\n            and (keyDown or now <= syntheticPoseUntil)]==])\\n\\n        change(\\\"full death cleanup and graceful respawn\\\",\\n[==[        table.insert(characterConnections, humanoid.Died:Connect(function()\\n            if not alive or thisGeneration ~= generation then return end\\n            releaseF(true)\\n            note = \\\"ON. Waiting for respawn; F will be requested again.\\\"\\n            render()\\n        end))]==],\\n[==[        table.insert(characterConnections, humanoid.Died:Connect(function()\\n            if not alive or thisGeneration ~= generation then return end\\n            -- A dead avatar must not keep virtual F, suppressed animation\\n            -- weights or a stale Animator linked to the next character.\\n            generation += 1\\n            tapRevision += 1\\n            tapActive = false\\n            nextTapAction = math.huge\\n            releaseF(true)\\n            manualFDown, manualGDown = false, false\\n            manualInheritedSynthetic = false\\n            Gui:SetAttribute(\\\"V295ManualFActive\\\", false)\\n            syntheticPoseUntil, manualPoseUntil = -math.huge, -math.huge\\n            disconnectCharacter()\\n            table.clear(learnedAutomaticFIds)\\n            lastDetectedFId = nil\\n            note = \\\"ON. Waiting for respawn; animation state reset.\\\"\\n            render()\\n        end))]==])\\n\\n        change(\\\"safe delayed rearm\\\",\\n[==[        task.delay(1.25, function()\\n            if alive and enabled and thisGeneration == generation\\n                and Player.Character == character then\\n                startTapLoop()\\n            end\\n        end)]==],\\n[==[        task.delay(1.75, function()\\n            if alive and enabled and thisGeneration == generation\\n                and Player.Character == character and humanoid.Health > 0 then\\n                startTapLoop()\\n            end\\n        end)]==])\\n\\n        if ok then\\n            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)\\n            local fn,err=loadstring(candidate)\\n            if type(fn)==\\\"function\\\" then\\n                _body=candidate\\n                print(\\\"[VOID HUB V305] Auto Block respawn animation reset installed\\\")\\n            else\\n                warn(\\\"[VOID HUB V305] Core compile failed; old core retained: \\\"..tostring(err))\\n            end\\n        else\\n            warn(\\\"[VOID HUB V305] Auto Block signatures changed; old core retained\\\")\\n        end\\n    end\\nend\\n\"\n        _source=string.sub(_source,1,pos-1)..patch..string.sub(_source,pos)\n        print(\"[VOID HUB V305] Auto Block respawn patch staged\")\n    else\n        warn(\"[VOID HUB V305] Core compiler boundary unavailable\")\n    end\nend\n"
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+        print("[VOID HUB V305] Respawn patch installer staged")
+    else
+        warn("[VOID HUB V305] Builder compile boundary unavailable")
+    end
+end
+
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V303_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V305_COMPILED=_fn end
 return _fn()
