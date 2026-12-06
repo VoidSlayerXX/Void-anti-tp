@@ -1,4 +1,4 @@
--- VoidHubV2 V327: Lock Emote uses the independently tested replicated Action4 track; untouched locomotion.
+-- VoidHubV2 V328: Manual emote capture fallback + Action4 track on live Animator; untouched locomotion.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1864,7 +1864,7 @@ local function _v314AntiFarmLockEmote()
         local card=Instance.new("Frame")
         card.Name="V314LockEmote"
         card.LayoutOrder=order+2
-        card.Size=UDim2.new(1,-20,0,96)
+        card.Size=UDim2.new(1,-20,0,108)
         card.Position=UDim2.fromOffset(10,bottom+49)
         card.BorderSizePixel=0
         card.Parent=movement
@@ -1883,7 +1883,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE"
+        label.Text="LOCK EMOTE  /  V328"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -1894,12 +1894,12 @@ local function _v314AntiFarmLockEmote()
         info.TextSize=12
         info.TextXAlignment=Enum.TextXAlignment.Left
         info.TextYAlignment=Enum.TextYAlignment.Top
-        info.Text="Turn ON, then play an emote. LOCKED means captured."
+        info.Text="Turn ON and play an emote; tap CAPTURE if needed."
         info.Parent=card
         local toggle=Instance.new("TextButton")
         toggle.Name="LockEmoteToggle"
-        toggle.Position=UDim2.new(1,-132,0,24)
-        toggle.Size=UDim2.fromOffset(112,42)
+        toggle.Position=UDim2.new(1,-132,0,10)
+        toggle.Size=UDim2.fromOffset(112,39)
         toggle.BorderSizePixel=0
         toggle.AutoButtonColor=true
         toggle.Font=Enum.Font.GothamBold
@@ -1909,6 +1909,21 @@ local function _v314AntiFarmLockEmote()
         local tc=Instance.new("UICorner")
         tc.CornerRadius=UDim.new(0,7)
         tc.Parent=toggle
+        -- Manual capture uses the same proven Action4 overlay as automatic
+        -- detection. It also covers games naming emotes "Animation".
+        local capture=Instance.new("TextButton")
+        capture.Name="LockEmoteCapture"
+        capture.Position=UDim2.new(1,-132,0,56)
+        capture.Size=UDim2.fromOffset(112,38)
+        capture.BorderSizePixel=0
+        capture.AutoButtonColor=true
+        capture.Font=Enum.Font.GothamBold
+        capture.TextSize=12
+        capture.Text="CAPTURE"
+        capture.Parent=card
+        local cc=Instance.new("UICorner")
+        cc.CornerRadius=UDim.new(0,7)
+        cc.Parent=capture
         local enabled=false
         local animator, humanoid, character
         local playedConnection, stoppedConnection, lockedTrack, lockedSource, lockedAnimation
@@ -1940,6 +1955,8 @@ local function _v314AntiFarmLockEmote()
                 or bg:Lerp(fg,light and 0.12 or 0.19)
             toggle.TextColor3=enabled and onAccent or fg
             toggle.Text=enabled and "ON" or "OFF"
+            capture.BackgroundColor3=bg:Lerp(accent,light and 0.16 or 0.25)
+            capture.TextColor3=fg
         end
         -- V315: Protect the original emote. Never clone/Stop it: doing so
         -- interrupted Animate and caused the rigid/no-animation avatar.
@@ -1951,6 +1968,7 @@ local function _v314AntiFarmLockEmote()
             ["507776879"]=true,["507777268"]=true,["507777451"]=true,
             ["507777623"]=true,["128777973"]=true,["128853357"]=true,
             ["182435998"]=true,["182491037"]=true,
+            ["74293506075131"]=true, -- verified Action4 other-POV emote test
         }
         local emoteTerms={
             "emote","dance","wave","laugh","cheer","pose","salute","clap",
@@ -2036,7 +2054,7 @@ local function _v314AntiFarmLockEmote()
                 end
             end
         end
-        local function rankEmote(track)
+        local function rankEmote(track,manual)
             if not track or owned[track] then return 0 end
             local name,id,priority,looped,length="", "",nil,false,0
             local ok=pcall(function()
@@ -2055,17 +2073,16 @@ local function _v314AntiFarmLockEmote()
             for _,word in ipairs(emoteTerms) do
                 if name:find(word,1,true) then return 4 end
             end
-            -- V326: In-game emotes often use generic "Animation" names.
-            -- Reject default walk/idle/jump and recent F/G fighting inputs.
+            -- V328: Roblox often reports Length=0 when the emote begins.
             if defaultAnimationIds[id] or os.clock()-recentActionKeyAt<0.65
                 or not track.IsPlaying then return 0 end
-            if not (looped or length>=1.25) then return 0 end
+            -- A deliberate CAPTURE press can identify a generic named emote.
+            if manual then return 3 end
             if priority==Enum.AnimationPriority.Action
                 or priority==Enum.AnimationPriority.Action2
                 or priority==Enum.AnimationPriority.Action3
                 or priority==Enum.AnimationPriority.Action4 then return 2 end
-            -- Fallback for a long, looping custom Core-priority emote.
-            if looped and length>=1.8 then return 1 end
+            if looped and length>=1.2 then return 1 end
             return 0
         end
         local function restoreEmote(track)
@@ -2093,11 +2110,11 @@ local function _v314AntiFarmLockEmote()
                 end
             end)
         end
-        local function takeEmote(source)
+        local function takeEmote(source,manual)
             if not (alive and enabled and animator
                 and character==player.Character)
                 or source==lockedTrack or source==lockedSource
-                or rankEmote(source)==0 then return end
+                or rankEmote(source,manual)==0 then return end
 
             -- Animate can Stop() its original emote as soon as the humanoid
             -- starts walking. Modifying that same track cannot prevent that.
@@ -2146,11 +2163,11 @@ local function _v314AntiFarmLockEmote()
                 end)
             end)
             info.Text="LOCKED - Action4 active. Check the other POV while walking."
-            print("[VOID HUB V327] Emote captured: "..tostring(animation.AnimationId))
+            print("[VOID HUB V328] Emote captured: "..tostring(animation.AnimationId))
             favorEmote()
         end
 
-        local function scanCurrent()
+        local function scanCurrent(manual)
             if not enabled then return end
             if not animator or not animator.Parent then
                 info.Text="ON - waiting for character Animator..."
@@ -2165,11 +2182,13 @@ local function _v314AntiFarmLockEmote()
             end
             local best,score=nil,0
             for _,track in ipairs(tracks) do
-                local value=rankEmote(track)
+                local value=rankEmote(track,manual)
                 if value>score then best,score=track,value end
             end
             if best then
-                takeEmote(best)
+                takeEmote(best,manual)
+            elseif manual then
+                info.Text="No new emote detected. Play one, then CAPTURE."
             elseif not lockedTrack then
                 info.Text="ON - play an emote; waiting to capture."
             end
@@ -2230,6 +2249,10 @@ local function _v314AntiFarmLockEmote()
                 end
             end
         end)
+        bind(capture.MouseButton1Click,function()
+            if not enabled then enabled=true;style() end
+            scanCurrent(true)
+        end)
         bind(toggle.MouseButton1Click,function()
             enabled=not enabled
             if enabled then
@@ -2240,7 +2263,7 @@ local function _v314AntiFarmLockEmote()
                 end)
             else
                 releaseTrack()
-                info.Text="Turn ON, then play an emote. LOCKED means captured."
+                info.Text="Turn ON and play an emote; tap CAPTURE if needed."
             end
             style()
         end)
@@ -2318,7 +2341,7 @@ local function _v314AntiFarmLockEmote()
             local lastY=card.AbsolutePosition.Y
                 -movement.AbsolutePosition.Y
                 +movement.CanvasPosition.Y+card.AbsoluteSize.Y
-            local required=math.max(bottom+167,lastY+24)
+            local required=math.max(bottom+180,lastY+24)
             if layout then
                 required=math.max(required,layout.AbsoluteContentSize.Y+24)
             end
@@ -2348,8 +2371,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V327")
-        print("[VOID HUB V327] Movement organized; replicated Action4 emote installed in "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V328")
+        print("[VOID HUB V328] Movement organized; Action4 capture (auto + manual) installed in "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
