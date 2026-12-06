@@ -1,7 +1,7 @@
--- VoidHubV2 V342: V26 Remote Auto Block installed; V337 Lock Emote and Anti Farm retained.
+-- VoidHubV2 V343: V26 Remote Auto Block installed; V337 Lock Emote and Anti Farm retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V342] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V343] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -200,12 +200,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V342" then
+    if priorRevision~="V343" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V342"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V343"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1670,27 +1670,27 @@ do
 end
 
 
--- V342: stabilize Anti Farm return and reject ambiguous whitelist attribution.
+-- V343: stabilize Anti Farm return and reject ambiguous whitelist attribution.
 do
     local needle="local _fn,_err\nif type(_cacheEntry)"
     local at=string.find(_source,needle,1,true)
     if not at or string.find(_source,needle,at+#needle,true) then
-        error("[VOID HUB V342] Outer-builder compiler anchor missing/ambiguous")
+        error("[VOID HUB V343] Outer-builder compiler anchor missing/ambiguous")
     end
-    local patch=[========[-- V342: stage final Anti Farm return fix after V341 and all legacy core edits.
+    local patch=[========[-- V343: stage final Anti Farm return fix after V341 and all legacy core edits.
 do
     local needle="local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\"\n    and type(_v2CoreCache.compiledCore)==\"function\""
     local at=string.find(_source,needle,1,true)
     if not at or string.find(_source,needle,at+#needle,true) then
-        error("[VOID HUB V342] Final body compiler anchor missing/ambiguous")
+        error("[VOID HUB V343] Final body compiler anchor missing/ambiguous")
     end
     local patch=[======[
--- V342: final-body Anti Farm return and whitelist attribution safety.
+-- V343: final-body Anti Farm return and whitelist attribution safety.
 do
     local function replaceUnique(old, new, label)
         local a,b=string.find(_body,old,1,true)
         if not a or string.find(_body,old,b+1,true) then
-            error("[VOID HUB V342] "..label.." missing/ambiguous; refusing partial patch")
+            error("[VOID HUB V343] "..label.." missing/ambiguous; refusing partial patch")
         end
         _body=string.sub(_body,1,a-1)..new..string.sub(_body,b+1)
     end
@@ -1702,15 +1702,16 @@ do
     local returnEnd="    -- V193: ONE persistent GYMBAN Heartbeat observer."
     local first=string.find(_body,returnStart,1,true)
     local last=first and string.find(_body,returnEnd,first+#returnStart,true)
-    if not first or not last then error("[VOID HUB V342] Return watcher boundaries unavailable") end
+    if not first or not last then error("[VOID HUB V343] Return watcher boundaries unavailable") end
     local part=string.sub(_body,first,last-1)
-    local old="        stopBringReturnHold()\n"
-    local a,b=string.find(part,old,1,true)
-    if not a or string.find(part,old,b+1,true) then
-        error("[VOID HUB V342] Return watcher stop anchor missing/ambiguous")
+    -- Other legitimate stop calls can exist in this function; do not
+    -- use them as a unique insertion anchor. Insert after its signature.
+    local lineEnd=string.find(part,"\n",1,true)
+    if not lineEnd then
+        error("[VOID HUB V343] Return watcher signature has no body")
     end
     local branch=[====[
-        -- V342 Anti Farm only: one controlled Heartbeat recovery per hit.
+        -- V343 Anti Farm only: one controlled Heartbeat recovery per hit.
         -- Manual INSTA and Gymban retain their existing return behavior.
         if counterMode then
             stopBringReturnHold()
@@ -1806,7 +1807,7 @@ do
             return
         end
 ]====]
-    part=string.sub(part,1,a-1)..branch..string.sub(part,a)
+    part=string.sub(part,1,lineEnd)..branch.."\n"..string.sub(part,lineEnd+1)
     _body=string.sub(_body,1,first-1)..part..string.sub(_body,last)
 
     replaceUnique(
@@ -1876,7 +1877,7 @@ do
                 end]====],
         "whitelist hit attribution")
 
-    print("[VOID HUB V342] Anti Farm Heartbeat return + whitelist attribution guard installed")
+    print("[VOID HUB V343] Anti Farm Heartbeat return + whitelist attribution guard installed")
 end
 ]======]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
@@ -1889,7 +1890,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V342"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V343"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -2421,7 +2422,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V342"
+        label.Text="LOCK EMOTE  /  V343"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -3080,7 +3081,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V342" then
+                    or label.Text~="LOCK EMOTE  /  V343" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -3105,7 +3106,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V342")
+        gui:SetAttribute("VoidHubRelease","V343")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -3145,7 +3146,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V342] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V343] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
