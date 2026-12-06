@@ -1,4 +1,4 @@
--- VoidHubV2 V309: dynamic whitelist/blacklist head badges following Settings accent.
+-- VoidHubV2 V310: animation-safe Auto Block and 8-hit Anti Ragdoll.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V309_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V309_COMPILED()
+    if type(_env.__VOIDHUB_V2_V310_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V310_COMPILED()
     end
 end
 local _out={}
@@ -544,8 +544,8 @@ do
             end
             -- Some avatar-shop emotes have only a generic "Animation" name.
             -- Accept sustained looping actions but never ordinary locomotion.
-            return looped and priority >= Enum.AnimationPriority.Action.Value
-                and length >= 1.15
+            -- Unknown action tracks are not emotes: never replay combat/movement.
+            return false
         end
         local queueResume
         local function watch(track)
@@ -571,7 +571,8 @@ do
             if not alive or active ~= entry or player.Character ~= entry.character
                 or animator ~= entry.animator or not humanoid
                 or humanoid.Health <= 0 then return false end
-            if now - entry.lastSeen > 0.85 or now - lastInputAt < 0.60 then
+            if now - entry.lastSeen > 0.85 or now - lastInputAt < 0.60
+                or humanoid.MoveDirection.Magnitude > 0.05 or humanoid.Sit then
                 return false
             end
             if not entry.looped and entry.length > 0
@@ -817,24 +818,189 @@ end
 ]========]
         _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
         local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-        local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V309"'
+        local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V310"'
         local k=string.find(_source,oldKey,1,true)
         if k then
             _source=string.sub(_source,1,k-1)..newKey
                 ..string.sub(_source,k+#oldKey)
         end
         _source=string.gsub(_source,"VoidHubV2_V295_ready%.lua",
-            "VoidHubV2_V309_ready.lua")
+            "VoidHubV2_V310_ready.lua")
         _source=string.gsub(_source,"-- VOID HUB V295 PREPARED",
-            "-- VOID HUB V309 PREPARED")
+            "-- VOID HUB V310 PREPARED")
     else
         warn("[V308] Intermediate compiler boundary missing")
     end
 end
 
+
+-- V310: compatibility patch to final decoded GUI body (after V308).
+do
+    local anchor="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local installer=[========[
+do
+    local marker="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,marker,1,true)
+    if at and not string.find(_source,marker,at+#marker,true) then
+        local patch=[==========[
+-- V310: isolate the synthetic F pose, never stop walk/emote animation tracks.
+do
+    local first="-- DEFENSE: AUTO BLOCK V187 - HELD REAL F BLOCK (NO FAKE HP)"
+    local last="-- Duplicate Defense Autodecline panel removed in V56."
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b and not string.find(_body,first,a+#first,true) then
+        local part=string.sub(_body,a,b-1)
+        local valid=true
+        local function between(label,startMark,endMark,replacement)
+            local x=string.find(part,startMark,1,true)
+            local y=x and string.find(part,endMark,x+#startMark,true)
+            if not x or not y or string.find(part,startMark,x+#startMark,true) then
+                valid=false;warn("[V310] Missing "..label);return
+            end
+            part=string.sub(part,1,x-1)..replacement..string.sub(part,y)
+        end
+        local function insertBefore(label,mark,replacement)
+            local x=string.find(part,mark,1,true)
+            if not x or string.find(part,mark,x+#mark,true) then
+                valid=false;warn("[V310] Missing "..label);return
+            end
+            part=string.sub(part,1,x-1)..replacement..string.sub(part,x)
+        end
+        between("block-only classifier","    local function isExactBlockAnimation(track)",
+            "    local function isPunching()",
+[==[    local function isExactBlockAnimation(track)
+        if not track then return false end
+        local name,id=trackInfo(track)
+        if id:match("(%d+)$")==BLOCK_ANIMATION_ID then return true end
+        local trackName=""
+        pcall(function() trackName=tostring(track.Name):lower() end)
+        local label=(name.." "..trackName):lower()
+        for _,word in ipairs({"walk","run","idle","jump","fall","climb",
+            "swim","dance","emote","cheer","wave","punch","attack",
+            "slash","swing","kick","grab","carry"}) do
+            if label:find(word,1,true) then return false end
+        end
+        return label:find("%f[%a]block%f[%A]")~=nil
+            or label:find("%f[%a]blocking%f[%A]")~=nil
+            or label:find("guardpose",1,true)~=nil
+            or label:find("guardidle",1,true)~=nil
+            or label:find("guardhold",1,true)~=nil
+    end
+
+]==])
+        between("safe block fade","    local function fadeAutoBlockTrack(track)",
+            "    local function considerAnimation(track)",
+[==[    local function fadeAutoBlockTrack(track)
+        -- An animation Stop() can destroy a user emote or locomotion state.
+        -- Fade the verified synthetic F pose only; let natural tracks run.
+        if not shouldHideBlockPose() or not isAutomaticFTrack(track) then return end
+        pcall(function()
+            if not track.IsPlaying then return end
+            if suppressedTracks[track]==nil then
+                local original=track.WeightTarget
+                suppressedTracks[track]=type(original)=="number"
+                    and original>0.01 and original or 1
+                hiddenTrackCount+=1
+            end
+            if track.WeightTarget>0.025 then
+                track:AdjustWeight(0,0.08)
+            end
+        end)
+    end
+
+]==])
+        insertBefore("emote detector","    local function pressF(ownerRevision)",
+[==[    local function isUserEmotePlaying()
+        if not activeAnimator then return false end
+        local known={
+            ["507770239"]=true,["507770453"]=true,["507770818"]=true,
+            ["507770677"]=true,["507771019"]=true,["507771955"]=true,
+            ["507772104"]=true,["507776043"]=true,["507776720"]=true,
+        }
+        local ok,result=pcall(function()
+            for _,track in ipairs(activeAnimator:GetPlayingAnimationTracks()) do
+                if track.IsPlaying then
+                    local name,id=trackInfo(track)
+                    local label=name.." "..tostring(track.Name):lower()
+                    if known[id:match("(%d+)$") or ""] then return true end
+                    for _,word in ipairs({"emote","dance","wave","cheer",
+                        "laugh","floss","groove","salute","pose",
+                        "boogie","shuffle","celebrate"}) do
+                        if label:find(word,1,true) then return true end
+                    end
+                end
+            end
+            return false
+        end)
+        return ok and result or false
+    end
+
+]==])
+        insertBefore("emote pause","        -- Snapshot tracks active BEFORE we press F.",
+[==[        -- Do not synthesize F while a user-selected emote is playing.
+        if isUserEmotePlaying() then return false,"emote" end
+
+]==])
+        if valid then
+            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+            local fn,why=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V310] Animation-safe Auto Block installed")
+            else
+                warn("[VOID HUB V310] Auto Block syntax rejected: "..tostring(why))
+            end
+        end
+    else warn("[VOID HUB V310] Auto Block boundary unavailable") end
+end
+-- V310: keep eight distinct damage events, with a rearmed chain window.
+do
+    local first="-- ANTI RAGDOLL V22"
+    local last="-- DEFENSE: AUTO BLOCK V187"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b and not string.find(_body,first,a+#first,true) then
+        local part=string.sub(_body,a,b-1)
+        local revised,n=string.gsub(part,"local%s+HIT_THRESHOLD%s*=%s*%d+",
+            "local HIT_THRESHOLD = 8",1)
+        local revised2,n2=string.gsub(revised,"local%s+HIT_CHAIN_TIMEOUT%s*=%s*[%d%.]+",
+            "local HIT_CHAIN_TIMEOUT = 14.0",1)
+        if n==1 and n2==1
+            and string.find(revised2,'requestClassroomRecovery(c,h,r,mine,"eight hits")',1,true) then
+            local candidate=string.sub(_body,1,a-1)..revised2..string.sub(_body,b)
+            local fn,why=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V310] Anti Ragdoll 8-hit count preserved, chain rearmed")
+            else warn("[VOID HUB V310] Ragdoll compile rejected: "..tostring(why)) end
+        else warn("[VOID HUB V310] Ragdoll signature changed, original retained") end
+    else warn("[VOID HUB V310] Ragdoll boundary unavailable") end
+end
+]==========]
+        _source=string.sub(_source,1,at-1)..patch..string.sub(_source,at)
+        print("[VOID HUB V310] Final body guards staged")
+    else warn("[VOID HUB V310] Final body compiler unavailable") end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+        for _,version in ipairs({"/V307","/V309","/V295"}) do
+            local old='local _cacheKey = table.concat(_cacheIdentity, "/").."'..version..'"'
+            local x=string.find(_source,old,1,true)
+            if x then
+                local new='local _cacheKey = table.concat(_cacheIdentity, "/").."/V310"'
+                _source=string.sub(_source,1,x-1)..new..string.sub(_source,x+#old)
+                break
+            end
+        end
+    else warn("[VOID HUB V310] Intermediate builder unavailable") end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V309_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V310_COMPILED=_fn end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
 local function _v308AnimationRecovery()
