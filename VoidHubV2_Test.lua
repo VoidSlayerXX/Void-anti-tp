@@ -1,4 +1,4 @@
--- VoidHubV2 V326: Lock Emote now captures unnamed game emotes and reports LOCKED only when captured.
+-- VoidHubV2 V327: Lock Emote uses the independently tested replicated Action4 track; untouched locomotion.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1911,7 +1911,7 @@ local function _v314AntiFarmLockEmote()
         tc.Parent=toggle
         local enabled=false
         local animator, humanoid, character
-        local playedConnection, stoppedConnection, lockedTrack, lockedSource
+        local playedConnection, stoppedConnection, lockedTrack, lockedSource, lockedAnimation
         local owned=setmetatable({}, {__mode="k"})
         local resumeQueued=false
         local latestRestart=0
@@ -1977,39 +1977,10 @@ local function _v314AntiFarmLockEmote()
                 suppressedMovement[track]=nil
             end
         end
+        -- V327: The successful other-player test needs no local movement
+        -- weight suppression. The independent Action4 emote blends itself.
         local function favorEmote()
-            if not (alive and enabled and lockedTrack and animator and animator.Parent
-                and character==player.Character) then
-                restoreMovementWeights()
-                return
-            end
-            local ok,playing=pcall(function() return lockedTrack.IsPlaying end)
-            if not ok or not playing then
-                restoreMovementWeights()
-                return
-            end
-            local okTracks,tracks=pcall(function()
-                return animator:GetPlayingAnimationTracks()
-            end)
-            if not okTracks then return end
-            for _,track in ipairs(tracks) do
-                if track~=lockedTrack then
-                    local nameOk,name=pcall(function()
-                        local animation=track.Animation
-                        return (tostring(track.Name or "").." "..
-                            tostring(animation and animation.Name or "")):lower()
-                    end)
-                    if nameOk then
-                        for _,word in ipairs(locomotionNames) do
-                            if name:find(word,1,true) then
-                                suppressedMovement[track]=true
-                                pcall(function() track:AdjustWeight(0.001,0.12) end)
-                                break
-                            end
-                        end
-                    end
-                end
-            end
+            -- Do not modify native movement or combat animations.
         end
         local function releaseTrack()
             restoreMovementWeights()
@@ -2018,8 +1989,10 @@ local function _v314AntiFarmLockEmote()
                 stoppedConnection=nil
             end
             local previous=lockedTrack
+            local previousAnimation=lockedAnimation
             lockedTrack=nil
             lockedSource=nil
+            lockedAnimation=nil
             resumeQueued=false
             if previous then
                 -- Only stop/destroy our separately loaded overlay. The native
@@ -2029,6 +2002,7 @@ local function _v314AntiFarmLockEmote()
                     previous:Destroy()
                 end)
             end
+            if previousAnimation then pcall(function() previousAnimation:Destroy() end) end
         end
 
         local defaultAnimationIds={}
@@ -2107,7 +2081,7 @@ local function _v314AntiFarmLockEmote()
             if not ok then return end
             if not isPlaying then
                 latestRestart=now
-                pcall(function() track:Play(0.08,1,1) end)
+                pcall(function() track:Play(0.15,1,1) end)
             end
             -- A suppressed weight/speed can look identical to no animation.
             pcall(function()
@@ -2134,23 +2108,27 @@ local function _v314AntiFarmLockEmote()
                 info.Text="Could not read this emote animation."
                 return
             end
+            -- Replicate the successful F9 test: create a fresh Animation and
+            -- play it through the character's existing Humanoid.Animator.
+            local overlayAnimation=Instance.new("Animation")
+            overlayAnimation.AnimationId=animation.AnimationId
             local okLoad,overlay=pcall(function()
-                return animator:LoadAnimation(animation)
+                return animator:LoadAnimation(overlayAnimation)
             end)
             if not okLoad or not overlay then
+                overlayAnimation:Destroy()
                 info.Text="This emote could not be locked in this game."
                 return
             end
             releaseTrack()
             lockedSource=source
             lockedTrack=overlay
+            lockedAnimation=overlayAnimation
             owned[overlay]=true -- ignore our own replay in AnimationPlayed
             local okPlay=pcall(function()
                 overlay.Priority=Enum.AnimationPriority.Action4
                 overlay.Looped=true
-                overlay:Play(0.08,1,1)
-                overlay:AdjustWeight(1,0.10)
-                overlay:AdjustSpeed(1)
+                overlay:Play(0.15,1,1)
             end)
             if not okPlay then
                 releaseTrack()
@@ -2167,8 +2145,8 @@ local function _v314AntiFarmLockEmote()
                     restoreEmote(protected)
                 end)
             end)
-            info.Text="LOCKED! Walk or jump to test (other POV depends on game)."
-            print("[VOID HUB V326] Emote captured: "..tostring(animation.AnimationId))
+            info.Text="LOCKED - Action4 active. Check the other POV while walking."
+            print("[VOID HUB V327] Emote captured: "..tostring(animation.AnimationId))
             favorEmote()
         end
 
@@ -2370,8 +2348,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V326")
-        print("[VOID HUB V326] Movement organized; custom emote capture installed in "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V327")
+        print("[VOID HUB V327] Movement organized; replicated Action4 emote installed in "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
