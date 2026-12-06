@@ -1481,7 +1481,7 @@ local function _v309ThemeHeadTags()
         local function paint(label)
             if not running or busy or not label.Parent or not isTag(label) then return end
             local status=(label.Text or ""):upper()
-            if status~="WHITELISTED" and status~="BLACKLISTED" then return end
+            if not (status:find("WHITELISTED",1,true) or status:find("BLACKLISTED",1,true)) then return end
             busy=true
             local brightness=color.R*0.2126+color.G*0.7152+color.B*0.0722
             local contrast=brightness>=0.55
@@ -1526,7 +1526,7 @@ local function _v309ThemeHeadTags()
             mainGui=gui
             bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),refresh)
             bind(gui.DescendantAdded,inspect)
-            bind(gui.Destroying,cleanup)
+            bind(gui.Destroying,function() if mainGui==gui then cleanup() end end)
             for _,item in ipairs(gui:GetDescendants()) do inspect(item) end
             refresh()
         end
@@ -1544,7 +1544,7 @@ local function _v309ThemeHeadTags()
         for _,item in ipairs(pg:GetDescendants()) do inspect(item) end
         bind(pg.DescendantAdded,inspect)
         bind(pg.ChildAdded,attachGui)
-        attachGui(pg:FindFirstChild("VoidHubV1") or pg:FindFirstChild("VoidHubV2"))
+        attachGui(pg:FindFirstChild("VoidHubV2") or pg:FindFirstChild("VoidHubV1"))
         print("[VOID HUB V309] Whitelist and blacklist colors linked to Settings theme")
     end)
     if not ok then warn("[VOID HUB V309] Theme tags: "..tostring(err)) end
@@ -1583,9 +1583,19 @@ local function _v314AntiFarmLockEmote()
         local function locate()
             local candidates={}
             for _,child in ipairs(pg:GetChildren()) do
-                if child:IsA("ScreenGui") and child.Name:lower():find("voidhub",1,true) then
+                if child:IsA("ScreenGui") and child.Name:lower():find("voidhub",1,true) and child.Enabled then
                     candidates[#candidates+1]=child
                 end
+            end
+            table.sort(candidates,function(a,b)
+                local function score(g)
+                    if g.Name=="VoidHubV2" then return 3 end
+                    if g.Name:lower():find("voidhubv2",1,true) then return 2 end
+                    return 1
+                end
+                return score(a)>score(b)
+            end)
+            do
             end
             for _,candidate in ipairs(candidates) do
                 local page=candidate:FindFirstChild("Movement",true)
