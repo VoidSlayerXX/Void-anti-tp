@@ -1,7 +1,7 @@
--- VoidHubV2 V346: Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V347: Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V346] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V347] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -200,12 +200,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V346" then
+    if priorRevision~="V347" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V346"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V347"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -257,7 +257,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V346\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V347\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -1877,7 +1877,7 @@ do
                 end]====],
         "whitelist hit attribution")
 
-    -- V346: V207's optional tracking counters are not always installed.
+    -- V347: V207's optional tracking counters are not always installed.
     -- Patch the actual HealthChanged -> hit("Damage", ...) condition instead
     -- of assuming an exact counter layout. Keep whitelist attribution intact.
     do
@@ -1899,14 +1899,14 @@ do
             local at=found[1]
             _body=string.sub(_body,1,at-1)..threshold
                 ..string.sub(_body,at+#original)
-            print("[VOID HUB V346] 0.1 and 0.5 HP Damage trigger ready")
+            print("[VOID HUB V347] 0.1 and 0.5 HP Damage trigger ready")
         elseif string.find(_body,threshold,1,true) then
-            print("[VOID HUB V346] Damage threshold already installed")
+            print("[VOID HUB V347] Damage threshold already installed")
         else
             -- The legacy >0.01 HP Damage trigger already catches 0.1/0.5.
             -- Do not crash the entire hub when an earlier optional patch
             -- changed, failed, or removed the instrumentation.
-            warn("[VOID HUB V346] Damage trigger layout differs; retaining existing HP listener")
+            warn("[VOID HUB V347] Damage trigger layout differs; retaining existing HP listener")
         end
     end
 
@@ -1923,7 +1923,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V346"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V347"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -2455,7 +2455,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V346"
+        label.Text="LOCK EMOTE  /  V347"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -3114,7 +3114,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V346" then
+                    or label.Text~="LOCK EMOTE  /  V347" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -3139,7 +3139,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V346"
+        gui:SetAttribute("VoidHubRelease","V347")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -3179,7 +3179,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V346] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V347] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
