@@ -1,4 +1,4 @@
--- VoidHubV2 V311: responsive standalone Anti Grab with V310 animations preserved.
+-- VoidHubV2 V312: CounterTP/AntiGrab coexistence and emote return continuity.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V311_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V311_COMPILED()
+    if type(_env.__VOIDHUB_V2_V312_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V312_COMPILED()
     end
 end
 local _out={}
@@ -496,7 +496,7 @@ do
         local globalConnections, characterConnections = {}, {}
         local humanoid, animator, root, active
         local lastHealth, lastRootPosition, lastSample = nil, nil, 0
-        local lastInputAt, lastImpactAt = -math.huge, -math.huge
+        local lastInputAt, lastImpactAt, lastWarpAt = -math.huge, -math.huge, -math.huge
         local nextScanAt = 0
         local knownEmotes = {
             ["507770239"]=true, ["507770453"]=true, ["507770818"]=true,
@@ -556,7 +556,7 @@ do
             end
             active = {
                 track=track, character=player.Character, animator=animator,
-                lastSeen=os.clock(), position=0, length=0, looped=false,
+                lastSeen=os.clock(), startedAt=os.clock(), position=0, length=0, looped=false,
                 attempts=0, windowStart=0, pending=false,
             }
             local entry = active
@@ -571,14 +571,20 @@ do
             if not alive or active ~= entry or player.Character ~= entry.character
                 or animator ~= entry.animator or not humanoid
                 or humanoid.Health <= 0 then return false end
-            if now - entry.lastSeen > 0.85 or now - lastInputAt < 0.60
+            -- A two-leg Counter TP can interrupt the track on the first trip,
+            -- then take longer than the old 0.85s expiry to return.
+            local interruptedAt=math.max(lastImpactAt,lastWarpAt)
+            if now - entry.lastSeen > 3.25 or now - interruptedAt > 3.25
                 or humanoid.MoveDirection.Magnitude > 0.05 or humanoid.Sit then
                 return false
             end
+            -- Ignore the input that STARTED an emote; later deliberate movement,
+            -- attack or cancel keys should still be allowed to end it.
+            if lastInputAt > entry.startedAt + 0.18
+                and now - lastInputAt < 0.60 then return false end
             if not entry.looped and entry.length > 0
                 and entry.position >= entry.length - 0.28 then return false end
-            -- An ordinary emote naturally stopped at its end is not replayed.
-            if not entry.looped and now - lastImpactAt > 1.1 then return false end
+            -- Do not restart an emote at its natural end or after manual cancel.
             return true
         end
         local function restore(entry)
@@ -673,6 +679,7 @@ do
                 if lastRootPosition and now-lastSample < 0.22
                     and (position-lastRootPosition).Magnitude > 9 then
                     lastImpactAt = now
+                    lastWarpAt = now
                 end
                 lastRootPosition, lastSample = position, now
             end
@@ -1109,7 +1116,7 @@ end
         local k=string.find(_source,keyMark,1,true)
         if k and not string.find(_source,keyMark,k+#keyMark,true) then
             _source=string.sub(_source,1,k-1)
-                ..'_cacheKey=_cacheKey.."/V311"\n'
+                ..'_cacheKey=_cacheKey.."/V312"\n'
                 ..string.sub(_source,k)
         else
             warn("[VOID HUB V311] Cache identity marker missing")
@@ -1120,9 +1127,92 @@ end
     end
 end
 
+
+-- V312: allow independent, VERIFIED incoming Anti Grab while CounterTP
+-- owns an outgoing handoff. Avoid turning this into a hit/area trigger.
+do
+    local anchor="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local installer=[=========[
+do
+    local marker="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,marker,1,true)
+    if at and not string.find(_source,marker,at+#marker,true) then
+        local patch=[==========[
+-- V312: Counter TP may be ON without masking a genuinely verified grab.
+do
+    local first="    -- Anti Grab V181:"
+    local last="-- DEFENSE: ANTI TP"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V312] Anti Grab markers unavailable, previous core kept")
+    else
+        local part=string.sub(_body,a,b-1)
+        local old='(Gui:GetAttribute("CounterTPEnabled")==true and isOwnCounterTPWindow())'
+        -- Only a verified incoming carrier or a live own-grab recovery can
+        -- override Counter TP ownership. Regular hits still respect its window.
+        local replacement=[==[(Gui:GetAttribute("CounterTPEnabled")==true
+            and isOwnCounterTPWindow()
+            and not (Gui:GetAttribute("AntiGrabClassroomPending")==true
+                or Gui:GetAttribute("AntiGrabRecovering")==true
+                or (Gui:GetAttribute("AntiGrabVerifiedCarrierUserId")~=nil
+                    and os.clock() < (tonumber(Gui:GetAttribute(
+                        "AntiGrabVerifiedHoldUntil")) or 0))))]==]
+        local count=0
+        local parts={}
+        local from=1
+        while true do
+            local x,y=string.find(part,old,from,true)
+            if not x then break end
+            parts[#parts+1]=string.sub(part,from,x-1)
+            parts[#parts+1]=replacement
+            from=y+1
+            count+=1
+        end
+        parts[#parts+1]=string.sub(part,from)
+        local changed=table.concat(parts)
+        -- CarryStarted is an independent event. A short throttle allows each
+        -- fresh grab to release, even during Counter TP burst exchanges.
+        local changedThrottle,throttles=string.gsub(changed,
+            "if now %- lastProactiveCarryReleaseAt >= 0%.12 then",
+            "if now - lastProactiveCarryReleaseAt >= 0.06 then",1)
+        if throttles==1 then changed=changedThrottle end
+        if count>=4 then
+            local candidate=string.sub(_body,1,a-1)..changed..string.sub(_body,b)
+            local fn,why=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V312] Anti Grab/Counter TP coexistence updated; gates="
+                    ..tostring(count))
+            else
+                warn("[VOID HUB V312] Anti Grab compile rejected: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V312] Anti Grab signatures changed; original retained ("
+                ..tostring(count)..")")
+        end
+    end
+end
+]==========]
+        _source=string.sub(_source,1,at-1)..patch..string.sub(_source,at)
+        print("[VOID HUB V312] Verified grab priority patch staged")
+    else
+        warn("[VOID HUB V312] Final GUI compiler boundary unavailable")
+    end
+end
+]=========]
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+        print("[VOID HUB V312] Anti Grab/Counter TP installer staged")
+    else
+        warn("[VOID HUB V312] Intermediate builder boundary unavailable")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V311_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V312_COMPILED=_fn end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
 local function _v308AnimationRecovery()
