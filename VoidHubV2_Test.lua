@@ -1,7 +1,7 @@
--- VoidHubV2 V339: V26 Remote Auto Block installed; V337 Lock Emote and Anti Farm retained.
+-- VoidHubV2 V340: V26 Remote Auto Block installed; V337 Lock Emote and Anti Farm retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V339] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V340] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -200,12 +200,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V339" then
+    if priorRevision~="V340" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V339"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V340"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1497,33 +1497,33 @@ do
     end
 end
 
--- V339: the F-pose visual filter belonged to the old synthetic-F Auto Block.
+-- V340: the F-pose visual filter belonged to the old synthetic-F Auto Block.
 -- Do not schedule it when using V26 CombatService.RF.y blocking.
 do
     local changed, count = string.gsub(
         _source, "task%.defer%(_v293InstallBlockVisual%)",
-        "-- V339: old synthetic-F visual suppressor disabled"
+        "-- V340: old synthetic-F visual suppressor disabled"
     )
     if count < 2 then
-        warn("[VOID HUB V339] Expected both legacy F-filter startup calls; found " .. tostring(count))
+        warn("[VOID HUB V340] Expected both legacy F-filter startup calls; found " .. tostring(count))
     end
     _source = changed
 end
 
--- V339: retain ALL V337 functionality, swap only Auto Block with uploaded V26 code.
+-- V340: retain ALL V337 functionality, swap only Auto Block with uploaded V26 code.
 do
-    local insert = [========[-- V339: insert final Auto Block replacement AFTER the historical core patches.
+    local insert = [========[-- V340: insert final Auto Block replacement AFTER the historical core patches.
 do
-    local insert = [======[-- V339: replace old Auto Block after ALL V2 core patches.
+    local insert = [======[-- V340: replace old Auto Block after ALL V2 core patches.
 do
     local startTag = "-- DEFENSE: AUTO BLOCK V187 - HELD REAL F BLOCK (NO FAKE HP)"
     local endTag = "-- Duplicate Defense Autodecline panel removed in V56."
     local first = string.find(_body, startTag, 1, true)
     local last = first and string.find(_body, endTag, first + #startTag, true)
     if not first or not last or last <= first then
-        error("[VOID HUB V339] Auto Block core boundaries unavailable; refusing partial update")
+        error("[VOID HUB V340] Auto Block core boundaries unavailable; refusing partial update")
     end
-    local replacement = [=====[-- V339 AUTO BLOCK: V26 remote method, replacing synthetic F.
+    local replacement = [=====[-- V340 AUTO BLOCK: V26 remote method, replacing synthetic F.
 -- Uses the same CombatService.RF.y RemoteFunction as uploaded V26.
 do
     local RS = game:GetService("ReplicatedStorage")
@@ -1571,7 +1571,7 @@ do
         end)
         if not ok and os.clock() - reportedAt > 3 then
             reportedAt = os.clock()
-            warn("[VOID HUB V339 Auto Block] Remote call failed: " .. tostring(err))
+            warn("[VOID HUB V340 Auto Block] Remote call failed: " .. tostring(err))
             status.Text = "Block request failed. Check F9: " .. tostring(err)
         elseif ok then
             status.Text = enabled
@@ -1616,13 +1616,16 @@ do
 end
 ]=====]
     _body = string.sub(_body,1,first-1) .. replacement .. string.sub(_body,last)
-    print("[VOID HUB V339] V26 Auto Block installed; synthetic F implementation removed")
+    print("[VOID HUB V340] V26 Auto Block installed; synthetic F implementation removed")
 end
 ]======]
-    local needle = "local _compiled, _compileErr = loadstring(_body)"
+    -- V340: V186 replaced the direct loadstring compiler with a cached compiler.
+    -- Anchor to that real, expanded compiler block instead of the old string,
+    -- which appears repeatedly inside patch templates.
+    local needle = "local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\"\n    and type(_v2CoreCache.compiledCore)==\"function\""
     local at = string.find(_source,needle,1,true)
-    if not at or string.find(_source,needle,at+1,true) then
-        error("[VOID HUB V339] Inner compiler anchor missing or ambiguous")
+    if not at or string.find(_source,needle,at+#needle,true) then
+        error("[VOID HUB V340] Cached core compiler boundary missing or ambiguous")
     end
     _source = string.sub(_source,1,at-1) .. insert .. "\n" .. string.sub(_source,at)
 end
@@ -1630,7 +1633,7 @@ end
     local needle = "local _fn,_err\nif type(_cacheEntry)"
     local at = string.find(_source,needle,1,true)
     if not at or string.find(_source,needle,at+1,true) then
-        error("[VOID HUB V339] Outer compiler anchor missing or ambiguous")
+        error("[VOID HUB V340] Outer compiler anchor missing or ambiguous")
     end
     _source = string.sub(_source,1,at-1) .. insert .. "\n" .. string.sub(_source,at)
 end
@@ -1639,8 +1642,8 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V339"
-    print("[VOID HUB V339] CORE COMPILED; V339 GUI installer starting")
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V340"
+    print("[VOID HUB V340] CORE COMPILED; V340 GUI installer starting")
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
@@ -2171,7 +2174,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V339"
+        label.Text="LOCK EMOTE  /  V340"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -2830,7 +2833,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V339" then
+                    or label.Text~="LOCK EMOTE  /  V340" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -2855,7 +2858,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V339")
+        gui:SetAttribute("VoidHubRelease","V340")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -2895,7 +2898,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V339] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V340] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
