@@ -1,4 +1,4 @@
--- VoidHubV2 V323: fix Lock Emote panel ordering after native Movement sections; latest defenses retained.
+-- VoidHubV2 V324: normalize Movement section layout; append Lock Emote after native controls and refresh compiled cache.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -196,7 +196,7 @@ if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
     -- Reuse only this release. Start UI hooks before the core's entry point.
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V321"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V324"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         for _,key in ipairs({
             "__VOIDHUB_V314_UI_BOOT",
@@ -1385,7 +1385,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V321"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V324"
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
@@ -1723,38 +1723,119 @@ local function _v314AntiFarmLockEmote()
                 if alive then watch(node) end
             end)
         end)
-        -- Movement order: SPEED / FOLLOW-TP / ORBIT / ANNOUNCE / EMOTES.
-        -- Add a real fifth section after the native cards. Do not reposition
-        -- the game's original controls or their navigation callbacks.
+        -- V324: Organize the real native Movement cards, in their own
+        -- ScrollingFrame. They use fixed Y offsets, not a shared list;
+        -- simply setting LayoutOrder on an extra card cannot move it.
         for _,name in ipairs({"V314LockEmote","V316EmoteHeading","V316EmoteDivider"}) do
             local previous=movement:FindFirstChild(name)
             if previous then previous:Destroy() end
         end
         local layout=movement:FindFirstChildOfClass("UIListLayout")
-        -- V323: UIListLayout controls rendered Y positions. Position.Y.Offset
-        -- can stay zero while the native GO TO PLAYER / ORBIT cards appear
-        -- much farther down. Measure actual canvas coordinates instead.
+        local excluded={
+            V314LockEmote=true,V316EmoteHeading=true,V316EmoteDivider=true
+        }
+        local function organizeNativeMovement()
+            if not alive or not movement.Parent then return end
+            local titles={}
+            for _,node in ipairs(movement:GetChildren()) do
+                if node:IsA("TextLabel") and node.Name=="V1SectionTitle" then
+                    titles[#titles+1]=node
+                end
+            end
+            table.sort(titles,function(left,right)
+                return left.Position.Y.Offset<right.Position.Y.Offset
+            end)
+            if layout then
+                local ordered={}
+                for _,node in ipairs(movement:GetChildren()) do
+                    if node:IsA("GuiObject") and not excluded[node.Name] then
+                        ordered[#ordered+1]=node
+                    end
+                end
+                table.sort(ordered,function(x,y)
+                    local ax=x.AbsolutePosition.Y-movement.AbsolutePosition.Y
+                        +movement.CanvasPosition.Y
+                    local ay=y.AbsolutePosition.Y-movement.AbsolutePosition.Y
+                        +movement.CanvasPosition.Y
+                    if math.abs(ax-ay)<2 then
+                        return x.LayoutOrder<y.LayoutOrder
+                    end
+                    return ax<ay
+                end)
+                for index,node in ipairs(ordered) do
+                    node.LayoutOrder=index*10
+                end
+                layout.SortOrder=Enum.SortOrder.LayoutOrder
+                return
+            end
+            if #titles<2 then return end
+            local groups={}
+            for i,title in ipairs(titles) do
+                groups[i]={title=title,items={},bottom=title.Position.Y.Offset+25}
+                local caption=title.Text:gsub("^%s*%d+[%s%p]*","")
+                if caption=="" then
+                    caption=({"SPEED / TP WALK","FOLLOW / TP","ORBIT","ANNOUNCE"})[i] or "MOVEMENT"
+                end
+                title.Text=string.format("%02d   %s",i,caption)
+            end
+            local first=titles[1].Position.Y.Offset
+            for _,node in ipairs(movement:GetChildren()) do
+                if node:IsA("GuiObject") and not excluded[node.Name]
+                    and node.Position.Y.Scale==0 then
+                    local y=node.Position.Y.Offset
+                    if y>=first-2 then
+                        local groupIndex=1
+                        for i=2,#titles do
+                            if y>=titles[i].Position.Y.Offset-2 then
+                                groupIndex=i
+                            else break end
+                        end
+                        local group=groups[groupIndex]
+                        group.items[#group.items+1]=node
+                        group.bottom=math.max(group.bottom,y+
+                            math.max(node.Size.Y.Offset,node.AbsoluteSize.Y))
+                    end
+                end
+            end
+            local nextY=first
+            for i,group in ipairs(groups) do
+                local delta=nextY-group.title.Position.Y.Offset
+                if delta~=0 then
+                    for _,node in ipairs(group.items) do
+                        local p=node.Position
+                        node.Position=UDim2.new(p.X.Scale,p.X.Offset,
+                            p.Y.Scale,p.Y.Offset+delta)
+                    end
+                end
+                nextY=math.max(nextY+30,group.bottom+delta+23)
+            end
+            gui:SetAttribute("V324MovementOrganized",true)
+        end
+        organizeNativeMovement()
+        -- Use the saved offsets (stable even before the GUI renders).
+        -- AbsolutePosition alone is unreliable while the core is loading.
         local function nativeBottom()
             local bottom=100
             for _,node in ipairs(movement:GetChildren()) do
-                if node:IsA("GuiObject") and node.Visible
-                    and node.Name~="V314LockEmote"
-                    and node.Name~="V316EmoteHeading"
-                    and node.Name~="V316EmoteDivider" then
-                    local renderedY=node.AbsolutePosition.Y
-                        -movement.AbsolutePosition.Y
-                        +movement.CanvasPosition.Y
-                    local size=math.max(node.AbsoluteSize.Y,
-                        node.Size.Y.Offset
-                          +node.Size.Y.Scale*movement.AbsoluteSize.Y)
-                    bottom=math.max(bottom,renderedY+size+14)
+                if node:IsA("GuiObject") and not excluded[node.Name]
+                    and node.Visible then
+                    local byOffset=node.Position.Y.Offset+
+                        node.Position.Y.Scale*movement.AbsoluteSize.Y
+                    local byRender=node.AbsolutePosition.Y
+                        -movement.AbsolutePosition.Y+movement.CanvasPosition.Y
+                    local height=math.max(node.Size.Y.Offset,
+                        node.AbsoluteSize.Y)
+                    bottom=math.max(bottom,byOffset+height+14)
+                    if layout then
+                        bottom=math.max(bottom,byRender+height+14)
+                    end
                 end
             end
             return bottom
         end
         local bottom=nativeBottom()
-        -- When Movement uses a list layout, emotes must sort AFTER all
-        -- existing sections rather than getting inserted above GO TO PLAYER.
+        -- The last native card is followed by EMOTES (never between
+        -- GO TO PLAYER and ORBIT), including while V2 is rebuilding.
         local order=1000000
         for _,node in ipairs(movement:GetChildren()) do
             if node:IsA("GuiObject") then
@@ -2153,11 +2234,12 @@ local function _v314AntiFarmLockEmote()
                 updateNav()
             end
         end
-        -- V323: Reflow after native cards finish rendering. UIListLayout
-        -- uses LayoutOrder; hand-positioned pages need recalculated offsets.
+        -- V324: Reflow only once native section positions are known,
+        -- and again after the built-in navigation has finished loading.
         local function reflowEmoteSection()
             if not alive or not movement.Parent then return end
             if not layout then
+                organizeNativeMovement()
                 local y=nativeBottom()
                 heading.Position=UDim2.fromOffset(10,y+5)
                 rule.Position=UDim2.fromOffset(10,y+35)
@@ -2168,6 +2250,9 @@ local function _v314AntiFarmLockEmote()
                 -movement.AbsolutePosition.Y
                 +movement.CanvasPosition.Y+card.AbsoluteSize.Y
             local required=math.max(bottom+167,lastY+24)
+            if layout then
+                required=math.max(required,layout.AbsoluteContentSize.Y+24)
+            end
             if required>movement.CanvasSize.Y.Offset then
                 movement.CanvasSize=UDim2.fromOffset(0,required)
             end
@@ -2180,6 +2265,7 @@ local function _v314AntiFarmLockEmote()
         task.defer(reflowEmoteSection)
         task.delay(0.75,reflowEmoteSection)
         task.delay(2,reflowEmoteSection)
+        task.delay(4,reflowEmoteSection)
         if layout then
             local function growCanvas()
                 if not alive then return end
@@ -2193,8 +2279,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V323")
-        print("[VOID HUB V323] Lock Emote moved AFTER Go To Player / Orbit in Movement "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V324")
+        print("[VOID HUB V324] Movement organized; Lock Emote after native sections in "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
