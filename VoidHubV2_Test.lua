@@ -2170,7 +2170,9 @@ local function _v314AntiFarmLockEmote()
                 or priority==Enum.AnimationPriority.Action2
                 or priority==Enum.AnimationPriority.Action3
                 or priority==Enum.AnimationPriority.Action4 then return 2 end
-            return 0
+            -- Manual-only fallback for eligible nonstandard emote assets
+            -- whose published priority isn't one of the Action levels.
+            return 1
         end
         local function restoreEmote(track)
             if not (alive and enabled and lockedTrack==track
@@ -2217,7 +2219,7 @@ local function _v314AntiFarmLockEmote()
             end)
             if not loaded or not track then
                 anim:Destroy()
-                info.Text="Action4 loading FAILED - check F9."
+                info.Text="Emote loading FAILED - check F9."
                 warn("[VOID HUB V329] LoadAnimation failed for "..id..": "..tostring(track))
                 return false
             end
@@ -2236,7 +2238,7 @@ local function _v314AntiFarmLockEmote()
             end)
             if not played then
                 releaseTrack()
-                info.Text="Action4 playback FAILED - see F9."
+                info.Text="Emote playback FAILED - see F9."
                 warn("[VOID HUB V329] Action4 Play failed: "..tostring(err))
                 return false
             end
@@ -2262,7 +2264,7 @@ local function _v314AntiFarmLockEmote()
                         and ("playing="..tostring(isPlaying).." weight="..tostring(weight))
                         or "track state unavailable"))
                     if okState and not isPlaying then
-                        info.Text="Action4 STOPPED after start - check F9."
+                        info.Text="Emote STOPPED after start - check F9."
                     end
                 end
             end)
