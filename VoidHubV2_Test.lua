@@ -1881,12 +1881,19 @@ do
     -- Observe only Humanoid.HealthChanged damage; never infer damage from
     -- proximity, healing, or animation. Allow small floating point variance.
     replaceUnique(
-        '            if damage > 0.01 then hit("Damage", damage) end',
         [====[
-            -- V345: an HP loss of 0.1 or 0.5 is a real Anti Farm hit.
-            -- Humanoid.Health is fractional and may round slightly.
+            if damage > 0.01 then
+                v207Tracker.damageEvents+=1
+                v207Tracker.damageTotal+=damage
+                hit("Damage",damage)
+            end]====],
+        [====[
+            -- V345: recognize Auto Block reduced hits of 0.1 HP or 0.5 HP.
+            -- Humanoid fractional HP can be 0.0999999 due to rounding.
             if damage >= 0.1 - 0.0001 then
-                hit("Damage", damage)
+                v207Tracker.damageEvents+=1
+                v207Tracker.damageTotal+=damage
+                hit("Damage",damage)
             end]====],
         "0.1 HP damage trigger")
     print("[VOID HUB V345] Anti Farm detects 0.1+ HP loss after Auto Block")
