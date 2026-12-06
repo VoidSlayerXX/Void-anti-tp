@@ -197,16 +197,16 @@ if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
     -- Reuse only this release. Start UI hooks before the core's entry point.
-    -- Only V335 compiled code may be reused. Previous releases incorrectly
+    -- Only V336 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V335" then
+    if priorRevision~="V336" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
-        print("[VOID HUB V335] STALE CACHE CLEARED: "..tostring(priorRevision))
+        print("[VOID HUB V336] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V335"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V336"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
-        print("[VOID HUB V335] REUSING V335 CORE; refreshing GUI")
+        print("[VOID HUB V336] REUSING V336 CORE; refreshing GUI")
         for _,key in ipairs({
             "__VOIDHUB_V314_UI_BOOT",
             "__VOIDHUB_V308_ANIMATION_BOOT",
@@ -1394,8 +1394,8 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V335"
-    print("[VOID HUB V335] CORE COMPILED; V335 GUI installer starting")
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V336"
+    print("[VOID HUB V336] CORE COMPILED; V336 GUI installer starting")
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
@@ -1722,6 +1722,7 @@ local function _v314AntiFarmLockEmote()
                 :gsub("Counter TP","Anti Farm")
                 :gsub("Counter Tp","Anti Farm")
                 :gsub("counter tp","anti farm")
+                :gsub("V335","V336")
             if renamed~=original then node.Text=renamed end
         end
         local function watch(node)
