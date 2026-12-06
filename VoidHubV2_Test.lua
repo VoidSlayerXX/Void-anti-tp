@@ -1,4 +1,4 @@
--- VoidHubV2 V317: Replication-friendly Lock Emote (best effort).
+-- VoidHubV2 V318: resilient Movement bootstrap + Lock Emote diagnostics.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1571,17 +1571,46 @@ local function _v314AntiFarmLockEmote()
             return con
         end
         local pg=player:FindFirstChildOfClass("PlayerGui")
-            or player:WaitForChild("PlayerGui",12)
-        if not pg then return end
-        local gui=pg:FindFirstChild("VoidHubV1")
-            or pg:FindFirstChild("VoidHubV2")
-            or pg:WaitForChild("VoidHubV1",12)
-        if not gui then return end
-        local main=gui:FindFirstChild("Main",true)
-        local content=main and main:FindFirstChild("Content")
-        local movement=content and content:FindFirstChild("Movement")
-        if not (main and movement and movement:IsA("ScrollingFrame")) then
-            warn("[VOID HUB V314] Movement page not available")
+            or player:WaitForChild("PlayerGui",15)
+        if not pg then
+            warn("[VOID HUB V318] PlayerGui missing")
+            return
+        end
+        -- The core V2 GUI can be constructed after the loader starts.
+        -- Search the live GUI recursively and retry instead of quietly
+        -- abandoning the new Movement controls at the first missed frame.
+        local gui,main,content,movement
+        local function locate()
+            local candidates={}
+            for _,child in ipairs(pg:GetChildren()) do
+                if child:IsA("ScreenGui") and child.Name:lower():find("voidhub",1,true) then
+                    candidates[#candidates+1]=child
+                end
+            end
+            for _,candidate in ipairs(candidates) do
+                local page=candidate:FindFirstChild("Movement",true)
+                if page and page:IsA("ScrollingFrame") then
+                    local root=candidate:FindFirstChild("Main",true)
+                    if not (root and root:IsA("GuiObject")) then
+                        root=page.Parent
+                    end
+                    if root and root:IsA("GuiObject") then
+                        local panel=root:FindFirstChild("Content",true)
+                            or candidate:FindFirstChild("Content",true)
+                            or candidate
+                        return candidate,root,panel,page
+                    end
+                end
+            end
+        end
+        local deadline=os.clock()+45
+        repeat
+            gui,main,content,movement=locate()
+            if movement then break end
+            task.wait(0.35)
+        until os.clock()>deadline
+        if not movement then
+            warn("[VOID HUB V318] Movement not found; check F9 for core GUI errors")
             return
         end
         task.wait(0.15)
@@ -1962,7 +1991,7 @@ local function _v314AntiFarmLockEmote()
         bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),style)
         -- Keep the same 10 px side margins and spacing used by Movement.
         -- A fifth quick-navigation tab makes the new section reachable.
-        local nav=content:FindFirstChild("V1QuickNavigation_Movement")
+        local nav=gui:FindFirstChild("V1QuickNavigation_Movement",true)
         local originalNav={}
         local emoteShortcut
         if nav and nav:IsA("Frame") then
@@ -1988,9 +2017,12 @@ local function _v314AntiFarmLockEmote()
                 emoteShortcut.Parent=nav
                 bind(emoteShortcut.Activated,function()
                     local maxY=math.max(0,
-                        movement.CanvasSize.Y.Offset-movement.AbsoluteSize.Y)
+                        movement.AbsoluteCanvasSize.Y-movement.AbsoluteSize.Y)
+                    local y=heading.AbsolutePosition.Y
+                        -movement.AbsolutePosition.Y
+                        +movement.CanvasPosition.Y-88
                     movement.CanvasPosition=Vector2.new(0,
-                        math.clamp(heading.Position.Y.Offset-88,0,maxY))
+                        math.clamp(y,0,maxY))
                 end)
                 local function updateNav()
                     if not alive or not emoteShortcut.Parent then return end
@@ -2013,7 +2045,19 @@ local function _v314AntiFarmLockEmote()
         end
         movement.CanvasSize=UDim2.fromOffset(0,math.max(
             movement.CanvasSize.Y.Offset,bottom+167))
+        if layout then
+            local function growCanvas()
+                if not alive then return end
+                local required=layout.AbsoluteContentSize.Y+24
+                if required>movement.CanvasSize.Y.Offset then
+                    movement.CanvasSize=UDim2.fromOffset(0,required)
+                end
+            end
+            bind(layout:GetPropertyChangedSignal("AbsoluteContentSize"),growCanvas)
+            task.defer(growCanvas)
+        end
         style()
+        gui:SetAttribute("V318MovementInstalled",true)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
@@ -2037,14 +2081,16 @@ local function _v314AntiFarmLockEmote()
                 if rule.Parent then rule:Destroy() end
             end
         end
-        print("[VOID HUB V317] Replication-friendly Lock Emote + Movement installed")
+        print("[VOID HUB V318] Lock Emote / Movement controls installed on "..gui.Name)
     end)
-    if not ok then warn("[VOID HUB V314] UI/emote feature: "..tostring(why)) end
+    if not ok then warn("[VOID HUB V318] Movement/emote installer ERROR: "..tostring(why)) end
 end
 
-local _v309Result=_fn()
-task.defer(_v308AnimationRecovery)
-task.defer(_v309ThemeHeadTags)
+-- Start the observer BEFORE the core entry point. Some core builds wait
+-- inside their UI loop, so code placed only after _fn() never gets reached.
 if type(_env)=="table" then _env.__VOIDHUB_V314_UI_BOOT=_v314AntiFarmLockEmote end
 task.defer(_v314AntiFarmLockEmote)
+task.defer(_v308AnimationRecovery)
+task.defer(_v309ThemeHeadTags)
+local _v309Result=_fn()
 return _v309Result
