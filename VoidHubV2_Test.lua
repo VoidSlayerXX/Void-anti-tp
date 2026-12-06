@@ -1,7 +1,7 @@
--- VoidHubV2 V344: V26 Remote Auto Block installed; V337 Lock Emote and Anti Farm retained.
+-- VoidHubV2 V345: Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V344] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V345] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -200,12 +200,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V344" then
+    if priorRevision~="V345" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V344"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V345"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1877,6 +1877,20 @@ do
                 end]====],
         "whitelist hit attribution")
 
+    -- V345: Auto Block can reduce valid incoming combat hits to just 0.1 HP.
+    -- Observe only Humanoid.HealthChanged damage; never infer damage from
+    -- proximity, healing, or animation. Allow small floating point variance.
+    replaceUnique(
+        '            if damage > 0.01 then hit("Damage", damage) end',
+        [====[
+            -- V345: an HP loss of 0.1 or 0.5 is a real Anti Farm hit.
+            -- Humanoid.Health is fractional and may round slightly.
+            if damage >= 0.1 - 0.0001 then
+                hit("Damage", damage)
+            end]====],
+        "0.1 HP damage trigger")
+    print("[VOID HUB V345] Anti Farm detects 0.1+ HP loss after Auto Block")
+
     print("[VOID HUB V344] Anti Farm Heartbeat return + whitelist attribution guard installed")
 end
 ]======]
@@ -1890,7 +1904,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V344"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V345"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
