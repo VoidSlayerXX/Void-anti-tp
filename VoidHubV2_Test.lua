@@ -1,4 +1,4 @@
--- VoidHubV2 V315: Lock Emote keeps the original track and avoids rigid animations.
+-- VoidHubV2 V316: Movement layout + Lock Emote follows selected GUI theme.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1612,19 +1612,43 @@ local function _v314AntiFarmLockEmote()
                 if alive then watch(node) end
             end)
         end)
-        local existing=movement:FindFirstChild("V314LockEmote")
-        if existing then existing:Destroy() end
+        -- Movement order: SPEED / FOLLOW-TP / ORBIT / ANNOUNCE / EMOTES.
+        -- Add a real fifth section after the native cards. Do not reposition
+        -- the game's original controls or their navigation callbacks.
+        for _,name in ipairs({"V314LockEmote","V316EmoteHeading","V316EmoteDivider"}) do
+            local previous=movement:FindFirstChild(name)
+            if previous then previous:Destroy() end
+        end
+        local layout=movement:FindFirstChildOfClass("UIListLayout")
         local bottom=100
         for _,node in ipairs(movement:GetChildren()) do
             if node:IsA("GuiObject") and node.Visible then
-                bottom=math.max(bottom,node.Position.Y.Offset
-                    +math.max(node.Size.Y.Offset,node.AbsoluteSize.Y)+14)
+                local size=math.max(node.AbsoluteSize.Y,
+                    node.Size.Y.Offset+node.Size.Y.Scale*movement.AbsoluteSize.Y)
+                bottom=math.max(bottom,node.Position.Y.Offset+size+14)
             end
         end
+        local heading=Instance.new("TextLabel")
+        heading.Name="V316EmoteHeading"
+        heading.Size=UDim2.new(1,-20,0,25)
+        heading.Position=UDim2.fromOffset(10,bottom+5)
+        heading.BackgroundTransparency=1
+        heading.Font=Enum.Font.GothamBold
+        heading.TextSize=13
+        heading.TextXAlignment=Enum.TextXAlignment.Left
+        heading.Text="05   EMOTES  /  LOCK EMOTE"
+        heading.Parent=movement
+        local rule=Instance.new("Frame")
+        rule.Name="V316EmoteDivider"
+        rule.Size=UDim2.new(1,-20,0,1)
+        rule.Position=UDim2.fromOffset(10,bottom+35)
+        rule.BorderSizePixel=0
+        rule.BackgroundTransparency=0.55
+        rule.Parent=movement
         local card=Instance.new("Frame")
         card.Name="V314LockEmote"
         card.Size=UDim2.new(1,-20,0,96)
-        card.Position=UDim2.fromOffset(10,bottom+12)
+        card.Position=UDim2.fromOffset(10,bottom+49)
         card.BorderSizePixel=0
         card.Parent=movement
         local corner=Instance.new("UICorner")
@@ -1680,16 +1704,24 @@ local function _v314AntiFarmLockEmote()
             local light=(bg.R*0.22+bg.G*0.70+bg.B*0.08)>0.48
             local fg=light and Color3.fromRGB(28,29,32)
                 or Color3.fromRGB(243,244,247)
-            card.BackgroundColor3=light and Color3.fromRGB(237,238,240)
-                or Color3.fromRGB(24,25,28)
+            -- The Settings accent is the same Color3 used by the GUI tags.
+            -- Use it live instead of painting Lock Emote fixed gray/white.
+            local accent=gui:GetAttribute("V188ThemeAccent")
+            if typeof(accent)~="Color3" then accent=fg end
+            local brightAccent=(accent.R*0.2126+accent.G*0.7152
+                +accent.B*0.0722)>0.54
+            local onAccent=brightAccent and Color3.fromRGB(18,19,21)
+                or Color3.fromRGB(250,250,251)
+            card.BackgroundColor3=bg:Lerp(accent,light and 0.055 or 0.085)
+            heading.TextColor3=fg
+            rule.BackgroundColor3=accent
+            border.Color3=accent
             label.TextColor3=fg
             info.TextColor3=light and Color3.fromRGB(72,74,79)
                 or Color3.fromRGB(176,178,185)
-            border.Color3=fg
-            toggle.BackgroundColor3=enabled and fg
-                or (light and Color3.fromRGB(211,212,214)
-                    or Color3.fromRGB(60,62,68))
-            toggle.TextColor3=enabled and bg or fg
+            toggle.BackgroundColor3=enabled and accent
+                or bg:Lerp(fg,light and 0.12 or 0.19)
+            toggle.TextColor3=enabled and onAccent or fg
             toggle.Text=enabled and "ON" or "OFF"
         end
         -- V315: Protect the original emote. Never clone/Stop it: doing so
@@ -1874,8 +1906,59 @@ local function _v314AntiFarmLockEmote()
         end)
         bind(main:GetPropertyChangedSignal("BackgroundColor3"),style)
         bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),style)
+        -- Keep the same 10 px side margins and spacing used by Movement.
+        -- A fifth quick-navigation tab makes the new section reachable.
+        local nav=content:FindFirstChild("V1QuickNavigation_Movement")
+        local originalNav={}
+        local emoteShortcut
+        if nav and nav:IsA("Frame") then
+            local shortcuts={}
+            for i=1,4 do
+                local button=nav:FindFirstChild("V261Shortcut"..i)
+                if button and button:IsA("TextButton") then
+                    shortcuts[#shortcuts+1]=button
+                end
+            end
+            if #shortcuts==4 then
+                local width=math.floor((880-28-7*4)/5)
+                for i,button in ipairs(shortcuts) do
+                    originalNav[button]={size=button.Size,position=button.Position}
+                    button.Size=UDim2.fromOffset(width,31)
+                    button.Position=UDim2.fromOffset(14+(i-1)*(width+7),36)
+                end
+                emoteShortcut=shortcuts[4]:Clone()
+                emoteShortcut.Name="V316EmoteShortcut"
+                emoteShortcut.Text="EMOTES"
+                emoteShortcut.Position=UDim2.fromOffset(14+4*(width+7),36)
+                emoteShortcut.Size=UDim2.fromOffset(width,31)
+                emoteShortcut.Parent=nav
+                bind(emoteShortcut.Activated,function()
+                    local maxY=math.max(0,
+                        movement.CanvasSize.Y.Offset-movement.AbsoluteSize.Y)
+                    movement.CanvasPosition=Vector2.new(0,
+                        math.clamp(heading.Position.Y.Offset-88,0,maxY))
+                end)
+                local function updateNav()
+                    if not alive or not emoteShortcut.Parent then return end
+                    local selected=movement.CanvasPosition.Y+105
+                        >=heading.Position.Y.Offset-2
+                    emoteShortcut.BackgroundColor3=selected
+                        and Color3.fromRGB(244,247,251)
+                        or Color3.fromRGB(47,48,54)
+                    emoteShortcut.TextColor3=selected
+                        and Color3.fromRGB(19,21,26)
+                        or Color3.fromRGB(245,246,249)
+                    if selected and shortcuts[4].Parent then
+                        shortcuts[4].BackgroundColor3=Color3.fromRGB(47,48,54)
+                        shortcuts[4].TextColor3=Color3.fromRGB(245,246,249)
+                    end
+                end
+                bind(movement:GetPropertyChangedSignal("CanvasPosition"),updateNav)
+                updateNav()
+            end
+        end
         movement.CanvasSize=UDim2.fromOffset(0,math.max(
-            movement.CanvasSize.Y.Offset,bottom+132))
+            movement.CanvasSize.Y.Offset,bottom+167))
         style()
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
@@ -1886,10 +1969,21 @@ local function _v314AntiFarmLockEmote()
                     pcall(function() con:Disconnect() end)
                 end
                 if playedConnection then playedConnection:Disconnect() end
+                for button,old in pairs(originalNav) do
+                    if button.Parent then
+                        button.Size=old.size
+                        button.Position=old.position
+                    end
+                end
+                if emoteShortcut and emoteShortcut.Parent then
+                    emoteShortcut:Destroy()
+                end
                 if card.Parent then card:Destroy() end
+                if heading.Parent then heading:Destroy() end
+                if rule.Parent then rule:Destroy() end
             end
         end
-        print("[VOID HUB V315] Original-track Lock Emote installed")
+        print("[VOID HUB V316] Lock Emote theme + Movement layout installed")
     end)
     if not ok then warn("[VOID HUB V314] UI/emote feature: "..tostring(why)) end
 end
