@@ -1,4 +1,4 @@
--- VoidHubV2 V328: Manual emote capture fallback + Action4 track on live Animator; untouched locomotion.
+-- VoidHubV2 V329: direct verified Action4 playback on Lock toggle; automatic emote capture retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1883,7 +1883,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V328"
+        label.Text="LOCK EMOTE  /  V329"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -1919,7 +1919,7 @@ local function _v314AntiFarmLockEmote()
         capture.AutoButtonColor=true
         capture.Font=Enum.Font.GothamBold
         capture.TextSize=12
-        capture.Text="CAPTURE"
+        capture.Text="PLAY ACTION4"
         capture.Parent=card
         local cc=Instance.new("UICorner")
         cc.CornerRadius=UDim.new(0,7)
@@ -2110,49 +2110,48 @@ local function _v314AntiFarmLockEmote()
                 end
             end)
         end
-        local function takeEmote(source,manual)
-            if not (alive and enabled and animator
-                and character==player.Character)
-                or source==lockedTrack or source==lockedSource
-                or rankEmote(source,manual)==0 then return end
-
-            -- Animate can Stop() its original emote as soon as the humanoid
-            -- starts walking. Modifying that same track cannot prevent that.
-            -- Load one independent overlay into the ORIGINAL Animator instead.
-            local animation
-            pcall(function() animation=source.Animation end)
-            if not animation or not animation:IsA("Animation") then
-                info.Text="Could not read this emote animation."
-                return
+        -- V329: start the verified, other-POV-visible track directly
+        -- through the ORIGINAL Humanoid.Animator (the successful F9 test).
+        local function startOverlay(id,source)
+            if not (alive and enabled and animator and animator.Parent
+                and humanoid and humanoid.Health>0
+                and character==player.Character) then return false end
+            id=tostring(id or ""):match("(%d+)$")
+            if not id then return false end
+            if lockedTrack and lockedAnimation
+                and animationId(lockedAnimation)==id then
+                local okay,playing=pcall(function() return lockedTrack.IsPlaying end)
+                if okay and playing then return true end
             end
-            -- Replicate the successful F9 test: create a fresh Animation and
-            -- play it through the character's existing Humanoid.Animator.
-            local overlayAnimation=Instance.new("Animation")
-            overlayAnimation.AnimationId=animation.AnimationId
-            local okLoad,overlay=pcall(function()
-                return animator:LoadAnimation(overlayAnimation)
+            local anim=Instance.new("Animation")
+            anim.AnimationId="rbxassetid://"..id
+            local loaded,track=pcall(function()
+                return animator:LoadAnimation(anim)
             end)
-            if not okLoad or not overlay then
-                overlayAnimation:Destroy()
-                info.Text="This emote could not be locked in this game."
-                return
+            if not loaded or not track then
+                anim:Destroy()
+                info.Text="Action4 loading FAILED - check F9."
+                warn("[VOID HUB V329] LoadAnimation failed for "..id..": "..tostring(track))
+                return false
             end
+            -- Only destroy our own overlay; never stop the game's emote.
             releaseTrack()
             lockedSource=source
-            lockedTrack=overlay
-            lockedAnimation=overlayAnimation
-            owned[overlay]=true -- ignore our own replay in AnimationPlayed
-            local okPlay=pcall(function()
-                overlay.Priority=Enum.AnimationPriority.Action4
-                overlay.Looped=true
-                overlay:Play(0.15,1,1)
+            lockedTrack=track
+            lockedAnimation=anim
+            owned[track]=true
+            local played,err=pcall(function()
+                track.Priority=Enum.AnimationPriority.Action4
+                track.Looped=true
+                track:Play(0.15,1,1)
             end)
-            if not okPlay then
+            if not played then
                 releaseTrack()
-                info.Text="Could not start the protected emote."
-                return
+                info.Text="Action4 playback FAILED - see F9."
+                warn("[VOID HUB V329] Action4 Play failed: "..tostring(err))
+                return false
             end
-            local protected=overlay
+            local protected=track
             stoppedConnection=protected.Stopped:Connect(function()
                 if not (alive and enabled and lockedTrack==protected)
                     or resumeQueued then return end
@@ -2162,9 +2161,25 @@ local function _v314AntiFarmLockEmote()
                     restoreEmote(protected)
                 end)
             end)
-            info.Text="LOCKED - Action4 active. Check the other POV while walking."
-            print("[VOID HUB V328] Emote captured: "..tostring(animation.AnimationId))
-            favorEmote()
+            info.Text="LOCKED - Action4 active ("..id..")"
+            print("[VOID HUB V329] DIRECT ACTION4 PLAY "..id)
+            return true
+        end
+        local function playVerifiedEmote()
+            return startOverlay("74293506075131",nil)
+        end
+        local function takeEmote(source,manual)
+            if not (alive and enabled and animator
+                and character==player.Character)
+                or source==lockedTrack or source==lockedSource
+                or rankEmote(source,manual)==0 then return end
+            local animation
+            pcall(function() animation=source.Animation end)
+            if not animation or not animation:IsA("Animation") then
+                info.Text="Cannot identify selected emote; try PLAY ACTION4."
+                return
+            end
+            startOverlay(animation.AnimationId,source)
         end
 
         local function scanCurrent(manual)
@@ -2188,7 +2203,7 @@ local function _v314AntiFarmLockEmote()
             if best then
                 takeEmote(best,manual)
             elseif manual then
-                info.Text="No new emote detected. Play one, then CAPTURE."
+                playVerifiedEmote()
             elseif not lockedTrack then
                 info.Text="ON - play an emote; waiting to capture."
             end
@@ -2223,13 +2238,7 @@ local function _v314AntiFarmLockEmote()
                         end)
                     end
                 end)
-                if enabled then
-                    scanCurrent()
-                    task.delay(0.35,function()
-                        if alive and enabled and animator==a
-                            and not lockedTrack then scanCurrent() end
-                    end)
-                end
+                if enabled then playVerifiedEmote() end
             end)
         end
         bind(player.CharacterAdded,attach)
@@ -2251,16 +2260,19 @@ local function _v314AntiFarmLockEmote()
         end)
         bind(capture.MouseButton1Click,function()
             if not enabled then enabled=true;style() end
-            scanCurrent(true)
+            if not playVerifiedEmote() then
+                info.Text="Could not start Action4; check F9."
+            end
         end)
         bind(toggle.MouseButton1Click,function()
             enabled=not enabled
             if enabled then
-                info.Text="ON - play an emote; waiting to capture."
-                scanCurrent()
-                task.delay(0.30,function()
-                    if alive and enabled and not lockedTrack then scanCurrent() end
-                end)
+                info.Text="ON - starting verified Action4..."
+                if animator and animator.Parent then
+                    playVerifiedEmote()
+                else
+                    info.Text="ON - waiting for character Animator..."
+                end
             else
                 releaseTrack()
                 info.Text="Turn ON and play an emote; tap CAPTURE if needed."
@@ -2371,8 +2383,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V328")
-        print("[VOID HUB V328] Movement organized; Action4 capture (auto + manual) installed in "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V329")
+        print("[VOID HUB V329] Direct verified Action4 Lock Emote installed in "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
