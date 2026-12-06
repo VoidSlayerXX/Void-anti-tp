@@ -1,7 +1,7 @@
--- VoidHubV2 V334: support more Roblox emotes, restore last-played capture, and bust stale V333 core caches.
+-- VoidHubV2 V335: keep current emote controls on the visible Movement page, removing V331 leftovers.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V334] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V335] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -197,16 +197,16 @@ if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
     -- Reuse only this release. Start UI hooks before the core's entry point.
-    -- Only V334 compiled code may be reused. Previous releases incorrectly
+    -- Only V335 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V334" then
+    if priorRevision~="V335" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
-        print("[VOID HUB V334] STALE CACHE CLEARED: "..tostring(priorRevision))
+        print("[VOID HUB V335] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V334"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V335"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
-        print("[VOID HUB V334] REUSING V334 CORE; refreshing GUI")
+        print("[VOID HUB V335] REUSING V335 CORE; refreshing GUI")
         for _,key in ipairs({
             "__VOIDHUB_V314_UI_BOOT",
             "__VOIDHUB_V308_ANIMATION_BOOT",
@@ -1394,8 +1394,8 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V334"
-    print("[VOID HUB V334] CORE COMPILED; V334 GUI installer starting")
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V335"
+    print("[VOID HUB V335] CORE COMPILED; V335 GUI installer starting")
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
@@ -1651,6 +1651,13 @@ local function _v314AntiFarmLockEmote()
                 local function score(g)
                     local n=g.Name:lower():gsub("[^%w]","")
                     local value=g.Enabled and 10 or 0
+                    local visibleMain=g:FindFirstChild("Main",true)
+                    if visibleMain and visibleMain:IsA("GuiObject") and visibleMain.Visible then
+                        value=value+20
+                    end
+                    local shownMovement=g:FindFirstChild("Movement",true)
+                    if shownMovement and shownMovement:IsA("GuiObject")
+                        and shownMovement.Visible then value=value+15 end
                     if n=="voidhubv2" then value=value+5
                     elseif n:find("voidhubv2",1,true) then value=value+4
                     elseif n=="voidhubv1" then value=value+3
@@ -1739,6 +1746,31 @@ local function _v314AntiFarmLockEmote()
         for _,name in ipairs({"V314LockEmote","V316EmoteHeading","V316EmoteDivider"}) do
             local previous=movement:FindFirstChild(name)
             if previous then previous:Destroy() end
+        end
+        -- V335: the previous GUI installer can reinstall an outdated V331
+        -- emote card after the new installer has already reported success.
+        -- Remove only old emote cards, not native movement/other features.
+        local function pruneLegacyEmoteCards(currentCard)
+            local removed=0
+            for _,candidate in ipairs(movement:GetChildren()) do
+                if candidate~=currentCard and candidate:IsA("GuiObject") then
+                    local name=candidate.Name:lower()
+                    local oldTitle=candidate:FindFirstChild("LockEmoteTitle",true)
+                    local legacy=name:find("lockemote",1,true)~=nil
+                    if oldTitle and oldTitle:IsA("TextLabel") then
+                        legacy=legacy or oldTitle.Text:upper():find("LOCK EMOTE",1,true)~=nil
+                    end
+                    if legacy then
+                        candidate:Destroy()
+                        removed+=1
+                    end
+                end
+            end
+            return removed
+        end
+        local initialPruned=pruneLegacyEmoteCards(nil)
+        if initialPruned>0 then
+            print("[VOID HUB V335] Cleared "..initialPruned.." legacy emote cards before setup")
         end
         local layout=movement:FindFirstChildOfClass("UIListLayout")
         local excluded={
@@ -1893,7 +1925,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V334"
+        label.Text="LOCK EMOTE  /  V335"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -1934,9 +1966,9 @@ local function _v314AntiFarmLockEmote()
         local cc=Instance.new("UICorner")
         cc.CornerRadius=UDim.new(0,7)
         cc.Parent=capture
-        -- Keep V334's verified one-emote fallback as a separate button.
+        -- Keep V335's verified one-emote fallback as a separate button.
         local fallback=Instance.new("TextButton")
-        fallback.Name="V334PlayAction4Fallback"
+        fallback.Name="V335PlayAction4Fallback"
         fallback.Position=UDim2.new(1,-132,0,99)
         fallback.Size=UDim2.fromOffset(112,36)
         fallback.BorderSizePixel=0
@@ -2015,7 +2047,7 @@ local function _v314AntiFarmLockEmote()
             "grab","hit","slash","kick","tool","equip","ragdoll","stun"
         }
 
-        -- V334: Priority changes do not replicate; stop only default movement
+        -- V335: Priority changes do not replicate; stop only default movement
         -- tracks while locked, not F/G, combat, grab, tool or other action tracks.
         local locomotionNames={"walk","run","sprint","jump","fall","climb","swim","idle"}
         local nativeMovementIds={}
@@ -2060,7 +2092,7 @@ local function _v314AntiFarmLockEmote()
             end
             if count>0 and os.clock()-lastReport>=2 then
                 lastReport=os.clock()
-                print("[VOID HUB V334] Native locomotion STOP count: "..count)
+                print("[VOID HUB V335] Native locomotion STOP count: "..count)
             end
         end
         local function recoverNativeAnimation()
@@ -2146,9 +2178,9 @@ local function _v314AntiFarmLockEmote()
                     end
                 end
             end
-            print("[VOID HUB V334] Registered native locomotion animation IDs")
+            print("[VOID HUB V335] Registered native locomotion animation IDs")
         end
-        -- V334: Recognize avatar-equipped emotes, clearly named emotes, and
+        -- V335: Recognize avatar-equipped emotes, clearly named emotes, and
         -- otherwise allow the user to explicitly capture a currently playing
         -- Action track. Never auto-select an anonymous fighting animation.
         local function rankEmote(track,manual)
@@ -2265,14 +2297,14 @@ local function _v314AntiFarmLockEmote()
                 end)
             end)
             info.Text="LOCKED EMOTE ("..id..") - check other POV"
-            print("[VOID HUB V334] LOCK EMOTE PLAY: "..id)
+            print("[VOID HUB V335] LOCK EMOTE PLAY: "..id)
             favorEmote()
             task.delay(0.70,function()
                 if alive and enabled and lockedTrack==protected then
                     local okState,isPlaying,weight=pcall(function()
                         return protected.IsPlaying,protected.WeightCurrent
                     end)
-                    print("[VOID HUB V334] LOCK EMOTE STATUS after 0.7s: "..(okState
+                    print("[VOID HUB V335] LOCK EMOTE STATUS after 0.7s: "..(okState
                         and ("playing="..tostring(isPlaying).." weight="..tostring(weight))
                         or "track state unavailable"))
                     if okState and not isPlaying then
@@ -2369,7 +2401,7 @@ local function _v314AntiFarmLockEmote()
                             if id~="" then
                                 recentCandidateId=id
                                 recentCandidateAt=os.clock()
-                                print("[VOID HUB V334] EMOTE CANDIDATE: "..id)
+                                print("[VOID HUB V335] EMOTE CANDIDATE: "..id)
                             end
                         end
                     end
@@ -2425,7 +2457,7 @@ local function _v314AntiFarmLockEmote()
                 info.Text="Action4 could not start - see F9."
             else
                 info.Text="ACTION4 FALLBACK PINNED - test other POV"
-                print("[VOID HUB V334] ACTION4 FALLBACK PINNED")
+                print("[VOID HUB V335] ACTION4 FALLBACK PINNED")
             end
         end)
         bind(toggle.MouseButton1Click,function()
@@ -2533,6 +2565,27 @@ local function _v314AntiFarmLockEmote()
         task.delay(0.75,reflowEmoteSection)
         task.delay(2,reflowEmoteSection)
         task.delay(4,reflowEmoteSection)
+        -- V335: also repair if an older V331 GUI overrides this section later.
+        task.spawn(function()
+            while alive do
+                task.wait(0.75)
+                if not alive then break end
+                if not gui.Parent or not movement.Parent
+                    or card.Parent~=movement
+                    or capture.Parent~=card
+                    or fallback.Parent~=card
+                    or label.Text~="LOCK EMOTE  /  V335" then
+                    warn("[VOID HUB V335] Lock Emote UI replaced; repairing current GUI")
+                    reattachOnRebuild()
+                    break
+                end
+                local removed=pruneLegacyEmoteCards(card)
+                if removed>0 then
+                    print("[VOID HUB V335] Removed "..removed.." stale V331 emote cards")
+                    task.defer(reflowEmoteSection)
+                end
+            end
+        end)
         if layout then
             local function growCanvas()
                 if not alive then return end
@@ -2546,8 +2599,10 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V334")
-        print("[VOID HUB V334] Direct verified Action4 Lock Emote installed in "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V335")
+        print("[VOID HUB V335] Direct verified Action4 Lock Emote installed in "..gui.Name
+            .." (enabled="..tostring(gui.Enabled)
+            ..", movement-visible="..tostring(movement.Visible)..")")
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
@@ -2584,7 +2639,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V334] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V335] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
