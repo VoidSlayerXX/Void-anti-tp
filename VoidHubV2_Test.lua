@@ -1,4 +1,4 @@
--- VoidHubV2 V322: find live GUI across PlayerGui/CoreGui/gethui and attach Movement controls; latest defenses retained.
+-- VoidHubV2 V323: fix Lock Emote panel ordering after native Movement sections; latest defenses retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1731,16 +1731,39 @@ local function _v314AntiFarmLockEmote()
             if previous then previous:Destroy() end
         end
         local layout=movement:FindFirstChildOfClass("UIListLayout")
-        local bottom=100
+        -- V323: UIListLayout controls rendered Y positions. Position.Y.Offset
+        -- can stay zero while the native GO TO PLAYER / ORBIT cards appear
+        -- much farther down. Measure actual canvas coordinates instead.
+        local function nativeBottom()
+            local bottom=100
+            for _,node in ipairs(movement:GetChildren()) do
+                if node:IsA("GuiObject") and node.Visible
+                    and node.Name~="V314LockEmote"
+                    and node.Name~="V316EmoteHeading"
+                    and node.Name~="V316EmoteDivider" then
+                    local renderedY=node.AbsolutePosition.Y
+                        -movement.AbsolutePosition.Y
+                        +movement.CanvasPosition.Y
+                    local size=math.max(node.AbsoluteSize.Y,
+                        node.Size.Y.Offset
+                          +node.Size.Y.Scale*movement.AbsoluteSize.Y)
+                    bottom=math.max(bottom,renderedY+size+14)
+                end
+            end
+            return bottom
+        end
+        local bottom=nativeBottom()
+        -- When Movement uses a list layout, emotes must sort AFTER all
+        -- existing sections rather than getting inserted above GO TO PLAYER.
+        local order=1000000
         for _,node in ipairs(movement:GetChildren()) do
-            if node:IsA("GuiObject") and node.Visible then
-                local size=math.max(node.AbsoluteSize.Y,
-                    node.Size.Y.Offset+node.Size.Y.Scale*movement.AbsoluteSize.Y)
-                bottom=math.max(bottom,node.Position.Y.Offset+size+14)
+            if node:IsA("GuiObject") then
+                order=math.max(order,node.LayoutOrder+10)
             end
         end
         local heading=Instance.new("TextLabel")
         heading.Name="V316EmoteHeading"
+        heading.LayoutOrder=order
         heading.Size=UDim2.new(1,-20,0,25)
         heading.Position=UDim2.fromOffset(10,bottom+5)
         heading.BackgroundTransparency=1
@@ -1751,6 +1774,7 @@ local function _v314AntiFarmLockEmote()
         heading.Parent=movement
         local rule=Instance.new("Frame")
         rule.Name="V316EmoteDivider"
+        rule.LayoutOrder=order+1
         rule.Size=UDim2.new(1,-20,0,1)
         rule.Position=UDim2.fromOffset(10,bottom+35)
         rule.BorderSizePixel=0
@@ -1758,6 +1782,7 @@ local function _v314AntiFarmLockEmote()
         rule.Parent=movement
         local card=Instance.new("Frame")
         card.Name="V314LockEmote"
+        card.LayoutOrder=order+2
         card.Size=UDim2.new(1,-20,0,96)
         card.Position=UDim2.fromOffset(10,bottom+49)
         card.BorderSizePixel=0
@@ -2108,8 +2133,11 @@ local function _v314AntiFarmLockEmote()
                 end)
                 local function updateNav()
                     if not alive or not emoteShortcut.Parent then return end
+                    local headingCanvasY=heading.AbsolutePosition.Y
+                        -movement.AbsolutePosition.Y
+                        +movement.CanvasPosition.Y
                     local selected=movement.CanvasPosition.Y+105
-                        >=heading.Position.Y.Offset-2
+                        >=headingCanvasY-2
                     emoteShortcut.BackgroundColor3=selected
                         and Color3.fromRGB(244,247,251)
                         or Color3.fromRGB(47,48,54)
@@ -2125,8 +2153,33 @@ local function _v314AntiFarmLockEmote()
                 updateNav()
             end
         end
-        movement.CanvasSize=UDim2.fromOffset(0,math.max(
-            movement.CanvasSize.Y.Offset,bottom+167))
+        -- V323: Reflow after native cards finish rendering. UIListLayout
+        -- uses LayoutOrder; hand-positioned pages need recalculated offsets.
+        local function reflowEmoteSection()
+            if not alive or not movement.Parent then return end
+            if not layout then
+                local y=nativeBottom()
+                heading.Position=UDim2.fromOffset(10,y+5)
+                rule.Position=UDim2.fromOffset(10,y+35)
+                card.Position=UDim2.fromOffset(10,y+49)
+                bottom=y
+            end
+            local lastY=card.AbsolutePosition.Y
+                -movement.AbsolutePosition.Y
+                +movement.CanvasPosition.Y+card.AbsoluteSize.Y
+            local required=math.max(bottom+167,lastY+24)
+            if required>movement.CanvasSize.Y.Offset then
+                movement.CanvasSize=UDim2.fromOffset(0,required)
+            end
+        end
+        bind(movement.ChildAdded,function(node)
+            if node~=heading and node~=rule and node~=card then
+                task.defer(reflowEmoteSection)
+            end
+        end)
+        task.defer(reflowEmoteSection)
+        task.delay(0.75,reflowEmoteSection)
+        task.delay(2,reflowEmoteSection)
         if layout then
             local function growCanvas()
                 if not alive then return end
@@ -2140,8 +2193,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V322")
-        print("[VOID HUB V322] Latest Movement and Lock Emote UI attached to "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V323")
+        print("[VOID HUB V323] Lock Emote moved AFTER Go To Player / Orbit in Movement "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
