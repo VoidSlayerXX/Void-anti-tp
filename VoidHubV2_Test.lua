@@ -1,7 +1,7 @@
--- VoidHubV2 V337: pin the selected Lock Current emote while walking and prevent auto replacement.
+-- VoidHubV2 V338: V26 Remote Auto Block installed; V337 Lock Emote and Anti Farm retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V337] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V338] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -200,11 +200,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V337" then
+    if priorRevision~="V338" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
+        _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V337"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V338"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1496,12 +1497,137 @@ do
     end
 end
 
+-- V338: retain ALL V337 functionality, swap only Auto Block with uploaded V26 code.
+do
+    local insert = [========[-- V338: insert final Auto Block replacement AFTER the historical core patches.
+do
+    local insert = [======[-- V338: replace old Auto Block after ALL V2 core patches.
+do
+    local startTag = "-- DEFENSE: AUTO BLOCK V187 - HELD REAL F BLOCK (NO FAKE HP)"
+    local endTag = "-- Duplicate Defense Autodecline panel removed in V56."
+    local first = string.find(_body, startTag, 1, true)
+    local last = first and string.find(_body, endTag, first + #startTag, true)
+    if not first or not last or last <= first then
+        error("[VOID HUB V338] Auto Block core boundaries unavailable; refusing partial update")
+    end
+    local replacement = [=====[-- V338 AUTO BLOCK: V26 remote method, replacing synthetic F.
+-- Uses the same CombatService.RF.y RemoteFunction as uploaded V26.
+do
+    local RS = game:GetService("ReplicatedStorage")
+    local card = makeFeatureCard(DefensePage, "Auto Block", 448)
+    card.Name = "DefenseAutoBlock"
+    card.Position = UDim2.fromOffset(0, 448)
+    card.Size = UDim2.fromOffset(880, 152)
+
+    local enabled = false
+    local alive = true
+    local loopToken = 0
+    local reportedAt = -math.huge
+
+    local toggle = Instance.new("TextButton")
+    toggle.Name = "AutoBlockToggle"
+    toggle.Position = UDim2.fromOffset(16, 44)
+    toggle.Size = UDim2.fromOffset(220, 34)
+    toggle.Font = Enum.Font.GothamBold
+    toggle.TextSize = 12
+    toggle.AutoButtonColor = false
+    toggle.Text = "AUTO BLOCK: OFF"
+    corner(toggle, 8)
+    toggle.Parent = card
+    animateToggle(toggle, false)
+
+    local status = Instance.new("TextLabel")
+    status.Name = "AutoBlockStatus"
+    status.BackgroundTransparency = 1
+    status.Position = UDim2.fromOffset(250, 44)
+    status.Size = UDim2.fromOffset(607, 66)
+    status.Font = Enum.Font.Gotham
+    status.TextSize = 12
+    status.TextColor3 = Color3.fromRGB(180, 185, 200)
+    status.TextWrapped = true
+    status.TextXAlignment = Enum.TextXAlignment.Left
+    status.TextYAlignment = Enum.TextYAlignment.Center
+    status.Text = "V26 CombatService RF.y block. No simulated F or animation suppression."
+    status.Parent = card
+
+    local function fireBlock(on)
+        local ok, err = pcall(function()
+            -- Exact remote and argument from the uploaded V26 Auto Block.
+            local remote = RS.Packages.Knit.Services.CombatService.RF.y
+            remote:InvokeServer(on and true or false)
+        end)
+        if not ok and os.clock() - reportedAt > 3 then
+            reportedAt = os.clock()
+            warn("[VOID HUB V338 Auto Block] Remote call failed: " .. tostring(err))
+            status.Text = "Block request failed. Check F9: " .. tostring(err)
+        elseif ok then
+            status.Text = enabled
+                and "V26 remote block active; refreshing once per second."
+                or "V26 remote block OFF. Manual F and G remain unchanged."
+        end
+        return ok
+    end
+
+    local function setEnabled(on)
+        if not alive then return end
+        enabled = on == true
+        toggle.Text = enabled and "AUTO BLOCK: ON" or "AUTO BLOCK: OFF"
+        animateToggle(toggle, enabled)
+        loopToken += 1
+        local myToken = loopToken
+        if enabled then
+            task.spawn(function()
+                fireBlock(true)
+                while alive and enabled and myToken == loopToken do
+                    task.wait(1)
+                    if not alive or not enabled or myToken ~= loopToken then break end
+                    fireBlock(true)
+                end
+            end)
+        else
+            task.spawn(function() fireBlock(false) end)
+        end
+    end
+
+    toggle.Activated:Connect(function()
+        setEnabled(not enabled)
+    end)
+    Gui.Destroying:Connect(function()
+        alive = false
+        enabled = false
+        loopToken += 1
+        pcall(function()
+            RS.Packages.Knit.Services.CombatService.RF.y:InvokeServer(false)
+        end)
+    end)
+end
+]=====]
+    _body = string.sub(_body,1,first-1) .. replacement .. string.sub(_body,last)
+    print("[VOID HUB V338] V26 Auto Block installed; synthetic F implementation removed")
+end
+]======]
+    local needle = "local _compiled, _compileErr = loadstring(_body)"
+    local at = string.find(_source,needle,1,true)
+    if not at or string.find(_source,needle,at+1,true) then
+        error("[VOID HUB V338] Inner compiler anchor missing or ambiguous")
+    end
+    _source = string.sub(_source,1,at-1) .. insert .. "\n" .. string.sub(_source,at)
+end
+]========]
+    local needle = "local _fn,_err\nif type(_cacheEntry)"
+    local at = string.find(_source,needle,1,true)
+    if not at or string.find(_source,needle,at+1,true) then
+        error("[VOID HUB V338] Outer compiler anchor missing or ambiguous")
+    end
+    _source = string.sub(_source,1,at-1) .. insert .. "\n" .. string.sub(_source,at)
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V337"
-    print("[VOID HUB V337] CORE COMPILED; V337 GUI installer starting")
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V338"
+    print("[VOID HUB V338] CORE COMPILED; V338 GUI installer starting")
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
@@ -2032,7 +2158,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V337"
+        label.Text="LOCK EMOTE  /  V338"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -2691,7 +2817,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V337" then
+                    or label.Text~="LOCK EMOTE  /  V338" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -2716,7 +2842,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V337")
+        gui:SetAttribute("VoidHubRelease","V338")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -2756,7 +2882,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V337] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V338] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
