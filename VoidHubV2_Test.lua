@@ -1,4 +1,4 @@
--- VoidHubV2 V329: direct verified Action4 playback on Lock toggle; automatic emote capture retained.
+-- VoidHubV2 V330: invalidate stale V324 executor compiled cache; direct Action4 overlay preserved.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -196,8 +196,16 @@ if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
     -- Reuse only this release. Start UI hooks before the core's entry point.
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V324"
+    -- Only V330 compiled code may be reused. Previous releases incorrectly
+    -- accepted the V324 token and returned before the new GUI was installed.
+    local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
+    if priorRevision~="V330" then
+        _env.__VOIDHUB_V2_V314_COMPILED=nil
+        print("[VOID HUB V330] STALE CACHE CLEARED: "..tostring(priorRevision))
+    end
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V330"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
+        print("[VOID HUB V330] REUSING V330 CORE; refreshing GUI")
         for _,key in ipairs({
             "__VOIDHUB_V314_UI_BOOT",
             "__VOIDHUB_V308_ANIMATION_BOOT",
@@ -1385,7 +1393,8 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V324"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V330"
+    print("[VOID HUB V330] CORE COMPILED; V330 GUI installer starting")
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
@@ -1883,7 +1892,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V329"
+        label.Text="LOCK EMOTE  /  V330"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -2383,8 +2392,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V329")
-        print("[VOID HUB V329] Direct verified Action4 Lock Emote installed in "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V330")
+        print("[VOID HUB V330] Direct verified Action4 Lock Emote installed in "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
@@ -2420,6 +2429,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
+print("[VOID HUB V330] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
