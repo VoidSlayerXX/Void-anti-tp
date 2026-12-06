@@ -1,4 +1,4 @@
--- VoidHubV2 V318: resilient Movement bootstrap + Lock Emote diagnostics.
+-- VoidHubV2 V319: V2-first UI recovery, Movement bootstrap and themed status tags.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1595,8 +1595,6 @@ local function _v314AntiFarmLockEmote()
                 end
                 return score(a)>score(b)
             end)
-            do
-            end
             for _,candidate in ipairs(candidates) do
                 local page=candidate:FindFirstChild("Movement",true)
                 if page and page:IsA("ScrollingFrame") then
