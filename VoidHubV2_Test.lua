@@ -1,4 +1,4 @@
--- VoidHubV2 V313: independently verified incoming grabs never blocked by CounterTP.
+-- VoidHubV2 V314: Anti Farm label and independent Movement Lock Emote added.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,12 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V313_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V313_COMPILED()
+    if type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
+        local cachedResult=_env.__VOIDHUB_V2_V314_COMPILED()
+        if type(_env.__VOIDHUB_V314_UI_BOOT)=="function" then
+            task.defer(_env.__VOIDHUB_V314_UI_BOOT)
+        end
+        return cachedResult
     end
 end
 local _out={}
@@ -1373,7 +1377,7 @@ end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V313_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V314_COMPILED=_fn end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
 local function _v308AnimationRecovery()
@@ -1546,7 +1550,321 @@ local function _v309ThemeHeadTags()
     if not ok then warn("[VOID HUB V309] Theme tags: "..tostring(err)) end
 end
 
+
+-- V314: cosmetic Anti Farm rename + independent Movement / Lock Emote.
+-- Retains every CounterTPEnabled attribute and all V313 defense callbacks.
+local function _v314AntiFarmLockEmote()
+    local ok,why=pcall(function()
+        local Players=game:GetService("Players")
+        local player=Players.LocalPlayer
+        if not player then return end
+        local env
+        pcall(function() if type(getgenv)=="function" then env=getgenv() end end)
+        if type(env)=="table" and type(env.__VOIDHUB_V314_UI_CLEANUP)=="function" then
+            pcall(env.__VOIDHUB_V314_UI_CLEANUP)
+        end
+        local alive=true
+        local connections={}
+        local function bind(signal,fn)
+            local con=signal:Connect(fn)
+            connections[#connections+1]=con
+            return con
+        end
+        local pg=player:FindFirstChildOfClass("PlayerGui")
+            or player:WaitForChild("PlayerGui",12)
+        if not pg then return end
+        local gui=pg:FindFirstChild("VoidHubV1")
+            or pg:FindFirstChild("VoidHubV2")
+            or pg:WaitForChild("VoidHubV1",12)
+        if not gui then return end
+        local main=gui:FindFirstChild("Main",true)
+        local content=main and main:FindFirstChild("Content")
+        local movement=content and content:FindFirstChild("Movement")
+        if not (main and movement and movement:IsA("ScrollingFrame")) then
+            warn("[VOID HUB V314] Movement page not available")
+            return
+        end
+        task.wait(0.15)
+        local observed=setmetatable({}, {__mode="k"})
+        local function rename(node)
+            if not (node:IsA("TextLabel") or node:IsA("TextButton")) then return end
+            local original=node.Text
+            if type(original)~="string" then return end
+            local renamed=original:gsub("COUNTER TP","ANTI FARM")
+                :gsub("Counter TP","Anti Farm")
+                :gsub("Counter Tp","Anti Farm")
+                :gsub("counter tp","anti farm")
+            if renamed~=original then node.Text=renamed end
+        end
+        local function watch(node)
+            if not alive or observed[node] then return end
+            if node:IsA("TextLabel") or node:IsA("TextButton") then
+                observed[node]=true
+                bind(node:GetPropertyChangedSignal("Text"),function()
+                    if alive then rename(node) end
+                end)
+                rename(node)
+            end
+        end
+        for _,descendant in ipairs(gui:GetDescendants()) do watch(descendant) end
+        bind(gui.DescendantAdded,function(node)
+            task.defer(function()
+                if alive then watch(node) end
+            end)
+        end)
+        local existing=movement:FindFirstChild("V314LockEmote")
+        if existing then existing:Destroy() end
+        local bottom=100
+        for _,node in ipairs(movement:GetChildren()) do
+            if node:IsA("GuiObject") and node.Visible then
+                bottom=math.max(bottom,node.Position.Y.Offset
+                    +math.max(node.Size.Y.Offset,node.AbsoluteSize.Y)+14)
+            end
+        end
+        local card=Instance.new("Frame")
+        card.Name="V314LockEmote"
+        card.Size=UDim2.new(1,-20,0,96)
+        card.Position=UDim2.fromOffset(10,bottom+12)
+        card.BorderSizePixel=0
+        card.Parent=movement
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,9)
+        corner.Parent=card
+        local border=Instance.new("UIStroke")
+        border.Thickness=1
+        border.Transparency=0.46
+        border.Parent=card
+        local label=Instance.new("TextLabel")
+        label.Name="LockEmoteTitle"
+        label.BackgroundTransparency=1
+        label.Position=UDim2.fromOffset(17,9)
+        label.Size=UDim2.new(1,-165,0,26)
+        label.Font=Enum.Font.GothamBold
+        label.TextSize=15
+        label.TextXAlignment=Enum.TextXAlignment.Left
+        label.Text="LOCK EMOTE"
+        label.Parent=card
+        local info=Instance.new("TextLabel")
+        info.BackgroundTransparency=1
+        info.Position=UDim2.fromOffset(17,36)
+        info.Size=UDim2.new(1,-170,0,45)
+        info.Font=Enum.Font.Gotham
+        info.TextWrapped=true
+        info.TextSize=12
+        info.TextXAlignment=Enum.TextXAlignment.Left
+        info.TextYAlignment=Enum.TextYAlignment.Top
+        info.Text="Keep your selected emote playing while walking or jumping."
+        info.Parent=card
+        local toggle=Instance.new("TextButton")
+        toggle.Name="LockEmoteToggle"
+        toggle.Position=UDim2.new(1,-132,0,24)
+        toggle.Size=UDim2.fromOffset(112,42)
+        toggle.BorderSizePixel=0
+        toggle.AutoButtonColor=true
+        toggle.Font=Enum.Font.GothamBold
+        toggle.TextSize=14
+        toggle.Text="OFF"
+        toggle.Parent=card
+        local tc=Instance.new("UICorner")
+        tc.CornerRadius=UDim.new(0,7)
+        tc.Parent=toggle
+        local enabled=false
+        local animator, humanoid, character
+        local playedConnection, stoppedConnection, lockedTrack
+        local owned=setmetatable({}, {__mode="k"})
+        local resumeQueued=false
+        local latestRestart=0
+        local function style()
+            if not alive or not main.Parent then return end
+            local bg=main.BackgroundColor3
+            local light=(bg.R*0.22+bg.G*0.70+bg.B*0.08)>0.48
+            local fg=light and Color3.fromRGB(28,29,32)
+                or Color3.fromRGB(243,244,247)
+            card.BackgroundColor3=light and Color3.fromRGB(237,238,240)
+                or Color3.fromRGB(24,25,28)
+            label.TextColor3=fg
+            info.TextColor3=light and Color3.fromRGB(72,74,79)
+                or Color3.fromRGB(176,178,185)
+            border.Color3=fg
+            toggle.BackgroundColor3=enabled and fg
+                or (light and Color3.fromRGB(211,212,214)
+                    or Color3.fromRGB(60,62,68))
+            toggle.TextColor3=enabled and bg or fg
+            toggle.Text=enabled and "ON" or "OFF"
+        end
+        local function releaseTrack()
+            if stoppedConnection then
+                stoppedConnection:Disconnect()
+                stoppedConnection=nil
+            end
+            local previous=lockedTrack
+            lockedTrack=nil
+            resumeQueued=false
+            if previous then pcall(function() previous:Stop(0.12) end) end
+        end
+        local emoteTerms={
+            "emote","dance","wave","laugh","cheer","pose","salute","clap",
+            "point","bow","shrug","facepalm","floss","dab","hype","flex",
+            "twerk","lean","kneel","sleep","shuffle","groove"
+        }
+        local excludedTerms={
+            "walk","run","sprint","jump","fall","climb","swim","idle",
+            "block","parry","punch","attack","swing","combat","guard",
+            "grab","hit","slash","kick","tool","equip","ragdoll"
+        }
+        local function rankEmote(track)
+            if not track or owned[track] then return 0 end
+            local name=tostring(track.Name or ""):lower()
+            pcall(function()
+                if track.Animation then
+                    name=name.." "..tostring(track.Animation.Name):lower()
+                end
+            end)
+            for _,word in ipairs(excludedTerms) do
+                if name:find(word,1,true) then return 0 end
+            end
+            for _,word in ipairs(emoteTerms) do
+                if name:find(word,1,true) then return 3 end
+            end
+            -- Also recognize long, looping, Action-priority custom emotes.
+            local looped,longAction=false,false
+            pcall(function()
+                looped=track.Looped
+                longAction=track.Length>=1.8
+                    and track.Priority.Value>=Enum.AnimationPriority.Action.Value
+            end)
+            if looped and longAction then return 1 end
+            return 0
+        end
+        local function takeEmote(source)
+            if not (alive and enabled and animator and character==player.Character)
+                or source==lockedTrack or rankEmote(source)==0 then return end
+            local animation
+            pcall(function() animation=source.Animation end)
+            releaseTrack()
+            if animation and animation:IsA("Animation") then
+                local okLoad,copy=pcall(function()
+                    return animator:LoadAnimation(animation)
+                end)
+                if okLoad and copy then
+                    owned[copy]=true
+                    copy.Priority=Enum.AnimationPriority.Action4
+                    copy.Looped=true
+                    lockedTrack=copy
+                    local startPos=0
+                    pcall(function() startPos=source.TimePosition end)
+                    copy:Play(0.12,1,1)
+                    pcall(function()
+                        if startPos>0 and copy.Length>0 then
+                            copy.TimePosition=math.min(startPos,copy.Length-0.01)
+                        end
+                    end)
+                    pcall(function() source:Stop(0.10) end)
+                end
+            end
+            if not lockedTrack then
+                -- Fallback for custom tracks without a readable Animation.
+                lockedTrack=source
+                pcall(function()
+                    source.Priority=Enum.AnimationPriority.Action4
+                    source.Looped=true
+                end)
+            end
+            local protected=lockedTrack
+            stoppedConnection=protected.Stopped:Connect(function()
+                if not (alive and enabled and lockedTrack==protected)
+                    or not humanoid or humanoid.Health<=0
+                    or character~=player.Character or resumeQueued then return end
+                -- Deferred resume only: never anchor, teleport, or override input.
+                resumeQueued=true
+                task.delay(0.18,function()
+                    resumeQueued=false
+                    if not (alive and enabled and lockedTrack==protected)
+                        or not humanoid or humanoid.Health<=0
+                        or character~=player.Character then return end
+                    if os.clock()-latestRestart<0.35 then return end
+                    latestRestart=os.clock()
+                    if not humanoid.PlatformStand and not humanoid.Sit then
+                        pcall(function() protected:Play(0.12,1,1) end)
+                    end
+                end)
+            end)
+            info.Text="Emote locked. Walking and jumping stay available."
+        end
+        local function scanCurrent()
+            if not animator or not enabled then return end
+            local okTracks,tracks=pcall(function()
+                return animator:GetPlayingAnimationTracks()
+            end)
+            if not okTracks then return end
+            local best,score=nil,0
+            for _,track in ipairs(tracks) do
+                local value=rankEmote(track)
+                if value>score then best,score=track,value end
+            end
+            if best then takeEmote(best)
+            else info.Text="ON — use an emote to lock it." end
+        end
+        local function attach(c)
+            character=c
+            if playedConnection then playedConnection:Disconnect();playedConnection=nil end
+            releaseTrack()
+            animator=nil
+            humanoid=nil
+            task.spawn(function()
+                local h=c:FindFirstChildOfClass("Humanoid")
+                    or c:WaitForChild("Humanoid",8)
+                if not alive or player.Character~=c or not h then return end
+                local a=h:FindFirstChildOfClass("Animator")
+                    or h:WaitForChild("Animator",8)
+                if not alive or player.Character~=c or not a then return end
+                humanoid,animator=h,a
+                playedConnection=a.AnimationPlayed:Connect(function(track)
+                    if enabled then
+                        task.defer(function()
+                            if alive and enabled then takeEmote(track) end
+                        end)
+                    end
+                end)
+                if enabled then scanCurrent() end
+            end)
+        end
+        bind(player.CharacterAdded,attach)
+        if player.Character then attach(player.Character) end
+        bind(toggle.MouseButton1Click,function()
+            enabled=not enabled
+            if enabled then scanCurrent()
+            else
+                releaseTrack()
+                info.Text="Keep your selected emote playing while walking or jumping."
+            end
+            style()
+        end)
+        bind(main:GetPropertyChangedSignal("BackgroundColor3"),style)
+        bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),style)
+        movement.CanvasSize=UDim2.fromOffset(0,math.max(
+            movement.CanvasSize.Y.Offset,bottom+132))
+        style()
+        if type(env)=="table" then
+            env.__VOIDHUB_V314_UI_CLEANUP=function()
+                alive=false
+                enabled=false
+                releaseTrack()
+                for _,con in ipairs(connections) do
+                    pcall(function() con:Disconnect() end)
+                end
+                if playedConnection then playedConnection:Disconnect() end
+                if card.Parent then card:Destroy() end
+            end
+        end
+        print("[VOID HUB V314] Anti Farm label and Movement Lock Emote installed")
+    end)
+    if not ok then warn("[VOID HUB V314] UI/emote feature: "..tostring(why)) end
+end
+
 local _v309Result=_fn()
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
+if type(_env)=="table" then _env.__VOIDHUB_V314_UI_BOOT=_v314AntiFarmLockEmote end
+task.defer(_v314AntiFarmLockEmote)
 return _v309Result
