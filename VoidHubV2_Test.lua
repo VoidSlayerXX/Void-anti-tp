@@ -1,4 +1,4 @@
--- VoidHubV2 V306: Preserve playing emotes during Counter TP and incoming hits.
+-- VoidHubV2 V307: Re-arm Anti-Grab reliably, including with Counter TP ON.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V305_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V305_COMPILED()
+    if type(_env.__VOIDHUB_V2_V307_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V307_COMPILED()
     end
 end
 local _out={}
@@ -237,7 +237,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V305\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V307\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -716,7 +716,22 @@ do
 end
 
 
+
+-- V307: repeated Anti-Grab detection (Counter TP OFF/ON).
+do
+    local marker="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at=string.find(_source,marker,1,true)
+    if at and not string.find(_source,marker,at+#marker,true) then
+        local installer="\n-- V307: install into final decoded GUI after older feature patches.\ndo\n    local marker=\"local _compiled, _compileErr = loadstring(_body)\"\n    local at=string.find(_source,marker,1,true)\n    if at and not string.find(_source,marker,at+#marker,true) then\n        local patch=\"\\n-- V307: Re-arm Anti Grab across repeated real grabs with Counter TP either ON or OFF.\\ndo\\n    local startTag=\\\"    -- Anti Grab V181:\\\"\\n    local endTag=\\\"-- DEFENSE: ANTI TP\\\"\\n    local a=string.find(_body,startTag,1,true)\\n    local b=a and string.find(_body,endTag,a+#startTag,true)\\n    if not a or not b or string.find(_body,startTag,a+#startTag,true) then\\n        warn(\\\"[VOID HUB V307] Anti Grab section not found; core left unchanged\\\")\\n    else\\n        local originalPart=string.sub(_body,a,b-1)\\n        local part=originalPart\\n        local valid=true\\n        local changed=0\\n        local function once(label,before,after)\\n            local x,y=string.find(part,before,1,true)\\n            if not x or string.find(part,before,(y or 0)+1,true) then\\n                valid=false\\n                warn(\\\"[VOID HUB V307] Missing/ambiguous signature: \\\"..label)\\n                return\\n            end\\n            part=string.sub(part,1,x-1)..after..string.sub(part,y+1)\\n            changed+=1\\n        end\\n        -- The previous full Heartbeat exit lost real follow-up grabs\\n        -- whenever Counter TP was handling another player's hit.\\n        once(\\\"heartbeat coexistence\\\",\\n[==[    bindGlobal(RunService.Heartbeat, function(dt)\\n        enforceReturnLock()\\n        if not alive or not enabled then return end\\n        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]==],\\n[==[    bindGlobal(RunService.Heartbeat, function(dt)\\n        enforceReturnLock()\\n        if not alive or not enabled then return end\\n        -- Keep local grab detection active while Counter TP is processing.\\n        -- Remote handoffs below still wait for its actual ownership window.\\n        if isOwnOutgoingBringWindow() then return end]==])\\n\\n        -- Do not discard a genuine new event during a Counter TP handoff:\\n        -- queue the incident and let its worker wait for the owner to clear.\\n        once(\\\"allow counter window queue\\\",\\n[==[    local function queueClassroomCounter(character, root, incidentSource, ...)\\n        if isOwnOutgoingBringWindow() or isOwnCounterTPWindow() then return end]==],\\n[==[    local function queueClassroomCounter(character, root, incidentSource, ...)\\n        if isOwnOutgoingBringWindow() then return end]==])\\n\\n        -- The old \\\"incidentActive\\\" could remain true after the first few\\n        -- grabs, especially where a stale grab joint outlived the release.\\n        -- A new PlatformStand edge or new CarryStarted is distinct evidence.\\n        once(\\\"separate fresh grab edges\\\",\\n[==[        if classroomIncidentActive then return end\\n        if classroomLastQueuedPlayer == target]==],\\n[==[        if classroomIncidentActive then\\n            local distinctEdge = incidentSource == \\\"platform\\\"\\n                or incidentSource == \\\"newcarry\\\"\\n            if not distinctEdge or now - classroomLastQueuedAt < 0.22 then\\n                return\\n            end\\n            classroomIncidentActive = false\\n            classroomIncidentFreeSince = nil\\n        end\\n        if classroomLastQueuedPlayer == target]==])\\n\\n        once(\\\"CarryStarted fresh-edge marker\\\",\\n[==[            queueClassroomCounter(c, r, \\\"confirmed\\\", ...)\\n            reactToPlatformStand(true)]==],\\n[==[            queueClassroomCounter(c, r, \\\"newcarry\\\", ...)\\n            reactToPlatformStand(true)]==])\\n\\n        -- Do not wait for moving-carry evidence (which is repeatedly\\n        -- extended by the tracker) to expire before rearming. A brief\\n        -- physical release is enough; stale welds have a bounded fallback.\\n        once(\\\"physical release based rearm\\\",\\n[==[        if classroomIncidentActive then\\n            local stillHeld = isLocked(h, r, now)\\n                or linkedIncomingCarrier(r) ~= nil\\n            if not stillHeld and now - lastIncomingCarryAt > 0.20 then\\n                classroomIncidentFreeSince = classroomIncidentFreeSince or now\\n                if now - classroomIncidentFreeSince >= 0.15 then\\n                    classroomIncidentActive = false\\n                    classroomIncidentFreeSince = nil\\n                end\\n            else\\n                classroomIncidentFreeSince = nil\\n            end\\n        end]==],\\n[==[        if classroomIncidentActive then\\n            local state=h:GetState()\\n            local hardHeld=h.PlatformStand or h.Sit or r.Anchored\\n                or state==Enum.HumanoidStateType.Physics\\n                or state==Enum.HumanoidStateType.Ragdoll\\n            local linked=linkedIncomingCarrier(r)~=nil\\n            if not hardHeld and not linked then\\n                classroomIncidentFreeSince=classroomIncidentFreeSince or now\\n                if now-classroomIncidentFreeSince>=0.12 then\\n                    classroomIncidentActive=false\\n                    classroomIncidentFreeSince=nil\\n                end\\n            elseif not hardHeld and now-classroomLastQueuedAt>1.50 then\\n                -- The carrier joint can linger after a completed release.\\n                -- Never leave the defense permanently disarmed by that.\\n                classroomIncidentActive=false\\n                classroomIncidentFreeSince=nil\\n            else\\n                classroomIncidentFreeSince=nil\\n            end\\n        end]==])\\n\\n        -- Pending hits are not themselves teleport ownership. Do not let\\n        -- a stale CounterTPHitPending flag block all later Anti-Grab jobs.\\n        once(\\\"stale hit pending never blocks queue\\\",\\n[==[                elseif Gui:GetAttribute(\\\"CounterTPHitPending\\\") == true then\\n                    -- Yield only the classroom REMOTE queue while CounterTP]==],\\n[==[                elseif Gui:GetAttribute(\\\"CounterTPHitPending\\\") == true\\n                    and isOwnCounterTPWindow() then\\n                    -- Yield only the classroom REMOTE queue while CounterTP]==])\\n\\n        -- A short 0.75-second expiry loses grabs that legitimately wait\\n        -- for a previous Counter TP handoff or multiple quick attacks.\\n        once(\\\"bounded overlapping queue lifetime\\\",\\n            \\\"local COUNTER_MAX_AGE = 0.75\\\",\\n            \\\"local COUNTER_MAX_AGE = 2.50\\\")\\n\\n        if valid and changed==7 then\\n            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)\\n            local compiled,why=loadstring(candidate)\\n            if type(compiled)==\\\"function\\\" then\\n                _body=candidate\\n                print(\\\"[VOID HUB V307] Anti-Grab repeated incident + Counter TP coexistence installed\\\")\\n            else\\n                warn(\\\"[VOID HUB V307] Syntax validation failed, keeping old core: \\\"..tostring(why))\\n            end\\n        else\\n            warn(\\\"[VOID HUB V307] Signatures changed, old Anti-Grab core retained\\\")\\n        end\\n    end\\nend\\n\"\n        _source=string.sub(_source,1,at-1)..patch..string.sub(_source,at)\n        print(\"[VOID HUB V307] Repeated Anti-Grab fix staged\")\n    else\n        warn(\"[VOID HUB V307] Final core compiler boundary unavailable\")\n    end\nend\n"
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+        print("[VOID HUB V307] Anti-Grab installer staged")
+    else
+        warn("[VOID HUB V307] Intermediate builder anchor unavailable")
+    end
+end
+
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V305_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V307_COMPILED=_fn end
 return _fn()
