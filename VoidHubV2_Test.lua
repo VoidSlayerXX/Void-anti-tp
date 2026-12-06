@@ -1,4 +1,4 @@
--- VoidHubV2 V324: normalize Movement section layout; append Lock Emote after native controls and refresh compiled cache.
+-- VoidHubV2 V325: keep emote playing when walking via a separate track on the existing character Animator.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1911,7 +1911,7 @@ local function _v314AntiFarmLockEmote()
         tc.Parent=toggle
         local enabled=false
         local animator, humanoid, character
-        local playedConnection, stoppedConnection, lockedTrack
+        local playedConnection, stoppedConnection, lockedTrack, lockedSource
         local owned=setmetatable({}, {__mode="k"})
         local resumeQueued=false
         local latestRestart=0
@@ -2019,18 +2019,28 @@ local function _v314AntiFarmLockEmote()
             end
             local previous=lockedTrack
             lockedTrack=nil
+            lockedSource=nil
             resumeQueued=false
             if previous then
-                local saved=savedSettings[previous]
-                if saved then
-                    pcall(function()
-                        previous.Priority=saved.priority
-                        previous.Looped=saved.looped
-                    end)
-                    savedSettings[previous]=nil
-                end
-                -- Do not call :Stop() here: Animate must retain its own tracks.
+                -- Only stop/destroy our separately loaded overlay. The native
+                -- emote and Animate-controlled locomotion stay untouched.
+                pcall(function()
+                    if previous.IsPlaying then previous:Stop(0.10) end
+                    previous:Destroy()
+                end)
             end
+        end
+        local function registerAvatarEmotes(h)
+            -- Recognize equipped catalog emotes even if Roblox gives an
+            -- AnimationTrack a generic name, without mistaking combat for one.
+            pcall(function()
+                local description=h:GetAppliedDescription()
+                for _,ids in pairs(description:GetEmotes()) do
+                    for _,id in ipairs(ids) do
+                        knownEmoteIds[tostring(id)]=true
+                    end
+                end
+            end)
         end
         local function rankEmote(track)
             if not track then return 0 end
@@ -2082,24 +2092,41 @@ local function _v314AntiFarmLockEmote()
         local function takeEmote(source)
             if not (alive and enabled and animator
                 and character==player.Character)
-                or source==lockedTrack or rankEmote(source)==0 then return end
+                or source==lockedTrack or source==lockedSource
+                or rankEmote(source)==0 then return end
+
+            -- Animate can Stop() its original emote as soon as the humanoid
+            -- starts walking. Modifying that same track cannot prevent that.
+            -- Load one independent overlay into the ORIGINAL Animator instead.
+            local animation
+            pcall(function() animation=source.Animation end)
+            if not animation or not animation:IsA("Animation") then
+                info.Text="Could not read this emote animation."
+                return
+            end
+            local okLoad,overlay=pcall(function()
+                return animator:LoadAnimation(animation)
+            end)
+            if not okLoad or not overlay then
+                info.Text="This emote could not be locked in this game."
+                return
+            end
             releaseTrack()
-            lockedTrack=source
-            local priority,looped
-            pcall(function()
-                priority,looped=source.Priority,source.Looped
+            lockedSource=source
+            lockedTrack=overlay
+            local okPlay=pcall(function()
+                overlay.Priority=Enum.AnimationPriority.Action4
+                overlay.Looped=true
+                overlay:Play(0.08,1,1)
+                overlay:AdjustWeight(1,0.10)
+                overlay:AdjustSpeed(1)
             end)
-            savedSettings[source]={priority=priority,looped=looped}
-            -- Same track, higher priority than running/jumping. No fake
-            -- animation, no secondary animator, no movement state override.
-            pcall(function()
-                source.Priority=Enum.AnimationPriority.Action4
-                source.Looped=true
-                if not source.IsPlaying then source:Play(0.08,1,1) end
-                source:AdjustSpeed(1)
-                source:AdjustWeight(1,0.10)
-            end)
-            local protected=source
+            if not okPlay then
+                releaseTrack()
+                info.Text="Could not start the protected emote."
+                return
+            end
+            local protected=overlay
             stoppedConnection=protected.Stopped:Connect(function()
                 if not (alive and enabled and lockedTrack==protected)
                     or resumeQueued then return end
@@ -2109,7 +2136,7 @@ local function _v314AntiFarmLockEmote()
                     restoreEmote(protected)
                 end)
             end)
-            info.Text="Emote locked; other POV depends on game."
+            info.Text="Emote locked while moving (other POV depends on game)."
             favorEmote()
         end
         local function scanCurrent()
@@ -2140,6 +2167,7 @@ local function _v314AntiFarmLockEmote()
                     or h:WaitForChild("Animator",8)
                 if not alive or player.Character~=c or not a then return end
                 humanoid,animator=h,a
+                registerAvatarEmotes(h)
                 playedConnection=a.AnimationPlayed:Connect(function(track)
                     if enabled then
                         task.defer(function()
@@ -2279,8 +2307,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V324")
-        print("[VOID HUB V324] Movement organized; Lock Emote after native sections in "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V325")
+        print("[VOID HUB V325] Movement organized; protected emote overlay installed in "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
