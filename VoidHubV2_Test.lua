@@ -1,4 +1,4 @@
--- VoidHubV2 V316: Movement layout + Lock Emote follows selected GUI theme.
+-- VoidHubV2 V317: Replication-friendly Lock Emote (best effort).
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1746,7 +1746,56 @@ local function _v314AntiFarmLockEmote()
             "block","parry","punch","attack","swing","combat","guard",
             "grab","hit","slash","kick","tool","equip","ragdoll","stun"
         }
+
+        -- V317: Only adjust locomotion weights while the emote really plays.
+        -- Client-only Priority changes do not replicate to observers.
+        -- Keep the game's original Animator and do not stop combat tracks.
+        local locomotionNames={"walk","run","sprint","jump","fall","climb","swim","idle"}
+        local suppressedMovement=setmetatable({}, {__mode="k"})
+        local function restoreMovementWeights()
+            for track in pairs(suppressedMovement) do
+                pcall(function()
+                    if track.IsPlaying then track:AdjustWeight(1,0.12) end
+                end)
+                suppressedMovement[track]=nil
+            end
+        end
+        local function favorEmote()
+            if not (alive and enabled and lockedTrack and animator and animator.Parent
+                and character==player.Character) then
+                restoreMovementWeights()
+                return
+            end
+            local ok,playing=pcall(function() return lockedTrack.IsPlaying end)
+            if not ok or not playing then
+                restoreMovementWeights()
+                return
+            end
+            local okTracks,tracks=pcall(function()
+                return animator:GetPlayingAnimationTracks()
+            end)
+            if not okTracks then return end
+            for _,track in ipairs(tracks) do
+                if track~=lockedTrack then
+                    local nameOk,name=pcall(function()
+                        local animation=track.Animation
+                        return (tostring(track.Name or "").." "..
+                            tostring(animation and animation.Name or "")):lower()
+                    end)
+                    if nameOk then
+                        for _,word in ipairs(locomotionNames) do
+                            if name:find(word,1,true) then
+                                suppressedMovement[track]=true
+                                pcall(function() track:AdjustWeight(0.001,0.12) end)
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
         local function releaseTrack()
+            restoreMovementWeights()
             if stoppedConnection then
                 stoppedConnection:Disconnect()
                 stoppedConnection=nil
@@ -1843,7 +1892,8 @@ local function _v314AntiFarmLockEmote()
                     restoreEmote(protected)
                 end)
             end)
-            info.Text="Emote locked. Walking and jumping stay available."
+            info.Text="Emote locked; other POV depends on game."
+            favorEmote()
         end
         local function scanCurrent()
             if not animator or not enabled then return end
@@ -1876,7 +1926,10 @@ local function _v314AntiFarmLockEmote()
                 playedConnection=a.AnimationPlayed:Connect(function(track)
                     if enabled then
                         task.defer(function()
-                            if alive and enabled then takeEmote(track) end
+                            if alive and enabled then
+                                takeEmote(track)
+                                favorEmote()
+                            end
                         end)
                     end
                 end)
@@ -1892,6 +1945,7 @@ local function _v314AntiFarmLockEmote()
                 task.wait(0.25)
                 if enabled and lockedTrack then
                     restoreEmote(lockedTrack)
+                    favorEmote()
                 end
             end
         end)
@@ -1983,7 +2037,7 @@ local function _v314AntiFarmLockEmote()
                 if rule.Parent then rule:Destroy() end
             end
         end
-        print("[VOID HUB V316] Lock Emote theme + Movement layout installed")
+        print("[VOID HUB V317] Replication-friendly Lock Emote + Movement installed")
     end)
     if not ok then warn("[VOID HUB V314] UI/emote feature: "..tostring(why)) end
 end
