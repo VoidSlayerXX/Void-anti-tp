@@ -1,7 +1,7 @@
--- VoidHubV2 V335: keep current emote controls on the visible Movement page, removing V331 leftovers.
+-- VoidHubV2 V336: pin the selected Lock Current emote while walking and prevent auto replacement.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V335] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V336] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
