@@ -1,4 +1,4 @@
--- VoidHubV2 V321: attach updated GUI even while hidden during intro; latest defenses retained.
+-- VoidHubV2 V322: find live GUI across PlayerGui/CoreGui/gethui and attach Movement controls; latest defenses retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1599,24 +1599,69 @@ local function _v314AntiFarmLockEmote()
         -- Search the live GUI recursively and retry instead of quietly
         -- abandoning the new Movement controls at the first missed frame.
         local gui,main,content,movement
+        -- V322: locate the *displayed* VoidHub GUI, even when an executor
+        -- reparents ScreenGui to CoreGui/gethui or the name contains underscores.
+        local function getRoots()
+            local roots,seen={},{}
+            local function add(root)
+                if root and not seen[root] then
+                    seen[root]=true
+                    roots[#roots+1]=root
+                end
+            end
+            add(pg)
+            pcall(function() add(game:GetService("CoreGui")) end)
+            pcall(function()
+                if type(gethui)=="function" then add(gethui()) end
+            end)
+            return roots
+        end
         local function locate()
-            local candidates={}
-            for _,child in ipairs(pg:GetChildren()) do
-                if child:IsA("ScreenGui") and child.Name:lower():find("voidhub",1,true) then
-                    candidates[#candidates+1]=child
+            local candidates,seen={},{}
+            local function consider(item)
+                if not item:IsA("ScreenGui") or seen[item] then return end
+                seen[item]=true
+                local normalized=item.Name:lower():gsub("[^%w]","")
+                if normalized:find("voidhub",1,true)
+                    or item:GetAttribute("VoidHubRelease") then
+                    candidates[#candidates+1]=item
+                end
+            end
+            for _,root in ipairs(getRoots()) do
+                for _,child in ipairs(root:GetChildren()) do
+                    consider(child)
+                    if not child:IsA("ScreenGui") then
+                        for _,nested in ipairs(child:GetChildren()) do
+                            consider(nested)
+                        end
+                    end
                 end
             end
             table.sort(candidates,function(a,b)
                 local function score(g)
-                    if g.Name=="VoidHubV2" then return 3 end
-                    if g.Name:lower():find("voidhubv2",1,true) then return 2 end
-                    return 1
+                    local n=g.Name:lower():gsub("[^%w]","")
+                    local value=g.Enabled and 10 or 0
+                    if n=="voidhubv2" then value=value+5
+                    elseif n:find("voidhubv2",1,true) then value=value+4
+                    elseif n=="voidhubv1" then value=value+3
+                    else value=value+2 end
+                    return value
                 end
                 return score(a)>score(b)
             end)
             for _,candidate in ipairs(candidates) do
                 local page=candidate:FindFirstChild("Movement",true)
-                if page and page:IsA("ScrollingFrame") then
+                if not (page and page:IsA("ScrollingFrame")) then
+                    page=nil
+                    for _,node in ipairs(candidate:GetDescendants()) do
+                        if node:IsA("ScrollingFrame") and
+                            node.Name:lower():find("movement",1,true) then
+                            page=node
+                            break
+                        end
+                    end
+                end
+                if page then
                     local root=candidate:FindFirstChild("Main",true)
                     if not (root and root:IsA("GuiObject")) then
                         root=page.Parent
@@ -1637,7 +1682,7 @@ local function _v314AntiFarmLockEmote()
             task.wait(0.35)
         until os.clock()>deadline
         if not movement then
-            warn("[VOID HUB V318] Movement not found; check F9 for core GUI errors")
+            warn("[VOID HUB V322] Movement not found in PlayerGui, CoreGui or gethui; check F9 for core GUI errors")
             return
         end
         task.wait(0.15)
@@ -2095,8 +2140,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V321")
-        print("[VOID HUB V321] Latest Movement and Lock Emote UI attached to "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V322")
+        print("[VOID HUB V322] Latest Movement and Lock Emote UI attached to "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
