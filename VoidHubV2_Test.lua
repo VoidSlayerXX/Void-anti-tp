@@ -1,4 +1,4 @@
--- VoidHubV2 V330: invalidate stale V324 executor compiled cache; direct Action4 overlay preserved.
+-- VoidHubV2 V331: invalidate stale V324 executor compiled cache; direct Action4 overlay preserved.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -196,16 +196,16 @@ if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
     -- Reuse only this release. Start UI hooks before the core's entry point.
-    -- Only V330 compiled code may be reused. Previous releases incorrectly
+    -- Only V331 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V330" then
+    if priorRevision~="V331" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
-        print("[VOID HUB V330] STALE CACHE CLEARED: "..tostring(priorRevision))
+        print("[VOID HUB V331] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V330"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V331"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
-        print("[VOID HUB V330] REUSING V330 CORE; refreshing GUI")
+        print("[VOID HUB V331] REUSING V331 CORE; refreshing GUI")
         for _,key in ipairs({
             "__VOIDHUB_V314_UI_BOOT",
             "__VOIDHUB_V308_ANIMATION_BOOT",
@@ -1393,8 +1393,8 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V330"
-    print("[VOID HUB V330] CORE COMPILED; V330 GUI installer starting")
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V331"
+    print("[VOID HUB V331] CORE COMPILED; V331 GUI installer starting")
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
@@ -1892,7 +1892,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V330"
+        label.Text="LOCK EMOTE  /  V331"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -1934,6 +1934,7 @@ local function _v314AntiFarmLockEmote()
         cc.CornerRadius=UDim.new(0,7)
         cc.Parent=capture
         local enabled=false
+        local pinnedAction4=false -- PLAY ACTION4 stays fixed until toggled OFF
         local animator, humanoid, character
         local playedConnection, stoppedConnection, lockedTrack, lockedSource, lockedAnimation
         local owned=setmetatable({}, {__mode="k"})
@@ -2063,35 +2064,35 @@ local function _v314AntiFarmLockEmote()
                 end
             end
         end
+        -- V331: Anonymous Action tracks may be attacks, grabs, locomotion
+        -- or third-party combat animations. Do NOT overwrite a working
+        -- replicated Action4 emote with one of those by accident.
         local function rankEmote(track,manual)
             if not track or owned[track] then return 0 end
-            local name,id,priority,looped,length="", "",nil,false,0
+            local name,id,priority="", "", nil
             local ok=pcall(function()
                 local a=track.Animation
                 name=(tostring(track.Name or "").." "..tostring(a and a.Name or "")):lower()
                 id=animationId(a)
                 priority=track.Priority
-                looped=track.Looped
-                length=track.Length
             end)
             if not ok or id=="" then return 0 end
             for _,word in ipairs(excludedTerms) do
                 if name:find(word,1,true) then return 0 end
             end
             if knownEmoteIds[id] then return 5 end
+            if defaultAnimationIds[id] then return 0 end
             for _,word in ipairs(emoteTerms) do
                 if name:find(word,1,true) then return 4 end
             end
-            -- V328: Roblox often reports Length=0 when the emote begins.
-            if defaultAnimationIds[id] or os.clock()-recentActionKeyAt<0.65
+            -- Only manual capture may select an unnamed action animation.
+            -- Auto-capturing it used to replace the proven Action4 track.
+            if not manual or os.clock()-recentActionKeyAt<0.65
                 or not track.IsPlaying then return 0 end
-            -- A deliberate CAPTURE press can identify a generic named emote.
-            if manual then return 3 end
             if priority==Enum.AnimationPriority.Action
                 or priority==Enum.AnimationPriority.Action2
                 or priority==Enum.AnimationPriority.Action3
                 or priority==Enum.AnimationPriority.Action4 then return 2 end
-            if looped and length>=1.2 then return 1 end
             return 0
         end
         local function restoreEmote(track)
@@ -2170,8 +2171,21 @@ local function _v314AntiFarmLockEmote()
                     restoreEmote(protected)
                 end)
             end)
-            info.Text="LOCKED - Action4 active ("..id..")"
-            print("[VOID HUB V329] DIRECT ACTION4 PLAY "..id)
+            info.Text="ACTION4 PLAYING ("..id..") - verify other POV"
+            print("[VOID HUB V331] ACTION4 PLAY invoked on character Animator: "..id)
+            task.delay(0.70,function()
+                if alive and enabled and lockedTrack==protected then
+                    local okState,isPlaying,weight=pcall(function()
+                        return protected.IsPlaying,protected.WeightCurrent
+                    end)
+                    print("[VOID HUB V331] ACTION4 STATUS after 0.7s: "..(okState
+                        and ("playing="..tostring(isPlaying).." weight="..tostring(weight))
+                        or "track state unavailable"))
+                    if okState and not isPlaying then
+                        info.Text="Action4 STOPPED after start - check F9."
+                    end
+                end
+            end)
             return true
         end
         local function playVerifiedEmote()
@@ -2180,6 +2194,7 @@ local function _v314AntiFarmLockEmote()
         local function takeEmote(source,manual)
             if not (alive and enabled and animator
                 and character==player.Character)
+                or pinnedAction4 -- do not replace the successful standalone test
                 or source==lockedTrack or source==lockedSource
                 or rankEmote(source,manual)==0 then return end
             local animation
@@ -2269,14 +2284,21 @@ local function _v314AntiFarmLockEmote()
         end)
         bind(capture.MouseButton1Click,function()
             if not enabled then enabled=true;style() end
+            -- Explicit playback pins the same ID and method as the F9 test.
+            -- A running/walking/combat animation must never replace it.
+            pinnedAction4=true
             if not playVerifiedEmote() then
                 info.Text="Could not start Action4; check F9."
+            else
+                info.Text="ACTION4 PINNED - test walking on other POV"
+                print("[VOID HUB V331] VERIFIED ACTION4 TEST PINNED")
             end
         end)
         bind(toggle.MouseButton1Click,function()
             enabled=not enabled
+            pinnedAction4=false
             if enabled then
-                info.Text="ON - starting verified Action4..."
+                info.Text="ON - Action4 test; play an emote to capture it."
                 if animator and animator.Parent then
                     playVerifiedEmote()
                 else
@@ -2284,7 +2306,7 @@ local function _v314AntiFarmLockEmote()
                 end
             else
                 releaseTrack()
-                info.Text="Turn ON and play an emote; tap CAPTURE if needed."
+                info.Text="Turn ON for emotes, PLAY ACTION4 for verified test."
             end
             style()
         end)
@@ -2392,8 +2414,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V330")
-        print("[VOID HUB V330] Direct verified Action4 Lock Emote installed in "..gui.Name)
+        gui:SetAttribute("VoidHubRelease","V331")
+        print("[VOID HUB V331] Direct verified Action4 Lock Emote installed in "..gui.Name)
         if type(env)=="table" then
             env.__VOIDHUB_V314_UI_CLEANUP=function()
                 alive=false
@@ -2429,7 +2451,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V330] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V331] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
