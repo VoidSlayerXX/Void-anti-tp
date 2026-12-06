@@ -1,4 +1,4 @@
--- VoidHubV2 V312: CounterTP/AntiGrab coexistence and emote return continuity.
+-- VoidHubV2 V313: independently verified incoming grabs never blocked by CounterTP.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V312_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V312_COMPILED()
+    if type(_env.__VOIDHUB_V2_V313_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V313_COMPILED()
     end
 end
 local _out={}
@@ -1116,7 +1116,7 @@ end
         local k=string.find(_source,keyMark,1,true)
         if k and not string.find(_source,keyMark,k+#keyMark,true) then
             _source=string.sub(_source,1,k-1)
-                ..'_cacheKey=_cacheKey.."/V312"\n'
+                ..'_cacheKey=_cacheKey.."/V313"\n'
                 ..string.sub(_source,k)
         else
             warn("[VOID HUB V311] Cache identity marker missing")
@@ -1210,9 +1210,170 @@ end
     end
 end
 
+
+-- V313: isolate incoming grab evidence from Counter TP's outgoing window.
+-- Only a verified incoming CarryStarted + locally held victim can bypass
+-- the CounterTP ownership guard. Plain movement/teleport/Physics cannot.
+do
+    local anchor="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local installer=[=========[
+do
+    local marker="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,marker,1,true)
+    if at and not string.find(_source,marker,at+#marker,true) then
+        local patch=[==========[
+-- V313: decouple confirmed incoming grab signals and Counter TP.
+do
+    local first="    -- Anti Grab V181:"
+    local last="-- DEFENSE: ANTI TP"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V313] Anti Grab section unavailable; V312 retained")
+    else
+        local segment=string.sub(_body,a,b-1)
+        local valid=true
+        local function once(label,before,after)
+            local x,y=string.find(segment,before,1,true)
+            if not x or string.find(segment,before,(y or 0)+1,true) then
+                valid=false
+                warn("[VOID HUB V313] Missing or ambiguous: "..label)
+                return
+            end
+            segment=string.sub(segment,1,x-1)..after..string.sub(segment,y+1)
+        end
+        local function replaceAll(before,after)
+            local result,from,count={},1,0
+            while true do
+                local x,y=string.find(segment,before,from,true)
+                if not x then break end
+                result[#result+1]=string.sub(segment,from,x-1)
+                result[#result+1]=after
+                from=y+1
+                count+=1
+            end
+            result[#result+1]=string.sub(segment,from)
+            if count>0 then segment=table.concat(result) end
+            return count
+        end
+        local function replaceBetween(label,beginMark,endMark,newText)
+            local x=string.find(segment,beginMark,1,true)
+            local y=x and string.find(segment,endMark,x+#beginMark,true)
+            if not x or not y or string.find(segment,beginMark,x+#beginMark,true) then
+                valid=false
+                warn("[VOID HUB V313] Missing function boundary: "..label)
+            else
+                segment=string.sub(segment,1,x-1)..newText..string.sub(segment,y)
+            end
+        end
+        -- Only a CarryStarted payload that survives outgoing echo filtering
+        -- can produce a temporary independent incoming-carrier signal.
+        once("grab evidence state",
+            "    local alive = true\n",
+[===[    local alive = true
+    local independentIncomingCarryUntil = -math.huge
+    local function hasIndependentIncomingCarry()
+        local now=os.clock()
+        if now<independentIncomingCarryUntil then return true end
+        local carrier=Gui:GetAttribute("AntiGrabVerifiedCarrierUserId")
+        local holdUntil=tonumber(Gui:GetAttribute(
+            "AntiGrabVerifiedHoldUntil")) or -math.huge
+        return typeof(carrier)=="number" and now<holdUntil
+    end
+]===])
+        local guards=replaceAll(
+            "and isOwnCounterTPWindow()\n            and not (Gui:GetAttribute(",
+            "and isOwnCounterTPWindow()\n            and not hasIndependentIncomingCarry()\n            and not (Gui:GetAttribute(")
+        if guards<4 then
+            valid=false
+            warn("[VOID HUB V313] V312 Counter TP guards changed: "..guards)
+        end
+        -- Evaluate incoming CarryStarted even when Counter TP is ON.
+        -- Leave the owned-request and outgoing target filters in place.
+        replaceBetween("incoming event entry",
+            "    local function onIncomingCarryEvent(eventName, ...)",
+            "        -- The game's CarryStarted callback",
+[===[    local function onIncomingCarryEvent(eventName, ...)
+        if not alive or not enabled or DeathTPIsEscaping
+            or isManualGrabWindow() then return end
+        if eventName=="SendRequestGui" and isOwnCounterTPWindow() then return end
+]===])
+        local eventBegin="    local function onIncomingCarryEvent(eventName, ...)"
+        local eventEnd="    local function disconnectGrabListeners()"
+        local e=string.find(segment,eventBegin,1,true)
+        local f=e and string.find(segment,eventEnd,e+#eventBegin,true)
+        if not e or not f then
+            valid=false
+            warn("[VOID HUB V313] CarryStarted validation range missing")
+        else
+            local pre=string.sub(segment,1,e-1)
+            local event=string.sub(segment,e,f-1)
+            local post=string.sub(segment,f)
+            local before="        lastIncomingCarryAt = now\n        movingCarryEvidenceUntil = now + 0.65"
+            local after=[===[        -- A raw PlatformStand change alone is not incoming evidence.
+        if heldState and not onlyOwnForcefieldJoint(r) then
+            independentIncomingCarryUntil=now+1.0
+        end
+        lastIncomingCarryAt = now
+        movingCarryEvidenceUntil = now + 0.65]===]
+            local x,y=string.find(event,before,1,true)
+            if not x or string.find(event,before,(y or 0)+1,true) then
+                valid=false
+                warn("[VOID HUB V313] Independent event evidence anchor missing")
+            else
+                event=string.sub(event,1,x-1)..after..string.sub(event,y+1)
+                segment=pre..event..post
+            end
+        end
+        -- StopCarry and DeclineRequest may move into nested remote folders.
+        once("StopCarry nested lookup",
+            '        local stop = ReplicatedStorage:FindFirstChild("StopCarry")',
+            '        local stop = ReplicatedStorage:FindFirstChild("StopCarry")'
+                ..'\n            or ReplicatedStorage:FindFirstChild("StopCarry",true)')
+        once("DeclineRequest nested lookup",
+            '        local decline = ReplicatedStorage:FindFirstChild("DeclineRequest")',
+            '        local decline = ReplicatedStorage:FindFirstChild("DeclineRequest")'
+                ..'\n            or ReplicatedStorage:FindFirstChild("DeclineRequest",true)')
+        once("respawn reset",
+            '        lastIncomingCarryAt = -math.huge\n        Gui:SetAttribute("AntiGrabRecentlyHeldUntil", 0)',
+            '        lastIncomingCarryAt = -math.huge\n'
+                ..'        independentIncomingCarryUntil = -math.huge\n'
+                ..'        Gui:SetAttribute("AntiGrabRecentlyHeldUntil", 0)')
+        if valid then
+            local candidate=string.sub(_body,1,a-1)..segment..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V313] Incoming grab isolated from Counter TP; guards="
+                    ..guards)
+            else
+                warn("[VOID HUB V313] Compile rejected; V312 retained: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V313] No partial changes; V312 retained")
+        end
+    end
+end
+]==========]
+        _source=string.sub(_source,1,at-1)..patch..string.sub(_source,at)
+        print("[VOID HUB V313] Isolation installer staged")
+    else
+        warn("[VOID HUB V313] Final-body compiler boundary missing")
+    end
+end
+]=========]
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+        print("[VOID HUB V313] Independent incoming grab installer staged")
+    else
+        warn("[VOID HUB V313] Intermediate builder boundary missing")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V312_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V313_COMPILED=_fn end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
 local function _v308AnimationRecovery()
