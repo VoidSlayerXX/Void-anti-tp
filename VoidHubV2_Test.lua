@@ -1932,7 +1932,7 @@ local function _v314AntiFarmLockEmote()
             card.BackgroundColor3=bg:Lerp(accent,light and 0.055 or 0.085)
             heading.TextColor3=fg
             rule.BackgroundColor3=accent
-            border.Color3=accent
+            border.Color=accent
             label.TextColor3=fg
             info.TextColor3=light and Color3.fromRGB(72,74,79)
                 or Color3.fromRGB(176,178,185)
