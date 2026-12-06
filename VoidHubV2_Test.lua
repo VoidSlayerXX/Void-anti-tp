@@ -1,4 +1,4 @@
--- VoidHubV2 V305: Reset Auto Block animations on death/respawn during TP Walk.
+-- VoidHubV2 V306: Preserve playing emotes during Counter TP and incoming hits.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -470,6 +470,248 @@ do
         print("[VOID HUB V305] Respawn patch installer staged")
     else
         warn("[VOID HUB V305] Builder compile boundary unavailable")
+    end
+end
+
+
+
+-- V306: Keep user-selected emotes through hit/Counter TP interruptions.
+-- Does not alter Counter TP targets, self-return, combat inputs, or Animate.
+do
+    local Players = game:GetService("Players")
+    local RS = game:GetService("RunService")
+    local UIS = game:GetService("UserInputService")
+    local player = Players.LocalPlayer
+    if player then
+        local env
+        pcall(function()
+            if type(getgenv) == "function" then env = getgenv() end
+        end)
+        if type(env) == "table"
+            and type(env.__VOIDHUB_V306_EMOTE_CLEANUP) == "function" then
+            pcall(env.__VOIDHUB_V306_EMOTE_CLEANUP)
+        end
+
+        local alive = true
+        local globalConnections, characterConnections = {}, {}
+        local humanoid, animator, root, active
+        local lastHealth, lastRootPosition, lastSample = nil, nil, 0
+        local lastInputAt, lastImpactAt = -math.huge, -math.huge
+        local nextScanAt = 0
+        local knownEmotes = {
+            ["507770239"]=true, ["507770453"]=true, ["507770818"]=true,
+            ["507770677"]=true, ["507771019"]=true, ["507771955"]=true,
+            ["507772104"]=true, ["507776043"]=true, ["507776720"]=true,
+            ["507776879"]=true, ["507777268"]=true, ["507777451"]=true,
+            ["507777623"]=true, ["128777973"]=true, ["128853357"]=true,
+            ["182435998"]=true, ["182491037"]=true,
+        }
+        local emoteWords = {
+            "emote","dance","wave","cheer","laugh","floss","groove",
+            "shuffle","salute","pose","boogie","robot","clap","point",
+            "celebrate","disco","hiphop","headbang","twirl","strut",
+        }
+        local excludedWords = {
+            "walk","run","idle","jump","fall","climb","swim","punch","kick",
+            "hit","attack","slash","swing","guard","block","parry","grab",
+            "ragdoll","equip","weapon","sprint","stun","combat",
+        }
+        local function disconnect(list)
+            for _, connection in ipairs(list) do
+                pcall(function() connection:Disconnect() end)
+            end
+            table.clear(list)
+        end
+        local function qualifies(track)
+            if not track then return false end
+            local name, id, priority, looped, length = "", "", -1, false, 0
+            local ok = pcall(function()
+                local animation = track.Animation
+                name = (tostring(track.Name) .. " "
+                    .. tostring(animation and animation.Name or "")):lower()
+                id = tostring(animation and animation.AnimationId or ""):match("(%d+)$") or ""
+                priority = track.Priority.Value
+                looped = track.Looped
+                length = track.Length
+            end)
+            if not ok then return false end
+            for _, word in ipairs(excludedWords) do
+                if name:find(word,1,true) then return false end
+            end
+            if knownEmotes[id] then return true end
+            for _, word in ipairs(emoteWords) do
+                if name:find(word,1,true) then return true end
+            end
+            -- Some avatar-shop emotes have only a generic "Animation" name.
+            -- Accept sustained looping actions but never ordinary locomotion.
+            return looped and priority >= Enum.AnimationPriority.Action.Value
+                and length >= 1.15
+        end
+        local queueResume
+        local function watch(track)
+            if not qualifies(track) then return end
+            if active and active.track == track then return end
+            if active and active.stopped then
+                active.stopped:Disconnect()
+            end
+            active = {
+                track=track, character=player.Character, animator=animator,
+                lastSeen=os.clock(), position=0, length=0, looped=false,
+                attempts=0, windowStart=0, pending=false,
+            }
+            local entry = active
+            entry.stopped = track.Stopped:Connect(function()
+                if alive and active == entry then
+                    queueResume(entry)
+                end
+            end)
+        end
+        local function eligibleToResume(entry)
+            local now = os.clock()
+            if not alive or active ~= entry or player.Character ~= entry.character
+                or animator ~= entry.animator or not humanoid
+                or humanoid.Health <= 0 then return false end
+            if now - entry.lastSeen > 0.85 or now - lastInputAt < 0.60 then
+                return false
+            end
+            if not entry.looped and entry.length > 0
+                and entry.position >= entry.length - 0.28 then return false end
+            -- An ordinary emote naturally stopped at its end is not replayed.
+            if not entry.looped and now - lastImpactAt > 1.1 then return false end
+            return true
+        end
+        local function restore(entry)
+            if not eligibleToResume(entry) then return end
+            local track = entry.track
+            local ok, playing = pcall(function() return track.IsPlaying end)
+            if not ok or playing then return end
+            local now = os.clock()
+            if now - entry.windowStart > 1.5 then
+                entry.windowStart, entry.attempts = now, 0
+            end
+            if entry.attempts >= 3 then return end
+            entry.attempts += 1
+            local position = entry.position
+            pcall(function()
+                track:Play(0.08, 1, 1)
+                if position > 0 and track.Length > position then
+                    track.TimePosition = position
+                end
+            end)
+        end
+        queueResume = function(entry)
+            if entry.pending then return end
+            entry.pending = true
+            task.delay(0.10,function()
+                entry.pending = false
+                restore(entry)
+                -- A game hit/state transition may cancel the first recovery.
+                task.delay(0.22,function() restore(entry) end)
+            end)
+        end
+
+        local function attach(character)
+            disconnect(characterConnections)
+            if active and active.stopped then active.stopped:Disconnect() end
+            active, humanoid, animator, root = nil, nil, nil, nil
+            lastHealth, lastRootPosition = nil, nil
+            if not character or not alive then return end
+            local h = character:FindFirstChildOfClass("Humanoid")
+                or character:WaitForChild("Humanoid", 8)
+            if not alive or player.Character ~= character or not h then return end
+            local a = h:FindFirstChildOfClass("Animator")
+                or h:WaitForChild("Animator", 8)
+            if not alive or player.Character ~= character or not a then return end
+            humanoid, animator = h, a
+            root = character:FindFirstChild("HumanoidRootPart")
+            lastHealth = h.Health
+            lastRootPosition = root and root.Position
+            lastSample = os.clock()
+            table.insert(characterConnections,a.AnimationPlayed:Connect(watch))
+            table.insert(characterConnections,h.HealthChanged:Connect(function(health)
+                if lastHealth and health < lastHealth-0.05 then
+                    lastImpactAt = os.clock()
+                end
+                lastHealth = health
+            end))
+            table.insert(characterConnections,h.StateChanged:Connect(function(_,newState)
+                if newState == Enum.HumanoidStateType.FallingDown
+                    or newState == Enum.HumanoidStateType.Physics
+                    or newState == Enum.HumanoidStateType.PlatformStanding
+                    or newState == Enum.HumanoidStateType.Ragdoll then
+                    lastImpactAt = os.clock()
+                end
+            end))
+            pcall(function()
+                for _, track in ipairs(a:GetPlayingAnimationTracks()) do
+                    watch(track)
+                end
+            end)
+        end
+        local manualKeys = {
+            [Enum.KeyCode.W]=true,[Enum.KeyCode.A]=true,
+            [Enum.KeyCode.S]=true,[Enum.KeyCode.D]=true,
+            [Enum.KeyCode.Space]=true,[Enum.KeyCode.F]=true,
+            [Enum.KeyCode.G]=true,[Enum.KeyCode.Escape]=true,
+            [Enum.KeyCode.Slash]=true,
+        }
+        table.insert(globalConnections,UIS.InputBegan:Connect(function(input)
+            if manualKeys[input.KeyCode]
+                or input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.MouseButton2
+                or input.UserInputType == Enum.UserInputType.Touch then
+                lastInputAt = os.clock()
+            end
+        end))
+        table.insert(globalConnections,RS.Heartbeat:Connect(function()
+            local now = os.clock()
+            if not alive or now < nextScanAt then return end
+            nextScanAt = now + 0.07
+            if root and root.Parent then
+                local position = root.Position
+                if lastRootPosition and now-lastSample < 0.22
+                    and (position-lastRootPosition).Magnitude > 9 then
+                    lastImpactAt = now
+                end
+                lastRootPosition, lastSample = position, now
+            end
+            if not animator or not animator.Parent then return end
+            pcall(function()
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    if active and track == active.track then
+                        active.lastSeen = now
+                        active.position = track.TimePosition
+                        active.length = track.Length
+                        active.looped = track.Looped
+                    elseif qualifies(track) then
+                        watch(track)
+                    end
+                end
+            end)
+            if active and not active.pending then
+                local ok, playing = pcall(function() return active.track.IsPlaying end)
+                if ok and not playing and eligibleToResume(active) then
+                    queueResume(active)
+                end
+            end
+        end))
+        table.insert(globalConnections,player.CharacterAdded:Connect(function(character)
+            task.spawn(attach,character)
+        end))
+        if player.Character then task.spawn(attach,player.Character) end
+        local function cleanup()
+            alive = false
+            disconnect(globalConnections)
+            disconnect(characterConnections)
+            if active and active.stopped then
+                pcall(function() active.stopped:Disconnect() end)
+            end
+            active = nil
+        end
+        if type(env) == "table" then
+            env.__VOIDHUB_V306_EMOTE_CLEANUP = cleanup
+        end
+        print("[VOID HUB V306] Emote interruption guard installed")
     end
 end
 
