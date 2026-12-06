@@ -1,7 +1,7 @@
--- VoidHubV2 V341: V26 Remote Auto Block installed; V337 Lock Emote and Anti Farm retained.
+-- VoidHubV2 V342: V26 Remote Auto Block installed; V337 Lock Emote and Anti Farm retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V341] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V342] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -200,12 +200,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V341" then
+    if priorRevision~="V342" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V341"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V342"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1669,11 +1669,227 @@ do
     print("[VOID HUB V341] Anti Farm INSTA Y = -10000000; Gymban 400 unchanged")
 end
 
+
+-- V342: stabilize Anti Farm return and reject ambiguous whitelist attribution.
+do
+    local needle="local _fn,_err\nif type(_cacheEntry)"
+    local at=string.find(_source,needle,1,true)
+    if not at or string.find(_source,needle,at+#needle,true) then
+        error("[VOID HUB V342] Outer-builder compiler anchor missing/ambiguous")
+    end
+    local patch=[========[-- V342: stage final Anti Farm return fix after V341 and all legacy core edits.
+do
+    local needle="local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\"\n    and type(_v2CoreCache.compiledCore)==\"function\""
+    local at=string.find(_source,needle,1,true)
+    if not at or string.find(_source,needle,at+#needle,true) then
+        error("[VOID HUB V342] Final body compiler anchor missing/ambiguous")
+    end
+    local patch=[======[
+-- V342: final-body Anti Farm return and whitelist attribution safety.
+do
+    local function replaceUnique(old, new, label)
+        local a,b=string.find(_body,old,1,true)
+        if not a or string.find(_body,old,b+1,true) then
+            error("[VOID HUB V342] "..label.." missing/ambiguous; refusing partial patch")
+        end
+        _body=string.sub(_body,1,a-1)..new..string.sub(_body,b+1)
+    end
+    replaceUnique(
+        "    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid)\n        --",
+        "    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid, counterMode)\n        --",
+        "return watcher signature")
+    local returnStart="    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid, counterMode)"
+    local returnEnd="    -- V193: ONE persistent GYMBAN Heartbeat observer."
+    local first=string.find(_body,returnStart,1,true)
+    local last=first and string.find(_body,returnEnd,first+#returnStart,true)
+    if not first or not last then error("[VOID HUB V342] Return watcher boundaries unavailable") end
+    local part=string.sub(_body,first,last-1)
+    local old="        stopBringReturnHold()\n"
+    local a,b=string.find(part,old,1,true)
+    if not a or string.find(part,old,b+1,true) then
+        error("[VOID HUB V342] Return watcher stop anchor missing/ambiguous")
+    end
+    local branch=[====[
+        -- V342 Anti Farm only: one controlled Heartbeat recovery per hit.
+        -- Manual INSTA and Gymban retain their existing return behavior.
+        if counterMode then
+            stopBringReturnHold()
+            if not savedCFrame or not ownCharacter
+                or ownCharacter ~= Player.Character then return end
+            local generation = bringReturnGeneration
+            local started=os.clock()
+            local previous=savedCFrame.Position
+            local previousAt=started
+            local corrected=false
+            local easingFrom=nil
+            local easingAt=0
+            local completedAt=nil
+            local function monitor()
+                local now=os.clock()
+                if generation~=bringReturnGeneration then return end
+                if now-started>1.15 or not Gui.Parent or shuttingDown
+                    or Player.Character~=ownCharacter or DeathTPIsEscaping
+                    or isManualGrabWindow()
+                    or Gui:GetAttribute("AntiGrabRecovering")==true
+                    or (SharedTeleportOwner~=nil
+                        and SharedTeleportOwner~="Bring") then
+                    stopBringReturnHold()
+                    return
+                end
+                local root=ownCharacter:FindFirstChild("HumanoidRootPart")
+                local hum=ownCharacter:FindFirstChildOfClass("Humanoid")
+                if not root or not hum or hum.Health<=0 then
+                    stopBringReturnHold()
+                    return
+                end
+                if root.Anchored or hum.Sit or hum.PlatformStand then
+                    previous=root.Position
+                    previousAt=now
+                    return
+                end
+                local pos=root.Position
+                local dt=math.max(0,now-previousAt)
+                local distance=(pos-savedCFrame.Position).Magnitude
+                local step=(pos-previous).Magnitude
+                local movement=pages["Movement"]
+                local tpCard=movement and movement:FindFirstChild("TP Walk")
+                local tpToggle=tpCard and tpCard:FindFirstChild("TPWalkToggle")
+                local extra=tpToggle and tpToggle.Text=="TP WALK: ON"
+                    and hum.MoveDirection.Magnitude>0.03 and 500 or 0
+                local threshold=math.max(30,(math.max(16,hum.WalkSpeed)+extra)*dt+18)
+                local suspicious=dt<0.35 and distance>=35 and step>=threshold
+                local classroom=(savedCFrame.Position-EVENT_CFRAME.Position).Magnitude>80
+                    and (pos-EVENT_CFRAME.Position).Magnitude<70
+                local void=(savedCFrame.Position.Y-pos.Y)>65
+                    or (pos.Y<workspace.FallenPartsDestroyHeight+65
+                        and savedCFrame.Position.Y>workspace.FallenPartsDestroyHeight+100)
+                local abrupt=suspicious and (classroom or void
+                    or distance>=90)
+                if not corrected and not easingFrom and abrupt then
+                    corrected=true
+                    AntiTPIntentionalTeleportUntil=math.max(
+                        AntiTPIntentionalTeleportUntil,now+0.30)
+                    if distance>110 then
+                        -- A huge void trip cannot safely be tweened through
+                        -- millions of studs. Restore once, not every frame.
+                        root.CFrame=CFrame.new(savedCFrame.Position)*root.CFrame.Rotation
+                        root.AssemblyLinearVelocity=Vector3.zero
+                        root.AssemblyAngularVelocity=Vector3.zero
+                        completedAt=now
+                        bringReturnCorrections+=1
+                    else
+                        easingFrom=root.CFrame
+                        easingAt=now
+                    end
+                end
+                if easingFrom then
+                    local t=math.clamp((now-easingAt)/0.15,0,1)
+                    local eased=t*t*(3-2*t)
+                    local p=easingFrom.Position:Lerp(savedCFrame.Position,eased)
+                    root.CFrame=CFrame.new(p)*root.CFrame.Rotation
+                    if t>=1 then
+                        easingFrom=nil
+                        completedAt=now
+                        root.AssemblyLinearVelocity=Vector3.zero
+                        root.AssemblyAngularVelocity=Vector3.zero
+                        bringReturnCorrections+=1
+                    end
+                end
+                if completedAt and now-completedAt>=0.20 then
+                    stopBringReturnHold()
+                    return
+                end
+                previous=root.Position
+                previousAt=now
+            end
+            bringReturnConnection=RunService.Heartbeat:Connect(monitor)
+            return
+        end
+]====]
+    part=string.sub(part,1,a-1)..branch..string.sub(part,a)
+    _body=string.sub(_body,1,first-1)..part..string.sub(_body,last)
+
+    replaceUnique(
+        "startBringReturnHold(savedCFrame, Player.Character, 1.45, true)",
+        "startBringReturnHold(savedCFrame, Player.Character, counterMode and 1.15 or 1.45, true, counterMode)",
+        "Anti Farm return call")
+
+    -- A whitelist player being in attack range at the moment of HP loss
+    -- is not attribution. Require an explicit damage tag, or unique recent
+    -- attack evidence belonging to the same player and no competing attacker.
+    replaceUnique(
+        "            if target and inPlayerList(State.Whitelist,target) then\n                if not actualDamage or not nearby(target,root) then return end",
+        [====[
+            if target and inPlayerList(State.Whitelist,target) then
+                if not actualDamage or not nearby(target,root) then return end
+                if reason~="attacker tag" then
+                    local identified=0
+                    for _,other in ipairs(Players:GetPlayers()) do
+                        if other~=Player and nearby(other,root) then
+                            local fresh=false
+                            for _,e in ipairs(recentV5Fists[other] or {}) do
+                                if e.character==other.Character
+                                    and now-e.at>=-0.10
+                                    and now-e.at<=0.70 then
+                                    fresh=true
+                                    break
+                                end
+                            end
+                            if not fresh then
+                                for _,e in ipairs(recentUnknownAnimations[other] or {}) do
+                                    local name=tostring(e.name or ""):lower()
+                                    local attack=name:find("punch",1,true)
+                                        or name:find("jab",1,true)
+                                        or name:find("swing",1,true)
+                                        or name:find("slash",1,true)
+                                        or name:find("attack",1,true)
+                                        or name:find("kick",1,true)
+                                        or name:find("strike",1,true)
+                                        or name:find("combo",1,true)
+                                        or name:find("melee",1,true)
+                                        or name:find("barrage",1,true)
+                                    local passive=name:find("idle",1,true)
+                                        or name:find("walk",1,true)
+                                        or name:find("run",1,true)
+                                        or name:find("emote",1,true)
+                                        or name:find("dance",1,true)
+                                        or name:find("block",1,true)
+                                        or name:find("parry",1,true)
+                                    local known=e.id==V5_FIST_ID
+                                        or V7_STYLE_CANDIDATES[e.id]~=nil
+                                    if e.character==other.Character
+                                        and now-e.at>=-0.10
+                                        and now-e.at<=0.70
+                                        and (known or (attack and not passive)) then
+                                        fresh=true
+                                        break
+                                    end
+                                end
+                            end
+                            if fresh then
+                                if other~=target then return end
+                                identified+=1
+                            end
+                        end
+                    end
+                    if identified~=1 then return end
+                end]====],
+        "whitelist hit attribution")
+
+    print("[VOID HUB V342] Anti Farm Heartbeat return + whitelist attribution guard installed")
+end
+]======]
+    _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
+end
+]========]
+    _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V341"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V342"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -2205,7 +2421,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V341"
+        label.Text="LOCK EMOTE  /  V342"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -2864,7 +3080,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V341" then
+                    or label.Text~="LOCK EMOTE  /  V342" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -2889,7 +3105,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V341")
+        gui:SetAttribute("VoidHubRelease","V342")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -2929,7 +3145,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V341] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V342] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
