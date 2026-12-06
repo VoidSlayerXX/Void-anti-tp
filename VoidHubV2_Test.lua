@@ -1,4 +1,4 @@
--- VoidHubV2 V310: animation-safe Auto Block and 8-hit Anti Ragdoll.
+-- VoidHubV2 V311: responsive standalone Anti Grab with V310 animations preserved.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V310_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V310_COMPILED()
+    if type(_env.__VOIDHUB_V2_V311_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V311_COMPILED()
     end
 end
 local _out={}
@@ -998,9 +998,131 @@ end
     else warn("[VOID HUB V310] Intermediate builder unavailable") end
 end
 
+
+-- V311: standalone Anti Grab event/release fix. Applied after V310.
+do
+    local anchor = "local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at = string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at + #anchor,true) then
+        local installer = [=========[
+do
+    local marker = "local _compiled, _compileErr = loadstring(_body)"
+    local at = string.find(_source,marker,1,true)
+    if at and not string.find(_source,marker,at+#marker,true) then
+        local fix = [=======[
+-- V311: independent Anti Grab responsiveness; never fire an untargeted teleport.
+do
+    local first = "    -- Anti Grab V181:"
+    local last = "-- DEFENSE: ANTI TP"
+    local a = string.find(_body,first,1,true)
+    local b = a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V311] Anti Grab section missing; previous core kept")
+    else
+        local section = string.sub(_body,a,b-1)
+        local valid = true
+        local function replaceAll(before,after)
+            local parts, nextAt, changed = {},1,0
+            while true do
+                local x,y=string.find(section,before,nextAt,true)
+                if not x then break end
+                parts[#parts+1]=string.sub(section,nextAt,x-1)
+                parts[#parts+1]=after
+                nextAt=y+1
+                changed+=1
+            end
+            parts[#parts+1]=string.sub(section,nextAt)
+            if changed>0 then section=table.concat(parts) end
+            return changed
+        end
+        local function once(name,before,after)
+            local x,y=string.find(section,before,1,true)
+            if not x or string.find(section,before,(y or 0)+1,true) then
+                valid=false
+                warn("[VOID HUB V311] Missing/ambiguous "..name)
+            else
+                section=string.sub(section,1,x-1)..after..string.sub(section,y+1)
+            end
+        end
+        -- Counter TP may have left its old ownership window active while OFF.
+        -- Preserve the gate only when Counter TP is ACTUALLY ON.
+        local n=replaceAll("isOwnCounterTPWindow()",
+            '(Gui:GetAttribute("CounterTPEnabled")==true and isOwnCounterTPWindow())')
+        if n<4 then valid=false;warn("[VOID HUB V311] Counter guards changed") end
+        -- Similarly ignore a stale Bring All flag when no outgoing Bring exists.
+        once("BringAll state",
+            'if Gui:GetAttribute("BringAllQueueActive") == true then return true end',
+            'if Gui:GetAttribute("BringAllQueueActive") == true'
+                ..' and (SharedTeleportOwner == "Bring"'
+                ..' or Gui:GetAttribute("OutgoingBringActive") == true)'
+                ..' then return true end')
+        -- Some live game versions nest these remotes under a folder.
+        once("incoming remote lookup",
+            'local remote = ReplicatedStorage:FindFirstChild(name)',
+            'local remote = ReplicatedStorage:FindFirstChild(name)'
+                ..' or ReplicatedStorage:FindFirstChild(name,true)')
+        once("release throttle",
+            'local carrySignals, incomingSignals, releaseSignals, linkedSignals = 0, 0, 0, 0',
+            'local carrySignals, incomingSignals, releaseSignals, linkedSignals = 0, 0, 0, 0'
+                ..'\n    local lastProactiveCarryReleaseAt = -math.huge')
+        -- CarryStarted may precede the physics lock. Attempt self-release
+        -- immediately; separately verify the attacker before any counter TP.
+        once("early CarryStarted release",
+            '        local eventArgs = table.pack(...)',
+            '        if now - lastProactiveCarryReleaseAt >= 0.12 then\n'
+                ..'            lastProactiveCarryReleaseAt = now\n'
+                ..'            cancelIncomingGrab(true)\n'
+                ..'        end\n'
+                ..'        local eventArgs = table.pack(...)')
+        -- Additional bounded checks for slower replication on moving grabs.
+        local probes=replaceAll(
+            '{0, 0.016, 0.04, 0.08, 0.15}',
+            '{0, 0.016, 0.04, 0.08, 0.15, 0.28, 0.45}')
+        if probes==0 then print("[VOID HUB V311] Existing delay probes retained") end
+        if valid then
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local compiled,why=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V311] ANTI GRAB READY: standalone release,"
+                    .." fresh CarryStarted, nested remotes; guards="..n)
+            else
+                warn("[VOID HUB V311] Anti Grab syntax failed; previous core kept: "
+                    ..tostring(why))
+            end
+        else
+            warn("[VOID HUB V311] Anti Grab patch not applied; no partial edits")
+        end
+    end
+end
+]=======]
+        _source=string.sub(_source,1,at-1)..fix..string.sub(_source,at)
+        print("[VOID HUB V311] Final-body Anti Grab fix staged")
+    else
+        warn("[VOID HUB V311] Final-body compiler missing")
+    end
+end
+]=========]
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+        -- Update compiled builder cache BEFORE it can reuse a prior V310 build.
+        local keyMark='local _cacheEntry = type(_cacheEnv) == "table"'
+        local k=string.find(_source,keyMark,1,true)
+        if k and not string.find(_source,keyMark,k+#keyMark,true) then
+            _source=string.sub(_source,1,k-1)
+                ..'_cacheKey=_cacheKey.."/V311"\n'
+                ..string.sub(_source,k)
+        else
+            warn("[VOID HUB V311] Cache identity marker missing")
+        end
+        print("[VOID HUB V311] Standalone Anti Grab installer staged")
+    else
+        warn("[VOID HUB V311] Intermediate builder anchor missing")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V310_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V311_COMPILED=_fn end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
 local function _v308AnimationRecovery()
