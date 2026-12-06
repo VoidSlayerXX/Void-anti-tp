@@ -1,4 +1,4 @@
--- VoidHubV2 V308: animation respawn, safe AntiTP, bounded Freeze and Auto Decline.
+-- VoidHubV2 V309: dynamic whitelist/blacklist head badges following Settings accent.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V308_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V308_COMPILED()
+    if type(_env.__VOIDHUB_V2_V309_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V309_COMPILED()
     end
 end
 local _out={}
@@ -817,16 +817,16 @@ end
 ]========]
         _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
         local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-        local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V308"'
+        local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V309"'
         local k=string.find(_source,oldKey,1,true)
         if k then
             _source=string.sub(_source,1,k-1)..newKey
                 ..string.sub(_source,k+#oldKey)
         end
         _source=string.gsub(_source,"VoidHubV2_V295_ready%.lua",
-            "VoidHubV2_V308_ready.lua")
+            "VoidHubV2_V309_ready.lua")
         _source=string.gsub(_source,"-- VOID HUB V295 PREPARED",
-            "-- VOID HUB V308 PREPARED")
+            "-- VOID HUB V309 PREPARED")
     else
         warn("[V308] Intermediate compiler boundary missing")
     end
@@ -834,7 +834,7 @@ end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V308_COMPILED=_fn end
+if type(_env)=="table" then _env.__VOIDHUB_V2_V309_COMPILED=_fn end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
 local function _v308AnimationRecovery()
@@ -887,6 +887,127 @@ local function _v308AnimationRecovery()
     if not ok then warn("[VOID HUB V308] Animate recovery: "..tostring(err)) end
 end
 
-local _v308Result=_fn()
+
+-- V309: overhead whitelist and blacklist status tags use the live GUI accent.
+-- No changes to player permissions, combat, saved settings or theme choices.
+local function _v309ThemeHeadTags()
+    local ok,err=pcall(function()
+        local Players=game:GetService("Players")
+        local player=Players.LocalPlayer
+        if not player then return end
+        local pg=player:FindFirstChildOfClass("PlayerGui")
+            or player:WaitForChild("PlayerGui",8)
+        if not pg then return end
+        local env
+        pcall(function() if type(getgenv)=="function" then env=getgenv() end end)
+        if type(env)=="table" and type(env.__VOIDHUB_V309_THEME_CLEANUP)=="function" then
+            pcall(env.__VOIDHUB_V309_THEME_CLEANUP)
+        end
+        local running=true
+        local conns={}
+        local watched=setmetatable({}, {__mode="k"})
+        local mainGui
+        local color=Color3.fromRGB(245,245,245)
+        local busy=false
+        local function bind(event,fn)
+            local c=event:Connect(fn)
+            conns[#conns+1]=c
+            return c
+        end
+        local function cleanup()
+            if not running then return end
+            running=false
+            for _,c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+            table.clear(conns)
+            table.clear(watched)
+        end
+        if type(env)=="table" then
+            env.__VOIDHUB_V309_THEME_CLEANUP=cleanup
+        end
+        local function isTag(label)
+            if not label:IsA("TextLabel") then return false end
+            local parent=label.Parent
+            local billboard=false
+            while parent do
+                if parent:IsA("BillboardGui") then billboard=true;break end
+                if parent:IsA("ScreenGui") then break end
+                parent=parent.Parent
+            end
+            return billboard
+        end
+        local function paint(label)
+            if not running or busy or not label.Parent or not isTag(label) then return end
+            local status=(label.Text or ""):upper()
+            if status~="WHITELISTED" and status~="BLACKLISTED" then return end
+            busy=true
+            local brightness=color.R*0.2126+color.G*0.7152+color.B*0.0722
+            local contrast=brightness>=0.55
+                and Color3.fromRGB(12,12,13)
+                or Color3.fromRGB(251,251,252)
+            if label.BackgroundColor3~=color then label.BackgroundColor3=color end
+            if label.BackgroundTransparency~=0 then label.BackgroundTransparency=0 end
+            if label.TextColor3~=contrast then label.TextColor3=contrast end
+            if label.TextStrokeTransparency~=1 then label.TextStrokeTransparency=1 end
+            local stroke=label:FindFirstChildOfClass("UIStroke")
+            if stroke then stroke.Color=contrast end
+            busy=false
+        end
+        local function refresh()
+            if not running then return end
+            local value=mainGui and mainGui:GetAttribute("V188ThemeAccent")
+            color=typeof(value)=="Color3" and value or Color3.fromRGB(245,245,245)
+            for lbl in pairs(watched) do
+                if lbl.Parent then paint(lbl) else watched[lbl]=nil end
+            end
+        end
+        local function watch(item)
+            if not running or not item:IsA("TextLabel")
+                or watched[item] or not isTag(item) then return end
+            watched[item]=true
+            bind(item:GetPropertyChangedSignal("Text"),function() paint(item) end)
+            bind(item:GetPropertyChangedSignal("BackgroundColor3"),function() paint(item) end)
+            bind(item:GetPropertyChangedSignal("TextColor3"),function() paint(item) end)
+            paint(item)
+        end
+        local function inspect(item)
+            if not running then return end
+            if item:IsA("TextLabel") then watch(item)
+            elseif item:IsA("BillboardGui") then
+                for _,part in ipairs(item:GetDescendants()) do watch(part) end
+            end
+        end
+        local function attachGui(gui)
+            if not running or not gui or not gui:IsA("ScreenGui")
+                or (gui.Name~="VoidHubV1" and gui.Name~="VoidHubV2")
+                or mainGui==gui then return end
+            mainGui=gui
+            bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),refresh)
+            bind(gui.DescendantAdded,inspect)
+            bind(gui.Destroying,cleanup)
+            for _,item in ipairs(gui:GetDescendants()) do inspect(item) end
+            refresh()
+        end
+        local function attachCharacter(char)
+            if not running or not char then return end
+            for _,item in ipairs(char:GetDescendants()) do inspect(item) end
+            bind(char.DescendantAdded,inspect)
+        end
+        local function attachPlayer(p)
+            if p.Character then attachCharacter(p.Character) end
+            bind(p.CharacterAdded,attachCharacter)
+        end
+        for _,p in ipairs(Players:GetPlayers()) do attachPlayer(p) end
+        bind(Players.PlayerAdded,attachPlayer)
+        for _,item in ipairs(pg:GetDescendants()) do inspect(item) end
+        bind(pg.DescendantAdded,inspect)
+        bind(pg.ChildAdded,attachGui)
+        attachGui(pg:FindFirstChild("VoidHubV1") or pg:FindFirstChild("VoidHubV2"))
+        print("[VOID HUB V309] Whitelist and blacklist colors linked to Settings theme")
+    end)
+    if not ok then warn("[VOID HUB V309] Theme tags: "..tostring(err)) end
+end
+
+local _v309Result=_fn()
 task.defer(_v308AnimationRecovery)
-return _v308Result
+task.defer(_v309ThemeHeadTags)
+return _v309Result
