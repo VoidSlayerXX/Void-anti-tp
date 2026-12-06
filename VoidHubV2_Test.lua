@@ -1,4 +1,4 @@
--- VoidHubV2 V307: Re-arm Anti-Grab reliably, including with Counter TP ON.
+-- VoidHubV2 V308: animation respawn, safe AntiTP, bounded Freeze and Auto Decline.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,8 +195,8 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V307_COMPILED)=="function" then
-        return _env.__VOIDHUB_V2_V307_COMPILED()
+    if type(_env.__VOIDHUB_V2_V308_COMPILED)=="function" then
+        return _env.__VOIDHUB_V2_V308_COMPILED()
     end
 end
 local _out={}
@@ -731,7 +731,162 @@ do
 end
 
 
+-- V308: apply after V307, not before existing fixes.
+do
+    local anchor="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local installer=[========[
+do
+    local anchor="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local code=[==========[
+
+-- V308: conservative teleport recovery and bounded module responsiveness.
+do
+    local function modify(name,first,last,edit)
+        local a=string.find(_body,first,1,true)
+        local b=a and string.find(_body,last,a+#first,true)
+        if not a or not b then warn("[V308] Missing section: "..name);return end
+        local part=string.sub(_body,a,b-1)
+        local revised,n=edit(part)
+        if not n or n==0 then warn("[V308] No edits for "..name);return end
+        local nextBody=string.sub(_body,1,a-1)..revised..string.sub(_body,b)
+        local f,err=loadstring(nextBody)
+        if f then _body=nextBody;print("[V308] Updated "..name)
+        else warn("[V308] "..name.." syntax rejected: "..tostring(err)) end
+    end
+    local function swap(s,old,new)
+        local a,b=string.find(s,old,1,true)
+        if not a or string.find(s,old,b+1,true) then return s,0 end
+        return string.sub(s,1,a-1)..new..string.sub(s,b+1),1
+    end
+    local function constant(s,name,value)
+        local pat="(local%s+"..name.."%s*=%s*)[%d%.]+"
+        return string.gsub(s,pat,"%1"..value,1)
+    end
+    modify("Anti TP","-- DEFENSE: ANTI TP (SELF ONLY)","-- Anti Void supplied by the user",function(s)
+        local total=0;local x,n
+        x,n=swap(s,"    local function beginReturn(c, destination, distance)\n        lastRescue = os.clock()","    local function beginReturn(c, destination, distance)\n        local h,r=getParts(c)\n        if not h or not r or not destination then return end\n        local nearClass=(r.Position-CLASSROOM_TARGET_POS).Magnitude<=36\n            and (destination.Position-CLASSROOM_TARGET_POS).Magnitude>65\n        local state=h:GetState()\n        local confirmed=nearClass or r.Anchored or h.PlatformStand\n            or (h.Sit and not h.SeatPart)\n            or state==Enum.HumanoidStateType.Physics\n            or state==Enum.HumanoidStateType.Ragdoll\n        if not confirmed then\n            rescueRevision+=1\n            rescueUntil=0\n            savedPivot=c:GetPivot()\n            savedAt=os.clock()\n            return\n        end\n        lastRescue = os.clock()")
+        if n>0 then s=x;total+=n end
+        x,n=swap(s,"        local allowedDrift = nearClass and 8 or 7","        if h.MoveDirection.Magnitude>0.10 and not nearClass then\n            rescueRevision+=1\n            rescueUntil=0\n            savedPivot=c:GetPivot()\n            savedAt=now\n            return\n        end\n        local allowedDrift = nearClass and 8 or 7")
+        if n>0 then s=x;total+=n end
+        return s,total
+    end)
+    modify("Auto Decline","local function StartAutoDecline()",
+        "local function StopAutoDecline()",function(s)
+        local total=0;local x,n
+        for _,pair in ipairs({
+            {"RECOVER_WINDOW","5.2"},{"MAX_RECOVERY_CHAIN_SECONDS","7.0"},
+            {"MIN_REJECT_INTERVAL","0.035"}
+        }) do
+            x,n=constant(s,pair[1],pair[2])
+            if n>0 then s=x;total+=n end
+        end
+        return s,total
+    end)
+    modify("Auto Decline Requests","local function StartAutoDeclineRequests()",
+        "local function StopAutoDeclineRequests()",function(s)
+        return swap(s,"    local function undoForcedSnap(now, character, root, previousPivot)","    local function undoForcedSnap(now, character, root, previousPivot)\n        if incomingCharacter~=character or now-lastIncomingAt>1.60 then\n            return false\n        end")
+    end)
+    modify("Freeze", "-- BEGIN FREEZE(3).TXT ORIGINAL FUNCTIONS",
+        "local function StopAutoSendAccept()",function(s)
+        local total=0;local x,n
+        for _,pair in ipairs({
+            {"FREEZE_BATCH_INTERVAL","0.075"},
+            {"FREEZE_MAX_REQUESTS_PER_BATCH","3"},
+            {"FREEZE_V6_X10_BURST","3"},
+            {"FREEZE_REQUEST_BURST_CREDITS","3"}
+        }) do
+            x,n=constant(s,pair[1],pair[2])
+            if n>0 then s=x;total+=n end
+        end
+        return s,total
+    end)
+end
+
+]==========]
+        _source=string.sub(_source,1,at-1)..code..string.sub(_source,at)
+        print("[V308] Final-body patch installer staged")
+    else
+        warn("[V308] Final compiler boundary missing")
+    end
+end
+
+]========]
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+        local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
+        local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V308"'
+        local k=string.find(_source,oldKey,1,true)
+        if k then
+            _source=string.sub(_source,1,k-1)..newKey
+                ..string.sub(_source,k+#oldKey)
+        end
+        _source=string.gsub(_source,"VoidHubV2_V295_ready%.lua",
+            "VoidHubV2_V308_ready.lua")
+        _source=string.gsub(_source,"-- VOID HUB V295 PREPARED",
+            "-- VOID HUB V308 PREPARED")
+    else
+        warn("[V308] Intermediate compiler boundary missing")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V307_COMPILED=_fn end
-return _fn()
+if type(_env)=="table" then _env.__VOIDHUB_V2_V308_COMPILED=_fn end
+
+-- V308: recheck avatar's Animate after respawn. No per-frame animation work.
+local function _v308AnimationRecovery()
+    local ok,err=pcall(function()
+        local player=game:GetService("Players").LocalPlayer
+        if not player then return end
+        local env=nil
+        pcall(function() if type(getgenv)=="function" then env=getgenv() end end)
+        if type(env)=="table" and type(env.__VOIDHUB_V308_ANIMATION_CLEANUP)=="function" then
+            pcall(env.__VOIDHUB_V308_ANIMATION_CLEANUP)
+        end
+        local active=true
+        local revision=0
+        local function attached(character)
+            revision+=1
+            local which=revision
+            task.spawn(function()
+                local h=character:FindFirstChildOfClass("Humanoid")
+                    or character:WaitForChild("Humanoid",7)
+                local animate=character:FindFirstChild("Animate")
+                    or character:WaitForChild("Animate",7)
+                if not h or not animate or not animate:IsA("LocalScript") then return end
+                for attempt=1,3 do
+                    task.wait(attempt==1 and 0.6 or attempt==2 and 1.2 or 1.5)
+                    if not active or which~=revision or player.Character~=character
+                        or h.Health<=0 then return end
+                    if animate.Disabled then animate.Disabled=false end
+                    local animator=h:FindFirstChildOfClass("Animator")
+                    local playing=animator and animator:GetPlayingAnimationTracks() or {}
+                    if #playing>0 then return end
+                    if attempt>1 and not h.PlatformStand and not h.Sit then
+                        animate.Disabled=true
+                        task.wait(0.10)
+                        if not active or which~=revision
+                            or player.Character~=character then return end
+                        animate.Disabled=false
+                        print("[VOID HUB V308] Restarted missing avatar animations")
+                    end
+                end
+            end)
+        end
+        local conn=player.CharacterAdded:Connect(attached)
+        if player.Character then attached(player.Character) end
+        if type(env)=="table" then
+            env.__VOIDHUB_V308_ANIMATION_CLEANUP=function()
+                active=false;revision+=1;conn:Disconnect()
+            end
+        end
+    end)
+    if not ok then warn("[VOID HUB V308] Animate recovery: "..tostring(err)) end
+end
+
+local _v308Result=_fn()
+task.defer(_v308AnimationRecovery)
+return _v308Result
