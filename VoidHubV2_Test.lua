@@ -1,7 +1,7 @@
--- VoidHubV2 V336: pin the selected Lock Current emote while walking and prevent auto replacement.
+-- VoidHubV2 V337: pin the selected Lock Current emote while walking and prevent auto replacement.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V336] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V337] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -197,16 +197,16 @@ if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
     -- Reuse only this release. Start UI hooks before the core's entry point.
-    -- Only V336 compiled code may be reused. Previous releases incorrectly
+    -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V336" then
+    if priorRevision~="V337" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
-        print("[VOID HUB V336] STALE CACHE CLEARED: "..tostring(priorRevision))
+        print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V336"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V337"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
-        print("[VOID HUB V336] REUSING V336 CORE; refreshing GUI")
+        print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
             "__VOIDHUB_V314_UI_BOOT",
             "__VOIDHUB_V308_ANIMATION_BOOT",
@@ -1390,12 +1390,118 @@ end
     end
 end
 
+
+-- V337: Anti Farm whitelist hit attribution + no speculative teleport.
+-- Patch only the existing verified Counter TP build; no parallel sender.
+do
+    local function replaceOne(label,old,new)
+        local a,b=string.find(_source,old,1,true)
+        if not a or string.find(_source,old,b+1,true) then
+            warn("[VOID HUB V337] Anti Farm "..label.." anchor unavailable")
+            return false
+        end
+        _source=string.sub(_source,1,a-1)..new..string.sub(_source,b+1)
+        return true
+    end
+    local protectedOK=replaceOne("whitelist hit gate",
+[==[
+            -- V249: never send to a protected player, even if identified.
+            if target and inPlayerList(State.Whitelist,target) then
+                return
+            end
+]==],
+[==[
+            -- V337: a whitelisted attacker may be countered only when
+            -- our real HP fell and their close-range strike is identified.
+            -- Being whitelisted is NOT evidence of an attack by itself.
+            if target and inPlayerList(State.Whitelist,target) then
+                if not actualDamage or not nearby(target,root) then return end
+                if reason~="attacker tag"
+                    and reason~="recent attack correlated with my hit"
+                    and reason~="verified recent style/damage" then
+                    local striking=false
+                    local fists=recentV5Fists[target]
+                    if fists then
+                        for _,e in ipairs(fists) do
+                            if e.character==target.Character
+                                and now-e.at>=-0.10 and now-e.at<=1.25 then
+                                striking=true
+                                break
+                            end
+                        end
+                    end
+                    local history=recentUnknownAnimations[target]
+                    if not striking and history then
+                        for _,e in ipairs(history) do
+                            local name=tostring(e.name or ""):lower()
+                            local strike=name:find("punch",1,true)
+                                or name:find("jab",1,true)
+                                or name:find("swing",1,true)
+                                or name:find("slash",1,true)
+                                or name:find("attack",1,true)
+                                or name:find("kick",1,true)
+                                or name:find("strike",1,true)
+                                or name:find("combo",1,true)
+                                or name:find("melee",1,true)
+                                or name:find("barrage",1,true)
+                            local passive=name:find("idle",1,true)
+                                or name:find("walk",1,true)
+                                or name:find("run",1,true)
+                                or name:find("emote",1,true)
+                                or name:find("dance",1,true)
+                                or name:find("block",1,true)
+                                or name:find("parry",1,true)
+                            local known=e.id==V5_FIST_ID
+                                or V7_STYLE_CANDIDATES[e.id]~=nil
+                            local window=e.id=="106489754681774"
+                                and 2.50 or 1.25
+                            if e.character==target.Character
+                                and now-e.at>=-0.10 and now-e.at<=window
+                                and (known or (strike and not passive)) then
+                                striking=true
+                                break
+                            end
+                        end
+                    end
+                    if not striking then return end
+                end
+            end
+]==])
+    local realDamageOK=replaceOne("damage-only counter gate",
+[==[
+            -- V287_WHITELIST_ATTRIBUTION: nearby whitelisted players are
+            -- not automatically blamed for damage from an unwhitelisted attacker.
+            -- Earlier V249 handles competing attack-animation evidence.
+            -- Do not send animation-only guesses with no recent local HP hit.
+            if target and reason~="attacker tag" then
+                if not actualDamage
+                    and (not lastDamageAt
+                        or now-lastDamageAt<0
+                        or now-lastDamageAt>0.22) then
+                    return
+                end
+            end
+]==],
+[==[
+            -- V337 / V287_WHITELIST_ATTRIBUTION: ignore stale hit reactions,
+            -- animations, proximity pings and old HP-event echoes.
+            -- The counter remote may run ONLY for an actual local HP loss.
+            -- This also prevents speculative self void/return handoffs.
+            if not actualDamage then return end
+]==])
+    if protectedOK and realDamageOK then
+        print("[VOID HUB V337] ANTI FARM: confirmed HP hit only; close whitelisted attacker eligible")
+    else
+        warn("[VOID HUB V337] Anti Farm patch incomplete; review F9")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V336"
-    print("[VOID HUB V336] CORE COMPILED; V336 GUI installer starting")
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V337"
+    print("[VOID HUB V337] CORE COMPILED; V337 GUI installer starting")
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
@@ -1722,7 +1828,7 @@ local function _v314AntiFarmLockEmote()
                 :gsub("Counter TP","Anti Farm")
                 :gsub("Counter Tp","Anti Farm")
                 :gsub("counter tp","anti farm")
-                :gsub("V335","V336")
+                :gsub("V335","V337")
             if renamed~=original then node.Text=renamed end
         end
         local function watch(node)
@@ -1748,7 +1854,7 @@ local function _v314AntiFarmLockEmote()
             local previous=movement:FindFirstChild(name)
             if previous then previous:Destroy() end
         end
-        -- V336: the previous GUI installer can reinstall an outdated V331
+        -- V337: the previous GUI installer can reinstall an outdated V331
         -- emote card after the new installer has already reported success.
         -- Remove only old emote cards, not native movement/other features.
         local function pruneLegacyEmoteCards(currentCard)
@@ -1771,7 +1877,7 @@ local function _v314AntiFarmLockEmote()
         end
         local initialPruned=pruneLegacyEmoteCards(nil)
         if initialPruned>0 then
-            print("[VOID HUB V336] Cleared "..initialPruned.." legacy emote cards before setup")
+            print("[VOID HUB V337] Cleared "..initialPruned.." legacy emote cards before setup")
         end
         local layout=movement:FindFirstChildOfClass("UIListLayout")
         local excluded={
@@ -1926,7 +2032,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V336"
+        label.Text="LOCK EMOTE  /  V337"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -1967,9 +2073,9 @@ local function _v314AntiFarmLockEmote()
         local cc=Instance.new("UICorner")
         cc.CornerRadius=UDim.new(0,7)
         cc.Parent=capture
-        -- Keep V336's verified one-emote fallback as a separate button.
+        -- Keep V337's verified one-emote fallback as a separate button.
         local fallback=Instance.new("TextButton")
-        fallback.Name="V336PlayAction4Fallback"
+        fallback.Name="V337PlayAction4Fallback"
         fallback.Position=UDim2.new(1,-132,0,99)
         fallback.Size=UDim2.fromOffset(112,36)
         fallback.BorderSizePixel=0
@@ -2049,7 +2155,7 @@ local function _v314AntiFarmLockEmote()
             "grab","hit","slash","kick","tool","equip","ragdoll","stun"
         }
 
-        -- V336: Priority changes do not replicate; stop only default movement
+        -- V337: Priority changes do not replicate; stop only default movement
         -- tracks while locked, not F/G, combat, grab, tool or other action tracks.
         local locomotionNames={"walk","run","sprint","jump","fall","climb","swim","idle"}
         local nativeMovementIds={}
@@ -2094,7 +2200,7 @@ local function _v314AntiFarmLockEmote()
             end
             if count>0 and os.clock()-lastReport>=2 then
                 lastReport=os.clock()
-                print("[VOID HUB V336] Native locomotion STOP count: "..count)
+                print("[VOID HUB V337] Native locomotion STOP count: "..count)
             end
         end
         local function recoverNativeAnimation()
@@ -2180,9 +2286,9 @@ local function _v314AntiFarmLockEmote()
                     end
                 end
             end
-            print("[VOID HUB V336] Registered native locomotion animation IDs")
+            print("[VOID HUB V337] Registered native locomotion animation IDs")
         end
-        -- V336: Recognize avatar-equipped emotes, clearly named emotes, and
+        -- V337: Recognize avatar-equipped emotes, clearly named emotes, and
         -- otherwise allow the user to explicitly capture a currently playing
         -- Action track. Never auto-select an anonymous fighting animation.
         local function rankEmote(track,manual)
@@ -2300,14 +2406,14 @@ local function _v314AntiFarmLockEmote()
                 end)
             end)
             info.Text="LOCKED EMOTE ("..id..") - check other POV"
-            print("[VOID HUB V336] LOCK EMOTE PLAY: "..id)
+            print("[VOID HUB V337] LOCK EMOTE PLAY: "..id)
             favorEmote()
             task.delay(0.70,function()
                 if alive and enabled and lockedTrack==protected then
                     local okState,isPlaying,weight=pcall(function()
                         return protected.IsPlaying,protected.WeightCurrent
                     end)
-                    print("[VOID HUB V336] LOCK EMOTE STATUS after 0.7s: "..(okState
+                    print("[VOID HUB V337] LOCK EMOTE STATUS after 0.7s: "..(okState
                         and ("playing="..tostring(isPlaying).." weight="..tostring(weight))
                         or "track state unavailable"))
                     if okState and not isPlaying then
@@ -2411,7 +2517,7 @@ local function _v314AntiFarmLockEmote()
                             if id~="" then
                                 recentCandidateId=id
                                 recentCandidateAt=os.clock()
-                                print("[VOID HUB V336] EMOTE CANDIDATE: "..id)
+                                print("[VOID HUB V337] EMOTE CANDIDATE: "..id)
                             end
                         end
                     end
@@ -2467,7 +2573,7 @@ local function _v314AntiFarmLockEmote()
                 info.Text="Action4 could not start - see F9."
             else
                 info.Text="ACTION4 FALLBACK PINNED - test other POV"
-                print("[VOID HUB V336] ACTION4 FALLBACK PINNED")
+                print("[VOID HUB V337] ACTION4 FALLBACK PINNED")
             end
         end)
         bind(toggle.MouseButton1Click,function()
@@ -2576,7 +2682,7 @@ local function _v314AntiFarmLockEmote()
         task.delay(0.75,reflowEmoteSection)
         task.delay(2,reflowEmoteSection)
         task.delay(4,reflowEmoteSection)
-        -- V336: also repair if an older V331 GUI overrides this section later.
+        -- V337: also repair if an older V331 GUI overrides this section later.
         task.spawn(function()
             while alive do
                 task.wait(0.75)
@@ -2585,14 +2691,14 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V336" then
-                    warn("[VOID HUB V336] Lock Emote UI replaced; repairing current GUI")
+                    or label.Text~="LOCK EMOTE  /  V337" then
+                    warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
                 end
                 local removed=pruneLegacyEmoteCards(card)
                 if removed>0 then
-                    print("[VOID HUB V336] Removed "..removed.." stale V331 emote cards")
+                    print("[VOID HUB V337] Removed "..removed.." stale V331 emote cards")
                     task.defer(reflowEmoteSection)
                 end
             end
@@ -2610,8 +2716,8 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V336")
-        print("[VOID HUB V336] Direct verified Action4 Lock Emote installed in "..gui.Name
+        gui:SetAttribute("VoidHubRelease","V337")
+        print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
         if type(env)=="table" then
@@ -2650,7 +2756,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V336] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V337] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
