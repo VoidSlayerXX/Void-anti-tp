@@ -1,4 +1,4 @@
--- VoidHubV2 V314: Anti Farm label and independent Movement Lock Emote added.
+-- VoidHubV2 V315: Lock Emote keeps the original track and avoids rigid animations.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -1551,7 +1551,7 @@ local function _v309ThemeHeadTags()
 end
 
 
--- V314: cosmetic Anti Farm rename + independent Movement / Lock Emote.
+-- V315: cosmetic Anti Farm rename + safe Movement / Lock Emote.
 -- Retains every CounterTPEnabled attribute and all V313 defense callbacks.
 local function _v314AntiFarmLockEmote()
     local ok,why=pcall(function()
@@ -1692,6 +1692,28 @@ local function _v314AntiFarmLockEmote()
             toggle.TextColor3=enabled and bg or fg
             toggle.Text=enabled and "ON" or "OFF"
         end
+        -- V315: Protect the original emote. Never clone/Stop it: doing so
+        -- interrupted Animate and caused the rigid/no-animation avatar.
+        local savedSettings=setmetatable({}, {__mode="k"})
+        local knownEmoteIds={
+            ["507770239"]=true,["507770453"]=true,["507770818"]=true,
+            ["507770677"]=true,["507771019"]=true,["507771955"]=true,
+            ["507772104"]=true,["507776043"]=true,["507776720"]=true,
+            ["507776879"]=true,["507777268"]=true,["507777451"]=true,
+            ["507777623"]=true,["128777973"]=true,["128853357"]=true,
+            ["182435998"]=true,["182491037"]=true,
+        }
+        local emoteTerms={
+            "emote","dance","wave","laugh","cheer","pose","salute","clap",
+            "point","bow","shrug","facepalm","floss","dab","hype","flex",
+            "twerk","lean","kneel","sleep","shuffle","groove","boogie",
+            "robot","disco","celebrate","twirl","strut"
+        }
+        local excludedTerms={
+            "walk","run","sprint","jump","fall","climb","swim","idle",
+            "block","parry","punch","attack","swing","combat","guard",
+            "grab","hit","slash","kick","tool","equip","ragdoll","stun"
+        }
         local function releaseTrack()
             if stoppedConnection then
                 stoppedConnection:Disconnect()
@@ -1700,93 +1722,93 @@ local function _v314AntiFarmLockEmote()
             local previous=lockedTrack
             lockedTrack=nil
             resumeQueued=false
-            if previous then pcall(function() previous:Stop(0.12) end) end
-        end
-        local emoteTerms={
-            "emote","dance","wave","laugh","cheer","pose","salute","clap",
-            "point","bow","shrug","facepalm","floss","dab","hype","flex",
-            "twerk","lean","kneel","sleep","shuffle","groove"
-        }
-        local excludedTerms={
-            "walk","run","sprint","jump","fall","climb","swim","idle",
-            "block","parry","punch","attack","swing","combat","guard",
-            "grab","hit","slash","kick","tool","equip","ragdoll"
-        }
-        local function rankEmote(track)
-            if not track or owned[track] then return 0 end
-            local name=tostring(track.Name or ""):lower()
-            pcall(function()
-                if track.Animation then
-                    name=name.." "..tostring(track.Animation.Name):lower()
+            if previous then
+                local saved=savedSettings[previous]
+                if saved then
+                    pcall(function()
+                        previous.Priority=saved.priority
+                        previous.Looped=saved.looped
+                    end)
+                    savedSettings[previous]=nil
                 end
+                -- Do not call :Stop() here: Animate must retain its own tracks.
+            end
+        end
+        local function rankEmote(track)
+            if not track then return 0 end
+            local name,id="", ""
+            local ok=pcall(function()
+                local animation=track.Animation
+                name=(tostring(track.Name or "").." "..
+                    tostring(animation and animation.Name or "")):lower()
+                id=tostring(animation and animation.AnimationId or "")
+                    :match("(%d+)$") or ""
             end)
+            if not ok then return 0 end
             for _,word in ipairs(excludedTerms) do
                 if name:find(word,1,true) then return 0 end
             end
+            if knownEmoteIds[id] then return 3 end
             for _,word in ipairs(emoteTerms) do
-                if name:find(word,1,true) then return 3 end
+                if name:find(word,1,true) then return 2 end
             end
-            -- Also recognize long, looping, Action-priority custom emotes.
-            local looped,longAction=false,false
-            pcall(function()
-                looped=track.Looped
-                longAction=track.Length>=1.8
-                    and track.Priority.Value>=Enum.AnimationPriority.Action.Value
-            end)
-            if looped and longAction then return 1 end
+            -- Never guess from Loop/Action alone: combat and Auto Block use
+            -- generic-named looping tracks that previously got locked.
             return 0
         end
-        local function takeEmote(source)
-            if not (alive and enabled and animator and character==player.Character)
-                or source==lockedTrack or rankEmote(source)==0 then return end
-            local animation
-            pcall(function() animation=source.Animation end)
-            releaseTrack()
-            if animation and animation:IsA("Animation") then
-                local okLoad,copy=pcall(function()
-                    return animator:LoadAnimation(animation)
-                end)
-                if okLoad and copy then
-                    owned[copy]=true
-                    copy.Priority=Enum.AnimationPriority.Action4
-                    copy.Looped=true
-                    lockedTrack=copy
-                    local startPos=0
-                    pcall(function() startPos=source.TimePosition end)
-                    copy:Play(0.12,1,1)
-                    pcall(function()
-                        if startPos>0 and copy.Length>0 then
-                            copy.TimePosition=math.min(startPos,copy.Length-0.01)
-                        end
-                    end)
-                    pcall(function() source:Stop(0.10) end)
+        local function restoreEmote(track)
+            if not (alive and enabled and lockedTrack==track
+                and character==player.Character and humanoid
+                and humanoid.Health>0 and animator and animator.Parent) then
+                return
+            end
+            if humanoid.Sit or humanoid.PlatformStand then return end
+            local now=os.clock()
+            if now-latestRestart<0.15 then return end
+            local ok,isPlaying=pcall(function() return track.IsPlaying end)
+            if not ok then return end
+            if not isPlaying then
+                latestRestart=now
+                pcall(function() track:Play(0.08,1,1) end)
+            end
+            -- A suppressed weight/speed can look identical to no animation.
+            pcall(function()
+                if track.IsPlaying then
+                    if track.Speed<0.02 then track:AdjustSpeed(1) end
+                    if track.WeightTarget<0.05 then
+                        track:AdjustWeight(1,0.10)
+                    end
                 end
-            end
-            if not lockedTrack then
-                -- Fallback for custom tracks without a readable Animation.
-                lockedTrack=source
-                pcall(function()
-                    source.Priority=Enum.AnimationPriority.Action4
-                    source.Looped=true
-                end)
-            end
-            local protected=lockedTrack
+            end)
+        end
+        local function takeEmote(source)
+            if not (alive and enabled and animator
+                and character==player.Character)
+                or source==lockedTrack or rankEmote(source)==0 then return end
+            releaseTrack()
+            lockedTrack=source
+            local priority,looped
+            pcall(function()
+                priority,looped=source.Priority,source.Looped
+            end)
+            savedSettings[source]={priority=priority,looped=looped}
+            -- Same track, higher priority than running/jumping. No fake
+            -- animation, no secondary animator, no movement state override.
+            pcall(function()
+                source.Priority=Enum.AnimationPriority.Action4
+                source.Looped=true
+                if not source.IsPlaying then source:Play(0.08,1,1) end
+                source:AdjustSpeed(1)
+                source:AdjustWeight(1,0.10)
+            end)
+            local protected=source
             stoppedConnection=protected.Stopped:Connect(function()
                 if not (alive and enabled and lockedTrack==protected)
-                    or not humanoid or humanoid.Health<=0
-                    or character~=player.Character or resumeQueued then return end
-                -- Deferred resume only: never anchor, teleport, or override input.
+                    or resumeQueued then return end
                 resumeQueued=true
-                task.delay(0.18,function()
+                task.delay(0.08,function()
                     resumeQueued=false
-                    if not (alive and enabled and lockedTrack==protected)
-                        or not humanoid or humanoid.Health<=0
-                        or character~=player.Character then return end
-                    if os.clock()-latestRestart<0.35 then return end
-                    latestRestart=os.clock()
-                    if not humanoid.PlatformStand and not humanoid.Sit then
-                        pcall(function() protected:Play(0.12,1,1) end)
-                    end
+                    restoreEmote(protected)
                 end)
             end)
             info.Text="Emote locked. Walking and jumping stay available."
@@ -1831,6 +1853,16 @@ local function _v314AntiFarmLockEmote()
         end
         bind(player.CharacterAdded,attach)
         if player.Character then attach(player.Character) end
+        -- Light watchdog: repairs interrupted emotes without changing the
+        -- character's Animator, movement, combat tracks or Humanoid state.
+        task.spawn(function()
+            while alive do
+                task.wait(0.25)
+                if enabled and lockedTrack then
+                    restoreEmote(lockedTrack)
+                end
+            end
+        end)
         bind(toggle.MouseButton1Click,function()
             enabled=not enabled
             if enabled then scanCurrent()
@@ -1857,7 +1889,7 @@ local function _v314AntiFarmLockEmote()
                 if card.Parent then card:Destroy() end
             end
         end
-        print("[VOID HUB V314] Anti Farm label and Movement Lock Emote installed")
+        print("[VOID HUB V315] Original-track Lock Emote installed")
     end)
     if not ok then warn("[VOID HUB V314] UI/emote feature: "..tostring(why)) end
 end
