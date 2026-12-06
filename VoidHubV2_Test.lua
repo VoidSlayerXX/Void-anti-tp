@@ -1,4 +1,4 @@
--- VoidHubV2 V319: V2-first UI recovery, Movement bootstrap and themed status tags.
+-- VoidHubV2 V320: versioned cache and early V2 startup; latest Anti Farm / Anti Grab retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
@@ -195,12 +195,18 @@ end)
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
-    if type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
-        local cachedResult=_env.__VOIDHUB_V2_V314_COMPILED()
-        if type(_env.__VOIDHUB_V314_UI_BOOT)=="function" then
-            task.defer(_env.__VOIDHUB_V314_UI_BOOT)
+    -- Reuse only this release. Start UI hooks before the core's entry point.
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V320"
+        and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
+        for _,key in ipairs({
+            "__VOIDHUB_V314_UI_BOOT",
+            "__VOIDHUB_V308_ANIMATION_BOOT",
+            "__VOIDHUB_V309_THEME_BOOT"
+        }) do
+            local startup=_env[key]
+            if type(startup)=="function" then task.defer(startup) end
         end
-        return cachedResult
+        return _env.__VOIDHUB_V2_V314_COMPILED()
     end
 end
 local _out={}
@@ -1377,7 +1383,10 @@ end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
-if type(_env)=="table" then _env.__VOIDHUB_V2_V314_COMPILED=_fn end
+if type(_env)=="table" then
+    _env.__VOIDHUB_V2_V314_COMPILED=_fn
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V320"
+end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
 local function _v308AnimationRecovery()
@@ -1526,7 +1535,17 @@ local function _v309ThemeHeadTags()
             mainGui=gui
             bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),refresh)
             bind(gui.DescendantAdded,inspect)
-            bind(gui.Destroying,function() if mainGui==gui then cleanup() end end)
+            bind(gui.Destroying,function()
+                if mainGui==gui then
+                    mainGui=nil
+                    task.defer(function()
+                        if not running then return end
+                        local nextGui=pg:FindFirstChild("VoidHubV2")
+                            or pg:FindFirstChild("VoidHubV1")
+                        if nextGui then attachGui(nextGui) end
+                    end)
+                end
+            end)
             for _,item in ipairs(gui:GetDescendants()) do inspect(item) end
             refresh()
         end
@@ -1622,6 +1641,16 @@ local function _v314AntiFarmLockEmote()
             return
         end
         task.wait(0.15)
+        local reattachScheduled=false
+        local function reattachOnRebuild()
+            if not alive or reattachScheduled then return end
+            reattachScheduled=true
+            task.delay(0.4,function()
+                if alive then _v314AntiFarmLockEmote() end
+            end)
+        end
+        bind(gui.Destroying,reattachOnRebuild)
+        bind(movement.Destroying,reattachOnRebuild)
         local observed=setmetatable({}, {__mode="k"})
         local function rename(node)
             if not (node:IsA("TextLabel") or node:IsA("TextButton")) then return end
@@ -2096,7 +2125,11 @@ end
 
 -- Start the observer BEFORE the core entry point. Some core builds wait
 -- inside their UI loop, so code placed only after _fn() never gets reached.
-if type(_env)=="table" then _env.__VOIDHUB_V314_UI_BOOT=_v314AntiFarmLockEmote end
+if type(_env)=="table" then
+    _env.__VOIDHUB_V314_UI_BOOT=_v314AntiFarmLockEmote
+    _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
+    _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
+end
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
