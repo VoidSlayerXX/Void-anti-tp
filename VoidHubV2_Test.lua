@@ -822,10 +822,10 @@ do
         "local function StopAutoSendAccept()",function(s)
         local total=0;local x,n
         for _,pair in ipairs({
-            {"FREEZE_BATCH_INTERVAL","0.075"},
-            {"FREEZE_MAX_REQUESTS_PER_BATCH","3"},
-            {"FREEZE_V6_X10_BURST","3"},
-            {"FREEZE_REQUEST_BURST_CREDITS","3"}
+            {"FREEZE_BATCH_INTERVAL","0.035"},
+            {"FREEZE_MAX_REQUESTS_PER_BATCH","4"},
+            {"FREEZE_V6_X10_BURST","4"},
+            {"FREEZE_REQUEST_BURST_CREDITS","4"}
         }) do
             x,n=constant(s,pair[1],pair[2])
             if n>0 then s=x;total+=n end
