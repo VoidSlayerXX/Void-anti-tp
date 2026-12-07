@@ -1,7 +1,7 @@
--- VoidHubV2 V353: Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V354: Auto Decline+ and movement recovery; Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V353] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V354] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -2125,7 +2125,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V353"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V354"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -2657,7 +2657,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V353"
+        label.Text="LOCK EMOTE  /  V354"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -3316,7 +3316,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V353" then
+                    or label.Text~="LOCK EMOTE  /  V354" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -3341,7 +3341,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V353")
+        gui:SetAttribute("VoidHubRelease","V354")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -3397,6 +3397,20 @@ task.defer(function()
     end)
     if not ok then
         warn("[VOID HUB V353] Trusted Accept add-on unavailable: " .. tostring(reason))
+    end
+end)
+-- V354 Auto Decline+ only responds to incoming requests; local movement
+-- recovery does not force saved CFrames or send Heartbeat remote calls.
+task.defer(function()
+    local ok,reason=pcall(function()
+        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua"
+        local source=game:HttpGet(url)
+        local run,why=loadstring(source)
+        if not run then error(why or "Auto Decline+ compile failed") end
+        run()
+    end)
+    if not ok then
+        warn("[VOID HUB V354] Auto Decline+ unavailable: "..tostring(reason))
     end
 end)
 local _v309Result=_fn()
