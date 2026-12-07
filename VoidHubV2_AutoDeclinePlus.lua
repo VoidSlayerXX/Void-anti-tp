@@ -47,7 +47,10 @@ local function setEnabled(on)
 end
 local function stop()
     alive=false
-    setEnabled(false)
+    -- Preserve the user's toggle preference on reload.
+    -- Only clear the live guard while the old instance shuts down.
+    env.__VOIDHUB_AUTO_DECLINE_PLUS_ENABLED=false
+    activeUntil=0
     for _,c in ipairs(connections) do pcall(function() c:Disconnect() end) end
     table.clear(connections)
     if panel and panel.Parent then panel:Destroy() end
