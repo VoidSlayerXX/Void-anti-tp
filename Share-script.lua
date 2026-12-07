@@ -1,3 +1,3 @@
--- VOID HUB V2 V349 | Share-script
--- Share this loader; it starts the live V2 file and uses its access whitelist.
-return loadstring(game:HttpGet("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_Test.lua"))()
+-- VOID HUB V2 | production share loader
+-- Loads the latest V2 production script (not the test filename).
+return loadstring(game:HttpGet("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2.lua"))()
