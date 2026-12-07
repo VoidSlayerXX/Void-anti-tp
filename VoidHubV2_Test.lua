@@ -1,7 +1,7 @@
--- VoidHubV2 V348: Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V349: Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V348] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V349] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -200,12 +200,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V348" then
+    if priorRevision~="V349" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V348"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V349"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -257,7 +257,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V348\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V349\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -1972,11 +1972,37 @@ end
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
 
+
+-- V349: Add Jemyynew0 to V2's SCRIPT ACCESS list, not combat whitelist.
+-- Inject into the final decoded core before compilation; preserve all modules.
+do
+    local marker="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,marker,1,true)
+    if not at or string.find(_source,marker,at+#marker,true) then
+        error("[VOID HUB V349] Script access installer anchor unavailable")
+    end
+    local patch=[======[
+do
+    local anchor='local SCRIPT_ACCESS_WHITELIST = {'
+    local newEntry='    ["jemyynew0"] = true,'
+    local a,b=string.find(_body,anchor,1,true)
+    if not a or string.find(_body,anchor,b+1,true) then
+        error("[VOID HUB V349] Unique script access whitelist was not found")
+    end
+    if not string.find(_body,newEntry,1,true) then
+        _body=string.sub(_body,1,b).."\\n"..newEntry..string.sub(_body,b+1)
+    end
+    print("[VOID HUB V349] SCRIPT ACCESS: Jemyynew0 whitelisted")
+end
+]======]
+    _source=string.sub(_source,1,at-1)..patch.."\\n"..string.sub(_source,at)
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V348"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V349"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -2508,7 +2534,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V348"
+        label.Text="LOCK EMOTE  /  V349"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -3167,7 +3193,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V348" then
+                    or label.Text~="LOCK EMOTE  /  V349" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -3192,7 +3218,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V348")
+        gui:SetAttribute("VoidHubRelease","V349")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -3232,7 +3258,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V348] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V349] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
