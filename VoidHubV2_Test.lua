@@ -1,7 +1,7 @@
--- VoidHubV2 V351: Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V352: Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V351] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V352] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -200,12 +200,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V351" then
+    if priorRevision~="V352" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V351"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V352"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -257,7 +257,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V351\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V352\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -1743,13 +1743,13 @@ do
     local function replaceUnique(old, new, label)
         local a,b=string.find(_body,old,1,true)
         if not a or string.find(_body,old,b+1,true) then
-            warn("[VOID HUB V351] "..label.." differs; keeping the existing implementation")
+            warn("[VOID HUB V352] "..label.." differs; keeping the existing implementation")
             return false
         end
         _body=string.sub(_body,1,a-1)..new..string.sub(_body,b+1)
         return true
     end
-    -- V351: identify the real return watcher before the persistent V193 observer.
+    -- V352: identify the real return watcher before the persistent V193 observer.
     -- Older updates can change its parameter list, spacing, or indentation.
     local returnEnd="    -- V193: ONE persistent GYMBAN Heartbeat observer."
     local last=string.find(_body,returnEnd,1,true)
@@ -1794,14 +1794,14 @@ do
             local started=os.clock()
             local previous=savedCFrame.Position
             local previousAt=started
-            local corrected=false
+            local corrections=0
             local easingFrom=nil
             local easingAt=0
             local completedAt=nil
             local function monitor()
                 local now=os.clock()
                 if generation~=bringReturnGeneration then return end
-                if now-started>1.15 or not Gui.Parent or shuttingDown
+                if now-started>2.75 or not Gui.Parent or shuttingDown
                     or Player.Character~=ownCharacter or DeathTPIsEscaping
                     or isManualGrabWindow()
                     or Gui:GetAttribute("AntiGrabRecovering")==true
@@ -1839,8 +1839,14 @@ do
                         and savedCFrame.Position.Y>workspace.FallenPartsDestroyHeight+100)
                 local abrupt=suspicious and (classroom or void
                     or distance>=90)
-                if not corrected and not easingFrom and abrupt then
-                    corrected=true
+                -- Catch delayed server snaps even if displacement spans frames.
+                -- Ignore intentional TP Walk movement; manual teleport owners
+                -- are already excluded above.
+                local delayedSnap=distance>=45 and (classroom or void or distance>=200)
+                    and extra==0 and now-started>=0.08
+                if corrections<3 and not easingFrom and (abrupt or delayedSnap) then
+                    corrections+=1
+                    completedAt=nil
                     AntiTPIntentionalTeleportUntil=math.max(
                         AntiTPIntentionalTeleportUntil,now+0.30)
                     if distance>110 then
@@ -1857,7 +1863,7 @@ do
                     end
                 end
                 if easingFrom then
-                    local t=math.clamp((now-easingAt)/0.15,0,1)
+                    local t=math.clamp((now-easingAt)/0.08,0,1)
                     local eased=t*t*(3-2*t)
                     local p=easingFrom.Position:Lerp(savedCFrame.Position,eased)
                     root.CFrame=CFrame.new(p)*root.CFrame.Rotation
@@ -1869,7 +1875,9 @@ do
                         bringReturnCorrections+=1
                     end
                 end
-                if completedAt and now-completedAt>=0.20 then
+                -- Continue watching after the first correction for late server snaps.
+                if completedAt and now-completedAt>=0.40
+                    and now-started>=2.0 then
                     stopBringReturnHold()
                     return
                 end
@@ -1877,13 +1885,14 @@ do
                 previousAt=now
             end
             bringReturnConnection=RunService.Heartbeat:Connect(monitor)
+            monitor() -- recover on the same tick if already displaced
             return
         end
 ]====]
     part=string.sub(part,1,lineEnd)..branch.."\n"..string.sub(part,lineEnd+1)
     _body=string.sub(_body,1,first-1)..part..string.sub(_body,last)
     else
-        warn("[VOID HUB V351] Watcher section changed; preserving current return monitor")
+        warn("[VOID HUB V352] Watcher section changed; preserving current return monitor")
     end
 
     replaceUnique(
@@ -1996,7 +2005,7 @@ end
 end
 
 
--- V351: Grant Jemyynew0 SCRIPT ACCESS at the actual V184 whitelist
+-- V352: Grant Jemyynew0 SCRIPT ACCESS at the actual V184 whitelist
 -- replacement literal. Do not search for the old compiler signature:
 -- it appears repeatedly inside historical installer strings.
 do
@@ -2004,17 +2013,17 @@ do
     local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n]======])"
     local at,last=string.find(_source,anchor,1,true)
     if not at or string.find(_source,anchor,last+1,true) then
-        error("[VOID HUB V351] Unique script access injection point missing")
+        error("[VOID HUB V352] Unique script access injection point missing")
     end
     _source=string.sub(_source,1,at-1)..updated..string.sub(_source,last+1)
-    print("[VOID HUB V351] SCRIPT ACCESS: Jemyynew0 installed")
+    print("[VOID HUB V352] SCRIPT ACCESS: Jemyynew0 installed")
 end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V351"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V352"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -2546,7 +2555,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V351"
+        label.Text="LOCK EMOTE  /  V352"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -3205,7 +3214,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V351" then
+                    or label.Text~="LOCK EMOTE  /  V352" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -3230,7 +3239,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V351")
+        gui:SetAttribute("VoidHubRelease","V352")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -3270,7 +3279,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V351] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V352] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
