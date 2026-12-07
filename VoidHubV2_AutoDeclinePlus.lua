@@ -1,4 +1,4 @@
--- VoidHub V354: Auto Decline+ incoming-request defense and bounded mobility recovery.
+-- VoidHub V355: Auto Decline+ repeat-request defense and extended movement recovery.
 -- One response per incoming request. No FireServer inside Heartbeat.
 -- Does not force a CFrame return or overwrite Anti Farm/Anti Grab.
 local Players = game:GetService("Players")
@@ -26,7 +26,15 @@ local alive=true
 local connections={}
 local lastReply={}
 local replyAttempts=0
+local requestEvents=0
+local carryEvents=0
+local recoveries=0
+local detectedLocks=0
+local lastIncomingAt=-math.huge
 local activeUntil=0
+local inForcedLock=false
+local lastStatusUpdate=0
+local updateStatus=nil
 local character,humanoid,root,lastWalk=nil,nil,nil,16
 local lastUpdate=0
 local panel
@@ -65,6 +73,9 @@ local function attach(c)
     root=c:FindFirstChild("HumanoidRootPart") or c:WaitForChild("HumanoidRootPart",5)
     lastWalk=(humanoid and humanoid.WalkSpeed>1) and humanoid.WalkSpeed or 16
     activeUntil=0
+    lastIncomingAt=-math.huge
+    inForcedLock=false
+    table.clear(lastReply)
 end
 connect(me.CharacterAdded,attach)
 if me.Character then task.defer(attach,me.Character) end
@@ -73,13 +84,15 @@ connect(Players.PlayerRemoving,function(p) lastReply[p.UserId]=nil end)
 local function incomingRequest(requester)
     if not alive or not config.Enabled then return end
     if requester==me then return end
-    activeUntil=math.max(activeUntil,os.clock()+2.5)
+    local now=os.clock()
+    requestEvents+=1
+    lastIncomingAt=now
+    activeUntil=math.max(activeUntil,now+6.0)
     -- Only send a decline against a verified remote and a verified other player.
     -- CarryRequest:FireServer(..., 1, ...) is an ACCEPT path and must never be used here.
     if typeof(requester)~="Instance" or not requester:IsA("Player")
         or requester.Parent~=Players then return end
-    local now=os.clock()
-    if now-(lastReply[requester.UserId] or -math.huge)<0.12 then return end
+    if now-(lastReply[requester.UserId] or -math.huge)<0.10 then return end
     lastReply[requester.UserId]=now
     local decline=RS:FindFirstChild("DeclineRequest",true)
     if decline and decline:IsA("RemoteEvent") then
@@ -100,7 +113,10 @@ local function watchRemote(remote)
         listened[remote]=true
         connect(remote.OnClientEvent,function(other)
             if config.Enabled and other~=me then
-                activeUntil=math.max(activeUntil,os.clock()+2.5)
+                local now=os.clock()
+                carryEvents+=1
+                lastIncomingAt=now
+                activeUntil=math.max(activeUntil,now+6.0)
             end
         end)
     end
@@ -119,25 +135,53 @@ connect(RunService.Heartbeat,function()
     local r=root
     if not h or not r or not character or character~=me.Character or h.Health<=0 then return end
     local moving=h.MoveDirection.Magnitude>0.15
-    -- If movement is unexpectedly disabled while the user is trying to move,
-    -- briefly try to restore it; never interfere with intentional sitting.
-    if moving and not h.SeatPart
-        and (h.WalkSpeed<1 or h.PlatformStand or r.Anchored) then
-        activeUntil=math.max(activeUntil,now+0.85)
+    local state=h:GetState()
+    local hardLock=(h.WalkSpeed<1 or h.PlatformStand or r.Anchored)
+    local physicsLock=(state==Enum.HumanoidStateType.Physics
+        or state==Enum.HumanoidStateType.PlatformStanding)
+    local suspicious=hardLock or physicsLock
+    -- Movement input may be ZERO during a freeze, even while WASD is pressed.
+    local recentIncoming=(now-lastIncomingAt)<=8.0
+    local shouldRecover=(recentIncoming or now<=activeUntil or moving)
+        and suspicious and not h.SeatPart
+    if shouldRecover then
+        activeUntil=math.max(activeUntil,now+1.50)
+        if not inForcedLock then
+            inForcedLock=true
+            detectedLocks+=1
+            print("[VOID HUB V355] Freeze/Bring movement lock detected #"..detectedLocks)
+        end
+    elseif not suspicious then
+        inForcedLock=false
     end
-    if now>activeUntil then
-        if h.WalkSpeed>1 then lastWalk=h.WalkSpeed end
+    if now>activeUntil or h.SeatPart then
+        if not suspicious and h.WalkSpeed>1 then lastWalk=h.WalkSpeed end
+        if updateStatus and now-lastStatusUpdate>=0.75 then
+            lastStatusUpdate=now
+            updateStatus()
+        end
         return
     end
-    if h.SeatPart then return end
-    if h.WalkSpeed<1 then pcall(function() h.WalkSpeed=math.max(8,lastWalk) end) end
-    if h.PlatformStand then pcall(function() h.PlatformStand=false end) end
+    if h.WalkSpeed<1 then
+        local ok=pcall(function() h.WalkSpeed=math.max(8,lastWalk) end)
+        if ok then recoveries+=1 end
+    end
+    if h.PlatformStand then
+        local ok=pcall(function() h.PlatformStand=false end)
+        if ok then recoveries+=1 end
+    end
     if h.Sit then pcall(function() h.Sit=false end) end
-    if r.Anchored then pcall(function() r.Anchored=false end) end
-    local state=h:GetState()
-    if state==Enum.HumanoidStateType.Physics
-        or state==Enum.HumanoidStateType.PlatformStanding then
-        pcall(function() h:ChangeState(Enum.HumanoidStateType.Running) end)
+    if r.Anchored then
+        local ok=pcall(function() r.Anchored=false end)
+        if ok then recoveries+=1 end
+    end
+    if physicsLock then
+        local ok=pcall(function() h:ChangeState(Enum.HumanoidStateType.Running) end)
+        if ok then recoveries+=1 end
+    end
+    if updateStatus and now-lastStatusUpdate>=0.75 then
+        lastStatusUpdate=now
+        updateStatus()
     end
 end)
 
@@ -179,7 +223,7 @@ local function buildPanel(gui,page)
     end
     local card=Instance.new("Frame")
     card.Name="VoidAutoDeclinePlus"
-    card.Size=UDim2.new(1,-20,0,105)
+    card.Size=UDim2.new(1,-20,0,120)
     card.Position=UDim2.fromOffset(10,bottom)
     card.LayoutOrder=order+30
     card.BackgroundColor3=Color3.fromRGB(29,33,43)
@@ -218,7 +262,7 @@ local function buildPanel(gui,page)
     local status=Instance.new("TextLabel")
     status.BackgroundTransparency=1
     status.Position=UDim2.fromOffset(12,38)
-    status.Size=UDim2.new(1,-24,0,60)
+    status.Size=UDim2.new(1,-24,0,76)
     status.TextWrapped=true
     status.TextXAlignment=Enum.TextXAlignment.Left
     status.TextYAlignment=Enum.TextYAlignment.Top
@@ -230,16 +274,21 @@ local function buildPanel(gui,page)
         toggle.Text=config.Enabled and "ON" or "OFF"
         toggle.BackgroundColor3=config.Enabled
             and Color3.fromRGB(38,143,105) or Color3.fromRGB(92,96,110)
-        status.Text="Incoming requests: decline (when supported) | "..
-            "Freeze/Bring mobility recovery | Attempts: "..replyAttempts..
-            "\nLocal recovery only; server-imposed locks may persist."
+        local decline=RS:FindFirstChild("DeclineRequest",true)
+        local declinable=decline and decline:IsA("RemoteEvent")
+        status.Text="Requests: "..requestEvents.." | Carry: "..carryEvents..
+            " | Decline attempts: "..replyAttempts..
+            "\nDetected locks: "..detectedLocks.." | Recovery actions: "..recoveries..
+            "\nDecline remote: "..(declinable and "FOUND" or "NOT FOUND")..
+            " | Server blocks aren't guaranteed"
         local accent=gui:GetAttribute("V188ThemeAccent")
         if typeof(accent)=="Color3" then stroke.Color=accent end
     end
+    updateStatus=paint
     connect(toggle.Activated,function() setEnabled(not config.Enabled);paint() end)
     connect(gui:GetAttributeChangedSignal("V188ThemeAccent"),paint)
     if page:IsA("ScrollingFrame") then
-        local y=bottom+118
+        local y=bottom+133
         if layout then
             task.defer(function()
                 if alive and page.Parent and layout.Parent then
@@ -258,12 +307,12 @@ task.spawn(function()
         local gui,page=findSettings()
         if gui and page then
             local ok,why=pcall(buildPanel,gui,page)
-            if not ok then warn("[VOID HUB V354] Auto Decline+ UI: "..tostring(why)) end
+            if not ok then warn("[VOID HUB V355] Auto Decline+ UI: "..tostring(why)) end
             if gui:GetAttribute("VoidHubRelease") then
-                gui:SetAttribute("VoidHubRelease","V354")
+                gui:SetAttribute("VoidHubRelease","V355")
             end
         end
         task.wait(1.5)
     end
 end)
-print("[VOID HUB V354] Auto Decline+ active; local Freeze/Bring movement recovery armed")
+print("[VOID HUB V355] Auto Decline+ active; local Freeze/Bring movement recovery armed")
