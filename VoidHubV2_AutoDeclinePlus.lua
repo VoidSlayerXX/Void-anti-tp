@@ -1,5 +1,6 @@
--- VoidHub V355: Auto Decline+ repeat-request defense and extended movement recovery.
--- One response per incoming request. No FireServer inside Heartbeat.
+-- VoidHub V355 Auto Decline+ R2: event-driven repeat-request defense.
+-- No fixed cooldown dropping request events; use game's original no-arg DeclineRequest.
+-- No FireServer inside Heartbeat; no attacker-side behavior changed.
 -- Does not force a CFrame return or overwrite Anti Farm/Anti Grab.
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
@@ -24,8 +25,12 @@ if config.Enabled==nil then config.Enabled=true end
 if config.MoveRecovery==nil then config.MoveRecovery=true end
 local alive=true
 local connections={}
-local lastReply={}
 local replyAttempts=0
+local stopAttempts=0
+local declineErrors=0
+local missingDecline=0
+local missingStop=0
+local attackDeaths=0
 local requestEvents=0
 local carryEvents=0
 local recoveries=0
@@ -75,30 +80,55 @@ local function attach(c)
     activeUntil=0
     lastIncomingAt=-math.huge
     inForcedLock=false
-    table.clear(lastReply)
+    if humanoid then
+        connect(humanoid.Died,function()
+            if alive and os.clock()-lastIncomingAt<10 then
+                attackDeaths+=1
+                warn("[VOID HUB Decline+ R2] Death during incoming-request window; client-side declines may not prevent server damage.")
+            end
+        end)
+    end
 end
 connect(me.CharacterAdded,attach)
 if me.Character then task.defer(attach,me.Character) end
-connect(Players.PlayerRemoving,function(p) lastReply[p.UserId]=nil end)
+
+local function fireDecline()
+    local remote=RS:FindFirstChild("DeclineRequest",true)
+    if not (remote and remote:IsA("RemoteEvent")) then
+        missingDecline+=1
+        return false
+    end
+    -- Confirmed from the game's original VoidHub request handler:
+    -- DeclineRequest is called with no requester argument.
+    local ok=pcall(function() remote:FireServer() end)
+    if ok then replyAttempts+=1 else declineErrors+=1 end
+    return ok
+end
+
+local function fireStopCarry()
+    local remote=RS:FindFirstChild("StopCarry",true)
+    if not (remote and remote:IsA("RemoteEvent")) then
+        missingStop+=1
+        return false
+    end
+    local ok=pcall(function() remote:FireServer() end)
+    if ok then stopAttempts+=1 end
+    return ok
+end
 
 local function incomingRequest(requester)
     if not alive or not config.Enabled then return end
     if requester==me then return end
+    -- Discard malformed requests; do not send acceptance messages.
+    if typeof(requester)~="Instance" or not requester:IsA("Player")
+        or requester.Parent~=Players then return end
     local now=os.clock()
     requestEvents+=1
     lastIncomingAt=now
-    activeUntil=math.max(activeUntil,now+6.0)
-    -- Only send a decline against a verified remote and a verified other player.
-    -- CarryRequest:FireServer(..., 1, ...) is an ACCEPT path and must never be used here.
-    if typeof(requester)~="Instance" or not requester:IsA("Player")
-        or requester.Parent~=Players then return end
-    if now-(lastReply[requester.UserId] or -math.huge)<0.10 then return end
-    lastReply[requester.UserId]=now
-    local decline=RS:FindFirstChild("DeclineRequest",true)
-    if decline and decline:IsA("RemoteEvent") then
-        local ok=pcall(function() decline:FireServer(requester) end)
-        if ok then replyAttempts+=1 end
-    end
+    activeUntil=math.max(activeUntil,now+12.0)
+    -- Respond to EACH real incoming event. The old 0.10s cooldown could
+    -- leave a fast chain of freeze requests unanswered.
+    fireDecline()
 end
 
 -- Some games place the event in a subfolder: FindFirstChild's recursive
@@ -116,7 +146,11 @@ local function watchRemote(remote)
                 local now=os.clock()
                 carryEvents+=1
                 lastIncomingAt=now
-                activeUntil=math.max(activeUntil,now+6.0)
+                activeUntil=math.max(activeUntil,now+12.0)
+                -- If the server started a carry despite a previous decline,
+                -- immediately request the game's normal stop-carry action.
+                fireStopCarry()
+                fireDecline()
             end
         end)
     end
@@ -141,7 +175,7 @@ connect(RunService.Heartbeat,function()
         or state==Enum.HumanoidStateType.PlatformStanding)
     local suspicious=hardLock or physicsLock
     -- Movement input may be ZERO during a freeze, even while WASD is pressed.
-    local recentIncoming=(now-lastIncomingAt)<=8.0
+    local recentIncoming=(now-lastIncomingAt)<=12.0
     local shouldRecover=(recentIncoming or now<=activeUntil or moving)
         and suspicious and not h.SeatPart
     if shouldRecover then
@@ -241,7 +275,7 @@ local function buildPanel(gui,page)
     label.BackgroundTransparency=1
     label.Position=UDim2.fromOffset(12,6)
     label.Size=UDim2.new(1,-92,0,25)
-    label.Text="AUTO DECLINE+  /  MOVE"
+    label.Text="AUTO DECLINE+ R2 / MOVE"
     label.TextColor3=Color3.fromRGB(245,247,250)
     label.Font=Enum.Font.GothamBold
     label.TextSize=12
@@ -278,8 +312,11 @@ local function buildPanel(gui,page)
         local declinable=decline and decline:IsA("RemoteEvent")
         status.Text="Requests: "..requestEvents.." | Carry: "..carryEvents..
             " | Decline attempts: "..replyAttempts..
-            "\nDetected locks: "..detectedLocks.." | Recovery actions: "..recoveries..
-            "\nDecline remote: "..(declinable and "FOUND" or "NOT FOUND")..
+            " | Stop calls: "..stopAttempts..
+            "\nLocks: "..detectedLocks.." | Recovery: "..recoveries..
+            " | Deaths: "..attackDeaths..
+            "\nDecline: "..(declinable and "FOUND" or "NOT FOUND")..
+            " | Missing: "..missingDecline.." | Errors: "..declineErrors..
             " | Server blocks aren't guaranteed"
         local accent=gui:GetAttribute("V188ThemeAccent")
         if typeof(accent)=="Color3" then stroke.Color=accent end
@@ -315,4 +352,4 @@ task.spawn(function()
         task.wait(1.5)
     end
 end)
-print("[VOID HUB V355] Auto Decline+ active; local Freeze/Bring movement recovery armed")
+print("[VOID HUB V355 R2] Auto Decline+ active; every request handled, carry-start stop enabled")
