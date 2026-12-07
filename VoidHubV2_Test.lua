@@ -3385,5 +3385,19 @@ print("[VOID HUB V353] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
+-- V353 trusted carry-request handler extension. Isolated from the obfuscated core
+-- so Freeze, Anti Farm, Lock Emote, and the existing GUI stay unchanged.
+task.defer(function()
+    local ok, reason = pcall(function()
+        local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_TrustedAccept.lua"
+        local source = game:HttpGet(url)
+        local run, compileError = loadstring(source)
+        if not run then error(compileError or "Trusted Accept compile failed") end
+        run()
+    end)
+    if not ok then
+        warn("[VOID HUB V353] Trusted Accept add-on unavailable: " .. tostring(reason))
+    end
+end)
 local _v309Result=_fn()
 return _v309Result
