@@ -70,6 +70,10 @@ end
 
 connect(sendRequestGui.OnClientEvent, function(requester)
     if not active or not config.Enabled then return end
+    if env.__VOIDHUB_AUTO_DECLINE_PLUS_ENABLED==true then
+        config.Enabled=false
+        return
+    end
     if typeof(requester) ~= "Instance" or not requester:IsA("Player")
         or requester == player or requester.Parent ~= Players then return end
     if config.AllowedUserIds[requester.UserId] ~= true
@@ -273,6 +277,11 @@ local function addToSettings(page)
     end)
 
     connect(toggle.Activated, function()
+        if env.__VOIDHUB_AUTO_DECLINE_PLUS_ENABLED==true then
+            config.Enabled=false
+            refresh("Turn OFF Auto Decline+ before using Trusted Auto Accept")
+            return
+        end
         if not config.Enabled and countAllowed() == 0 then
             refresh("Enter at least one trusted Roblox User ID first")
             return
