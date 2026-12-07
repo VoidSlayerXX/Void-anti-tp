@@ -1,7 +1,7 @@
--- VoidHubV2 V350: Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V351: Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V350] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V351] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -200,12 +200,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V350" then
+    if priorRevision~="V351" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V350"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V351"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -257,7 +257,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V350\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V351\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -1743,20 +1743,40 @@ do
     local function replaceUnique(old, new, label)
         local a,b=string.find(_body,old,1,true)
         if not a or string.find(_body,old,b+1,true) then
-            error("[VOID HUB V344] "..label.." missing/ambiguous; refusing partial patch")
+            warn("[VOID HUB V351] "..label.." differs; keeping the existing implementation")
+            return false
         end
         _body=string.sub(_body,1,a-1)..new..string.sub(_body,b+1)
+        return true
     end
-    replaceUnique(
-        "    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid)",
-        "    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid, counterMode)",
-        "return watcher signature")
-    local returnStart="    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid, counterMode)"
+    -- V351: identify the real return watcher before the persistent V193 observer.
+    -- Older updates can change its parameter list, spacing, or indentation.
     local returnEnd="    -- V193: ONE persistent GYMBAN Heartbeat observer."
-    local first=string.find(_body,returnStart,1,true)
-    local last=first and string.find(_body,returnEnd,first+#returnStart,true)
-    if not first or not last then error("[VOID HUB V344] Return watcher boundaries unavailable") end
-    local part=string.sub(_body,first,last-1)
+    local last=string.find(_body,returnEnd,1,true)
+    if last and string.find(_body,returnEnd,last+#returnEnd,true) then last=nil end
+    local first,signatureEnd=nil,nil
+    if last then
+        local cursor=1
+        while true do
+            local a,b=string.find(_body,
+                "local%s+function%s+startBringReturnHold%s*%b()",cursor)
+            if not a or a>=last then break end
+            if last-a<=25000 then first,signatureEnd=a,b end
+            cursor=b+1
+        end
+    end
+    if first and signatureEnd and last then
+        local signature=string.sub(_body,first,signatureEnd)
+        if not string.find(signature,"counterMode",1,true) then
+            local modified,count=string.gsub(signature,
+                "%)(%s*)$",", counterMode)%1",1)
+            if count==1 then
+                _body=string.sub(_body,1,first-1)..modified
+                    ..string.sub(_body,signatureEnd+1)
+                last=last+#modified-#signature
+            end
+        end
+        local part=string.sub(_body,first,last-1)
     -- Other legitimate stop calls can exist in this function; do not
     -- use them as a unique insertion anchor. Insert after its signature.
     local lineEnd=string.find(part,"\n",1,true)
@@ -1862,6 +1882,9 @@ do
 ]====]
     part=string.sub(part,1,lineEnd)..branch.."\n"..string.sub(part,lineEnd+1)
     _body=string.sub(_body,1,first-1)..part..string.sub(_body,last)
+    else
+        warn("[VOID HUB V351] Watcher section changed; preserving current return monitor")
+    end
 
     replaceUnique(
         "startBringReturnHold(savedCFrame, Player.Character, 1.45, true)",
@@ -1973,7 +1996,7 @@ end
 end
 
 
--- V350: Grant Jemyynew0 SCRIPT ACCESS at the actual V184 whitelist
+-- V351: Grant Jemyynew0 SCRIPT ACCESS at the actual V184 whitelist
 -- replacement literal. Do not search for the old compiler signature:
 -- it appears repeatedly inside historical installer strings.
 do
@@ -1981,17 +2004,17 @@ do
     local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n]======])"
     local at,last=string.find(_source,anchor,1,true)
     if not at or string.find(_source,anchor,last+1,true) then
-        error("[VOID HUB V350] Unique script access injection point missing")
+        error("[VOID HUB V351] Unique script access injection point missing")
     end
     _source=string.sub(_source,1,at-1)..updated..string.sub(_source,last+1)
-    print("[VOID HUB V350] SCRIPT ACCESS: Jemyynew0 installed")
+    print("[VOID HUB V351] SCRIPT ACCESS: Jemyynew0 installed")
 end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V350"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V351"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -2523,7 +2546,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V350"
+        label.Text="LOCK EMOTE  /  V351"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -3182,7 +3205,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V350" then
+                    or label.Text~="LOCK EMOTE  /  V351" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -3207,7 +3230,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V350")
+        gui:SetAttribute("VoidHubRelease","V351")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -3247,7 +3270,7 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V350] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V351] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
