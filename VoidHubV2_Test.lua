@@ -1990,12 +1990,12 @@ do
         error("[VOID HUB V349] Unique script access whitelist was not found")
     end
     if not string.find(_body,newEntry,1,true) then
-        _body=string.sub(_body,1,b).."\\n"..newEntry..string.sub(_body,b+1)
+        _body=string.sub(_body,1,b).."\n"..newEntry..string.sub(_body,b+1)
     end
     print("[VOID HUB V349] SCRIPT ACCESS: Jemyynew0 whitelisted")
 end
 ]======]
-    _source=string.sub(_source,1,at-1)..patch.."\\n"..string.sub(_source,at)
+    _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
 end
 
 local _fn,_err=loadstring(_source)
