@@ -3403,7 +3403,7 @@ end)
 -- recovery does not force saved CFrames or send Heartbeat remote calls.
 task.defer(function()
     local ok,reason=pcall(function()
-        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua"
+        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua?version=R5_20261208"
         local source=game:HttpGet(url)
         local run,why=loadstring(source)
         if not run then error(why or "Auto Decline+ compile failed") end
