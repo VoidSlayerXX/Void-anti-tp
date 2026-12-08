@@ -3341,7 +3341,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V355"
+        gui:SetAttribute("VoidHubRelease","V355")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
