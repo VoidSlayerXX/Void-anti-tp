@@ -2010,7 +2010,7 @@ end
 -- it appears repeatedly inside historical installer strings.
 do
     local anchor="local SCRIPT_ACCESS_WHITELIST = {]======])"
-    local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n]======])"
+    local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n]======])"
     local at,last=string.find(_source,anchor,1,true)
     if not at or string.find(_source,anchor,last+1,true) then
         error("[VOID HUB V353] Unique script access injection point missing")
