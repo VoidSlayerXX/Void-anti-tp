@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V353" then
+    if priorRevision~="V3F6" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V353"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3F6"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -2304,11 +2304,34 @@ do
     end
 end
 
+-- V3 ONLY: merge classic Freeze V6 with V3 V356 while leaving V2 untouched.
+do
+    local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
+    local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3F6"'
+    local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
+    local pos=string.find(_source,key,1,true)
+    if pos and not string.find(_source,key,pos+#key,true) then
+        _source=string.sub(_source,1,pos-1)..newKey..string.sub(_source,pos+#key)
+        print("[VOID HUB V3 FREEZE] V3F6 build cache isolated")
+    else
+        warn("[VOID HUB V3 FREEZE] Cache version marker unchanged")
+    end
+    local mark='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local at=string.find(_source,mark,1,true)
+    if at and not string.find(_source,mark,at+#mark,true) then
+        _source=string.sub(_source,1,at-1).."-- V3 Freeze V6: final-body compiler stage (after V356 patch).\ndo\n    local mark=\"local _compiled, _compileErr = loadstring(_body)\"\n    local at=string.find(_source,mark,1,true)\n    if at and not string.find(_source,mark,at+#mark,true) then\n        _source=string.sub(_source,1,at-1)..\"\\n-- V3 FREEZE V6 HYBRID: merge classic V6 sustained priority/credits\\n-- with V3's existing V356 incoming-request event burst; keep whitelist and GUI.\\ndo\\n    local first=\\\"local function StartAutoSendAccept()\\\"\\n    local last=\\\"\\\\nlocal function StopAutoSendAccept()\\\"\\n    local a=string.find(_body,first,1,true)\\n    local b=a and string.find(_body,last,a+#first,true)\\n    if not a or not b or string.find(_body,first,a+#first,true) then\\n        warn(\\\"[VOID HUB V3 FREEZE] Freeze function missing/ambiguous; existing module preserved\\\")\\n    else\\n        local section=string.sub(_body,a,b-1)\\n        local settings={\\n            {\\\"FREEZE_REQUEST_RATE_PER_SECOND\\\",\\\"24\\\",true},\\n            {\\\"FREEZE_REQUEST_BURST_CREDITS\\\",\\\"10\\\",true},\\n            {\\\"FREEZE_V6_X10_BURST\\\",\\\"10\\\",true},\\n            {\\\"FREEZE_BATCH_INTERVAL\\\",\\\"0\\\",true},\\n            {\\\"FREEZE_MAX_REQUESTS_PER_BATCH\\\",\\\"4\\\",true},\\n            {\\\"PROXIMITY_PRIORITY_RADIUS\\\",\\\"1000\\\",false},\\n            {\\\"PRIORITY_REQUEUE_GAP\\\",\\\"0.03\\\",false},\\n            {\\\"PROXIMITY_REQUEUE_GAP\\\",\\\"0.06\\\",false},\\n            {\\\"FREEZE_PRIORITY_CANDIDATES_PER_HEARTBEAT\\\",\\\"12\\\",false}\\n        }\\n        local matched=0\\n        local required=0\\n        for _,item in ipairs(settings) do\\n            local name,value,essential=item[1],item[2],item[3]\\n            local pattern=\\\"(local%s+\\\"..name..\\\"%s*=%s*)[^\\\\n]+\\\"\\n            local count=0\\n            local result=string.gsub(section,pattern,function(prefix)\\n                count=count+1\\n                return prefix..value\\n            end)\\n            if count==1 then\\n                section=result\\n                matched=matched+1\\n                if essential then required=required+1 end\\n            elseif essential then\\n                warn(\\\"[VOID HUB V3 FREEZE] Required V6 setting unavailable: \\\"..name)\\n            end\\n        end\\n        if required==5 then\\n            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)\\n            local compiled,why=loadstring(candidate)\\n            if type(compiled)==\\\"function\\\" then\\n                _body=candidate\\n                print(\\\"[VOID HUB V3 FREEZE] V6 HYBRID installed: 24/s budget, 4/Heartbeat, V6 burst credits 10; V356 event burst preserved (\\\"..matched..\\\" settings)\\\")\\n            else\\n                warn(\\\"[VOID HUB V3 FREEZE] Compile failed, prior Freeze preserved: \\\"..tostring(why))\\n            end\\n        else\\n            warn(\\\"[VOID HUB V3 FREEZE] Incomplete V6 anchors, prior Freeze preserved\\\")\\n        end\\n    end\\nend\\n\"..string.sub(_source,at)\n        print(\"[VOID HUB V3 FREEZE] Hybrid installer staged in final core\")\n    else\n        warn(\"[VOID HUB V3 FREEZE] Final core boundary unavailable; prior Freeze preserved\")\n    end\nend\n"..string.sub(_source,at)
+        print("[VOID HUB V3 FREEZE] V6 hybrid source staged")
+    else
+        warn("[VOID HUB V3 FREEZE] Intermediate core boundary unavailable; prior Freeze preserved")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V355"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3F6"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
