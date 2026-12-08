@@ -1,7 +1,7 @@
--- VoidHubV2 V355: persistent Auto Decline+ recovery; Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V356: Auto Decline R6 fast recovery; Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V355] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V356] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -3411,18 +3411,18 @@ task.defer(function()
         warn("[VOID HUB V353] Trusted Accept add-on unavailable: " .. tostring(reason))
     end
 end)
--- V355 Auto Decline+ responds to incoming requests; local movement
+-- V356 Auto Decline+ R6 responds to incoming requests; local movement
 -- recovery does not force saved CFrames or send Heartbeat remote calls.
 task.defer(function()
     local ok,reason=pcall(function()
-        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua?version=R5_20261208"
+        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua?version=R6_20261208"
         local source=game:HttpGet(url)
         local run,why=loadstring(source)
         if not run then error(why or "Auto Decline+ compile failed") end
         run()
     end)
     if not ok then
-        warn("[VOID HUB V355] Auto Decline+ unavailable: "..tostring(reason))
+        warn("[VOID HUB V356] Auto Decline+ unavailable: "..tostring(reason))
     end
 end)
 local _v309Result=_fn()
