@@ -1,7 +1,8 @@
--- VoidHub V355 Auto Decline+ R3: event-driven request defense, bounded lock rescue.
--- No fixed cooldown dropping request events; use game's original no-arg DeclineRequest.
--- Lock-rescue retries are bounded and run outside Heartbeat (not remote spam).
--- Auto Send/Accept must be OFF while Auto Decline+ is ON.
+-- VoidHub V355 Auto Decline+ R4: proactive+reactive defense for repeated CarryRequests.
+-- Based on Freeze(5).txt: Freeze can FireServer CarryRequest in a Heartbeat loop
+-- WITHOUT waiting for SendRequestGui, so event-only defenses can respond too late.
+-- Bounded baseline Cancel/Stop loop plus immediate incoming-event handling.
+-- Auto Send/Accept must be OFF while Auto Decline+ is ON. No immunity guarantee.
 -- Does not force a CFrame return or overwrite Anti Farm/Anti Grab.
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
@@ -36,6 +37,10 @@ local attackDeaths=0
 local lockRescueActions=0
 local lockRescueBudget=0
 local lastRescueAt=-math.huge
+local lastProactiveAt=-math.huge
+local proactiveCycles=0
+local promptEvents=0
+local lastPromptAt=-math.huge
 local latestEvent="NONE"
 local requestEvents=0
 local carryEvents=0
@@ -87,6 +92,7 @@ local function attach(c)
     lastIncomingAt=-math.huge
     inForcedLock=false
     lockRescueBudget=0
+    lastProactiveAt=-math.huge
     latestEvent="RESPAWN"
     if humanoid then
         connect(humanoid.Died,function()
@@ -126,20 +132,29 @@ local function fireStopCarry()
     return ok
 end
 
-local function incomingRequest(requester)
+local function incomingRequest(...)
     if not alive or not config.Enabled then return end
-    if requester==me then return end
-    -- Discard malformed requests; do not send acceptance messages.
-    if typeof(requester)~="Instance" or not requester:IsA("Player")
-        or requester.Parent~=Players then return end
+    -- The requester's Player may not be argument #1 in all game versions.
+    -- The event itself is sufficient to decline: DeclineRequest has no args.
+    -- Only ignore a confirmed self-only notification.
+    local args=table.pack(...)
+    local anyOther=false
+    local sawSelf=false
+    for i=1,args.n do
+        local v=args[i]
+        if typeof(v)=="Instance" and v:IsA("Player") then
+            if v==me then sawSelf=true else anyOther=true end
+        end
+    end
+    if sawSelf and not anyOther then return end
     local now=os.clock()
     requestEvents+=1
     lastIncomingAt=now
     activeUntil=math.max(activeUntil,now+12.0)
     latestEvent="INCOMING REQUEST"
-    -- Respond to EACH real incoming event. The old 0.10s cooldown could
-    -- leave a fast chain of freeze requests unanswered.
+    -- Prompt delivery can already trail CarryRequest: react without waiting.
     fireDecline()
+    fireStopCarry()
 end
 
 -- Some games place the event in a subfolder: FindFirstChild's recursive
@@ -152,23 +167,61 @@ local function watchRemote(remote)
         connect(remote.OnClientEvent,incomingRequest)
     elseif remote.Name=="CarryStarted" then
         listened[remote]=true
-        connect(remote.OnClientEvent,function(other)
-            if config.Enabled and other~=me then
-                local now=os.clock()
-                carryEvents+=1
-                lastIncomingAt=now
-                activeUntil=math.max(activeUntil,now+12.0)
-                latestEvent="CARRY STARTED"
-                -- If the server started a carry despite a previous decline,
-                -- immediately request the game's normal stop-carry action.
-                fireStopCarry()
-                fireDecline()
+        connect(remote.OnClientEvent,function(...)
+            if not alive or not config.Enabled then return end
+            local now=os.clock()
+            carryEvents+=1
+            lastIncomingAt=now
+            activeUntil=math.max(activeUntil,now+12.0)
+            latestEvent="CARRY STARTED"
+            -- The event arguments may vary; protection handles the carry signal.
+            fireStopCarry()
+            fireDecline()
+        end)
+    elseif remote.Name=="TogglePrompts" then
+        listened[remote]=true
+        connect(remote.OnClientEvent,function(...)
+            if not alive or not config.Enabled then return end
+            local now=os.clock()
+            promptEvents+=1
+            lastIncomingAt=now
+            activeUntil=math.max(activeUntil,now+5.0)
+            latestEvent="PROMPT"
+            -- Avoid a possible echo loop if the server re-sends this event.
+            if now-lastPromptAt>=0.20 then
+                lastPromptAt=now
+                pcall(function() remote:FireServer(false) end)
             end
+            fireDecline()
         end)
     end
 end
 for _,remote in ipairs(RS:GetDescendants()) do watchRemote(remote) end
 connect(RS.DescendantAdded,watchRemote)
+
+-- Freeze(5).txt sends CarryRequest on each Heartbeat without relying on
+-- SendRequestGui. Use an always-ready, rate-bounded cancellation cycle.
+-- Idle: ~8 pairs per second. When attacked: ~17 pairs per second.
+-- This is best effort: the server may still authorize the first request.
+task.spawn(function()
+    while alive do
+        task.wait(0.035)
+        if alive and config.Enabled then
+            local now=os.clock()
+            local recent=now-lastIncomingAt<=4 or inForcedLock or now<=activeUntil
+            local interval=recent and 0.06 or 0.12
+            if now-lastProactiveAt>=interval then
+                local h=humanoid
+                if h and h.Health>0 and character==me.Character then
+                    lastProactiveAt=now
+                    proactiveCycles+=1
+                    fireDecline()
+                    fireStopCarry()
+                end
+            end
+        end
+    end
+end)
 
 -- Limited, local-only motion recovery. No teleport loops or network spam.
 -- The server may still reapply its freeze, carry, or position corrections.
@@ -308,7 +361,7 @@ local function buildPanel(gui,page)
     label.BackgroundTransparency=1
     label.Position=UDim2.fromOffset(12,6)
     label.Size=UDim2.new(1,-92,0,25)
-    label.Text="AUTO DECLINE+ R3 / MOVE"
+    label.Text="AUTO DECLINE+ R4 / MOVE"
     label.TextColor3=Color3.fromRGB(245,247,250)
     label.Font=Enum.Font.GothamBold
     label.TextSize=12
@@ -343,14 +396,14 @@ local function buildPanel(gui,page)
             and Color3.fromRGB(38,143,105) or Color3.fromRGB(92,96,110)
         local decline=RS:FindFirstChild("DeclineRequest",true)
         local declinable=decline and decline:IsA("RemoteEvent")
-        status.Text="Requests: "..requestEvents.." | Carry: "..carryEvents..
-            " | Declines: "..replyAttempts.." | Stop: "..stopAttempts..
+        status.Text="Request events: "..requestEvents.." | Carry: "..carryEvents..
+            " | Prompt: "..promptEvents.." | Guard cycles: "..proactiveCycles..
+            "\nDecline SENDS: "..replyAttempts.." | Stop sends: "..stopAttempts..
+            " | Errors: "..declineErrors..
             "\nLocks: "..detectedLocks.." | Rescue: "..lockRescueActions..
             " | Deaths: "..attackDeaths.." | Local fixes: "..recoveries..
-            "\nEvent: "..latestEvent.." | Decline: "..(declinable and "FOUND" or "MISSING")..
-            " | Errors: "..declineErrors..
-            "\nIMPORTANT: Turn OFF Auto Send & Accept / Freeze Auto-Accept."..
-            "\nClient can't override server-side kills."
+            "\nEvent: "..latestEvent.." | Remote: "..(declinable and "FOUND" or "MISSING")..
+            "\nAuto Send & Accept MUST be OFF. Server-side effects can still win."
         local accent=gui:GetAttribute("V188ThemeAccent")
         if typeof(accent)=="Color3" then stroke.Color=accent end
     end
@@ -385,4 +438,4 @@ task.spawn(function()
         task.wait(1.5)
     end
 end)
-print("[VOID HUB V355 R3] Auto Decline+ active. Auto Send & Accept must be OFF. Bounded rescue enabled.")
+print("[VOID HUB V355 R4] Auto Decline+ active: proactive bounded guard + reactive events. Turn OFF Auto Accept.")
