@@ -1,4 +1,4 @@
--- VoidHub V355 Auto Decline+ R4: proactive+reactive defense for repeated CarryRequests.
+-- VoidHub V355 Auto Decline+ R5: resilient request handling and movement-lock rescue.
 -- Based on Freeze(5).txt: Freeze can FireServer CarryRequest in a Heartbeat loop
 -- WITHOUT waiting for SendRequestGui, so event-only defenses can respond too late.
 -- Bounded baseline Cancel/Stop loop plus immediate incoming-event handling.
@@ -134,19 +134,9 @@ end
 
 local function incomingRequest(...)
     if not alive or not config.Enabled then return end
-    -- The requester's Player may not be argument #1 in all game versions.
-    -- The event itself is sufficient to decline: DeclineRequest has no args.
-    -- Only ignore a confirmed self-only notification.
-    local args=table.pack(...)
-    local anyOther=false
-    local sawSelf=false
-    for i=1,args.n do
-        local v=args[i]
-        if typeof(v)=="Instance" and v:IsA("Player") then
-            if v==me then sawSelf=true else anyOther=true end
-        end
-    end
-    if sawSelf and not anyOther then return end
+    -- The Player argument may identify the request recipient instead
+    -- of the requester. A self-only payload is NOT proof it is safe
+    -- to ignore an incoming request. Decline without interpreting it.
     local now=os.clock()
     requestEvents+=1
     lastIncomingAt=now
@@ -241,7 +231,9 @@ connect(RunService.Heartbeat,function()
     local suspicious=hardLock or physicsLock
     -- Movement input may be ZERO during a freeze, even while WASD is pressed.
     local recentIncoming=(now-lastIncomingAt)<=12.0
-    local shouldRecover=(recentIncoming or now<=activeUntil or moving)
+    -- A freeze that bypasses all request events must still be detected
+    -- when WalkSpeed/PlatformStand/Anchored is forced to a lock state.
+    local shouldRecover=(recentIncoming or now<=activeUntil or moving or hardLock)
         and suspicious and not h.SeatPart
     if shouldRecover then
         activeUntil=math.max(activeUntil,now+1.50)
@@ -295,7 +287,7 @@ task.spawn(function()
         task.wait(0.22)
         local now=os.clock()
         if alive and config.Enabled and config.LockRescue and inForcedLock
-            and now-lastIncomingAt<=12.0 and now<=activeUntil
+            and now<=activeUntil
             and lockRescueBudget>0 and now-lastRescueAt>=0.25
             and humanoid and humanoid.Health>0 and not humanoid.SeatPart then
             lockRescueBudget-=1
@@ -361,7 +353,7 @@ local function buildPanel(gui,page)
     label.BackgroundTransparency=1
     label.Position=UDim2.fromOffset(12,6)
     label.Size=UDim2.new(1,-92,0,25)
-    label.Text="AUTO DECLINE+ R4 / MOVE"
+    label.Text="AUTO DECLINE+ R5 / MOVE"
     label.TextColor3=Color3.fromRGB(245,247,250)
     label.Font=Enum.Font.GothamBold
     label.TextSize=12
@@ -438,4 +430,4 @@ task.spawn(function()
         task.wait(1.5)
     end
 end)
-print("[VOID HUB V355 R4] Auto Decline+ active: proactive bounded guard + reactive events. Turn OFF Auto Accept.")
+print("[VOID HUB V355 R5] Auto Decline+ active: eventless movement lock recovery + incoming-event handling. Auto Accept OFF.")
