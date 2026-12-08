@@ -193,6 +193,110 @@ local _env
 pcall(function()
     if type(getgenv)=="function" then _env=getgenv() end
 end)
+-- V3 VISUAL BRANDING ONLY.
+-- Internal V2 object names, compilation caches, whitelist rules and modules stay untouched.
+local function _voidHubV3VisualBranding()
+    local ok, err = pcall(function()
+        local Players = game:GetService("Players")
+        local player = Players.LocalPlayer
+        if not player then return end
+
+        if type(_env) == "table"
+            and type(_env.__VOIDHUB_V3_BRAND_STOP) == "function" then
+            pcall(_env.__VOIDHUB_V3_BRAND_STOP)
+        end
+
+        local active = true
+        local watched = setmetatable({}, {__mode = "k"})
+        local links = {}
+
+        local function bind(signal, callback)
+            local connection = signal:Connect(callback)
+            links[#links + 1] = connection
+            return connection
+        end
+
+        local function belongsToHub(node)
+            local parent = node
+            for _ = 1, 12 do
+                if not parent then break end
+                local name = string.lower(parent.Name or "")
+                if string.find(name, "voidhub", 1, true)
+                    or string.find(name, "void_hub", 1, true)
+                    or string.find(name, "void hub", 1, true)
+                    or string.find(name, "whitelistintro", 1, true)
+                    or string.find(name, "privateintro", 1, true) then
+                    return true
+                end
+                if parent:IsA("ScreenGui") then break end
+                parent = parent.Parent
+            end
+            return false
+        end
+
+        local function visualV3(current, node)
+            if type(current) ~= "string" or #current > 280 then return current end
+            local changed = current
+            changed = changed:gsub("VOIDHUBV2", "VOIDHUBV3")
+            changed = changed:gsub("VoidHubV2", "VoidHubV3")
+            changed = changed:gsub("voidhubv2", "voidhubv3")
+            changed = changed:gsub("VOIDHUB V2", "VOIDHUB V3")
+            changed = changed:gsub("VoidHub V2", "VoidHub V3")
+            changed = changed:gsub("VOID HUB V2", "VOID HUB V3")
+            changed = changed:gsub("Void Hub V2", "Void Hub V3")
+            changed = changed:gsub("OBSIDIAN V2", "OBSIDIAN V3")
+            if belongsToHub(node) then
+                -- A standalone version only: never turn V255 or V26 into V3.
+                changed = changed:gsub("%f[%w]V2%f[%W]", "V3")
+            end
+            return changed
+        end
+
+        local function track(node)
+            if not active or watched[node] then return end
+            if not (node:IsA("TextLabel") or node:IsA("TextButton")) then return end
+            watched[node] = true
+            local function apply()
+                if not active or not node.Parent then return end
+                local old = node.Text
+                local new = visualV3(old, node)
+                if new ~= old then node.Text = new end
+            end
+            bind(node:GetPropertyChangedSignal("Text"), apply)
+            apply()
+        end
+
+        local seenRoots = setmetatable({}, {__mode = "k"})
+        local function watchRoot(root)
+            if not root or seenRoots[root] then return end
+            seenRoots[root] = true
+            bind(root.DescendantAdded, track)
+            for _, node in ipairs(root:GetDescendants()) do track(node) end
+        end
+
+        watchRoot(game:GetService("CoreGui"))
+        watchRoot(player:FindFirstChildOfClass("PlayerGui"))
+        pcall(function()
+            if type(gethui) == "function" then watchRoot(gethui()) end
+        end)
+        bind(player.ChildAdded, function(child)
+            if child:IsA("PlayerGui") then watchRoot(child) end
+        end)
+
+        if type(_env) == "table" then
+            _env.__VOIDHUB_V3_BRAND_STOP = function()
+                active = false
+                for _, link in ipairs(links) do
+                    pcall(function() link:Disconnect() end)
+                end
+            end
+        end
+        print("[VOID HUB V3] Visual GUI, startup and private-access branding enabled")
+    end)
+    if not ok then warn("[VOID HUB V3] Branding unavailable: "..tostring(err)) end
+end
+_voidHubV3VisualBranding()
+
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
