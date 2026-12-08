@@ -1,7 +1,7 @@
 -- VoidHub V356 Auto Decline+ R6: cancel work promptly after attacks and avoid idle network traffic.
 -- Based on Freeze(5).txt: Freeze can FireServer CarryRequest in a Heartbeat loop
 -- WITHOUT waiting for SendRequestGui, so event-only defenses can respond too late.
--- Bounded baseline Cancel/Stop loop plus immediate incoming-event handling.
+-- No idle network spam; immediate request handling plus short, bounded follow-up.
 -- Auto Send/Accept must be OFF while Auto Decline+ is ON. No immunity guarantee.
 -- Does not force a CFrame return or overwrite Anti Farm/Anti Grab.
 local Players = game:GetService("Players")
@@ -433,7 +433,7 @@ task.spawn(function()
             local ok,why=pcall(buildPanel,gui,page)
             if not ok then warn("[VOID HUB V355] Auto Decline+ UI: "..tostring(why)) end
             if gui:GetAttribute("VoidHubRelease") then
-                gui:SetAttribute("VoidHubRelease","V355")
+                gui:SetAttribute("VoidHubRelease","V356")
             end
         end
         task.wait(1.5)
