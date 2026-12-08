@@ -1,4 +1,4 @@
--- VoidHub V355 Auto Decline+ R5: resilient request handling and movement-lock rescue.
+-- VoidHub V356 Auto Decline+ R6: cancel work promptly after attacks and avoid idle network traffic.
 -- Based on Freeze(5).txt: Freeze can FireServer CarryRequest in a Heartbeat loop
 -- WITHOUT waiting for SendRequestGui, so event-only defenses can respond too late.
 -- Bounded baseline Cancel/Stop loop plus immediate incoming-event handling.
@@ -38,6 +38,8 @@ local lockRescueActions=0
 local lockRescueBudget=0
 local lastRescueAt=-math.huge
 local lastProactiveAt=-math.huge
+local lastDeclineAt=-math.huge
+local lastStopAt=-math.huge
 local proactiveCycles=0
 local promptEvents=0
 local lastPromptAt=-math.huge
@@ -109,6 +111,8 @@ connect(me.CharacterAdded,attach)
 if me.Character then task.defer(attach,me.Character) end
 
 local function fireDecline()
+    local now=os.clock()
+    if now-lastDeclineAt<0.08 then return false end
     local remote=RS:FindFirstChild("DeclineRequest",true)
     if not (remote and remote:IsA("RemoteEvent")) then
         missingDecline+=1
@@ -116,17 +120,21 @@ local function fireDecline()
     end
     -- Confirmed from the game's original VoidHub request handler:
     -- DeclineRequest is called with no requester argument.
+    lastDeclineAt=now
     local ok=pcall(function() remote:FireServer() end)
     if ok then replyAttempts+=1 else declineErrors+=1 end
     return ok
 end
 
 local function fireStopCarry()
+    local now=os.clock()
+    if now-lastStopAt<0.08 then return false end
     local remote=RS:FindFirstChild("StopCarry",true)
     if not (remote and remote:IsA("RemoteEvent")) then
         missingStop+=1
         return false
     end
+    lastStopAt=now
     local ok=pcall(function() remote:FireServer() end)
     if ok then stopAttempts+=1 end
     return ok
@@ -140,7 +148,7 @@ local function incomingRequest(...)
     local now=os.clock()
     requestEvents+=1
     lastIncomingAt=now
-    activeUntil=math.max(activeUntil,now+12.0)
+    activeUntil=math.max(activeUntil,now+1.10)
     latestEvent="INCOMING REQUEST"
     -- Prompt delivery can already trail CarryRequest: react without waiting.
     fireDecline()
@@ -162,7 +170,7 @@ local function watchRemote(remote)
             local now=os.clock()
             carryEvents+=1
             lastIncomingAt=now
-            activeUntil=math.max(activeUntil,now+12.0)
+            activeUntil=math.max(activeUntil,now+1.10)
             latestEvent="CARRY STARTED"
             -- The event arguments may vary; protection handles the carry signal.
             fireStopCarry()
@@ -175,7 +183,7 @@ local function watchRemote(remote)
             local now=os.clock()
             promptEvents+=1
             lastIncomingAt=now
-            activeUntil=math.max(activeUntil,now+5.0)
+            activeUntil=math.max(activeUntil,now+0.70)
             latestEvent="PROMPT"
             -- Avoid a possible echo loop if the server re-sends this event.
             if now-lastPromptAt>=0.20 then
@@ -189,18 +197,18 @@ end
 for _,remote in ipairs(RS:GetDescendants()) do watchRemote(remote) end
 connect(RS.DescendantAdded,watchRemote)
 
--- Freeze(5).txt sends CarryRequest on each Heartbeat without relying on
--- SendRequestGui. Use an always-ready, rate-bounded cancellation cycle.
--- Idle: ~8 pairs per second. When attacked: ~17 pairs per second.
--- This is best effort: the server may still authorize the first request.
+-- Freeze(5).txt can send requests without a GUI event. Use brief
+-- follow-up cancellation only for an observed request or actual movement lock.
+-- IMPORTANT: the idle state sends NO network requests, preventing accumulated
+-- post-attack lag or continuous DeclineRequest / StopCarry traffic.
 task.spawn(function()
     while alive do
-        task.wait(0.035)
+        task.wait(0.06)
         if alive and config.Enabled then
             local now=os.clock()
-            local recent=now-lastIncomingAt<=4 or inForcedLock or now<=activeUntil
-            local interval=recent and 0.06 or 0.12
-            if now-lastProactiveAt>=interval then
+            local active=now<=activeUntil or inForcedLock
+            local interval=now<=activeUntil and 0.14 or 0.28
+            if active and now-lastProactiveAt>=interval then
                 local h=humanoid
                 if h and h.Health>0 and character==me.Character then
                     lastProactiveAt=now
@@ -230,13 +238,12 @@ connect(RunService.Heartbeat,function()
         or state==Enum.HumanoidStateType.PlatformStanding)
     local suspicious=hardLock or physicsLock
     -- Movement input may be ZERO during a freeze, even while WASD is pressed.
-    local recentIncoming=(now-lastIncomingAt)<=12.0
+    local recentIncoming=(now-lastIncomingAt)<=1.10
     -- A freeze that bypasses all request events must still be detected
     -- when WalkSpeed/PlatformStand/Anchored is forced to a lock state.
-    local shouldRecover=(recentIncoming or now<=activeUntil or moving or hardLock)
+    local shouldRecover=(recentIncoming or now<=activeUntil or inForcedLock or moving or hardLock)
         and suspicious and not h.SeatPart
     if shouldRecover then
-        activeUntil=math.max(activeUntil,now+1.50)
         if not inForcedLock then
             inForcedLock=true
             detectedLocks+=1
@@ -248,8 +255,10 @@ connect(RunService.Heartbeat,function()
     elseif not suspicious then
         inForcedLock=false
         lockRescueBudget=0
+        -- No lingering recovery tail once movement is healthy.
+        if now-lastIncomingAt>0.25 then activeUntil=math.min(activeUntil,now) end
     end
-    if now>activeUntil or h.SeatPart then
+    if (now>activeUntil and not inForcedLock) or h.SeatPart then
         if not suspicious and h.WalkSpeed>1 then lastWalk=h.WalkSpeed end
         if updateStatus and now-lastStatusUpdate>=0.75 then
             lastStatusUpdate=now
@@ -353,7 +362,7 @@ local function buildPanel(gui,page)
     label.BackgroundTransparency=1
     label.Position=UDim2.fromOffset(12,6)
     label.Size=UDim2.new(1,-92,0,25)
-    label.Text="AUTO DECLINE+ R5 / MOVE"
+    label.Text="AUTO DECLINE+ R6 / MOVE"
     label.TextColor3=Color3.fromRGB(245,247,250)
     label.Font=Enum.Font.GothamBold
     label.TextSize=12
@@ -430,4 +439,4 @@ task.spawn(function()
         task.wait(1.5)
     end
 end)
-print("[VOID HUB V355 R5] Auto Decline+ active: eventless movement lock recovery + incoming-event handling. Auto Accept OFF.")
+print("[VOID HUB V356 R6] Auto Decline+ active: event/lock driven, zero idle remote calls, fast post-attack cleanup. Auto Accept OFF.")
