@@ -1,6 +1,7 @@
--- VoidHub V355 Auto Decline+ R2: event-driven repeat-request defense.
+-- VoidHub V355 Auto Decline+ R3: event-driven request defense, bounded lock rescue.
 -- No fixed cooldown dropping request events; use game's original no-arg DeclineRequest.
--- No FireServer inside Heartbeat; no attacker-side behavior changed.
+-- Lock-rescue retries are bounded and run outside Heartbeat (not remote spam).
+-- Auto Send/Accept must be OFF while Auto Decline+ is ON.
 -- Does not force a CFrame return or overwrite Anti Farm/Anti Grab.
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
@@ -18,11 +19,12 @@ end
 
 local config = env.__VOIDHUB_AUTO_DECLINE_PLUS_CONFIG
 if type(config)~="table" then
-    config={ Enabled=true, MoveRecovery=true }
+    config={ Enabled=true, MoveRecovery=true, LockRescue=true }
     env.__VOIDHUB_AUTO_DECLINE_PLUS_CONFIG=config
 end
 if config.Enabled==nil then config.Enabled=true end
 if config.MoveRecovery==nil then config.MoveRecovery=true end
+if config.LockRescue==nil then config.LockRescue=true end
 local alive=true
 local connections={}
 local replyAttempts=0
@@ -31,6 +33,10 @@ local declineErrors=0
 local missingDecline=0
 local missingStop=0
 local attackDeaths=0
+local lockRescueActions=0
+local lockRescueBudget=0
+local lastRescueAt=-math.huge
+local latestEvent="NONE"
 local requestEvents=0
 local carryEvents=0
 local recoveries=0
@@ -80,11 +86,15 @@ local function attach(c)
     activeUntil=0
     lastIncomingAt=-math.huge
     inForcedLock=false
+    lockRescueBudget=0
+    latestEvent="RESPAWN"
     if humanoid then
         connect(humanoid.Died,function()
             if alive and os.clock()-lastIncomingAt<10 then
                 attackDeaths+=1
-                warn("[VOID HUB Decline+ R2] Death during incoming-request window; client-side declines may not prevent server damage.")
+                warn("[VOID HUB Decline+ R3] Death during incoming-request window; check Auto Accept OFF and server-side freeze handling. Requests="..requestEvents.." Declines="..replyAttempts.." Carry="..carryEvents) 
+            else
+                warn("[VOID HUB Decline+ R3] Death with NO recent incoming request detected; freeze may bypass client request events.")
             end
         end)
     end
@@ -126,6 +136,7 @@ local function incomingRequest(requester)
     requestEvents+=1
     lastIncomingAt=now
     activeUntil=math.max(activeUntil,now+12.0)
+    latestEvent="INCOMING REQUEST"
     -- Respond to EACH real incoming event. The old 0.10s cooldown could
     -- leave a fast chain of freeze requests unanswered.
     fireDecline()
@@ -147,6 +158,7 @@ local function watchRemote(remote)
                 carryEvents+=1
                 lastIncomingAt=now
                 activeUntil=math.max(activeUntil,now+12.0)
+                latestEvent="CARRY STARTED"
                 -- If the server started a carry despite a previous decline,
                 -- immediately request the game's normal stop-carry action.
                 fireStopCarry()
@@ -183,10 +195,14 @@ connect(RunService.Heartbeat,function()
         if not inForcedLock then
             inForcedLock=true
             detectedLocks+=1
-            print("[VOID HUB V355] Freeze/Bring movement lock detected #"..detectedLocks)
+            latestEvent="MOVEMENT LOCK"
+            lockRescueBudget=5 -- at most five additional StopCarry calls per detected lock
+            lastRescueAt=-math.huge
+            print("[VOID HUB V355 R3] Freeze/Bring movement lock detected #"..detectedLocks)
         end
     elseif not suspicious then
         inForcedLock=false
+        lockRescueBudget=0
     end
     if now>activeUntil or h.SeatPart then
         if not suspicious and h.WalkSpeed>1 then lastWalk=h.WalkSpeed end
@@ -216,6 +232,23 @@ connect(RunService.Heartbeat,function()
     if updateStatus and now-lastStatusUpdate>=0.75 then
         lastStatusUpdate=now
         updateStatus()
+    end
+end)
+
+-- A limited follow-up if a REAL movement lock remains after the first decline.
+-- This is separate from Heartbeat and never spams every frame.
+task.spawn(function()
+    while alive do
+        task.wait(0.22)
+        local now=os.clock()
+        if alive and config.Enabled and config.LockRescue and inForcedLock
+            and now-lastIncomingAt<=12.0 and now<=activeUntil
+            and lockRescueBudget>0 and now-lastRescueAt>=0.25
+            and humanoid and humanoid.Health>0 and not humanoid.SeatPart then
+            lockRescueBudget-=1
+            lastRescueAt=now
+            if fireStopCarry() then lockRescueActions+=1 end
+        end
     end
 end)
 
@@ -257,7 +290,7 @@ local function buildPanel(gui,page)
     end
     local card=Instance.new("Frame")
     card.Name="VoidAutoDeclinePlus"
-    card.Size=UDim2.new(1,-20,0,120)
+    card.Size=UDim2.new(1,-20,0,165)
     card.Position=UDim2.fromOffset(10,bottom)
     card.LayoutOrder=order+30
     card.BackgroundColor3=Color3.fromRGB(29,33,43)
@@ -275,7 +308,7 @@ local function buildPanel(gui,page)
     label.BackgroundTransparency=1
     label.Position=UDim2.fromOffset(12,6)
     label.Size=UDim2.new(1,-92,0,25)
-    label.Text="AUTO DECLINE+ R2 / MOVE"
+    label.Text="AUTO DECLINE+ R3 / MOVE"
     label.TextColor3=Color3.fromRGB(245,247,250)
     label.Font=Enum.Font.GothamBold
     label.TextSize=12
@@ -296,7 +329,7 @@ local function buildPanel(gui,page)
     local status=Instance.new("TextLabel")
     status.BackgroundTransparency=1
     status.Position=UDim2.fromOffset(12,38)
-    status.Size=UDim2.new(1,-24,0,76)
+    status.Size=UDim2.new(1,-24,0,119)
     status.TextWrapped=true
     status.TextXAlignment=Enum.TextXAlignment.Left
     status.TextYAlignment=Enum.TextYAlignment.Top
@@ -311,13 +344,13 @@ local function buildPanel(gui,page)
         local decline=RS:FindFirstChild("DeclineRequest",true)
         local declinable=decline and decline:IsA("RemoteEvent")
         status.Text="Requests: "..requestEvents.." | Carry: "..carryEvents..
-            " | Decline attempts: "..replyAttempts..
-            " | Stop calls: "..stopAttempts..
-            "\nLocks: "..detectedLocks.." | Recovery: "..recoveries..
-            " | Deaths: "..attackDeaths..
-            "\nDecline: "..(declinable and "FOUND" or "NOT FOUND")..
-            " | Missing: "..missingDecline.." | Errors: "..declineErrors..
-            " | Server blocks aren't guaranteed"
+            " | Declines: "..replyAttempts.." | Stop: "..stopAttempts..
+            "\nLocks: "..detectedLocks.." | Rescue: "..lockRescueActions..
+            " | Deaths: "..attackDeaths.." | Local fixes: "..recoveries..
+            "\nEvent: "..latestEvent.." | Decline: "..(declinable and "FOUND" or "MISSING")..
+            " | Errors: "..declineErrors..
+            "\nIMPORTANT: Turn OFF Auto Send & Accept / Freeze Auto-Accept."..
+            "\nClient can't override server-side kills."
         local accent=gui:GetAttribute("V188ThemeAccent")
         if typeof(accent)=="Color3" then stroke.Color=accent end
     end
@@ -325,7 +358,7 @@ local function buildPanel(gui,page)
     connect(toggle.Activated,function() setEnabled(not config.Enabled);paint() end)
     connect(gui:GetAttributeChangedSignal("V188ThemeAccent"),paint)
     if page:IsA("ScrollingFrame") then
-        local y=bottom+133
+        local y=bottom+179
         if layout then
             task.defer(function()
                 if alive and page.Parent and layout.Parent then
@@ -352,4 +385,4 @@ task.spawn(function()
         task.wait(1.5)
     end
 end)
-print("[VOID HUB V355 R2] Auto Decline+ active; every request handled, carry-start stop enabled")
+print("[VOID HUB V355 R3] Auto Decline+ active. Auto Send & Accept must be OFF. Bounded rescue enabled.")
