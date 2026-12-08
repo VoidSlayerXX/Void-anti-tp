@@ -249,6 +249,31 @@ local function _voidHubV3VisualBranding()
                 -- A standalone version only: never turn V255 or V26 into V3.
                 changed = changed:gsub("%f[%w]V2%f[%W]", "V3")
             end
+            -- Never show the V3 version twice, including when an old
+            -- V2 header appends its own suffix after a title has been styled.
+            if node.Name=="Title" and belongsToHub(node) then
+                local clean=changed
+                local trimmed=clean:gsub("%s+[Vv][23]%s*$","")
+                if trimmed~=clean then
+                    clean=trimmed
+                    while true do
+                        local nextText=clean:gsub("%s+[Vv][23]%s*$","")
+                        if nextText==clean then break end
+                        clean=nextText
+                    end
+                    changed=clean.." V3"
+                end
+            end
+            -- The cinematic startup intro uses spaced glyphs: "V 2 . 0".
+            -- Update only its Version text, not gameplay numeric values.
+            if node.Name=="Version" then
+                local root=node
+                while root and not root:IsA("ScreenGui") do root=root.Parent end
+                if root and (root.Name=="VoidHubV2_Intro" or root.Name=="VoidHubV3_Intro") then
+                    changed=changed:gsub("^%s*V%s*2%s*%.%s*0%s*$","V 3 . 0")
+                    changed=changed:gsub("^%s*2%s*%.%s*0%s*$","3.0")
+                end
+            end
             return changed
         end
 
@@ -346,6 +371,48 @@ for i=1,#_payload do
 end
 local _source=string.sub(table.concat(_out),1,1490614)
 if #_source~=1490614 then error("V2 package integrity check failed") end
+
+-- V3-only presentation correction in the decoded source, before nested compilation.
+-- Exact, unique visual replacements. Does not alter gameplay or whitelist checks.
+do
+    local function replaceV3SourceOnce(old, replacement, label)
+        local first=string.find(_source,old,1,true)
+        if not first or string.find(_source,old,first+#old,true) then
+            warn("[VOID HUB V3] Source branding anchor not unique: "..label)
+            return
+        end
+        _source=string.sub(_source,1,first-1)
+            ..replacement..string.sub(_source,first+#old)
+        print("[VOID HUB V3] Updated "..label)
+    end
+    replaceV3SourceOnce(
+        [====[if label~="" and not string.find(label,"%s+[Vv]2%s*$") then
+                title.Text=label.." V2"
+            end]====],
+        [====[if label~="" then
+                -- V3: remove any old or duplicated version suffixes first.
+                local clean=label
+                while true do
+                    local nextLabel=clean:gsub("%s+[Vv][23]%s*$","")
+                    if nextLabel==clean then break end
+                    clean=nextLabel
+                end
+                title.Text=clean.." V3"
+            end]====],
+        "single V3 GUI title"
+    )
+    replaceV3SourceOnce(
+        [====[UDim2.fromOffset(75,22),"V 2 . 0",]====],
+        [====[UDim2.fromOffset(75,22),"V 3 . 0",]====],
+        "futuristic intro 3.0"
+    )
+    replaceV3SourceOnce(
+        [====["VOIDHUBV2   /   PRIVATE ACCESS"]====],
+        [====["VOIDHUBV3   /   PRIVATE ACCESS"]====],
+        "whitelist intro V3 label"
+    )
+end
+
 
 -- V296 G-action animation fix. This patches the decoded in-memory build,
 -- preserving the existing protected repository payload and original loader.
