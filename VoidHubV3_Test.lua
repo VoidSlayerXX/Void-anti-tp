@@ -1,7 +1,7 @@
--- VoidHub V3G8: refresh God Mode cache; reduce simulation movement-lock interference while retaining Anti Farm, Auto Block and the 1s timeout.
+-- VoidHub V3G9: God Mode (1,400,0), restore walking progress per hop, keep 1-second hit timeout and existing defenses.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G8] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G9] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3G8" then
+    if priorRevision~="V3G9" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G8"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G9"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1858,7 +1858,7 @@ do
     end)
 end
 
--- V3G8: GOD MODE (Defense) - movement-friendly hit-triggered target/return
+-- V3G9: GOD MODE (Defense) - hit-triggered sky target/return with walking preserved
 -- alternation until no fresh damage has been recorded for one second.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
@@ -1869,8 +1869,8 @@ do
     -- floor continuously, making normal walking appear stuck. Use short
     -- home-frame gaps instead; server-side stun/damage can still override us.
     local GM_MinHopInterval = 0.075
-    local GM_TargetPosition = Vector3.new(1, -1000, 0) -- God Mode target destination
-    -- Target is 1,-1000,0; game-side void/death bounds may still apply.
+    local GM_TargetPosition = Vector3.new(1, 400, 0) -- God Mode sky target destination
+    -- Target is 1,400,0; game-side movement and server corrections may still apply.
     -- Restore in the same physics frame to minimize visible disruption.
     -- One complete underground/return cycle per physics frame: no inter-frame flicker.
 
@@ -1960,7 +1960,7 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. V3G8: hit-triggered 13/s teleport attempts, return, 1s no-hit stop."
+    gmStatus.Text = "OFF. V3G9: (1,400,0) short hops + walking; stop after 1s without hits."
     gmStatus.Parent = gmCard
 
     local gmEnabled = false
@@ -1971,6 +1971,7 @@ do
     local gmLastHit = -math.huge
     local gmLastHopAt = -math.huge
     local gmHopCount = 0
+    local gmWalkStep = Vector3.zero
     local gmReturnVelocity = Vector3.zero
     local gmReturnAngularVelocity = Vector3.zero
     local gmHits = 0
@@ -2039,7 +2040,10 @@ do
             and gmRoot and gmRoot.Parent
             and gmHumanoid and gmHumanoid.Health > 0 then
             pcall(function()
-                gmRoot.CFrame = gmHome
+                -- The physics frame spent at the sky target would otherwise
+                -- eat a slice of normal walking. Restore to the *current* home
+                -- plus a bounded input step, not a fixed position from hit start.
+                gmRoot.CFrame = gmHome + gmWalkStep
                 gmRoot.AssemblyLinearVelocity = gmReturnVelocity
                 gmRoot.AssemblyAngularVelocity = gmReturnAngularVelocity
             end)
@@ -2055,6 +2059,7 @@ do
         gmLastHit = -math.huge
         gmLastHopAt = -math.huge
         gmHopCount = 0
+        gmWalkStep = Vector3.zero
         Gui:SetAttribute("VoidGodModeTeleportActive", false)
         if gmAlive then
             gmStatus.Text = message or (gmEnabled
@@ -2066,7 +2071,7 @@ do
     -- Move down just before simulation, then restore after simulation.
     -- Both legs happen in the same rendered frame instead of separate
     -- Heartbeats, so the local camera should see the restored position.
-    local function gmHopDown()
+    local function gmHopDown(simDt)
         if not gmRunning or not gmCharacter
             or gmCharacter ~= GM_Player.Character
             or not gmHumanoid or gmHumanoid.Health <= 0
@@ -2084,11 +2089,17 @@ do
         gmLastHopAt = now
         gmHopCount += 1
         if gmHopCount % 5 == 0 then
-            gmStatus.Text = "ACTIVE V3G8 | hits: " .. tostring(gmHits)
-                .. " | teleport attempts: " .. tostring(gmHopCount)
-                .. " | target (1,-1000,0); return after simulation."
+            gmStatus.Text = "ACTIVE V3G9 | hits: " .. tostring(gmHits)
+                .. " | hops: " .. tostring(gmHopCount)
+                .. " | target (1,400,0); walking preserved."
         end
         gmHome = gmRoot.CFrame
+        -- MoveDirection is world-space and reflects WASD/touch input.
+        -- Preserve a small normal walking step across the teleport frame.
+        local input = gmHumanoid.MoveDirection
+        local stepTime = math.clamp(tonumber(simDt) or 0, 0, 1/30)
+        local speed = math.clamp(gmHumanoid.WalkSpeed, 0, 32)
+        gmWalkStep = Vector3.new(input.X, 0, input.Z) * speed * stepTime
         gmReturnVelocity = gmRoot.AssemblyLinearVelocity
         gmReturnAngularVelocity = gmRoot.AssemblyAngularVelocity
         Gui:SetAttribute("VoidGodModeTeleportActive", true)
@@ -2127,7 +2138,7 @@ do
             Gui:SetAttribute("VoidGodModeTeleportActive", true)
         end
         if gmRunning then
-            gmStatus.Text = "ACTIVE V3G8: (1,-1000,0) / " .. tostring(gmHopCount) .. " hops. "
+            gmStatus.Text = "ACTIVE V3G9: (1,400,0) / " .. tostring(gmHopCount) .. " hops. "
                 .. tostring(reason or "hit") .. " ("
                 .. tostring(gmHits) .. "); stops 1s after last hit."
         end
@@ -2252,9 +2263,9 @@ do
 
     -- Fastest stable physics-bound down/up pair each simulation frame (rather than one hop
     -- per Heartbeat). The default camera continues to operate normally.
-    local gmPreSimulationConnection = GM_Run.PreSimulation:Connect(function()
+    local gmPreSimulationConnection = GM_Run.PreSimulation:Connect(function(deltaTimeSim)
         if gmAlive and gmEnabled and gmRunning then
-            gmHopDown()
+            gmHopDown(deltaTimeSim)
         end
     end)
     local gmPostSimulationConnection = GM_Run.PostSimulation:Connect(function()
@@ -2286,7 +2297,7 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY V3G8. (1,-1000,0), movement-friendly hops; stops 1s after hit."
+            gmStatus.Text = "READY V3G9. (1,400,0), walking preserved; stops 1s after last hit."
         else
             gmStop("OFF. God Mode is disabled.")
         end
@@ -2827,7 +2838,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G8"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G9"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -2850,7 +2861,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G8"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G9"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
