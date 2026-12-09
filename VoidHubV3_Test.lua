@@ -1985,7 +1985,7 @@ do
     local function gmAttach(character)
         if gmHealthConnection then gmHealthConnection:Disconnect() end
         if gmDeathConnection then gmDeathConnection:Disconnect() end
-        gmStop("READY. Waiting for damage.")
+        gmStop(gmEnabled and "READY. Waiting for damage." or "OFF. God Mode is disabled.")
         gmCharacter = character
         gmHumanoid = character:FindFirstChildOfClass("Humanoid")
             or character:WaitForChild("Humanoid", 5)
@@ -2054,6 +2054,7 @@ do
         gmToggle.Text = gmEnabled and "GOD MODE: ON" or "GOD MODE: OFF"
         animateToggle(gmToggle, gmEnabled)
         if gmEnabled then
+            if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
             gmStatus.Text = "READY. Fast TP on first HP hit; stop 2s after last hit."
         else
             gmStop("OFF. God Mode is disabled.")
