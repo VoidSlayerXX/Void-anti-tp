@@ -7,9 +7,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local FREEZE_SECONDS = 35
-local MAX_DISTANCE_STUDS = 150
-local REQUEST_COOLDOWN_SECONDS = 0.001
+local FREEZE_SECONDS = 5
+local MAX_DISTANCE_STUDS = 40
+local REQUEST_COOLDOWN_SECONDS = 0.25
 
 local ADMIN_USER_IDS = {
     -- [123456789] = true, -- Replace with an authorized Roblox UserId
@@ -72,7 +72,7 @@ local function thaw(targetUserId)
     end
 end
 
--- One combined lightweight freeze-state check per Heartbeat for active freezes.
+-- Four lightweight freeze-state checks per Heartbeat for active freezes.
 -- No extra RemoteEvent calls and no repeated request spam.
 local function startFreezeHeartbeat()
     if heartbeatConnection then return end
@@ -82,10 +82,19 @@ local function startFreezeHeartbeat()
             if not state.root.Parent or not state.humanoid.Parent or state.humanoid.Health <= 0 then
                 thaw(targetUserId)
             else
-                -- One combined check: maintain the authorized freeze state.
-                if not state.root.Anchored or state.humanoid.WalkSpeed ~= 0 then
+                -- Four checks: anchor, walk speed, jump movement, and rotation.
+                if not state.root.Anchored then
                     state.root.Anchored = true
+                end
+                if state.humanoid.WalkSpeed ~= 0 then
                     state.humanoid.WalkSpeed = 0
+                end
+                if state.humanoid.JumpPower ~= 0 or state.humanoid.JumpHeight ~= 0 then
+                    state.humanoid.JumpPower = 0
+                    state.humanoid.JumpHeight = 0
+                end
+                if state.humanoid.AutoRotate then
+                    state.humanoid.AutoRotate = false
                 end
             end
         end
