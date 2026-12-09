@@ -1858,7 +1858,7 @@ do
     end)
 end
 
--- V3G3: GOD MODE (Defense) - on verified HP loss, fast classroom/return
+-- V3G4: GOD MODE (Defense) - on verified HP loss, fast classroom/return
 -- alternation until no fresh damage has been recorded for one second.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
@@ -1868,7 +1868,7 @@ do
     local GM_LegDelay = 0 -- alternate on successive Heartbeats
     local GM_Depth = 30 -- studs under the starting position
 
-    -- V3G3: Position this after the entire native Defense panel (including
+    -- V3G4: Position this after the entire native Defense panel (including
     -- Anti Void and Death TP). The native page may use fixed offsets, not
     -- LayoutOrder, so respect both layout modes and measured bounds.
     local gmCard = makeFeatureCard(DefensePage, "God Mode", 615)
@@ -1969,7 +1969,7 @@ do
     local gmHealthConnection,gmDeathConnection = nil,nil
     local gmLastHealth = 0
 
-    -- V3G3: Match Settings > GUI color as it changes, just like the
+    -- V3G4: Match Settings > GUI color as it changes, just like the
     -- other chrome and the Lock Emote card. Do not use a fixed white toggle.
     local function gmPaintTheme()
         if not gmAlive or not gmCard.Parent then return end
