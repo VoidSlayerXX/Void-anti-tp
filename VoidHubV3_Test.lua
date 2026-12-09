@@ -1859,14 +1859,14 @@ do
 end
 
 -- V3G3: GOD MODE (Defense) - on verified HP loss, fast classroom/return
--- alternation until no fresh damage has been recorded for two seconds.
+-- alternation until no fresh damage has been recorded for one second.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
     local GM_Player = game:GetService("Players").LocalPlayer
     local GM_Run = game:GetService("RunService")
-    local GM_Timeout = 2.0
-    local GM_LegDelay = 0.06
-    local GM_Target = CFrame.new(1, 100, 0) -- exact requested spot
+    local GM_Timeout = 1.0
+    local GM_LegDelay = 0 -- alternate on successive Heartbeats
+    local GM_Depth = 5 -- studs under the starting position
 
     -- V3G3: Position this after the entire native Defense panel (including
     -- Anti Void and Death TP). The native page may use fixed offsets, not
@@ -1954,7 +1954,7 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. On hit: TP to (1,100,0) and back; stops 2s after last hit."
+    gmStatus.Text = "OFF. On hit: 5 studs down/back each Heartbeat; stops after 1s."
     gmStatus.Parent = gmCard
 
     local gmEnabled = false
@@ -2018,12 +2018,12 @@ do
             "BackgroundColor3"):Connect(gmRefreshTheme)
     gmPaintTheme()
 
-    local function gmClassroom()
-        return GM_Target
+    local function gmBelowHome()
+        return gmHome and (gmHome * CFrame.new(0, -GM_Depth, 0))
     end
 
     local function gmStop(message)
-        if gmRunning and gmPhase == "classroom" and gmHome
+        if gmRunning and gmPhase == "below" and gmHome
             and gmCharacter == GM_Player.Character
             and gmRoot and gmRoot.Parent
             and gmHumanoid and gmHumanoid.Health > 0 then
@@ -2060,8 +2060,7 @@ do
                 AntiTPIntentionalTeleportUntil, now + 0.35)
         end
         local destination = gmPhase == "home"
-            and (CFrame.new(gmClassroom().Position) * gmRoot.CFrame.Rotation)
-            or gmHome
+            and gmBelowHome() or gmHome
         local ok,err = pcall(function()
             gmRoot.CFrame = destination
             gmRoot.AssemblyLinearVelocity = Vector3.zero
@@ -2071,7 +2070,7 @@ do
             gmStop("God Mode TP failed: "..tostring(err))
             return
         end
-        gmPhase = gmPhase == "home" and "classroom" or "home"
+        gmPhase = gmPhase == "home" and "below" or "home"
         gmNextHop = now + GM_LegDelay
     end
 
@@ -2097,9 +2096,9 @@ do
             gmHop(now)
         end
         if gmRunning then
-            gmStatus.Text = "ACTIVE: (1,100,0) / return. "
+            gmStatus.Text = "ACTIVE: -5 studs / home (Heartbeat). "
                 .. tostring(reason or "hit") .. " ("
-                .. tostring(gmHits) .. "); stops 2s after last hit."
+                .. tostring(gmHits) .. "); stops 1s after last hit."
         end
     end
 
@@ -2225,17 +2224,13 @@ do
         local now = os.clock()
         if gmRunning then
             if now - gmLastHit >= GM_Timeout then
-                gmStop("READY. No hit for 2 seconds; teleport cycle stopped.")
+                gmStop("READY. No hit for 1 second; teleport cycle stopped.")
                 return
             end
             if now >= gmNextHop then gmHop(now) end
         elseif gmRoot and gmRoot.Parent and gmHumanoid
             and gmHumanoid.Health > 0 then
-            local classroom = gmClassroom()
-            if not classroom
-                or (gmRoot.Position - classroom.Position).Magnitude > 70 then
-                gmSafe = gmRoot.CFrame
-            end
+            gmSafe = gmRoot.CFrame
         end
     end)
 
@@ -2246,7 +2241,7 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY. Fast TP on first HP hit; stop 2s after last hit."
+            gmStatus.Text = "READY. 5-stud down/back on each Heartbeat; stop 1s after last hit."
         else
             gmStop("OFF. God Mode is disabled.")
         end
