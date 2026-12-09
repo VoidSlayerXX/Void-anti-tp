@@ -1960,7 +1960,7 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. On hit: (1,-1000,0) / return each physics frame; stops after 1s."
+    gmStatus.Text = "OFF. V3G8: hit-triggered 13/s teleport attempts, return, 1s no-hit stop."
     gmStatus.Parent = gmCard
 
     local gmEnabled = false
@@ -2054,6 +2054,7 @@ do
         gmHome = nil
         gmLastHit = -math.huge
         gmLastHopAt = -math.huge
+        gmHopCount = 0
         Gui:SetAttribute("VoidGodModeTeleportActive", false)
         if gmAlive then
             gmStatus.Text = message or (gmEnabled
@@ -2082,6 +2083,11 @@ do
         if now - gmLastHopAt < GM_MinHopInterval then return end
         gmLastHopAt = now
         gmHopCount += 1
+        if gmHopCount % 5 == 0 then
+            gmStatus.Text = "ACTIVE V3G8 | hits: " .. tostring(gmHits)
+                .. " | teleport attempts: " .. tostring(gmHopCount)
+                .. " | target (1,-1000,0); return after simulation."
+        end
         gmHome = gmRoot.CFrame
         gmReturnVelocity = gmRoot.AssemblyLinearVelocity
         gmReturnAngularVelocity = gmRoot.AssemblyAngularVelocity
