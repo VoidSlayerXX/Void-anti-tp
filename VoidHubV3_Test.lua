@@ -1,4 +1,4 @@
--- VoidHubV2 V356: Auto Decline R6 fast recovery; Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHub V3F8: broadened Anti Farm strike matching / 0.001 HP trigger; V26 Auto Block respawn re-arm; other systems retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 print("[VOID HUB V356] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3F7" then
+    if priorRevision~="V3F8" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3F7"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3F8"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1596,7 +1596,7 @@ do
                     if fists then
                         for _,e in ipairs(fists) do
                             if e.character==target.Character
-                                and now-e.at>=-0.10 and now-e.at<=1.25 then
+                                and now-e.at>=-0.10 and now-e.at<=1.45 then
                                 striking=true
                                 break
                             end
@@ -1616,6 +1616,26 @@ do
                                 or name:find("combo",1,true)
                                 or name:find("melee",1,true)
                                 or name:find("barrage",1,true)
+                                or name:find("hook",1,true)
+                                or name:find("uppercut",1,true)
+                                or name:find("roundhouse",1,true)
+                                or name:find("elbow",1,true)
+                                or name:find("knee",1,true)
+                                or name:find("stomp",1,true)
+                                or name:find("smash",1,true)
+                                or name:find("slam",1,true)
+                                or name:find("lunge",1,true)
+                                or name:find("finisher",1,true)
+                                or name:find("sweep",1,true)
+                                or name:find("pummel",1,true)
+                                or name:find("m1",1,true)
+                                or name:find("m2",1,true)
+                                or name:find("lightattack",1,true)
+                                or name:find("heavyattack",1,true)
+                                or name:find("groundpound",1,true)
+                                or name:find("thrust",1,true)
+                                or name:find("blade",1,true)
+                                or name:find("brawl",1,true)
                             local passive=name:find("idle",1,true)
                                 or name:find("walk",1,true)
                                 or name:find("run",1,true)
@@ -1626,7 +1646,7 @@ do
                             local known=e.id==V5_FIST_ID
                                 or V7_STYLE_CANDIDATES[e.id]~=nil
                             local window=e.id=="106489754681774"
-                                and 2.50 or 1.25
+                                and 2.50 or 1.45
                             if e.character==target.Character
                                 and now-e.at>=-0.10 and now-e.at<=window
                                 and (known or (strike and not passive)) then
@@ -1811,10 +1831,24 @@ do
         end
     end
 
+    -- V3F8: re-arm real block after respawn without changing the remote cadence.
+    local respawnBlockConnection = game:GetService("Players").LocalPlayer.CharacterAdded:Connect(function()
+        if not alive or not enabled then return end
+        local generation = loopToken
+        for _, delaySeconds in ipairs({0.25, 0.9}) do
+            task.delay(delaySeconds, function()
+                if alive and enabled and generation == loopToken then
+                    fireBlock(true)
+                end
+            end)
+        end
+    end)
+
     toggle.Activated:Connect(function()
         setEnabled(not enabled)
     end)
     Gui.Destroying:Connect(function()
+        if respawnBlockConnection then respawnBlockConnection:Disconnect() end
         alive = false
         enabled = false
         loopToken += 1
@@ -2087,7 +2121,7 @@ do
                             for _,e in ipairs(recentV5Fists[other] or {}) do
                                 if e.character==other.Character
                                     and now-e.at>=-0.10
-                                    and now-e.at<=0.70 then
+                                    and now-e.at<=0.95 then
                                     fresh=true
                                     break
                                 end
@@ -2105,6 +2139,26 @@ do
                                         or name:find("combo",1,true)
                                         or name:find("melee",1,true)
                                         or name:find("barrage",1,true)
+                                        or name:find("hook",1,true)
+                                        or name:find("uppercut",1,true)
+                                        or name:find("roundhouse",1,true)
+                                        or name:find("elbow",1,true)
+                                        or name:find("knee",1,true)
+                                        or name:find("stomp",1,true)
+                                        or name:find("smash",1,true)
+                                        or name:find("slam",1,true)
+                                        or name:find("lunge",1,true)
+                                        or name:find("finisher",1,true)
+                                        or name:find("sweep",1,true)
+                                        or name:find("pummel",1,true)
+                                        or name:find("m1",1,true)
+                                        or name:find("m2",1,true)
+                                        or name:find("lightattack",1,true)
+                                        or name:find("heavyattack",1,true)
+                                        or name:find("groundpound",1,true)
+                                        or name:find("thrust",1,true)
+                                        or name:find("blade",1,true)
+                                        or name:find("brawl",1,true)
                                     local passive=name:find("idle",1,true)
                                         or name:find("walk",1,true)
                                         or name:find("run",1,true)
@@ -2116,7 +2170,7 @@ do
                                         or V7_STYLE_CANDIDATES[e.id]~=nil
                                     if e.character==other.Character
                                         and now-e.at>=-0.10
-                                        and now-e.at<=0.70
+                                        and now-e.at<=0.95
                                         and (known or (attack and not passive)) then
                                         fresh=true
                                         break
@@ -2138,7 +2192,7 @@ do
     -- of assuming an exact counter layout. Keep whitelist attribution intact.
     do
         local original="if damage > 0.01 then"
-        local threshold="if damage >= (0.1 - 0.0001) then"
+        local threshold="if damage > 0.001 then"
         local found={}
         local cursor=1
         while true do
@@ -2155,7 +2209,7 @@ do
             local at=found[1]
             _body=string.sub(_body,1,at-1)..threshold
                 ..string.sub(_body,at+#original)
-            print("[VOID HUB V348] 0.1 and 0.5 HP Damage trigger ready")
+            print("[VOID HUB V348] 0.001 HP Damage trigger ready")
         elseif string.find(_body,threshold,1,true) then
             print("[VOID HUB V348] Damage threshold already installed")
         else
@@ -2308,12 +2362,12 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3F7"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3F8"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
         _source=string.sub(_source,1,pos-1)..newKey..string.sub(_source,pos+#key)
-        print("[VOID HUB V3 FREEZE] V3F7 build cache isolated")
+        print("[VOID HUB V3 FREEZE] V3F8 build cache isolated")
     else
         warn("[VOID HUB V3 FREEZE] Cache version marker unchanged")
     end
@@ -2331,7 +2385,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3F7"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3F8"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
