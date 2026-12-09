@@ -1,4 +1,4 @@
--- VoidHub V3G1: Anti Farm first-small-HP-hit classification, smoother short-range recovery, longer delayed-return watcher; V26 Auto Block retained.
+-- VoidHub V3G2: Anti Farm first-small-HP-hit classification, smoother short-range recovery, longer delayed-return watcher; V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 print("[VOID HUB V356] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3G1" then
+    if priorRevision~="V3G2" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G1"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G2"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1858,7 +1858,7 @@ do
     end)
 end
 
--- V3G1: GOD MODE (Defense) - on verified HP loss, fast classroom/return
+-- V3G2: GOD MODE (Defense) - on verified HP loss, fast classroom/return
 -- alternation until no fresh damage has been recorded for two seconds.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
@@ -1867,22 +1867,69 @@ do
     local GM_Timeout = 2.0
     local GM_LegDelay = 0.06
 
+    -- V3G2: Position this after the entire native Defense panel (including
+    -- Anti Void and Death TP). The native page may use fixed offsets, not
+    -- LayoutOrder, so respect both layout modes and measured bounds.
     local gmCard = makeFeatureCard(DefensePage, "God Mode", 615)
     gmCard.Name = "DefenseGodMode"
     gmCard.Size = UDim2.fromOffset(880, 152)
-    local gmBottom = 615
-    for _,child in ipairs(DefensePage:GetChildren()) do
-        if child ~= gmCard and child:IsA("GuiObject") and child.Visible
-            and child.Size.Y.Offset >= 40 and child.Size.Y.Offset <= 350 then
-            gmBottom = math.max(gmBottom,
-                child.Position.Y.Offset + child.Size.Y.Offset + 14)
+    local function gmReflow()
+        if not gmCard.Parent then return end
+        local layout = DefensePage:FindFirstChildOfClass("UIListLayout")
+        if layout then
+            local maxOrder = 0
+            for _, child in ipairs(DefensePage:GetChildren()) do
+                if child ~= gmCard and child:IsA("GuiObject") then
+                    maxOrder = math.max(maxOrder, child.LayoutOrder)
+                end
+            end
+            gmCard.LayoutOrder = maxOrder + 10
+            if DefensePage:IsA("ScrollingFrame") then
+                local required = layout.AbsoluteContentSize.Y + 24
+                if DefensePage.CanvasSize.Y.Offset < required then
+                    DefensePage.CanvasSize = UDim2.fromOffset(0, required)
+                end
+            end
+        else
+            local bottom = 615
+            local scrollY = DefensePage:IsA("ScrollingFrame")
+                and DefensePage.CanvasPosition.Y or 0
+            for _, child in ipairs(DefensePage:GetChildren()) do
+                if child ~= gmCard and child:IsA("GuiObject")
+                    and child.Size.Y.Offset >= 40
+                    and child.Size.Y.Offset <= 350 then
+                    local explicitY = child.Position.Y.Offset
+                        + child.Position.Y.Scale * DefensePage.AbsoluteSize.Y
+                    local topY = explicitY
+                    if child.AbsoluteSize.Y > 0 then
+                        topY = math.max(topY,
+                            child.AbsolutePosition.Y
+                            - DefensePage.AbsolutePosition.Y + scrollY)
+                    end
+                    bottom = math.max(bottom, topY
+                        + math.max(child.Size.Y.Offset, child.AbsoluteSize.Y) + 16)
+                end
+            end
+            bottom = math.ceil(bottom)
+            if gmCard.Position.Y.Offset ~= bottom then
+                gmCard.Position = UDim2.fromOffset(0, bottom)
+            end
+            if DefensePage:IsA("ScrollingFrame") then
+                local required = bottom + gmCard.Size.Y.Offset + 24
+                if DefensePage.CanvasSize.Y.Offset < required then
+                    DefensePage.CanvasSize = UDim2.fromOffset(0, required)
+                end
+            end
         end
     end
-    gmCard.Position = UDim2.fromOffset(0, gmBottom)
-    if DefensePage:IsA("ScrollingFrame") then
-        DefensePage.CanvasSize = UDim2.new(0, 0, 0,
-            math.max(DefensePage.CanvasSize.Y.Offset, gmBottom + 174))
-    end
+    -- Re-evaluate after the GUI has measured its children, or if another
+    -- native Defense control is inserted later.
+    local gmLayoutConnection = DefensePage.ChildAdded:Connect(function(child)
+        if child ~= gmCard then task.defer(gmReflow) end
+    end)
+    gmReflow()
+    task.defer(gmReflow)
+    task.delay(0.25, gmReflow)
 
     local gmToggle = Instance.new("TextButton")
     gmToggle.Name = "GodModeToggle"
@@ -1894,7 +1941,6 @@ do
     gmToggle.AutoButtonColor = false
     corner(gmToggle, 8)
     gmToggle.Parent = gmCard
-    animateToggle(gmToggle, false)
 
     local gmStatus = Instance.new("TextLabel")
     gmStatus.Name = "GodModeStatus"
@@ -1921,6 +1967,55 @@ do
     local gmCharacter,gmHumanoid,gmRoot = nil,nil,nil
     local gmHealthConnection,gmDeathConnection = nil,nil
     local gmLastHealth = 0
+
+    -- V3G2: Match Settings > GUI color as it changes, just like the
+    -- other chrome and the Lock Emote card. Do not use a fixed white toggle.
+    local function gmPaintTheme()
+        if not gmAlive or not gmCard.Parent then return end
+        local main = Gui:FindFirstChild("Main", true)
+        local bg = main and main:IsA("GuiObject")
+            and main.BackgroundColor3 or Color3.fromRGB(22, 23, 27)
+        local light = (bg.R * 0.22 + bg.G * 0.70 + bg.B * 0.08) > 0.48
+        local fg = light and Color3.fromRGB(28, 29, 32)
+            or Color3.fromRGB(243, 244, 247)
+        local accent = Gui:GetAttribute("V188ThemeAccent")
+        if typeof(accent) ~= "Color3" then accent = fg end
+        local edge = Gui:GetAttribute("V188ThemeEdge")
+        if typeof(edge) ~= "Color3" then edge = accent end
+        local bright = (accent.R * 0.2126 + accent.G * 0.7152
+            + accent.B * 0.0722) > 0.54
+        local onAccent = bright and Color3.fromRGB(18, 19, 21)
+            or Color3.fromRGB(250, 250, 251)
+        gmCard.BackgroundColor3 = bg:Lerp(accent, light and 0.055 or 0.085)
+        local border = gmCard:FindFirstChildOfClass("UIStroke")
+        if border then border.Color = edge end
+        local bar = gmCard:FindFirstChild("ChromeAccentLine")
+        if bar and bar:IsA("GuiObject") then
+            bar.BackgroundColor3 = accent
+        end
+        for _, label in ipairs(gmCard:GetChildren()) do
+            if label:IsA("TextLabel") and label ~= gmStatus then
+                label.TextColor3 = fg
+            end
+        end
+        gmStatus.TextColor3 = light and Color3.fromRGB(72, 74, 79)
+            or Color3.fromRGB(176, 178, 185)
+        gmToggle.BackgroundColor3 = gmEnabled and accent
+            or bg:Lerp(fg, light and 0.12 or 0.19)
+        gmToggle.TextColor3 = gmEnabled and onAccent or fg
+    end
+    local function gmRefreshTheme()
+        task.defer(gmPaintTheme)
+    end
+    local gmThemeConnection = Gui:GetAttributeChangedSignal(
+        "V188ThemeAccent"):Connect(gmRefreshTheme)
+    local gmEdgeConnection = Gui:GetAttributeChangedSignal(
+        "V188ThemeEdge"):Connect(gmRefreshTheme)
+    local gmMain = Gui:FindFirstChild("Main", true)
+    local gmBackgroundConnection = gmMain
+        and gmMain:GetPropertyChangedSignal(
+            "BackgroundColor3"):Connect(gmRefreshTheme)
+    gmPaintTheme()
 
     local function gmClassroom()
         if typeof(EVENT_CFRAME) == "CFrame" then return EVENT_CFRAME end
@@ -2052,7 +2147,7 @@ do
         if not gmAlive then return end
         gmEnabled = not gmEnabled
         gmToggle.Text = gmEnabled and "GOD MODE: ON" or "GOD MODE: OFF"
-        animateToggle(gmToggle, gmEnabled)
+        gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
             gmStatus.Text = "READY. Fast TP on first HP hit; stop 2s after last hit."
@@ -2068,6 +2163,10 @@ do
         if gmDeathConnection then gmDeathConnection:Disconnect() end
         if gmHeartbeatConnection then gmHeartbeatConnection:Disconnect() end
         if gmCharacterConnection then gmCharacterConnection:Disconnect() end
+        if gmLayoutConnection then gmLayoutConnection:Disconnect() end
+        if gmThemeConnection then gmThemeConnection:Disconnect() end
+        if gmEdgeConnection then gmEdgeConnection:Disconnect() end
+        if gmBackgroundConnection then gmBackgroundConnection:Disconnect() end
     end)
 end
 ]=====]
@@ -2586,7 +2685,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G1"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G2"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -2609,7 +2708,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G1"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G2"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
