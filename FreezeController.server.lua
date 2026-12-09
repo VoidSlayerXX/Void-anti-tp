@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local FREEZE_SECONDS = 15
 local MAX_DISTANCE_STUDS = 70
@@ -24,6 +25,7 @@ assert(remote:IsA("RemoteEvent"), "VoidFreezeRequest must be a RemoteEvent")
 
 local lastRequest = {}
 local activeFreezes = {}
+local heartbeatConnection = nil
 
 -- V3 diagnostics: validated limits, not client-controlled values.
 print(string.format("[VoidHub V3 Freeze] duration=%ds, range=%d studs, cooldown=%.2fs", FREEZE_SECONDS, MAX_DISTANCE_STUDS, REQUEST_COOLDOWN_SECONDS))
@@ -53,6 +55,12 @@ local function thaw(targetUserId)
     if not state then return end
     activeFreezes[targetUserId] = nil
 
+    -- No per-frame work when no players are frozen.
+    if not next(activeFreezes) and heartbeatConnection then
+        heartbeatConnection:Disconnect()
+        heartbeatConnection = nil
+    end
+
     if state.root.Parent then
         state.root.Anchored = state.originalAnchored
     end
@@ -62,6 +70,29 @@ local function thaw(targetUserId)
         state.humanoid.JumpHeight = state.originalJumpHeight
         state.humanoid.AutoRotate = state.originalAutoRotate
     end
+end
+
+-- Two lightweight state checks per Heartbeat for active freezes.
+-- No extra RemoteEvent calls and no repeated request spam.
+local function startFreezeHeartbeat()
+    if heartbeatConnection then return end
+
+    heartbeatConnection = RunService.Heartbeat:Connect(function()
+        for targetUserId, state in pairs(activeFreezes) do
+            if not state.root.Parent or not state.humanoid.Parent or state.humanoid.Health <= 0 then
+                thaw(targetUserId)
+            else
+                -- Check 1: the frozen character remains anchored.
+                if not state.root.Anchored then
+                    state.root.Anchored = true
+                end
+                -- Check 2: the frozen character remains unable to walk.
+                if state.humanoid.WalkSpeed ~= 0 then
+                    state.humanoid.WalkSpeed = 0
+                end
+            end
+        end
+    end)
 end
 
 remote.OnServerEvent:Connect(function(sender, targetUserId)
@@ -107,6 +138,8 @@ remote.OnServerEvent:Connect(function(sender, targetUserId)
     targetHumanoid.JumpPower = 0
     targetHumanoid.JumpHeight = 0
     targetHumanoid.AutoRotate = false
+
+    startFreezeHeartbeat()
 
     task.delay(FREEZE_SECONDS, function()
         if activeFreezes[targetUserId] == state then
