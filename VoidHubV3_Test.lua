@@ -1858,15 +1858,15 @@ do
     end)
 end
 
--- V3G6: GOD MODE (Defense) - on verified HP loss, Anti Farm coordinates/return
+-- V3G7: GOD MODE (Defense) - on verified HP loss, configurable target/return
 -- alternation until no fresh damage has been recorded for one second.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
     local GM_Player = game:GetService("Players").LocalPlayer
     local GM_Run = game:GetService("RunService")
     local GM_Timeout = 1.0
-    local GM_TargetPosition = Vector3.new(1, -10000000, 0) -- Anti Farm INSTA destination
-    -- This extreme void position may be rejected by game-side death bounds.
+    local GM_TargetPosition = Vector3.new(1, -1000, 0) -- God Mode target destination
+    -- Target is 1,-1000,0; game-side void/death bounds may still apply.
     -- Restore in the same physics frame to minimize visible disruption.
     -- One complete underground/return cycle per physics frame: no inter-frame flicker.
 
@@ -1956,7 +1956,7 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. On hit: Anti Farm coordinates / return each physics frame; stops after 1s."
+    gmStatus.Text = "OFF. On hit: (1,-1000,0) / return each physics frame; stops after 1s."
     gmStatus.Parent = gmCard
 
     local gmEnabled = false
@@ -2111,7 +2111,7 @@ do
             Gui:SetAttribute("VoidGodModeTeleportActive", true)
         end
         if gmRunning then
-            gmStatus.Text = "ACTIVE: Anti Farm (1,-10000000,0) / clean return (per physics frame). "
+            gmStatus.Text = "ACTIVE: (1,-1000,0) / clean return (per physics frame). "
                 .. tostring(reason or "hit") .. " ("
                 .. tostring(gmHits) .. "); stops 1s after last hit."
         end
@@ -2270,7 +2270,7 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY. Anti Farm destination / fast return; stops 1s after last hit."
+            gmStatus.Text = "READY. (1,-1000,0) / fast return; stops 1s after last hit."
         else
             gmStop("OFF. God Mode is disabled.")
         end
