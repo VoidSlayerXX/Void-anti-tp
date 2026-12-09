@@ -1,4 +1,4 @@
--- VoidHub V3F9: Anti Farm first-small-HP-hit classification, smoother short-range recovery, longer delayed-return watcher; V26 Auto Block retained.
+-- VoidHub V3G1: Anti Farm first-small-HP-hit classification, smoother short-range recovery, longer delayed-return watcher; V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 print("[VOID HUB V356] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3F9" then
+    if priorRevision~="V3G1" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3F9"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G1"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1857,6 +1857,218 @@ do
         end)
     end)
 end
+
+-- V3G1: GOD MODE (Defense) - on verified HP loss, fast classroom/return
+-- alternation until no fresh damage has been recorded for two seconds.
+-- Client-side movement only; cannot undo server-authoritative damage.
+do
+    local GM_Player = game:GetService("Players").LocalPlayer
+    local GM_Run = game:GetService("RunService")
+    local GM_Timeout = 2.0
+    local GM_LegDelay = 0.06
+
+    local gmCard = makeFeatureCard(DefensePage, "God Mode", 615)
+    gmCard.Name = "DefenseGodMode"
+    gmCard.Size = UDim2.fromOffset(880, 152)
+    local gmBottom = 615
+    for _,child in ipairs(DefensePage:GetChildren()) do
+        if child ~= gmCard and child:IsA("GuiObject") and child.Visible
+            and child.Size.Y.Offset >= 40 and child.Size.Y.Offset <= 350 then
+            gmBottom = math.max(gmBottom,
+                child.Position.Y.Offset + child.Size.Y.Offset + 14)
+        end
+    end
+    gmCard.Position = UDim2.fromOffset(0, gmBottom)
+    if DefensePage:IsA("ScrollingFrame") then
+        DefensePage.CanvasSize = UDim2.new(0, 0, 0,
+            math.max(DefensePage.CanvasSize.Y.Offset, gmBottom + 174))
+    end
+
+    local gmToggle = Instance.new("TextButton")
+    gmToggle.Name = "GodModeToggle"
+    gmToggle.Position = UDim2.fromOffset(16, 44)
+    gmToggle.Size = UDim2.fromOffset(220, 34)
+    gmToggle.Font = Enum.Font.GothamBold
+    gmToggle.TextSize = 12
+    gmToggle.Text = "GOD MODE: OFF"
+    gmToggle.AutoButtonColor = false
+    corner(gmToggle, 8)
+    gmToggle.Parent = gmCard
+    animateToggle(gmToggle, false)
+
+    local gmStatus = Instance.new("TextLabel")
+    gmStatus.Name = "GodModeStatus"
+    gmStatus.BackgroundTransparency = 1
+    gmStatus.Position = UDim2.fromOffset(250, 38)
+    gmStatus.Size = UDim2.fromOffset(604, 88)
+    gmStatus.Font = Enum.Font.Gotham
+    gmStatus.TextSize = 12
+    gmStatus.TextColor3 = Color3.fromRGB(180, 185, 200)
+    gmStatus.TextXAlignment = Enum.TextXAlignment.Left
+    gmStatus.TextYAlignment = Enum.TextYAlignment.Center
+    gmStatus.TextWrapped = true
+    gmStatus.Text = "OFF. On damage: hop to classroom and back fast. Stop 2s after last hit."
+    gmStatus.Parent = gmCard
+
+    local gmEnabled = false
+    local gmAlive = true
+    local gmRunning = false
+    local gmPhase = "home"
+    local gmHome,gmSafe = nil,nil
+    local gmLastHit = -math.huge
+    local gmNextHop = 0
+    local gmHits = 0
+    local gmCharacter,gmHumanoid,gmRoot = nil,nil,nil
+    local gmHealthConnection,gmDeathConnection = nil,nil
+    local gmLastHealth = 0
+
+    local function gmClassroom()
+        if typeof(EVENT_CFRAME) == "CFrame" then return EVENT_CFRAME end
+        if typeof(CLASSROOM_TARGET_POS) == "Vector3" then
+            return CFrame.new(CLASSROOM_TARGET_POS)
+        end
+        return nil
+    end
+
+    local function gmStop(message)
+        if gmRunning and gmPhase == "classroom" and gmHome
+            and gmCharacter == GM_Player.Character
+            and gmHumanoid and gmHumanoid.Health > 0 then
+            pcall(function() gmCharacter:PivotTo(gmHome) end)
+        end
+        gmRunning = false
+        gmPhase = "home"
+        gmHome = nil
+        gmLastHit = -math.huge
+        Gui:SetAttribute("VoidGodModeTeleportActive", false)
+        if gmAlive then
+            gmStatus.Text = message or (gmEnabled
+                and "READY. Waiting for a real damage hit."
+                or "OFF. God Mode is disabled.")
+        end
+    end
+
+    local function gmHop(now)
+        if not gmRunning or not gmHome or not gmCharacter
+            or gmCharacter ~= GM_Player.Character
+            or not gmHumanoid or gmHumanoid.Health <= 0 then
+            gmStop("Stopped: character changed or died.")
+            return
+        end
+        local classroom = gmClassroom()
+        if not classroom then
+            gmStop("Classroom destination unavailable. No teleport performed.")
+            return
+        end
+        if gmPhase == "home" then
+            local facing = gmRoot and gmRoot.CFrame.Rotation or CFrame.identity
+            local ok = pcall(function()
+                gmCharacter:PivotTo(CFrame.new(classroom.Position) * facing)
+            end)
+            if not ok then
+                gmStop("Classroom teleport failed; check F9.")
+                return
+            end
+            gmPhase = "classroom"
+        else
+            pcall(function() gmCharacter:PivotTo(gmHome) end)
+            gmPhase = "home"
+        end
+        -- Mark intentional self-teleports so compatible Anti TP guards can yield.
+        if type(AntiTPIntentionalTeleportUntil) == "number" then
+            AntiTPIntentionalTeleportUntil = math.max(
+                AntiTPIntentionalTeleportUntil, now + 0.35)
+        end
+        gmNextHop = now + GM_LegDelay
+    end
+
+    local function gmAttach(character)
+        if gmHealthConnection then gmHealthConnection:Disconnect() end
+        if gmDeathConnection then gmDeathConnection:Disconnect() end
+        gmStop("READY. Waiting for damage.")
+        gmCharacter = character
+        gmHumanoid = character:FindFirstChildOfClass("Humanoid")
+            or character:WaitForChild("Humanoid", 5)
+        gmRoot = character:FindFirstChild("HumanoidRootPart")
+            or character:WaitForChild("HumanoidRootPart", 5)
+        gmSafe = gmRoot and gmRoot.CFrame or nil
+        gmLastHealth = gmHumanoid and gmHumanoid.Health or 0
+        if not gmHumanoid then return end
+        gmHealthConnection = gmHumanoid.HealthChanged:Connect(function(health)
+            local damaged = health < gmLastHealth - 0.001
+            gmLastHealth = health
+            if not gmAlive or not gmEnabled or not damaged or health <= 0 then
+                return
+            end
+            local now = os.clock()
+            gmHits += 1
+            gmLastHit = now
+            if not gmRunning then
+                if not gmRoot or not gmRoot.Parent then return end
+                if not gmClassroom() then
+                    gmStatus.Text = "Classroom destination unavailable."
+                    return
+                end
+                gmHome = gmSafe or gmRoot.CFrame
+                gmRunning = true
+                gmPhase = "home"
+                gmNextHop = now
+                Gui:SetAttribute("VoidGodModeTeleportActive", true)
+                gmHop(now) -- first teleport on the actual damage event
+            end
+            gmStatus.Text = "ACTIVE: classroom / return cycling. Last hit: now. "
+                .. tostring(gmHits) .. " HP-hit events. Stops 2s after last hit."
+        end)
+        gmDeathConnection = gmHumanoid.Died:Connect(function()
+            gmStop("Stopped: server registered your death. No invulnerability.")
+        end)
+    end
+
+    local gmCharacterConnection = GM_Player.CharacterAdded:Connect(function(character)
+        if gmAlive then task.defer(gmAttach, character) end
+    end)
+    if GM_Player.Character then task.defer(gmAttach, GM_Player.Character) end
+
+    local gmHeartbeatConnection = GM_Run.Heartbeat:Connect(function()
+        if not gmAlive or not gmEnabled then return end
+        local now = os.clock()
+        if gmRunning then
+            if now - gmLastHit >= GM_Timeout then
+                gmStop("READY. No hit for 2 seconds; teleport cycle stopped.")
+                return
+            end
+            if now >= gmNextHop then gmHop(now) end
+        elseif gmRoot and gmRoot.Parent and gmHumanoid
+            and gmHumanoid.Health > 0 then
+            local classroom = gmClassroom()
+            if not classroom
+                or (gmRoot.Position - classroom.Position).Magnitude > 70 then
+                gmSafe = gmRoot.CFrame
+            end
+        end
+    end)
+
+    gmToggle.Activated:Connect(function()
+        if not gmAlive then return end
+        gmEnabled = not gmEnabled
+        gmToggle.Text = gmEnabled and "GOD MODE: ON" or "GOD MODE: OFF"
+        animateToggle(gmToggle, gmEnabled)
+        if gmEnabled then
+            gmStatus.Text = "READY. Fast TP on first HP hit; stop 2s after last hit."
+        else
+            gmStop("OFF. God Mode is disabled.")
+        end
+    end)
+    Gui.Destroying:Connect(function()
+        gmEnabled = false
+        gmStop("OFF.")
+        gmAlive = false
+        if gmHealthConnection then gmHealthConnection:Disconnect() end
+        if gmDeathConnection then gmDeathConnection:Disconnect() end
+        if gmHeartbeatConnection then gmHeartbeatConnection:Disconnect() end
+        if gmCharacterConnection then gmCharacterConnection:Disconnect() end
+    end)
+end
 ]=====]
     if first and last and last>first then
         local candidate = string.sub(_body,1,first-1)
@@ -2008,6 +2220,7 @@ do
                 if generation~=bringReturnGeneration then return end
                 if now-started>4.75 or not Gui.Parent or shuttingDown
                     or Player.Character~=ownCharacter or DeathTPIsEscaping
+                    or Gui:GetAttribute("VoidGodModeTeleportActive")==true
                     or isManualGrabWindow()
                     or Gui:GetAttribute("AntiGrabRecovering")==true
                     or (SharedTeleportOwner~=nil
@@ -2372,7 +2585,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3F9"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G1"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -2395,7 +2608,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3F9"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G1"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
