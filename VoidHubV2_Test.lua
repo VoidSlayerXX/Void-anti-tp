@@ -1962,12 +1962,13 @@ do
                 end]====],
         "whitelist hit attribution")
 
+    -- V357: count genuine tiny HP losses promptly; never guess blocked hits.
     -- V348: V207's optional tracking counters are not always installed.
     -- Patch the actual HealthChanged -> hit("Damage", ...) condition instead
     -- of assuming an exact counter layout. Keep whitelist attribution intact.
     do
         local original="if damage > 0.01 then"
-        local threshold="if damage >= (0.1 - 0.0001) then"
+        local threshold="if damage > 0.001 then"
         local found={}
         local cursor=1
         while true do
@@ -1984,7 +1985,7 @@ do
             local at=found[1]
             _body=string.sub(_body,1,at-1)..threshold
                 ..string.sub(_body,at+#original)
-            print("[VOID HUB V348] 0.1 and 0.5 HP Damage trigger ready")
+            print("[VOID HUB V357] Verified small-damage trigger ready (>0.001 HP)")
         elseif string.find(_body,threshold,1,true) then
             print("[VOID HUB V348] Damage threshold already installed")
         else
