@@ -1858,14 +1858,16 @@ do
     end)
 end
 
--- V3G5: GOD MODE (Defense) - on verified HP loss, fast classroom/return
+-- V3G6: GOD MODE (Defense) - on verified HP loss, Anti Farm coordinates/return
 -- alternation until no fresh damage has been recorded for one second.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
     local GM_Player = game:GetService("Players").LocalPlayer
     local GM_Run = game:GetService("RunService")
     local GM_Timeout = 1.0
-    local GM_Depth = 20 -- studs below the current safe/home position
+    local GM_TargetPosition = Vector3.new(1, -10000000, 0) -- Anti Farm INSTA destination
+    -- This extreme void position may be rejected by game-side death bounds.
+    -- Restore in the same physics frame to minimize visible disruption.
     -- One complete underground/return cycle per physics frame: no inter-frame flicker.
 
     -- V3G5: Position this after the entire native Defense panel (including
@@ -1954,7 +1956,7 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. On hit: 20 studs down/return each physics frame; stops after 1s."
+    gmStatus.Text = "OFF. On hit: Anti Farm coordinates / return each physics frame; stops after 1s."
     gmStatus.Parent = gmCard
 
     local gmEnabled = false
@@ -2020,7 +2022,7 @@ do
     gmPaintTheme()
 
     local function gmBelowHome()
-        return gmHome and (gmHome * CFrame.new(0, -GM_Depth, 0))
+        return gmHome and (CFrame.new(GM_TargetPosition) * gmHome.Rotation)
     end
 
     -- Return after each simulation pass, before the camera renders.
@@ -2096,7 +2098,7 @@ do
             or gmHumanoid.Health <= 0 or not gmRoot or not gmRoot.Parent
             or gmCharacter ~= GM_Player.Character then return end
         local now = os.clock()
-        if now - gmLastHit < 0.055 then
+        if now - gmLastHit < 0.008 then
             gmLastHit = now
             return
         end
@@ -2109,7 +2111,7 @@ do
             Gui:SetAttribute("VoidGodModeTeleportActive", true)
         end
         if gmRunning then
-            gmStatus.Text = "ACTIVE: -20 studs / clean return (per physics frame). "
+            gmStatus.Text = "ACTIVE: Anti Farm (1,-10000000,0) / clean return (per physics frame). "
                 .. tostring(reason or "hit") .. " ("
                 .. tostring(gmHits) .. "); stops 1s after last hit."
         end
@@ -2232,7 +2234,7 @@ do
     end)
     if GM_Player.Character then task.defer(gmAttach, GM_Player.Character) end
 
-    -- One quick down/up pair each physics frame (rather than one hop
+    -- Fastest stable physics-bound down/up pair each simulation frame (rather than one hop
     -- per Heartbeat). The default camera continues to operate normally.
     local gmPreSimulationConnection = GM_Run.PreSimulation:Connect(function()
         if gmAlive and gmEnabled and gmRunning then
@@ -2268,7 +2270,7 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY. 20-stud fast down/return; no visible hop; stop 1s after last hit."
+            gmStatus.Text = "READY. Anti Farm destination / fast return; stops 1s after last hit."
         else
             gmStop("OFF. God Mode is disabled.")
         end
