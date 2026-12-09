@@ -1,4 +1,4 @@
--- VoidHub V3F8: broadened Anti Farm strike matching / 0.001 HP trigger; V26 Auto Block respawn re-arm; other systems retained.
+-- VoidHub V3F9: Anti Farm first-small-HP-hit classification, smoother short-range recovery, longer delayed-return watcher; V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 print("[VOID HUB V356] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3F8" then
+    if priorRevision~="V3F9" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3F8"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3F9"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1831,7 +1831,7 @@ do
         end
     end
 
-    -- V3F8: re-arm real block after respawn without changing the remote cadence.
+    -- V3F9: re-arm real block after respawn without changing the remote cadence.
     local respawnBlockConnection = game:GetService("Players").LocalPlayer.CharacterAdded:Connect(function()
         if not alive or not enabled then return end
         local generation = loopToken
@@ -2006,7 +2006,7 @@ do
             local function monitor()
                 local now=os.clock()
                 if generation~=bringReturnGeneration then return end
-                if now-started>2.75 or not Gui.Parent or shuttingDown
+                if now-started>4.75 or not Gui.Parent or shuttingDown
                     or Player.Character~=ownCharacter or DeathTPIsEscaping
                     or isManualGrabWindow()
                     or Gui:GetAttribute("AntiGrabRecovering")==true
@@ -2049,8 +2049,11 @@ do
                 -- are already excluded above.
                 local delayedSnap=distance>=45 and (classroom or void or distance>=200)
                     and extra==0 and now-started>=0.08
-                if corrections<3 and not easingFrom and (abrupt or delayedSnap) then
+                if corrections<5 and not easingFrom and (abrupt or delayedSnap) then
                     corrections+=1
+                    print("[VOID HUB V3F9] Anti Farm return correction "
+                        .. tostring(corrections) .. "; distance="
+                        .. string.format("%.1f",distance) .. " studs")
                     completedAt=nil
                     AntiTPIntentionalTeleportUntil=math.max(
                         AntiTPIntentionalTeleportUntil,now+0.30)
@@ -2068,7 +2071,7 @@ do
                     end
                 end
                 if easingFrom then
-                    local t=math.clamp((now-easingAt)/0.08,0,1)
+                    local t=math.clamp((now-easingAt)/0.18,0,1)
                     local eased=t*t*(3-2*t)
                     local p=easingFrom.Position:Lerp(savedCFrame.Position,eased)
                     root.CFrame=CFrame.new(p)*root.CFrame.Rotation
@@ -2081,8 +2084,8 @@ do
                     end
                 end
                 -- Continue watching after the first correction for late server snaps.
-                if completedAt and now-completedAt>=0.40
-                    and now-started>=2.0 then
+                if completedAt and now-completedAt>=0.65
+                    and now-started>=3.5 then
                     stopBringReturnHold()
                     return
                 end
@@ -2099,6 +2102,13 @@ do
     else
         warn("[VOID HUB V353] Watcher section changed; preserving current return monitor")
     end
+
+    -- V3F9: a real tiny health loss can qualify as first damage;
+    -- a completely blocked hit still has no damage attribution.
+    replaceUnique(
+        "            local actualDamage = (damage or 0) > 0.01",
+        "            local actualDamage = (damage or 0) > 0.001",
+        "small confirmed HP-loss classification")
 
     replaceUnique(
         "startBringReturnHold(savedCFrame, Player.Character, 1.45, true)",
@@ -2362,12 +2372,12 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3F8"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3F9"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
         _source=string.sub(_source,1,pos-1)..newKey..string.sub(_source,pos+#key)
-        print("[VOID HUB V3 FREEZE] V3F8 build cache isolated")
+        print("[VOID HUB V3 FREEZE] V3F9 build cache isolated")
     else
         warn("[VOID HUB V3 FREEZE] Cache version marker unchanged")
     end
@@ -2385,7 +2395,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3F8"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3F9"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
