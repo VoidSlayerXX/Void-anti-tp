@@ -7,9 +7,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local FREEZE_SECONDS = 15
-local MAX_DISTANCE_STUDS = 70
-local REQUEST_COOLDOWN_SECONDS = 0.01
+local FREEZE_SECONDS = 20
+local MAX_DISTANCE_STUDS = 100
+local REQUEST_COOLDOWN_SECONDS = 0.005
 
 local ADMIN_USER_IDS = {
     -- [123456789] = true, -- Replace with an authorized Roblox UserId
