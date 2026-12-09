@@ -6,8 +6,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local FREEZE_SECONDS = 3
-local MAX_DISTANCE_STUDS = 35
+local FREEZE_SECONDS = 5
+local MAX_DISTANCE_STUDS = 40
 local REQUEST_COOLDOWN_SECONDS = 0.25
 
 local ADMIN_USER_IDS = {
@@ -24,6 +24,9 @@ assert(remote:IsA("RemoteEvent"), "VoidFreezeRequest must be a RemoteEvent")
 
 local lastRequest = {}
 local activeFreezes = {}
+
+-- V3 diagnostics: validated limits, not client-controlled values.
+print(string.format("[VoidHub V3 Freeze] duration=%ds, range=%d studs, cooldown=%.2fs", FREEZE_SECONDS, MAX_DISTANCE_STUDS, REQUEST_COOLDOWN_SECONDS))
 
 local function isAuthorized(player)
     if ADMIN_USER_IDS[player.UserId] then
@@ -111,6 +114,18 @@ remote.OnServerEvent:Connect(function(sender, targetUserId)
         end
     end)
 end)
+
+-- Restore frozen characters if they die or respawn before the timer finishes.
+local function observeCharacter(player)
+    player.CharacterRemoving:Connect(function()
+        thaw(player.UserId)
+    end)
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+    observeCharacter(player)
+end
+Players.PlayerAdded:Connect(observeCharacter)
 
 Players.PlayerRemoving:Connect(function(player)
     lastRequest[player.UserId] = nil
