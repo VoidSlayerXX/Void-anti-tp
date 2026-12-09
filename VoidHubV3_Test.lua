@@ -1,7 +1,7 @@
--- VoidHub V3G10: God Mode post-physics sky pulses (1,400,0), no walking lock; 1-second hit timeout and existing defenses.
+-- VoidHub V3G11: Heartbeat sky hop (1,400,0) crosses replication boundary; restore before physics/render; 1-second hit timeout.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G10] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G11] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3G10" then
+    if priorRevision~="V3G11" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G10"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G11"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1858,22 +1858,23 @@ do
     end)
 end
 
--- V3G10: GOD MODE (Defense) - hit-triggered sky target/return with walking preserved
+-- V3G11: GOD MODE (Defense) - hit-triggered sky target/return with walking preserved
 -- alternation until no fresh damage has been recorded for one second.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
     local GM_Player = game:GetService("Players").LocalPlayer
     local GM_Run = game:GetService("RunService")
     local GM_Timeout = 1.0
-    -- V3G10: Run normal Humanoid ground physics FIRST. Pulse to the sky
-    -- after simulation and restore before the next physics/render pass;
-    -- never spend a walking simulation frame at the sky destination.
-    -- The server may reject client-side teleport/damage changes.
-    local GM_MinHopInterval = 0.075
+    -- V3G11: Issue sky hops at the END of Heartbeat, after walking physics.
+    -- V3G11 returned during the SAME frame's Heartbeat before the engine
+    -- could send the changed position to the network. Keep the sky position
+    -- through the replication boundary, then restore before rendering/physics.
+    -- Server-side game rules may still reject client-driven movement.
+    local GM_MinHopInterval = 0.08
     local GM_TargetPosition = Vector3.new(1, 400, 0) -- God Mode sky target destination
     -- Target is 1,400,0; game-side movement and server corrections may still apply.
-    -- Restore in the same physics frame to minimize visible disruption.
-    -- One complete underground/return cycle per physics frame: no inter-frame flicker.
+    -- Restore on PreRender/PreSimulation of the following frame, so the
+    -- network has an opportunity to see each outward hop.
 
     -- V3G5: Position this after the entire native Defense panel (including
     -- Anti Void and Death TP). The native page may use fixed offsets, not
@@ -1961,7 +1962,7 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. V3G10: (1,400,0) short hops + walking; stop after 1s without hits."
+    gmStatus.Text = "OFF. V3G11: (1,400,0) short hops + walking; stop after 1s without hits."
     gmStatus.Parent = gmCard
 
     local gmEnabled = false
@@ -2069,9 +2070,8 @@ do
         end
     end
 
-    -- Move down just before simulation, then restore after simulation.
-    -- Both legs happen in the same rendered frame instead of separate
-    -- Heartbeats, so the local camera should see the restored position.
+    -- Run the outbound hop in Heartbeat, after normal movement and physics.
+    -- Restore on the next PreRender/PreSimulation, not in this Heartbeat.
     local function gmHopDown(simDt)
         if not gmRunning or not gmCharacter
             or gmCharacter ~= GM_Player.Character
@@ -2090,7 +2090,7 @@ do
         gmLastHopAt = now
         gmHopCount += 1
         if gmHopCount % 5 == 0 then
-            gmStatus.Text = "ACTIVE V3G10 | hits: " .. tostring(gmHits)
+            gmStatus.Text = "ACTIVE V3G11 | hits: " .. tostring(gmHits)
                 .. " | hops: " .. tostring(gmHopCount)
                 .. " | target (1,400,0); walking preserved."
         end
@@ -2110,6 +2110,10 @@ do
             -- Do not zero velocity on every hop; this was contributing to
             -- movement lock when repeated every simulation frame.
             gmRoot.CFrame = gmBelowHome()
+            if gmHopCount == 1 then
+                print("[VOID HUB V3G11] First local sky hop, position: "
+                    ..tostring(gmRoot.Position))
+            end
         end)
         if not ok then
             gmStop("God Mode TP failed: "..tostring(err))
@@ -2136,7 +2140,7 @@ do
             Gui:SetAttribute("VoidGodModeTeleportActive", true)
         end
         if gmRunning then
-            gmStatus.Text = "ACTIVE V3G10: (1,400,0) / " .. tostring(gmHopCount) .. " hops. "
+            gmStatus.Text = "ACTIVE V3G11: (1,400,0) / " .. tostring(gmHopCount) .. " hops. "
                 .. tostring(reason or "hit") .. " ("
                 .. tostring(gmHits) .. "); stops 1s after last hit."
         end
@@ -2259,28 +2263,30 @@ do
     end)
     if GM_Player.Character then task.defer(gmAttach, GM_Player.Character) end
 
-    -- V3G10: physics-safe pulse. Never run a Humanoid physics tick in sky.
-    -- The pre-simulation handler is a recovery guard; actual sky pulses
-    -- begin only AFTER walking physics has run at the correct position.
+    -- V3G11: outbound teleport must be the LAST action in Heartbeat.
+    -- Restoring in that very Heartbeat used to cancel the network update.
+    -- The guards run at the next rendering/physics boundary, allowing
+    -- normal walking to resume on the ground.
     local gmPreSimulationConnection = GM_Run.PreSimulation:Connect(function()
         if gmPhase == "below" then gmRestoreHome() end
     end)
-    local gmPostSimulationConnection = GM_Run.PostSimulation:Connect(function(deltaTimeSim)
-        if gmAlive and gmEnabled and gmRunning then
-            gmHopDown(deltaTimeSim)
-        end
+    local gmPostSimulationConnection = GM_Run.PostSimulation:Connect(function()
+        if gmPhase == "below" then gmRestoreHome() end
     end)
-    print("[VOID HUB V3G10] God Mode post-physics movement fix installed, target (1,400,0)")
-    -- Failsafes: even when a physics callback is skipped or delayed,
-    -- restore the home pose before the camera draws the next frame.
-    local gmHeartbeatConnection = GM_Run.Heartbeat:Connect(function()
+    print("[VOID HUB V3G11] God Mode Heartbeat sky-hop fix installed, target (1,400,0)")
+    local gmHeartbeatConnection = GM_Run.Heartbeat:Connect(function(deltaTime)
         if gmPhase == "below" then gmRestoreHome() end
         if not gmAlive or not gmEnabled then return end
         local now = os.clock()
         if gmRunning then
             if now - gmLastHit >= GM_Timeout then
                 gmStop("READY. No hit for 1 second; teleport cycle stopped.")
+                return
             end
+            -- Move only after the previous frame's restoration and
+            -- after this frame's simulation. Nothing restores us
+            -- again in this Heartbeat.
+            gmHopDown(deltaTime)
         elseif gmRoot and gmRoot.Parent and gmHumanoid
             and gmHumanoid.Health > 0 then
             gmSafe = gmRoot.CFrame
@@ -2297,7 +2303,7 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY V3G10. (1,400,0), walking preserved; stops 1s after last hit."
+            gmStatus.Text = "READY V3G11. (1,400,0), walking preserved; stops 1s after last hit."
         else
             gmStop("OFF. God Mode is disabled.")
         end
@@ -2838,7 +2844,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G10"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G11"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -2861,7 +2867,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G10"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G11"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
