@@ -6,8 +6,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local FREEZE_SECONDS = 5
-local MAX_DISTANCE_STUDS = 40
+local FREEZE_SECONDS = 7
+local MAX_DISTANCE_STUDS = 45
 local REQUEST_COOLDOWN_SECONDS = 0.25
 
 local ADMIN_USER_IDS = {
