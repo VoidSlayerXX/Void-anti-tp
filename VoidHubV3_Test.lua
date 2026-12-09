@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3G4" then
+    if priorRevision~="V3G5" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G4"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G5"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1858,17 +1858,17 @@ do
     end)
 end
 
--- V3G4: GOD MODE (Defense) - on verified HP loss, fast classroom/return
+-- V3G5: GOD MODE (Defense) - on verified HP loss, fast classroom/return
 -- alternation until no fresh damage has been recorded for one second.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
     local GM_Player = game:GetService("Players").LocalPlayer
     local GM_Run = game:GetService("RunService")
     local GM_Timeout = 1.0
-    local GM_LegDelay = 0 -- alternate on successive Heartbeats
-    local GM_Depth = 30 -- studs under the starting position
+    local GM_Depth = 20 -- studs below the current safe/home position
+    -- One complete underground/return cycle per physics frame: no inter-frame flicker.
 
-    -- V3G4: Position this after the entire native Defense panel (including
+    -- V3G5: Position this after the entire native Defense panel (including
     -- Anti Void and Death TP). The native page may use fixed offsets, not
     -- LayoutOrder, so respect both layout modes and measured bounds.
     local gmCard = makeFeatureCard(DefensePage, "God Mode", 615)
@@ -1954,7 +1954,7 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. On hit: 30 studs down/back each Heartbeat; stops after 1s."
+    gmStatus.Text = "OFF. On hit: 20 studs down/return each physics frame; stops after 1s."
     gmStatus.Parent = gmCard
 
     local gmEnabled = false
@@ -1963,13 +1963,14 @@ do
     local gmPhase = "home"
     local gmHome,gmSafe = nil,nil
     local gmLastHit = -math.huge
-    local gmNextHop = 0
+    local gmReturnVelocity = Vector3.zero
+    local gmReturnAngularVelocity = Vector3.zero
     local gmHits = 0
     local gmCharacter,gmHumanoid,gmRoot = nil,nil,nil
     local gmHealthConnection,gmDeathConnection = nil,nil
     local gmLastHealth = 0
 
-    -- V3G4: Match Settings > GUI color as it changes, just like the
+    -- V3G5: Match Settings > GUI color as it changes, just like the
     -- other chrome and the Lock Emote card. Do not use a fixed white toggle.
     local function gmPaintTheme()
         if not gmAlive or not gmCard.Parent then return end
@@ -2022,17 +2023,24 @@ do
         return gmHome and (gmHome * CFrame.new(0, -GM_Depth, 0))
     end
 
-    local function gmStop(message)
-        if gmRunning and gmPhase == "below" and gmHome
-            and gmCharacter == GM_Player.Character
+    -- Return after each simulation pass, before the camera renders.
+    -- Keep movement velocities instead of zeroing them on the home frame.
+    local function gmRestoreHome()
+        if gmPhase ~= "below" then return end
+        if gmHome and gmCharacter == GM_Player.Character
             and gmRoot and gmRoot.Parent
             and gmHumanoid and gmHumanoid.Health > 0 then
             pcall(function()
                 gmRoot.CFrame = gmHome
-                gmRoot.AssemblyLinearVelocity = Vector3.zero
-                gmRoot.AssemblyAngularVelocity = Vector3.zero
+                gmRoot.AssemblyLinearVelocity = gmReturnVelocity
+                gmRoot.AssemblyAngularVelocity = gmReturnAngularVelocity
             end)
         end
+        gmPhase = "home"
+    end
+
+    local function gmStop(message)
+        gmRestoreHome()
         gmRunning = false
         gmPhase = "home"
         gmHome = nil
@@ -2045,33 +2053,40 @@ do
         end
     end
 
-    local function gmHop(now)
-        if not gmRunning or not gmHome or not gmCharacter
+    -- Move down just before simulation, then restore after simulation.
+    -- Both legs happen in the same rendered frame instead of separate
+    -- Heartbeats, so the local camera should see the restored position.
+    local function gmHopDown()
+        if not gmRunning or not gmCharacter
             or gmCharacter ~= GM_Player.Character
             or not gmHumanoid or gmHumanoid.Health <= 0
             or not gmRoot or not gmRoot.Parent then
             gmStop("Stopped: character changed or died.")
             return
         end
-        -- Notify other teleport defenses BEFORE each intentional move.
+        if gmPhase == "below" then return end
+        local now = os.clock()
+        if now - gmLastHit >= GM_Timeout then
+            gmStop("READY. No hit for 1 second; teleport cycle stopped.")
+            return
+        end
+        gmHome = gmRoot.CFrame
+        gmReturnVelocity = gmRoot.AssemblyLinearVelocity
+        gmReturnAngularVelocity = gmRoot.AssemblyAngularVelocity
         Gui:SetAttribute("VoidGodModeTeleportActive", true)
         if type(AntiTPIntentionalTeleportUntil) == "number" then
             AntiTPIntentionalTeleportUntil = math.max(
                 AntiTPIntentionalTeleportUntil, now + 0.35)
         end
-        local destination = gmPhase == "home"
-            and gmBelowHome() or gmHome
+        gmPhase = "below"
         local ok,err = pcall(function()
-            gmRoot.CFrame = destination
+            gmRoot.CFrame = gmBelowHome()
             gmRoot.AssemblyLinearVelocity = Vector3.zero
             gmRoot.AssemblyAngularVelocity = Vector3.zero
         end)
         if not ok then
             gmStop("God Mode TP failed: "..tostring(err))
-            return
         end
-        gmPhase = gmPhase == "home" and "below" or "home"
-        gmNextHop = now + GM_LegDelay
     end
 
     -- The HP-loss detector matches Anti Farm's confirmed-hit trigger.
@@ -2091,12 +2106,10 @@ do
             gmHome = gmRoot.CFrame
             gmRunning = true
             gmPhase = "home"
-            gmNextHop = now
             Gui:SetAttribute("VoidGodModeTeleportActive", true)
-            gmHop(now)
         end
         if gmRunning then
-            gmStatus.Text = "ACTIVE: -30 studs / home (Heartbeat). "
+            gmStatus.Text = "ACTIVE: -20 studs / clean return (per physics frame). "
                 .. tostring(reason or "hit") .. " ("
                 .. tostring(gmHits) .. "); stops 1s after last hit."
         end
@@ -2219,19 +2232,33 @@ do
     end)
     if GM_Player.Character then task.defer(gmAttach, GM_Player.Character) end
 
+    -- One quick down/up pair each physics frame (rather than one hop
+    -- per Heartbeat). The default camera continues to operate normally.
+    local gmPreSimulationConnection = GM_Run.PreSimulation:Connect(function()
+        if gmAlive and gmEnabled and gmRunning then
+            gmHopDown()
+        end
+    end)
+    local gmPostSimulationConnection = GM_Run.PostSimulation:Connect(function()
+        if gmPhase == "below" then gmRestoreHome() end
+    end)
+    -- Failsafes: even when a physics callback is skipped or delayed,
+    -- restore the home pose before the camera draws the next frame.
     local gmHeartbeatConnection = GM_Run.Heartbeat:Connect(function()
+        if gmPhase == "below" then gmRestoreHome() end
         if not gmAlive or not gmEnabled then return end
         local now = os.clock()
         if gmRunning then
             if now - gmLastHit >= GM_Timeout then
                 gmStop("READY. No hit for 1 second; teleport cycle stopped.")
-                return
             end
-            if now >= gmNextHop then gmHop(now) end
         elseif gmRoot and gmRoot.Parent and gmHumanoid
             and gmHumanoid.Health > 0 then
             gmSafe = gmRoot.CFrame
         end
+    end)
+    local gmPreRenderConnection = GM_Run.PreRender:Connect(function()
+        if gmPhase == "below" then gmRestoreHome() end
     end)
 
     gmToggle.Activated:Connect(function()
@@ -2241,7 +2268,7 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY. 30-stud down/back on each Heartbeat; stop 1s after last hit."
+            gmStatus.Text = "READY. 20-stud fast down/return; no visible hop; stop 1s after last hit."
         else
             gmStop("OFF. God Mode is disabled.")
         end
@@ -2252,7 +2279,10 @@ do
         gmAlive = false
         if gmHealthConnection then gmHealthConnection:Disconnect() end
         if gmDeathConnection then gmDeathConnection:Disconnect() end
+        if gmPreSimulationConnection then gmPreSimulationConnection:Disconnect() end
+        if gmPostSimulationConnection then gmPostSimulationConnection:Disconnect() end
         if gmHeartbeatConnection then gmHeartbeatConnection:Disconnect() end
+        if gmPreRenderConnection then gmPreRenderConnection:Disconnect() end
         if gmCharacterConnection then gmCharacterConnection:Disconnect() end
         if gmPlayerAddedConnection then gmPlayerAddedConnection:Disconnect() end
         if gmPlayerRemovingConnection then gmPlayerRemovingConnection:Disconnect() end
@@ -2779,7 +2809,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G4"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G5"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -2802,7 +2832,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G4"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G5"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
