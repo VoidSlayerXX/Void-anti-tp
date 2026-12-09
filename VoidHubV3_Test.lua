@@ -1,7 +1,7 @@
--- VoidHub V3G3: Anti Farm first-small-HP-hit classification, smoother short-range recovery, longer delayed-return watcher; V26 Auto Block retained.
+-- VoidHub V3G8: refresh God Mode cache; reduce simulation movement-lock interference while retaining Anti Farm, Auto Block and the 1s timeout.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V356] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V3G8] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3G5" then
+    if priorRevision~="V3G8" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G5"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G8"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1858,13 +1858,17 @@ do
     end)
 end
 
--- V3G7: GOD MODE (Defense) - on verified HP loss, configurable target/return
+-- V3G8: GOD MODE (Defense) - movement-friendly hit-triggered target/return
 -- alternation until no fresh damage has been recorded for one second.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
     local GM_Player = game:GetService("Players").LocalPlayer
     local GM_Run = game:GetService("RunService")
     local GM_Timeout = 1.0
+    -- A teleport on every simulation tick keeps physics away from the real
+    -- floor continuously, making normal walking appear stuck. Use short
+    -- home-frame gaps instead; server-side stun/damage can still override us.
+    local GM_MinHopInterval = 0.075
     local GM_TargetPosition = Vector3.new(1, -1000, 0) -- God Mode target destination
     -- Target is 1,-1000,0; game-side void/death bounds may still apply.
     -- Restore in the same physics frame to minimize visible disruption.
@@ -1965,6 +1969,8 @@ do
     local gmPhase = "home"
     local gmHome,gmSafe = nil,nil
     local gmLastHit = -math.huge
+    local gmLastHopAt = -math.huge
+    local gmHopCount = 0
     local gmReturnVelocity = Vector3.zero
     local gmReturnAngularVelocity = Vector3.zero
     local gmHits = 0
@@ -2047,6 +2053,7 @@ do
         gmPhase = "home"
         gmHome = nil
         gmLastHit = -math.huge
+        gmLastHopAt = -math.huge
         Gui:SetAttribute("VoidGodModeTeleportActive", false)
         if gmAlive then
             gmStatus.Text = message or (gmEnabled
@@ -2072,6 +2079,9 @@ do
             gmStop("READY. No hit for 1 second; teleport cycle stopped.")
             return
         end
+        if now - gmLastHopAt < GM_MinHopInterval then return end
+        gmLastHopAt = now
+        gmHopCount += 1
         gmHome = gmRoot.CFrame
         gmReturnVelocity = gmRoot.AssemblyLinearVelocity
         gmReturnAngularVelocity = gmRoot.AssemblyAngularVelocity
@@ -2082,9 +2092,9 @@ do
         end
         gmPhase = "below"
         local ok,err = pcall(function()
+            -- Do not zero velocity on every hop; this was contributing to
+            -- movement lock when repeated every simulation frame.
             gmRoot.CFrame = gmBelowHome()
-            gmRoot.AssemblyLinearVelocity = Vector3.zero
-            gmRoot.AssemblyAngularVelocity = Vector3.zero
         end)
         if not ok then
             gmStop("God Mode TP failed: "..tostring(err))
@@ -2111,7 +2121,7 @@ do
             Gui:SetAttribute("VoidGodModeTeleportActive", true)
         end
         if gmRunning then
-            gmStatus.Text = "ACTIVE: (1,-1000,0) / clean return (per physics frame). "
+            gmStatus.Text = "ACTIVE V3G8: (1,-1000,0) / " .. tostring(gmHopCount) .. " hops. "
                 .. tostring(reason or "hit") .. " ("
                 .. tostring(gmHits) .. "); stops 1s after last hit."
         end
@@ -2270,7 +2280,7 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY. (1,-1000,0) / fast return; stops 1s after last hit."
+            gmStatus.Text = "READY V3G8. (1,-1000,0), movement-friendly hops; stops 1s after hit."
         else
             gmStop("OFF. God Mode is disabled.")
         end
@@ -2811,7 +2821,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G5"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G8"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -2834,7 +2844,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G5"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G8"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
