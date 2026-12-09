@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3G3" then
+    if priorRevision~="V3G4" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G3"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G4"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1866,7 +1866,7 @@ do
     local GM_Run = game:GetService("RunService")
     local GM_Timeout = 1.0
     local GM_LegDelay = 0 -- alternate on successive Heartbeats
-    local GM_Depth = 5 -- studs under the starting position
+    local GM_Depth = 30 -- studs under the starting position
 
     -- V3G3: Position this after the entire native Defense panel (including
     -- Anti Void and Death TP). The native page may use fixed offsets, not
@@ -1954,7 +1954,7 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. On hit: 5 studs down/back each Heartbeat; stops after 1s."
+    gmStatus.Text = "OFF. On hit: 30 studs down/back each Heartbeat; stops after 1s."
     gmStatus.Parent = gmCard
 
     local gmEnabled = false
@@ -2096,7 +2096,7 @@ do
             gmHop(now)
         end
         if gmRunning then
-            gmStatus.Text = "ACTIVE: -5 studs / home (Heartbeat). "
+            gmStatus.Text = "ACTIVE: -30 studs / home (Heartbeat). "
                 .. tostring(reason or "hit") .. " ("
                 .. tostring(gmHits) .. "); stops 1s after last hit."
         end
@@ -2241,7 +2241,7 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY. 5-stud down/back on each Heartbeat; stop 1s after last hit."
+            gmStatus.Text = "READY. 30-stud down/back on each Heartbeat; stop 1s after last hit."
         else
             gmStop("OFF. God Mode is disabled.")
         end
@@ -2779,7 +2779,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G3"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G4"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -2802,7 +2802,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G3"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G4"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
