@@ -371,14 +371,22 @@ local function createUi(hub, attack)
     if card and card.Parent then card:Destroy() end
     gui, page = hub, attack
 
-    local bottom = 0
-    for _, node in ipairs(attack:GetChildren()) do
-        if node:IsA("GuiObject") and node.Visible and node.Name ~= "V3CommandBot" then
-            bottom = math.max(bottom, node.Position.Y.Offset +
-                node.Size.Y.Offset + node.Size.Y.Scale * attack.AbsoluteSize.Y)
+    -- Command Bot is the FIRST card in Attack, not hidden at Y=1700+.
+    -- Existing attack controls are moved down ONCE on this specific GUI.
+    local y, reserved = 12, 324
+    if attack:GetAttribute("V3CommandBotTopSpace") ~= true then
+        attack:SetAttribute("V3CommandBotTopSpace", true)
+        for _, node in ipairs(attack:GetChildren()) do
+            if node:IsA("GuiObject") and node.Name ~= "V3CommandBot" then
+                local pos = node.Position
+                node.Position = UDim2.new(pos.X.Scale, pos.X.Offset,
+                    pos.Y.Scale, pos.Y.Offset + reserved)
+            end
         end
+        local old = attack.CanvasSize
+        attack.CanvasSize = UDim2.new(old.X.Scale, old.X.Offset,
+            old.Y.Scale, old.Y.Offset + reserved)
     end
-    local y = math.max(bottom + 18, 1700)
     local sample = attack:FindFirstChild("AttackKillAuraTest", true)
     local baseColor = (sample and sample:IsA("GuiObject"))
         and sample.BackgroundColor3 or Color3.fromRGB(24, 28, 37)
@@ -394,12 +402,15 @@ local function createUi(hub, attack)
     card.Size = UDim2.fromOffset(880, 296)
     card.BackgroundColor3 = baseColor
     card.BorderSizePixel = 0
+    card.LayoutOrder = -100000
+    card.ZIndex = 3
     card.Parent = attack
     local round = Instance.new("UICorner")
     round.CornerRadius = UDim.new(0, 12)
     round.Parent = card
-    attack.CanvasSize = UDim2.fromOffset(0,
-        math.max(attack.CanvasSize.Y.Offset, y + 330))
+    local canvas = attack.CanvasSize
+    attack.CanvasSize = UDim2.new(canvas.X.Scale, canvas.X.Offset,
+        canvas.Y.Scale, math.max(canvas.Y.Offset, y + 330))
 
     local function label(name, txt, x, yPos, w, h, size)
         local item = Instance.new("TextLabel")
@@ -534,9 +545,16 @@ task.spawn(function()
         local foundGui, attack = findHub()
         if foundGui and attack then
             if gui ~= foundGui or not card or card.Parent ~= attack then
-                -- Existing V3 layout installers finish before this card is positioned.
-                task.wait(1.5)
-                if active and foundGui.Parent then createUi(foundGui, attack) end
+                -- Give the original V3 attack layout a moment to finish.
+                task.wait(2)
+                if active and foundGui.Parent then
+                    local ok, problem = pcall(createUi, foundGui, attack)
+                    if not ok then
+                        warn("[VOID HUB V3 BOT] ATTACK GUI ERROR: " .. tostring(problem))
+                    else
+                        print("[VOID HUB V3 BOT] Attack Command Bot card mounted at the top.")
+                    end
+                end
             end
         elseif os.clock() >= nextLog then
             nextLog = os.clock() + 12
