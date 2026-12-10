@@ -410,85 +410,99 @@ local function createUi(hub, attack)
     if card and card.Parent then card:Destroy() end
     gui, page = hub, attack
 
-    -- V3G19: Do not cover Forcefield or shift the quick navigation.
-    -- Restore the 324px top-insertion left by V3G17 on a reused GUI.
+    -- V3G20: reliable append-only placement. Never move or cover Forcefield.
+    -- Remove any older card first, including when executor globals did not
+    -- survive a re-execution. Existing Attack controls stay in place.
+    for _, node in ipairs(attack:GetChildren()) do
+        if node.Name == "V3CommandBot" and node:IsA("GuiObject") then
+            node:Destroy()
+        end
+    end
+
+    -- Repair the original V3G17 top-shift when reusing an older GUI.
     if attack:GetAttribute("V3CommandBotTopSpace") == true then
         for _, node in ipairs(attack:GetChildren()) do
-            if node:IsA("GuiObject") and node.Name ~= "V3CommandBot" then
+            if node:IsA("GuiObject") then
                 local pos = node.Position
                 node.Position = UDim2.new(pos.X.Scale, pos.X.Offset,
                     pos.Y.Scale, pos.Y.Offset - 324)
             end
         end
-        local old = attack.CanvasSize
-        attack.CanvasSize = UDim2.new(old.X.Scale, old.X.Offset,
-            old.Y.Scale, math.max(0, old.Y.Offset - 324))
         attack:SetAttribute("V3CommandBotTopSpace", nil)
+        local cs = attack.CanvasSize
+        attack.CanvasSize = UDim2.new(cs.X.Scale, cs.X.Offset,
+            cs.Y.Scale, math.max(0, cs.Y.Offset - 324))
     end
 
-    local cardHeight, gap = 296, 24
-    local insertAt = attack:GetAttribute("V3CommandBotAfterForcefieldY")
-    if type(insertAt) ~= "number" then
+    -- V3G19 used to move the native second section and everything after it.
+    -- Collapse that old inserted gap once, based on the recorded card anchor.
+    local previousAnchor = attack:GetAttribute("V3CommandBotAfterForcefieldY")
+    if type(previousAnchor) == "number" then
         local headings = {}
-        local nativeBottom = 90
         for _, node in ipairs(attack:GetChildren()) do
-            if node:IsA("GuiObject") and node.Name ~= "V3CommandBot" then
-                local top = node.Position.Y.Offset
-                local height = math.max(node.Size.Y.Offset,
-                    node.AbsoluteSize.Y)
-                if top >= 80 and node.Visible then
-                    nativeBottom = math.max(nativeBottom, top + height + 12)
-                end
-                if node:IsA("TextLabel") and node.Name == "V1SectionTitle"
-                    and top >= 80 then
-                    headings[#headings + 1] = node
-                end
+            if node:IsA("TextLabel") and node.Name == "V1SectionTitle"
+                and node.Position.Y.Offset >= 70 then
+                headings[#headings + 1] = node
             end
         end
         table.sort(headings, function(a, b)
             return a.Position.Y.Offset < b.Position.Y.Offset
         end)
-
         if #headings >= 2 then
-            -- Native section 01 is Forcefield; section 02 is Bring.
-            -- Shift everything from section 02 onward. Never move section 01.
-            local nextSectionY = headings[2].Position.Y.Offset
-            local forcefieldBottom = headings[1].Position.Y.Offset + 34
-            for _, node in ipairs(attack:GetChildren()) do
-                if node:IsA("GuiObject") and node.Name ~= "V3CommandBot" then
-                    local top = node.Position.Y.Offset
-                    if top >= headings[1].Position.Y.Offset
-                        and top < nextSectionY then
-                        forcefieldBottom = math.max(forcefieldBottom,
-                            top + math.max(node.Size.Y.Offset,
-                                node.AbsoluteSize.Y))
+            local after = headings[2].Position.Y.Offset
+            local marker = previousAnchor + 320 -- 296px card + 24px gap
+            if math.abs(after - marker) <= 12 then
+                local firstBottom = headings[1].Position.Y.Offset + 28
+                for _, node in ipairs(attack:GetChildren()) do
+                    if node:IsA("GuiObject") then
+                        local y = node.Position.Y.Offset
+                        if y >= headings[1].Position.Y.Offset and y < after then
+                            firstBottom = math.max(firstBottom,
+                                y + math.max(node.Size.Y.Offset,
+                                    node.AbsoluteSize.Y))
+                        end
                     end
                 end
-            end
-            insertAt = math.max(nextSectionY, forcefieldBottom + 12)
-            local delta = (insertAt - nextSectionY) + cardHeight + gap
-            for _, node in ipairs(attack:GetChildren()) do
-                if node:IsA("GuiObject") and node.Name ~= "V3CommandBot"
-                    and node.Position.Y.Offset >= nextSectionY then
-                    local pos = node.Position
-                    node.Position = UDim2.new(pos.X.Scale, pos.X.Offset,
-                        pos.Y.Scale, pos.Y.Offset + delta)
+                local desired = math.max(firstBottom + 20, 125)
+                local correction = after - desired
+                if correction > 0 and correction < 600 then
+                    for _, node in ipairs(attack:GetChildren()) do
+                        if node:IsA("GuiObject")
+                            and node.Position.Y.Offset >= after then
+                            local pos = node.Position
+                            node.Position = UDim2.new(pos.X.Scale, pos.X.Offset,
+                                pos.Y.Scale, pos.Y.Offset - correction)
+                        end
+                    end
+                    local cs = attack.CanvasSize
+                    attack.CanvasSize = UDim2.new(cs.X.Scale, cs.X.Offset,
+                        cs.Y.Scale, math.max(0, cs.Y.Offset - correction))
                 end
             end
-            local old = attack.CanvasSize
-            attack.CanvasSize = UDim2.new(old.X.Scale, old.X.Offset,
-                old.Y.Scale, math.max(old.Y.Offset + delta,
-                    nativeBottom + delta, insertAt + cardHeight + 28))
-        else
-            -- Unknown native layout: append safely instead of covering a control.
-            insertAt = nativeBottom + 20
-            local old = attack.CanvasSize
-            attack.CanvasSize = UDim2.new(old.X.Scale, old.X.Offset,
-                old.Y.Scale, math.max(old.Y.Offset, insertAt + cardHeight + 28))
         end
-        attack:SetAttribute("V3CommandBotAfterForcefieldY", insertAt)
+        attack:SetAttribute("V3CommandBotAfterForcefieldY", nil)
     end
 
+    local function getNativeBottom()
+        local bottom = 100
+        for _, node in ipairs(attack:GetChildren()) do
+            if node:IsA("GuiObject") and node.Visible
+                and node.Name ~= "V3CommandBot"
+                and not node.Name:find("InactiveNav", 1, true) then
+                local pos = node.Position
+                local h = math.max(node.Size.Y.Offset,
+                    node.AbsoluteSize.Y)
+                local y = pos.Y.Offset + pos.Y.Scale * attack.AbsoluteSize.Y
+                if y >= 0 and y < 20000 and h > 0 and h < 2000 then
+                    bottom = math.max(bottom, y + h)
+                end
+            end
+        end
+        return math.ceil(bottom)
+    end
+
+    local cardHeight = 296
+    local insertAt = getNativeBottom() + 22
     local main = hub:FindFirstChild("Main", true)
     local baseColor = (main and main:IsA("GuiObject"))
         and main.BackgroundColor3 or Color3.fromRGB(22, 23, 27)
@@ -519,6 +533,10 @@ local function createUi(hub, attack)
     accentLine.Size = UDim2.fromOffset(856, 2)
     accentLine.BorderSizePixel = 0
     accentLine.Parent = card
+    local cs = attack.CanvasSize
+    attack.CanvasSize = UDim2.new(cs.X.Scale, cs.X.Offset, cs.Y.Scale,
+        math.max(cs.Y.Offset, insertAt + cardHeight + 38))
+    print("[VOID HUB V3 BOT G20] Forcefield preserved; Command Me appended at Y=" .. insertAt)
 
     local function label(name, txt, x, yPos, w, h, size)
         local item = Instance.new("TextLabel")
@@ -553,7 +571,7 @@ local function createUi(hub, attack)
         return item
     end
 
-    label("Title", "COMMAND ME  |  TRUSTED PLAYER COMMANDS", 16, 8, 830, 24, 16)
+    label("Title", "COMMAND ME  |  V3 G20 LAYOUT FIX", 16, 8, 830, 24, 16)
     label("Help", "Authorized players type .void / .jail / .locker / .bring / .kill NAME or .stop", 16, 35, 850, 35, 12)
 
     input = Instance.new("TextBox")
@@ -711,7 +729,7 @@ task.spawn(function()
                     if not ok then
                         warn("[VOID HUB V3 BOT] ATTACK GUI ERROR: " .. tostring(problem))
                     else
-                        print("[VOID HUB V3 BOT] Attack Command Bot card mounted at the top.")
+                        print("[VOID HUB V3 BOT G20] Attack Command Me mounted AFTER native PVP tools.")
                     end
                 end
             end
