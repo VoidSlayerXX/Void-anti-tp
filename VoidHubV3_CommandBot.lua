@@ -483,26 +483,113 @@ local function createUi(hub, attack)
         attack:SetAttribute("V3CommandBotAfterForcefieldY", nil)
     end
 
-    local function getNativeBottom()
-        local bottom = 100
+    -- V3G21: identify the actual NO HIT ANIMS controls, not an estimated
+    -- section height. Search the live PVP tree (including nested labels).
+    local function getLayoutBottom()
+        local maxBottom, noHitStart, noHitBottom, maxOrder = 90, nil, nil, 0
+        local native = {}
+        local viewport = math.max(attack.AbsoluteSize.Y, 1)
+        local function bounds(node)
+            local top = node.Position.Y.Offset
+                + node.Position.Y.Scale * viewport
+            local height = math.max(node.Size.Y.Offset
+                + node.Size.Y.Scale * viewport, node.AbsoluteSize.Y)
+            -- Rendered coordinates account for UIListLayout and scale.
+            local renderedTop = node.AbsolutePosition.Y
+                - attack.AbsolutePosition.Y + attack.CanvasPosition.Y
+            if node.AbsoluteSize.Y > 0
+                and renderedTop >= 0 and renderedTop < 50000 then
+                top = math.max(top, renderedTop)
+            end
+            return top, top + math.max(0, height)
+        end
         for _, node in ipairs(attack:GetChildren()) do
-            if node:IsA("GuiObject") and node.Visible
+            if node:IsA("GuiObject") and node ~= card
                 and node.Name ~= "V3CommandBot"
+                and node.Visible
                 and not node.Name:find("InactiveNav", 1, true) then
-                local pos = node.Position
-                local h = math.max(node.Size.Y.Offset,
-                    node.AbsoluteSize.Y)
-                local y = pos.Y.Offset + pos.Y.Scale * attack.AbsoluteSize.Y
-                if y >= 0 and y < 20000 and h > 0 and h < 2000 then
-                    bottom = math.max(bottom, y + h)
+                local top, bottom = bounds(node)
+                if top >= 0 and top < 50000 and bottom < 60000 then
+                    native[#native + 1] = {node = node, top = top, bottom = bottom}
+                    maxBottom = math.max(maxBottom, bottom)
+                    maxOrder = math.max(maxOrder, node.LayoutOrder)
                 end
             end
         end
-        return math.ceil(bottom)
+        for _, descendant in ipairs(attack:GetDescendants()) do
+            if descendant ~= card and not descendant:IsDescendantOf(card)
+                and (descendant:IsA("TextLabel")
+                    or descendant:IsA("TextButton")
+                    or descendant:IsA("Frame")) then
+                local name = descendant.Name:lower()
+                local visibleText = (descendant:IsA("TextLabel")
+                    or descendant:IsA("TextButton"))
+                    and tostring(descendant.Text):lower() or ""
+                local combined = name .. " " .. visibleText
+                local noHit = combined:find("no hit", 1, true)
+                    or combined:find("nohit", 1, true)
+                    or combined:find("no-hit", 1, true)
+                if noHit and combined:find("anim", 1, true) then
+                    local direct = descendant
+                    while direct and direct.Parent ~= attack do
+                        direct = direct.Parent
+                    end
+                    if direct and direct:IsA("GuiObject") then
+                        local top, bottom = bounds(direct)
+                        noHitStart = math.max(noHitStart or 0, top)
+                        noHitBottom = math.max(noHitBottom or 0, bottom)
+                    end
+                end
+            end
+        end
+        if noHitStart then
+            -- Include every last-section card after the No Hit Anims heading.
+            for _, item in ipairs(native) do
+                if item.top >= noHitStart - 8 then
+                    noHitBottom = math.max(noHitBottom, item.bottom)
+                end
+            end
+        end
+        return math.ceil(math.max(maxBottom, noHitBottom or 0)),
+            noHitStart ~= nil, maxOrder
     end
 
     local cardHeight = 296
-    local insertAt = getNativeBottom() + 22
+    local insertAt = 100
+    local function placeAfterNoHit()
+        if not active or not card or card.Parent ~= attack then return end
+        local bottom, foundNoHit, maxOrder = getLayoutBottom()
+        local layout = attack:FindFirstChildOfClass("UIListLayout")
+        if layout then
+            card.LayoutOrder = maxOrder + 100
+        else
+            local nextY = bottom + 24
+            if card.Position.Y.Offset ~= nextY then
+                card.Position = UDim2.fromOffset(0, nextY)
+            end
+        end
+        local needed = bottom + cardHeight + 64
+        if layout then needed = math.max(needed, layout.AbsoluteContentSize.Y + 28) end
+        local cs = attack.CanvasSize
+        if cs.Y.Offset < needed then
+            attack.CanvasSize = UDim2.new(cs.X.Scale, cs.X.Offset,
+                cs.Y.Scale, needed)
+        end
+        local version = card:FindFirstChild("Title")
+        if version and version:IsA("TextLabel") then
+            local caption = foundNoHit
+                and "COMMAND ME  |  V3 G21 - AFTER NO HIT ANIMS"
+                or "COMMAND ME  |  V3 G21 - BELOW PVP TOOLS"
+            if version.Text ~= caption then version.Text = caption end
+        end
+        if attack:GetAttribute("V3CommandBotG21LocatedNoHit")
+            ~= foundNoHit then
+            attack:SetAttribute("V3CommandBotG21LocatedNoHit", foundNoHit)
+            print("[VOID HUB V3 BOT G21] No Hit Anims anchor="
+                .. tostring(foundNoHit) .. "; native bottom=" .. bottom)
+        end
+    end
+
     local main = hub:FindFirstChild("Main", true)
     local baseColor = (main and main:IsA("GuiObject"))
         and main.BackgroundColor3 or Color3.fromRGB(22, 23, 27)
@@ -517,7 +604,7 @@ local function createUi(hub, attack)
     card.Size = UDim2.fromOffset(880, cardHeight)
     card.BackgroundColor3 = baseColor
     card.BorderSizePixel = 0
-    card.LayoutOrder = 1000
+    card.LayoutOrder = 100000
     card.ZIndex = 3
     card.Parent = attack
     local round = Instance.new("UICorner")
@@ -533,10 +620,20 @@ local function createUi(hub, attack)
     accentLine.Size = UDim2.fromOffset(856, 2)
     accentLine.BorderSizePixel = 0
     accentLine.Parent = card
-    local cs = attack.CanvasSize
-    attack.CanvasSize = UDim2.new(cs.X.Scale, cs.X.Offset, cs.Y.Scale,
-        math.max(cs.Y.Offset, insertAt + cardHeight + 38))
-    print("[VOID HUB V3 BOT G20] Forcefield preserved; Command Me appended at Y=" .. insertAt)
+    -- Initial placement and subsequent fixes run after native V3 layout
+    -- completes, including when No Hit Anims appears after Command Me.
+    placeAfterNoHit()
+    local thisCard = card
+    task.spawn(function()
+        while active and card == thisCard and thisCard.Parent == attack do
+            local ok, why = pcall(placeAfterNoHit)
+            if not ok then
+                warn("[VOID HUB V3 BOT G21] Layout refresh error: " .. tostring(why))
+            end
+            task.wait(1.5)
+        end
+    end)
+    print("[VOID HUB V3 BOT G21] Dynamic No Hit Anims placement active")
 
     local function label(name, txt, x, yPos, w, h, size)
         local item = Instance.new("TextLabel")
@@ -571,7 +668,7 @@ local function createUi(hub, attack)
         return item
     end
 
-    label("Title", "COMMAND ME  |  V3 G20 LAYOUT FIX", 16, 8, 830, 24, 16)
+    label("Title", "COMMAND ME  |  V3 G21 - BELOW PVP TOOLS", 16, 8, 830, 24, 16)
     label("Help", "Authorized players type .void / .jail / .locker / .bring / .kill NAME or .stop", 16, 35, 850, 35, 12)
 
     input = Instance.new("TextBox")
@@ -729,7 +826,7 @@ task.spawn(function()
                     if not ok then
                         warn("[VOID HUB V3 BOT] ATTACK GUI ERROR: " .. tostring(problem))
                     else
-                        print("[VOID HUB V3 BOT G20] Attack Command Me mounted AFTER native PVP tools.")
+                        print("[VOID HUB V3 BOT G21] Command Me dynamically anchored after No Hit Anims.")
                     end
                 end
             end
