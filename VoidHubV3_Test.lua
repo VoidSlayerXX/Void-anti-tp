@@ -337,6 +337,26 @@ if type(_env)=="table" then
     if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G15"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
+        -- V3 Command Bot must also boot when the compiled V3 GUI is reused.
+        -- The normal end-of-file startup is skipped by this early return.
+        task.defer(function()
+            local ok, why = pcall(function()
+                local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_CommandBot.lua"
+                local nonce = tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
+                local source = game:HttpGet(url .. "?bot=cache-" .. nonce)
+                if type(source) ~= "string" or #source < 1000 then
+                    error("Command Bot download failed or incomplete")
+                end
+                local init, syntaxError = loadstring(source)
+                if type(init) ~= "function" then
+                    error("Command Bot compile failed: " .. tostring(syntaxError))
+                end
+                init()
+            end)
+            if not ok then
+                warn("[VOID HUB V3 BOT] Cached GUI startup failed: " .. tostring(why))
+            end
+        end)
         for _,key in ipairs({
             "__VOIDHUB_V314_UI_BOOT",
             "__VOIDHUB_V308_ANIMATION_BOOT",
