@@ -1,7 +1,7 @@
--- VoidHub V3G11: Heartbeat sky hop (1,400,0) crosses replication boundary; restore before physics/render; 1-second hit timeout.
+-- VoidHub V3G12: Heartbeat sky hop (1,400,0) crosses replication boundary; restore before physics/render; 1-second hit timeout.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G11] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G12] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -329,12 +329,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V3G11" then
+    if priorRevision~="V3G12" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G11"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G12"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -1858,19 +1858,20 @@ do
     end)
 end
 
--- V3G11: GOD MODE (Defense) - hit-triggered sky target/return with walking preserved
+-- V3G12: GOD MODE (Defense) - hit-triggered sky target/return with walking preserved
 -- alternation until no fresh damage has been recorded for one second.
 -- Client-side movement only; cannot undo server-authoritative damage.
 do
     local GM_Player = game:GetService("Players").LocalPlayer
     local GM_Run = game:GetService("RunService")
     local GM_Timeout = 1.0
-    -- V3G11: Issue sky hops at the END of Heartbeat, after walking physics.
-    -- V3G11 returned during the SAME frame's Heartbeat before the engine
+    -- V3G12: Issue sky hops at the END of Heartbeat, after walking physics.
+    -- V3G12 returned during the SAME frame's Heartbeat before the engine
     -- could send the changed position to the network. Keep the sky position
     -- through the replication boundary, then restore before rendering/physics.
     -- Server-side game rules may still reject client-driven movement.
-    local GM_MinHopInterval = 0.08
+    local GM_MinHopInterval = 0.14
+    local GM_HoldSeconds = 0.075 -- leave the teleport active through several simulation/network frames
     local GM_TargetPosition = Vector3.new(1, 400, 0) -- God Mode sky target destination
     -- Target is 1,400,0; game-side movement and server corrections may still apply.
     -- Restore on PreRender/PreSimulation of the following frame, so the
@@ -1962,8 +1963,20 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. V3G11: (1,400,0) short hops + walking; stop after 1s without hits."
+    gmStatus.Text = "OFF. V3G12: (1,400,0) short hops + walking; stop after 1s without hits."
     gmStatus.Parent = gmCard
+
+    -- V3G12: Manual test distinguishes hit-detector failure from server TP correction.
+    local gmProbe = Instance.new("TextButton")
+    gmProbe.Name = "GodModeTestTeleport"
+    gmProbe.Position = UDim2.fromOffset(16, 90)
+    gmProbe.Size = UDim2.fromOffset(220, 34)
+    gmProbe.Font = Enum.Font.GothamBold
+    gmProbe.TextSize = 12
+    gmProbe.Text = "TEST TELEPORT (0.3s)"
+    gmProbe.AutoButtonColor = false
+    corner(gmProbe, 8)
+    gmProbe.Parent = gmCard
 
     local gmEnabled = false
     local gmAlive = true
@@ -1972,6 +1985,8 @@ do
     local gmHome,gmSafe = nil,nil
     local gmLastHit = -math.huge
     local gmLastHopAt = -math.huge
+    local gmAwayAt = -math.huge
+    local gmProbeBusy = false
     local gmHopCount = 0
     local gmWalkStep = Vector3.zero
     local gmReturnVelocity = Vector3.zero
@@ -2016,6 +2031,8 @@ do
         gmToggle.BackgroundColor3 = gmEnabled and accent
             or bg:Lerp(fg, light and 0.12 or 0.19)
         gmToggle.TextColor3 = gmEnabled and onAccent or fg
+        gmProbe.BackgroundColor3 = bg:Lerp(accent, light and 0.09 or 0.16)
+        gmProbe.TextColor3 = fg
     end
     local function gmRefreshTheme()
         task.defer(gmPaintTheme)
@@ -2036,8 +2053,9 @@ do
 
     -- Restore after the short post-physics pulse, before camera render.
     -- Keep post-simulation movement and velocity instead of rewinding it.
-    local function gmRestoreHome()
+    local function gmRestoreHome(force)
         if gmPhase ~= "below" then return end
+        if not force and os.clock() - gmAwayAt < GM_HoldSeconds then return end
         if gmHome and gmCharacter == GM_Player.Character
             and gmRoot and gmRoot.Parent
             and gmHumanoid and gmHumanoid.Health > 0 then
@@ -2054,7 +2072,7 @@ do
     end
 
     local function gmStop(message)
-        gmRestoreHome()
+        gmRestoreHome(true)
         gmRunning = false
         gmPhase = "home"
         gmHome = nil
@@ -2090,7 +2108,7 @@ do
         gmLastHopAt = now
         gmHopCount += 1
         if gmHopCount % 5 == 0 then
-            gmStatus.Text = "ACTIVE V3G11 | hits: " .. tostring(gmHits)
+            gmStatus.Text = "ACTIVE V3G12 | hits: " .. tostring(gmHits)
                 .. " | hops: " .. tostring(gmHopCount)
                 .. " | target (1,400,0); walking preserved."
         end
@@ -2106,13 +2124,17 @@ do
                 AntiTPIntentionalTeleportUntil, now + 0.35)
         end
         gmPhase = "below"
+        gmAwayAt = now
         local ok,err = pcall(function()
             -- Do not zero velocity on every hop; this was contributing to
             -- movement lock when repeated every simulation frame.
             gmRoot.CFrame = gmBelowHome()
             if gmHopCount == 1 then
-                print("[VOID HUB V3G11] First local sky hop, position: "
-                    ..tostring(gmRoot.Position))
+                local observed = gmRoot.Position
+                print("[VOID HUB V3G12] First local sky hop: "..tostring(observed)
+                    .." | desired: "..tostring(GM_TargetPosition))
+                gmStatus.Text = "HIT DETECTED / TP ISSUED. Local: "
+                    ..tostring(observed).." | desired: (1,400,0)."
             end
         end)
         if not ok then
@@ -2140,7 +2162,8 @@ do
             Gui:SetAttribute("VoidGodModeTeleportActive", true)
         end
         if gmRunning then
-            gmStatus.Text = "ACTIVE V3G11: (1,400,0) / " .. tostring(gmHopCount) .. " hops. "
+            gmHopDown(0) -- First TP immediately on a verified hit, not at a later heartbeat.
+            gmStatus.Text = "ACTIVE V3G12: (1,400,0) / " .. tostring(gmHopCount) .. " hops. "
                 .. tostring(reason or "hit") .. " ("
                 .. tostring(gmHits) .. "); stops 1s after last hit."
         end
@@ -2196,10 +2219,9 @@ do
         -- fallback to < 5.5 studs and exclude Action4 (often emotes).
         local priority = track.Priority
         local n = priority and priority.Value or -1
-        return distance <= 5.5
-            and name:gsub("%s+","") == "animationanimation"
+        return distance <= 6.5
             and n >= Enum.AnimationPriority.Action.Value
-            and n <= Enum.AnimationPriority.Action3.Value
+            and n <= Enum.AnimationPriority.Action4.Value
     end
     local function gmUnwatchEnemy(enemy)
         local state = gmEnemyStates[enemy]
@@ -2241,9 +2263,7 @@ do
                     local vec = homePos - otherRoot.Position
                     local distance = vec.Magnitude
                     if distance > 13 or distance < 0.05 then return end
-                    if otherRoot.CFrame.LookVector:Dot(vec.Unit) < 0.10 then
-                        return
-                    end
+                    -- Side/back attacks count too; checking attacker facing missed close hits.
                     if gmAttackAnimation(track,distance) then
                         gmRegisterHit("close combat")
                     end
@@ -2263,7 +2283,7 @@ do
     end)
     if GM_Player.Character then task.defer(gmAttach, GM_Player.Character) end
 
-    -- V3G11: outbound teleport must be the LAST action in Heartbeat.
+    -- V3G12: outbound teleport must be the LAST action in Heartbeat.
     -- Restoring in that very Heartbeat used to cancel the network update.
     -- The guards run at the next rendering/physics boundary, allowing
     -- normal walking to resume on the ground.
@@ -2273,10 +2293,10 @@ do
     local gmPostSimulationConnection = GM_Run.PostSimulation:Connect(function()
         if gmPhase == "below" then gmRestoreHome() end
     end)
-    print("[VOID HUB V3G11] God Mode Heartbeat sky-hop fix installed, target (1,400,0)")
+    print("[VOID HUB V3G12] God Mode Heartbeat sky-hop fix installed, target (1,400,0)")
     local gmHeartbeatConnection = GM_Run.Heartbeat:Connect(function(deltaTime)
         if gmPhase == "below" then gmRestoreHome() end
-        if not gmAlive or not gmEnabled then return end
+        if not gmAlive or not gmEnabled or gmProbeBusy then return end
         local now = os.clock()
         if gmRunning then
             if now - gmLastHit >= GM_Timeout then
@@ -2303,10 +2323,56 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY V3G11. (1,400,0), walking preserved; stops 1s after last hit."
+            gmStatus.Text = "READY V3G12. (1,400,0), walking preserved; stops 1s after last hit."
         else
             gmStop("OFF. God Mode is disabled.")
         end
+    end)
+
+    gmProbe.Activated:Connect(function()
+        if not gmAlive or not gmEnabled or gmProbeBusy then
+            gmStatus.Text = "Enable GOD MODE first to run the TP test."
+            return
+        end
+        if not gmRoot or not gmRoot.Parent or gmCharacter ~= GM_Player.Character then
+            gmStatus.Text = "TEST FAILED: HumanoidRootPart is not attached."
+            return
+        end
+        gmStop()
+        gmProbeBusy = true
+        local root = gmRoot
+        local home = root.CFrame
+        local oldVelocity = root.AssemblyLinearVelocity
+        local ok,reason = pcall(function()
+            root.CFrame = CFrame.new(GM_TargetPosition) * home.Rotation
+        end)
+        if not ok then
+            gmProbeBusy = false
+            gmStatus.Text = "TEST FAILED: "..tostring(reason)
+            return
+        end
+        local immediately = root.Position
+        gmStatus.Text = "TP TEST: local immediately "..tostring(immediately)
+            .."; checking server correction in 0.3s."
+        task.delay(0.3,function()
+            if not root or not root.Parent then gmProbeBusy=false return end
+            local later = root.Position
+            local away = (later - GM_TargetPosition).Magnitude
+            pcall(function()
+                root.CFrame = home
+                root.AssemblyLinearVelocity = oldVelocity
+            end)
+            gmProbeBusy = false
+            if gmAlive and gmStatus.Parent then
+                gmStatus.Text = away <= 35
+                    and ("TEST OK: Teleported locally; after 0.3s = "..tostring(later)
+                        ..". Returned home. Check others' POV separately.")
+                    or ("TEST: Position changed/corrected before 0.3s ("
+                        ..tostring(later).."). Check F9 and server TP rules.")
+            end
+            print("[VOID HUB V3G12] TP TEST | immediate="..tostring(immediately)
+                .." | after 0.3s="..tostring(later).." | offset="..tostring(away))
+        end)
     end)
     Gui.Destroying:Connect(function()
         gmEnabled = false
@@ -2844,7 +2910,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G11"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G12"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -2867,7 +2933,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G11"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G12"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
