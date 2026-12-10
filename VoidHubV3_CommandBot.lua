@@ -1,0 +1,528 @@
+-- VoidHub V3 Command Bot add-on (V3 branch only).
+-- Incoming commands control THIS CLIENT'S character; other users never run the hub.
+-- Works with standard delivered chat; server-side combat validation still applies.
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local Chat = game:GetService("TextChatService")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local Me = Players.LocalPlayer
+if not Me then return end
+
+local env = _G
+pcall(function() if type(getgenv) == "function" then env = getgenv() end end)
+if type(env) == "table" and type(env.__VOIDHUB_V3_BOT_CLEANUP) == "function" then
+    pcall(env.__VOIDHUB_V3_BOT_CLEANUP)
+end
+
+local active, gui, page, card, statusLabel, rosterLabel = true
+local listeners, generation = {}, 0
+local lastMessages = {}
+local stateFile = "VoidHubV3_CommandBot_" .. tostring(Me.UserId) .. ".json"
+local config = {enabled = false, users = {}}
+local currentJob, botMessage = nil, "OFF. Add trusted players and enable the bot."
+
+pcall(function()
+    if type(readfile) == "function" then
+        local saved = HttpService:JSONDecode(readfile(stateFile))
+        if type(saved) == "table" then
+            config.enabled = saved.enabled == true
+            if type(saved.users) == "table" then
+                for id, username in pairs(saved.users) do
+                    if tonumber(id) and type(username) == "string" then
+                        config.users[tostring(id)] = username
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local function save()
+    pcall(function()
+        if type(writefile) == "function" then
+            writefile(stateFile, HttpService:JSONEncode(config))
+        end
+    end)
+end
+local function bind(signal, callback)
+    local connection = signal:Connect(callback)
+    listeners[#listeners + 1] = connection
+    return connection
+end
+local function say(message)
+    botMessage = tostring(message)
+    if statusLabel and statusLabel.Parent then statusLabel.Text = botMessage end
+    print("[VOID HUB V3 BOT] " .. botMessage)
+end
+local function countUsers()
+    local n = 0
+    for _ in pairs(config.users) do n += 1 end
+    return n
+end
+local function allowed(player)
+    return player and (player == Me or config.users[tostring(player.UserId)] ~= nil)
+end
+local function trimmed(input)
+    if type(input) ~= "string" then return "" end
+    return input:match("^%s*(.-)%s*$") or ""
+end
+local function resolvePlayer(input)
+    local value = trimmed(input):gsub("^@", "")
+    if value == "" or #value > 64 or value:lower() == "all" then
+        return nil, "Use one specific username (not ALL)."
+    end
+    local needle = value:lower()
+    local exact, partial = {}, {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr.Name:lower() == needle then return plr end
+        if plr.DisplayName:lower() == needle then
+            exact[#exact + 1] = plr
+        elseif plr.Name:lower():find(needle, 1, true)
+            or plr.DisplayName:lower():find(needle, 1, true) then
+            partial[#partial + 1] = plr
+        end
+    end
+    if #exact == 1 then return exact[1] end
+    if #exact > 1 then return nil, "Ambiguous display name. Use username." end
+    if #partial == 1 then return partial[1] end
+    if #partial > 1 then return nil, "Ambiguous name. Type more letters." end
+    return nil, "Player not in this server: " .. value
+end
+local function roots()
+    local result = {}
+    local pg = Me:FindFirstChildOfClass("PlayerGui")
+    if pg then result[#result + 1] = pg end
+    pcall(function() result[#result + 1] = game:GetService("CoreGui") end)
+    pcall(function()
+        if type(gethui) == "function" then result[#result + 1] = gethui() end
+    end)
+    return result
+end
+local function findHub()
+    for _, root in ipairs(roots()) do
+        for _, candidate in ipairs(root:GetDescendants()) do
+            if candidate:IsA("ScreenGui") and candidate.Enabled
+                and (candidate.Name:lower():find("voidhub", 1, true)
+                    or candidate:GetAttribute("VoidHubRelease")) then
+                local attack = candidate:FindFirstChild("Attack", true)
+                if attack and attack:IsA("ScrollingFrame") then
+                    return candidate, attack
+                end
+            end
+        end
+    end
+    return nil, nil
+end
+local function invokeAction(action, target)
+    if not gui or not gui.Parent then return false, "V3 GUI not found." end
+    local events = {
+        bring = "VoidHubV271_BringRequest",
+        jail = "VoidHubV255_JailRequest",
+        locker = "VoidHubV255_LockerRequest",
+    }
+    if events[action] then
+        local event = gui:FindFirstChild(events[action], true)
+        if not event or not event:IsA("BindableEvent") then
+            return false, events[action] .. " isn't ready."
+        end
+        local ok, problem = pcall(function() event:Fire(target.Name) end)
+        if not ok then return false, tostring(problem) end
+        return true
+    elseif action == "void" then
+        local bridge = gui:FindFirstChild("VoidHubV213_InstaBridge", true)
+            or gui:FindFirstChild("VoidHubV206_InstaBridge", true)
+        if not bridge or not bridge:IsA("BindableFunction") then
+            return false, "V3 Void/Insta bridge isn't available."
+        end
+        local ok, result, reason = pcall(function() return bridge:Invoke(target) end)
+        if not ok then return false, tostring(result) end
+        if result == false then return false, tostring(reason or "Void refused") end
+        return true
+    end
+    return false, "Unknown action."
+end
+
+local function stopKill(reason)
+    generation += 1
+    local old = currentJob
+    currentJob = nil
+    if old then
+        if old.anim then pcall(function() old.anim:Disconnect() end) end
+        if old.root and old.root.Parent and old.hum and old.hum.Parent then
+            pcall(function() old.hum:MoveTo(old.root.Position) end)
+        end
+        if old.mouseDown and old.vim then
+            pcall(function()
+                old.vim:SendMouseButtonEvent(old.x, old.y, 0, false, game, 0)
+            end)
+        end
+    end
+    if reason then say(reason) end
+end
+
+local function attackClick(job)
+    -- Use exactly the local attack input that the existing PC Aura uses;
+    -- no direct-damage remote or fabricated hit is sent.
+    if type(mouse1click) == "function" then
+        local ok = pcall(mouse1click)
+        if ok then return true end
+    end
+    if not job.vim then return false end
+    local camera = workspace.CurrentCamera
+    if not camera then return false end
+    local size = camera.ViewportSize
+    local x, y = math.floor(size.X * 0.5), math.floor(size.Y * 0.5)
+    local ok = pcall(function()
+        job.vim:SendMouseButtonEvent(x, y, 0, true, game, 0)
+        job.mouseDown, job.x, job.y = true, x, y
+        task.wait(0.012)
+        job.vim:SendMouseButtonEvent(x, y, 0, false, game, 0)
+        job.mouseDown = false
+    end)
+    return ok
+end
+
+local function startKill(target, commander)
+    stopKill()
+    local char = Me.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local enemyHum = target.Character and target.Character:FindFirstChildOfClass("Humanoid")
+    if not root or not hum or hum.Health <= 0 then
+        say("KILL: Your own character isn't alive/ready.")
+        return
+    end
+    if not enemyHum or enemyHum.Health <= 0 then
+        say("KILL: " .. target.Name .. " isn't alive.")
+        return
+    end
+    local vim
+    pcall(function() vim = game:GetService("VirtualInputManager") end)
+    if not vim and type(mouse1click) ~= "function" then
+        say("KILL unavailable: this executor has no mouse input support.")
+        return
+    end
+    local job = {target = target, commander = commander, root = root, hum = hum,
+        char = char, vim = vim, mouseDown = false}
+    currentJob = job
+    generation += 1
+    local token = generation
+
+    -- Only hide local outgoing attack tracks. Locomotion, blocking and emotes stay intact.
+    local animator = hum:FindFirstChildOfClass("Animator")
+    local protected = {"walk","run","idle","jump","fall","swim","climb","emote",
+        "block","guard","parry","dance","sit","ragdoll","equip"}
+    local attacks = {"punch","jab","hook","strike","swing","kick","attack",
+        "uppercut","combo","m1","m2","melee"}
+    if animator then
+        job.anim = animator.AnimationPlayed:Connect(function(track)
+            if currentJob ~= job then return end
+            local name = (tostring(track.Name) .. " " ..
+                tostring(track.Animation and track.Animation.Name or "")):lower()
+            for _, word in ipairs(protected) do
+                if name:find(word, 1, true) then return end
+            end
+            for _, word in ipairs(attacks) do
+                if name:find(word, 1, true) then
+                    pcall(function() track:AdjustWeight(0, 0.02) end)
+                    return
+                end
+            end
+        end)
+    end
+    say("KILL " .. target.Name .. ": " .. commander.Name ..
+        " is controlling YOUR avatar. Following + auto-attacking.")
+    task.spawn(function()
+        local nextStep, nextClick = 0, 0
+        while active and currentJob == job and generation == token do
+            local now = os.clock()
+            local targetChar = target.Character
+            local th = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+            local tr = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+            if target.Parent ~= Players or not th or th.Health <= 0 then
+                stopKill("KILL finished: " .. target.Name .. " died or left. Bot idle.")
+                return
+            end
+            if Me.Character ~= char or not root.Parent or hum.Health <= 0 then
+                stopKill("KILL cancelled: your avatar died or respawned.")
+                return
+            end
+            if not tr then
+                stopKill("KILL stopped: target is no longer loaded.")
+                return
+            end
+            local distance = (root.Position - tr.Position).Magnitude
+            if now >= nextStep then
+                nextStep = now + 0.15
+                if distance > 5 then
+                    -- Movement uses native walking, not visual teleport loops.
+                    local behind = tr.Position - tr.CFrame.LookVector * 3.5
+                    pcall(function() hum:MoveTo(behind) end)
+                end
+            end
+            -- No attacks during typing, manual G/F or owner blocking.
+            if distance <= 15 and now >= nextClick
+                and not UIS:GetFocusedTextBox()
+                and not UIS:IsKeyDown(Enum.KeyCode.F)
+                and not UIS:IsKeyDown(Enum.KeyCode.G) then
+                nextClick = now + 0.065 -- ~15 clicks/s, bounded
+                local ok = attackClick(job)
+                if not ok then
+                    stopKill("KILL stopped: attack input backend unavailable.")
+                    return
+                end
+            end
+            task.wait(0.05)
+        end
+    end)
+end
+
+local function handleCommand(sender, message)
+    if not active or type(message) ~= "string" then return end
+    local command, raw = trimmed(message):match("^%.([%a]+)%s*(.-)%s*$")
+    if not command then return end
+    command = command:lower()
+    if command ~= "void" and command ~= "jail" and command ~= "locker"
+        and command ~= "bring" and command ~= "kill" and command ~= "stop" then
+        return
+    end
+    if not allowed(sender) then return end
+    if command ~= "stop" and not config.enabled then return end
+    local key = tostring(sender.UserId)
+    local previous = lastMessages[key]
+    local now = os.clock()
+    local signature = command .. " " .. raw:lower()
+    if previous and previous.text == signature and now - previous.time < 0.7 then
+        return
+    end
+    lastMessages[key] = {text = signature, time = now}
+    if command == "stop" then
+        stopKill("STOP: cancelled by " .. sender.Name .. ".")
+        return
+    end
+    local target, problem = resolvePlayer(raw)
+    if not target then say(command:upper() .. ": " .. problem); return end
+    if target == Me then
+        say("Command refused: cannot target your own avatar.")
+        return
+    end
+    -- Don't allow delegated users to target the other trusted controllers.
+    if config.users[tostring(target.UserId)] then
+        say("Command refused: target is an authorized controller.")
+        return
+    end
+    if currentJob then stopKill("Previous KILL stopped; new command accepted.") end
+    if command == "kill" then
+        startKill(target, sender)
+    else
+        local success, reason = invokeAction(command, target)
+        say(success and (sender.Name .. " requested " .. command:upper() ..
+            " " .. target.Name .. " using YOUR avatar.")
+            or (command:upper() .. ": " .. reason))
+    end
+end
+bind(Chat.MessageReceived, function(packet)
+    if not packet or not packet.TextSource then return end
+    local sender = Players:GetPlayerByUserId(packet.TextSource.UserId)
+    if sender then handleCommand(sender, packet.Text) end
+end)
+local function onPlayer(plr)
+    bind(plr.Chatted, function(message) handleCommand(plr, message) end)
+end
+for _, plr in ipairs(Players:GetPlayers()) do onPlayer(plr) end
+bind(Players.PlayerAdded, onPlayer)
+bind(Players.PlayerRemoving, function(plr)
+    if currentJob and currentJob.target == plr then
+        stopKill("KILL stopped: target left the server.")
+    end
+end)
+
+local function refreshRoster()
+    if not rosterLabel or not rosterLabel.Parent then return end
+    local names = {}
+    for id, name in pairs(config.users) do
+        names[#names + 1] = name .. " (" .. id .. ")"
+    end
+    table.sort(names)
+    rosterLabel.Text = (#names == 0) and "No controllers added."
+        or table.concat(names, "  |  ")
+end
+local function createUi(hub, attack)
+    if not active then return end
+    if gui == hub and card and card.Parent == attack then return end
+    if card and card.Parent then card:Destroy() end
+    gui, page = hub, attack
+
+    local bottom = 0
+    for _, node in ipairs(attack:GetChildren()) do
+        if node:IsA("GuiObject") and node.Visible and node.Name ~= "V3CommandBot" then
+            bottom = math.max(bottom, node.Position.Y.Offset +
+                node.Size.Y.Offset + node.Size.Y.Scale * attack.AbsoluteSize.Y)
+        end
+    end
+    local y = math.max(bottom + 18, 1700)
+    local sample = attack:FindFirstChild("AttackKillAuraTest", true)
+    local baseColor = (sample and sample:IsA("GuiObject"))
+        and sample.BackgroundColor3 or Color3.fromRGB(24, 28, 37)
+    local accent = Color3.fromRGB(116, 98, 241)
+    local textColor = Color3.fromRGB(231, 235, 243)
+
+    card = Instance.new("Frame")
+    card.Name = "V3CommandBot"
+    card.Position = UDim2.fromOffset(12, y)
+    card.Size = UDim2.fromOffset(880, 296)
+    card.BackgroundColor3 = baseColor
+    card.BorderSizePixel = 0
+    card.Parent = attack
+    local round = Instance.new("UICorner")
+    round.CornerRadius = UDim.new(0, 12)
+    round.Parent = card
+    attack.CanvasSize = UDim2.fromOffset(0,
+        math.max(attack.CanvasSize.Y.Offset, y + 330))
+
+    local function label(name, txt, x, yPos, w, h, size)
+        local item = Instance.new("TextLabel")
+        item.Name, item.Text = name, txt
+        item.Position = UDim2.fromOffset(x, yPos)
+        item.Size = UDim2.fromOffset(w, h)
+        item.BackgroundTransparency = 1
+        item.TextColor3 = textColor
+        item.Font = Enum.Font.Gotham
+        item.TextSize = size or 13
+        item.TextXAlignment = Enum.TextXAlignment.Left
+        item.TextWrapped = true
+        item.Parent = card
+        return item
+    end
+    local function button(name, txt, x, yPos, w, callback)
+        local item = Instance.new("TextButton")
+        item.Name, item.Text = name, txt
+        item.Position = UDim2.fromOffset(x, yPos)
+        item.Size = UDim2.fromOffset(w, 36)
+        item.BackgroundColor3 = accent
+        item.TextColor3 = Color3.fromRGB(255, 255, 255)
+        item.Font = Enum.Font.GothamBold
+        item.TextSize = 12
+        item.BorderSizePixel = 0
+        item.Parent = card
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(0, 8)
+        c.Parent = item
+        item.Activated:Connect(callback)
+        return item
+    end
+
+    label("Title", "COMMAND BOT  |  YOUR CHARACTER IS THE BOT", 16, 8, 830, 24, 16)
+    label("Help", "Authorized players type .void / .jail / .locker / .bring / .kill NAME or .stop", 16, 35, 850, 35, 12)
+
+    local input = Instance.new("TextBox")
+    input.Name = "ControllerUsername"
+    input.Position = UDim2.fromOffset(16, 83)
+    input.Size = UDim2.fromOffset(286, 36)
+    input.PlaceholderText = "Add or remove exact username"
+    input.Text = ""
+    input.TextColor3 = Color3.fromRGB(20, 24, 35)
+    input.BackgroundColor3 = Color3.fromRGB(247, 249, 253)
+    input.Font = Enum.Font.Gotham
+    input.TextSize = 13
+    input.ClearTextOnFocus = false
+    input.Parent = card
+    local inputCorner = Instance.new("UICorner")
+    inputCorner.CornerRadius = UDim.new(0, 8)
+    inputCorner.Parent = input
+
+    button("AddController", "ADD PLAYER", 316, 83, 130, function()
+        local raw = trimmed(input.Text):gsub("^@", "")
+        if raw == "" then say("Type a username first."); return end
+        if countUsers() >= 10 then say("Maximum 10 controllers."); return end
+        task.spawn(function()
+            local plr = resolvePlayer(raw)
+            local id, name
+            if plr then
+                id, name = plr.UserId, plr.Name
+            else
+                local ok, foundId = pcall(function()
+                    return Players:GetUserIdFromNameAsync(raw)
+                end)
+                if ok and foundId then id, name = foundId, raw end
+            end
+            if not active or not id then
+                say("ADD failed: use an exact Roblox username.")
+                return
+            end
+            if id == Me.UserId then say("Your own account is already the owner."); return end
+            config.users[tostring(id)] = name
+            input.Text = ""
+            save()
+            refreshRoster()
+            say("Authorized " .. name .. " (" .. tostring(countUsers()) .. "/10).")
+        end)
+    end)
+    button("RemoveController", "REMOVE", 458, 83, 110, function()
+        local raw = trimmed(input.Text):gsub("^@", "")
+        if raw == "" then say("Type a username to remove."); return end
+        local found
+        for id, name in pairs(config.users) do
+            if name:lower() == raw:lower() or id == raw then
+                found = id
+                break
+            end
+        end
+        if not found then say("Controller not found in saved list."); return end
+        config.users[found] = nil
+        input.Text = ""
+        save()
+        refreshRoster()
+        say("Controller removed.")
+    end)
+    local toggle
+    toggle = button("CommandBotToggle", "", 581, 83, 142, function()
+        config.enabled = not config.enabled
+        if not config.enabled then stopKill() end
+        save()
+        toggle.Text = config.enabled and "BOT: ON" or "BOT: OFF"
+        say(config.enabled and "ON. Trusted players can command YOUR avatar."
+            or "OFF. Incoming commands disabled.")
+    end)
+    toggle.Text = config.enabled and "BOT: ON" or "BOT: OFF"
+    button("CancelKill", "STOP", 735, 83, 120, function()
+        stopKill("STOP: owner cancelled the active kill command.")
+    end)
+
+    label("RosterTitle", "TRUSTED CONTROLLERS (max 10, owner always allowed)", 16, 134, 820, 24, 12)
+    rosterLabel = label("Roster", "", 16, 159, 840, 54, 12)
+    refreshRoster()
+    statusLabel = label("BotStatus", botMessage, 16, 226, 840, 52, 12)
+end
+
+local function cleanup()
+    if not active then return end
+    active = false
+    stopKill()
+    for _, connection in ipairs(listeners) do
+        pcall(function() connection:Disconnect() end)
+    end
+    listeners = {}
+    if card and card.Parent then card:Destroy() end
+end
+if type(env) == "table" then env.__VOIDHUB_V3_BOT_CLEANUP = cleanup end
+
+task.spawn(function()
+    local nextLog = 0
+    while active do
+        local foundGui, attack = findHub()
+        if foundGui and attack then
+            if gui ~= foundGui or not card or card.Parent ~= attack then
+                -- Existing V3 layout installers finish before this card is positioned.
+                task.wait(1.5)
+                if active and foundGui.Parent then createUi(foundGui, attack) end
+            end
+        elseif os.clock() >= nextLog then
+            nextLog = os.clock() + 12
+            print("[VOID HUB V3 BOT] Waiting for the Attack GUI.")
+        end
+        task.wait(2)
+    end
+end)
+print("[VOID HUB V3 BOT] Client command listener initialized")
