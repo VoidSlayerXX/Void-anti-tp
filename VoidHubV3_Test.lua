@@ -1,7 +1,7 @@
--- VoidHub V3G16: keep walking responsive during Anti Grab and Anti Farm recovery; God Mode V3G15 retained.
+-- VoidHub V3G23: repair Command Me .kill Follow/Aura bridge installation; retain movement and defense behavior.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G16] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G23] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
