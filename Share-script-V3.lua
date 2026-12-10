@@ -1,6 +1,6 @@
--- VoidHub V3 | G23 .kill Follow/Aura fix + M3 Auto Decline | independent branch loader
+-- VoidHub V3 | G24 .kill 10000-CPS request + M3 Auto Decline | independent branch loader
 -- Source: v3/VoidHubV3_Test.lua
-print("[VOID HUB V3 LOADER G23 + DECLINE M3] Starting V3 / multi-attacker protection build")
+print("[VOID HUB V3 LOADER G24 + DECLINE M3] Starting V3 / multi-attacker protection build")
 local sourceURL = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua"
 
 if type(loadstring) ~= "function" then
