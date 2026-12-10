@@ -1,7 +1,7 @@
--- VoidHub V3G23: repair Command Me .kill Follow/Aura bridge installation; retain movement and defense behavior.
+-- VoidHub V3G24: Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G23] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G24] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -653,7 +653,11 @@ do
                     commandAuraTarget=targetPlayer
                     inputMode=selectedMode
                     radius=15
+                    -- Command-only requested click rate. The native input worker
+                    -- and Roblox's frame/server validation still bound actual hits.
+                    hitSpeed=10000
                     rangeBox.Text=tostring(radius)
+                    intervalBox.Text="10000"
                     enabled=true
                     scannedAt=0
                     nextClickAt=0
