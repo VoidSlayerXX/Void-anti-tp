@@ -1,7 +1,7 @@
--- VoidHub V3G15: active combat follow-through, HP polling, and faster controlled hops; server damage still applies.
+-- VoidHub V3G16: keep walking responsive during Anti Grab and Anti Farm recovery; God Mode V3G15 retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G15] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G16] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -2904,7 +2904,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G15"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G16"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -2927,7 +2927,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G15"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G16"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
