@@ -20,6 +20,18 @@ local listeners, generation = {}, 0
 local lastMessages = {}
 local stateFile = "VoidHubV3_CommandBot_" .. tostring(Me.UserId) .. ".json"
 local config = {enabled = false, users = {}}
+-- Keep settings across executor re-execution even without readfile/writefile.
+if type(env) == "table" and type(env.__VOIDHUB_V3_BOT_SETTINGS) == "table" then
+    local previous = env.__VOIDHUB_V3_BOT_SETTINGS
+    config.enabled = previous.enabled == true
+    if type(previous.users) == "table" then
+        for id, username in pairs(previous.users) do
+            if tonumber(id) and type(username) == "string" then
+                config.users[tostring(id)] = username
+            end
+        end
+    end
+end
 local currentJob, botMessage = nil, "OFF. Add trusted players and enable the bot."
 
 pcall(function()
@@ -39,6 +51,11 @@ pcall(function()
 end)
 
 local function save()
+    if type(env) == "table" then
+        env.__VOIDHUB_V3_BOT_SETTINGS = {
+            enabled = config.enabled, users = table.clone(config.users)
+        }
+    end
     pcall(function()
         if type(writefile) == "function" then
             writefile(stateFile, HttpService:JSONEncode(config))
@@ -366,7 +383,10 @@ local function createUi(hub, attack)
     local baseColor = (sample and sample:IsA("GuiObject"))
         and sample.BackgroundColor3 or Color3.fromRGB(24, 28, 37)
     local accent = Color3.fromRGB(116, 98, 241)
-    local textColor = Color3.fromRGB(231, 235, 243)
+    local brightness = baseColor.R * 0.2126 + baseColor.G * 0.7152 +
+        baseColor.B * 0.0722
+    local textColor = brightness > 0.55 and Color3.fromRGB(37, 43, 56)
+        or Color3.fromRGB(231, 235, 243)
 
     card = Instance.new("Frame")
     card.Name = "V3CommandBot"
