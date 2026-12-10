@@ -335,12 +335,12 @@ if type(_env)=="table" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
     end
-    if priorRevision~="V3G18" then
+    if priorRevision~="V3G23" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G18"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G23"
         and _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1==true
         and _env.__VOIDHUB_V3_COMMAND_AURA_V1==true
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
@@ -558,26 +558,29 @@ do
     end
 end
         ]==========]
-        local bodyMarker="local _body = table.concat(_decoded)\n-- Restore the original Freeze V6 function"
-        local bodyAt=string.find(_source,bodyMarker,1,true)
-        if bodyAt and not string.find(_source,bodyMarker,bodyAt+#bodyMarker,true) then
-            local insertAt=bodyAt+#("local _body = table.concat(_decoded)")
-            _source=string.sub(_source,1,insertAt).."\n"..patch
-                ..string.sub(_source,insertAt+1)
-        else
-            warn("[VOID HUB V3 BOT] Core compilation bridge anchor unavailable.")
-        end
+        -- Outer code is packed; install the Follow patch inside the inner decoded core.
+        local nestedInstaller =
+            "do\n"
+            .."    local marker='local _body = table.concat(_decoded)'\n"
+            .."    local at=string.find(_source,marker,1,true)\n"
+            .."    if at and not string.find(_source,marker,at+#marker,true) then\n"
+            .."        local pos=at+#marker-1\n"
+            .."        _source=string.sub(_source,1,pos)..'\\n'.."
+            ..string.format("%q",patch).."..string.sub(_source,pos+1)\n"
+            .."    else warn('[VOID HUB V3 BOT] Packed inner Follow anchor missing/ambiguous') end\n"
+            .."end\n"
+        _source=string.sub(_source,1,start-1)..nestedInstaller..string.sub(_source,start)
     else
         warn("[VOID HUB V3 BOT] Native Follow bridge loader anchor unavailable.")
     end
 end
 
 
--- V3G18: expose native Kill Aura to the authorized Command Me .kill worker.
+-- V3G23: expose native Kill Aura to the authorized Command Me .kill worker.
 -- The native GUI's normal toggle and server-validated combat stay unchanged.
 do
     local auraPatch=[==========[
--- V3G18 native Aura exact-target bridge, applied after unpacking.
+-- V3G23 native Aura exact-target bridge, applied after unpacking.
 do
     local heading="-- ATTACK: KILL AURA (360 SCAN / OPTIONAL PC AURA / NO AVATAR TURN)"
     local a=string.find(_body,heading,1,true)
@@ -588,7 +591,7 @@ do
         local function editOnce(old,new,label)
             local x,y=string.find(section,old,1,true)
             if not x or string.find(section,old,y+1,true) then
-                warn("[VOID HUB V3G18 KILL] Missing/ambiguous Aura anchor: "..label)
+                warn("[VOID HUB V3G23 KILL] Missing/ambiguous Aura anchor: "..label)
                 return false
             end
             section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
@@ -709,23 +712,32 @@ do
         end
         if ok then
             _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-            print("[VOID HUB V3G18 KILL] Native exact-target Aura bridge installed.")
+            print("[VOID HUB V3G23 KILL] Native exact-target Aura bridge installed.")
         else
-            warn("[VOID HUB V3G18 KILL] Aura bridge skipped; native Aura unchanged.")
+            warn("[VOID HUB V3G23 KILL] Aura bridge skipped; native Aura unchanged.")
         end
     else
-        warn("[VOID HUB V3G18 KILL] Aura section not found; native Aura unchanged.")
+        warn("[VOID HUB V3G23 KILL] Aura section not found; native Aura unchanged.")
     end
 end
     ]==========]
-    local anchor="local _body = table.concat(_decoded)\n-- Restore the original Freeze V6 function"
-    local at=string.find(_source,anchor,1,true)
-    if at and not string.find(_source,anchor,at+#anchor,true) then
-        local insertAt=at+#("local _body = table.concat(_decoded)")
-        _source=string.sub(_source,1,insertAt).."\n"..auraPatch
-            ..string.sub(_source,insertAt+1)
+    -- Install the Aura patch at the same nested decoded-core boundary.
+    local nestedInstaller =
+        "do\n"
+        .."    local marker='local _body = table.concat(_decoded)'\n"
+        .."    local at=string.find(_source,marker,1,true)\n"
+        .."    if at and not string.find(_source,marker,at+#marker,true) then\n"
+        .."        local pos=at+#marker-1\n"
+        .."        _source=string.sub(_source,1,pos)..'\\n'.."
+        ..string.format("%q",auraPatch).."..string.sub(_source,pos+1)\n"
+        .."    else warn('[VOID HUB V3 BOT] Packed inner Aura anchor missing/ambiguous') end\n"
+        .."end\n"
+    local outerMarker='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local at=string.find(_source,outerMarker,1,true)
+    if at and not string.find(_source,outerMarker,at+#outerMarker,true) then
+        _source=string.sub(_source,1,at-1)..nestedInstaller..string.sub(_source,at)
     else
-        warn("[VOID HUB V3G18 KILL] Core Aura bridge insertion marker not unique.")
+        warn("[VOID HUB V3 BOT] Outer Aura installer anchor missing/ambiguous.")
     end
 end
 
@@ -3270,7 +3282,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G18"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G23"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -3293,7 +3305,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G18"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G23"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
