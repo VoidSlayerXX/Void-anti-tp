@@ -1,5 +1,6 @@
--- VoidHub V3 | Independent branch share loader
+-- VoidHub V3 | G21 live No Hit Anims placement | independent branch loader
 -- Source: v3/VoidHubV3_Test.lua
+print("[VOID HUB V3 LOADER G21] Starting V3; Command Me must appear below No Hit Anims")
 local sourceURL = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua"
 
 if type(loadstring) ~= "function" then
@@ -22,7 +23,7 @@ if type(run) ~= "function" then
     return
 end
 
--- V3G17 core starts the Command Bot itself; avoid duplicate add-on starts.
+-- G21 core loads the fresh Command Bot from the v3 branch; avoid duplicate starts.
 local success, result = pcall(run)
 if not success then
     warn("[VOID HUB V3] Runtime error: " .. tostring(result))
