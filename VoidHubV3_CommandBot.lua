@@ -355,11 +355,8 @@ local function handleCommand(sender, message)
         say("Command refused: cannot target your own avatar.")
         return
     end
-    -- Don't allow delegated users to target the other trusted controllers.
-    if config.users[tostring(target.UserId)] then
-        say("Command refused: target is an authorized controller.")
-        return
-    end
+    -- Authorized controllers may target each other.
+    -- Sender authorization remains checked above; action-specific hub protection stays unchanged.
     if currentJob then stopKill("Previous KILL stopped; new command accepted.") end
     if command == "kill" then
         startKill(target, sender)
