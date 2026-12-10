@@ -22,28 +22,7 @@ if type(run) ~= "function" then
     return
 end
 
--- Install the owner's V3 Command Bot independently of the protected core.
--- The bot observes the Attack GUI and listens to trusted players' chat.
-task.defer(function()
-    local addonURL = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_CommandBot.lua"
-    local got, addonSource = pcall(function()
-        return game:HttpGet(addonURL .. "?cachefix=" .. nonce)
-    end)
-    if not got or type(addonSource) ~= "string" or addonSource == "" then
-        warn("[VOID HUB V3 BOT] Add-on download failed: " .. tostring(addonSource))
-        return
-    end
-    local addon, problem = loadstring(addonSource)
-    if type(addon) ~= "function" then
-        warn("[VOID HUB V3 BOT] Add-on compile failed: " .. tostring(problem))
-        return
-    end
-    local okAddon, issue = pcall(addon)
-    if not okAddon then
-        warn("[VOID HUB V3 BOT] Add-on startup failed: " .. tostring(issue))
-    end
-end)
-
+-- V3G17 core starts the Command Bot itself; avoid duplicate add-on starts.
 local success, result = pcall(run)
 if not success then
     warn("[VOID HUB V3] Runtime error: " .. tostring(result))
