@@ -329,12 +329,18 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
+    -- Rebuild the packed core once when this Follow bridge is first introduced.
+    if _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1~=true then
+        _env.__VOIDHUB_V2_V314_COMPILED=nil
+        _env.__VOIDHUB_V2_BUILD_CACHE=nil
+    end
     if priorRevision~="V3G15" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
     if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G15"
+        and _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1==true
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         -- The cached V3 fast-path skips normal add-on boots. Reload the
@@ -453,6 +459,116 @@ do
     )
 end
 
+
+-- V3 Command Me Follow bridge: connect .kill to Movement > Follow (4 studs).
+-- The packed core, other actions, and the normal Follow button remain unchanged.
+do
+    local anchor='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local start=string.find(_source,anchor,1,true)
+    if start and not string.find(_source,anchor,start+#anchor,true) then
+        local patch=[==========[
+-- Add a bridge only to the decoded native Follow implementation.
+do
+    local coreAnchor=[====[
+    bindGlobal(RunService.Heartbeat, function(dt)
+        if not enabled or not alive then return end
+        elapsed += math.min(math.max(dt, 0), 0.1)
+        if elapsed < UPDATE_INTERVAL then return end
+    ]====]
+    local where=string.find(_body,coreAnchor,1,true)
+    if where and not string.find(_body,coreAnchor,where+#coreAnchor,true) then
+        local followBridge=[========[
+    -- Allow the V3 Command Me module to reuse this exact 4-stud Follow worker.
+    do
+        local bridge=Instance.new("BindableFunction")
+        bridge.Name="VoidHubV3_CommandFollowBridge"
+        bridge.Parent=Gui
+        local controllingToken=nil
+        local previousFollow=nil
+        bridge.OnInvoke=function(operation, targetPlayer, token)
+            if not alive or not Gui.Parent then
+                return false, "Native Follow is unavailable."
+            end
+            if operation=="start" then
+                if controllingToken~=nil then
+                    return false, "Native Follow is busy with another command."
+                end
+                if typeof(targetPlayer)~="Instance"
+                    or not targetPlayer:IsA("Player")
+                    or targetPlayer==Player or targetPlayer.Parent~=Players then
+                    return false, "Target is no longer in the server."
+                end
+                previousFollow={
+                    enabled=enabled,
+                    target=target,
+                    targetUserId=targetUserId,
+                    targetLabel=targetLabel,
+                    inputText=nameBox.Text
+                }
+                controllingToken=token
+                target=targetPlayer
+                targetUserId=targetPlayer.UserId
+                targetLabel=targetPlayer.Name
+                nameBox.Text=targetPlayer.Name
+                enabled=true
+                elapsed=UPDATE_INTERVAL
+                render()
+                updateFollow()
+                return true
+            elseif operation=="stop" then
+                if controllingToken==nil or controllingToken~=token then
+                    return false, "Command Me does not own this Follow session."
+                end
+                controllingToken=nil
+                local prior=previousFollow
+                previousFollow=nil
+                if prior and prior.enabled then
+                    enabled=true
+                    target=prior.target
+                    targetUserId=prior.targetUserId
+                    targetLabel=prior.targetLabel
+                    nameBox.Text=prior.inputText
+                    elapsed=UPDATE_INTERVAL
+                    render()
+                    updateFollow()
+                else
+                    stopFollow()
+                    if prior then nameBox.Text=prior.inputText end
+                end
+                return true
+            end
+            return false, "Unknown native Follow action."
+        end
+        pcall(function()
+            local state=_G
+            if type(getgenv)=="function" then state=getgenv() end
+            if type(state)=="table" then
+                state.__VOIDHUB_V3_COMMAND_FOLLOW_V1=true
+            end
+        end)
+    end
+
+        ]========]
+        _body=string.sub(_body,1,where-1)..followBridge
+            ..string.sub(_body,where)
+    else
+        warn("[VOID HUB V3 BOT] Native 4-stud Follow bridge anchor missing/ambiguous.")
+    end
+end
+        ]==========]
+        local bodyMarker="local _body = table.concat(_decoded)\n-- Restore the original Freeze V6 function"
+        local bodyAt=string.find(_source,bodyMarker,1,true)
+        if bodyAt and not string.find(_source,bodyMarker,bodyAt+#bodyMarker,true) then
+            local insertAt=bodyAt+#("local _body = table.concat(_decoded)")
+            _source=string.sub(_source,1,insertAt).."\n"..patch
+                ..string.sub(_source,insertAt+1)
+        else
+            warn("[VOID HUB V3 BOT] Core compilation bridge anchor unavailable.")
+        end
+    else
+        warn("[VOID HUB V3 BOT] Native Follow bridge loader anchor unavailable.")
+    end
+end
 
 -- V296 G-action animation fix. This patches the decoded in-memory build,
 -- preserving the existing protected repository payload and original loader.
