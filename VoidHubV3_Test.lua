@@ -2505,6 +2505,9 @@ do
             local easingFrom=nil
             local easingAt=0
             local completedAt=nil
+            -- V3G16: let the return destination follow active WASD movement.
+            local walkOffset=Vector3.zero
+            local lastWalkSampleAt=started
             local function monitor()
                 local now=os.clock()
                 if generation~=bringReturnGeneration then return end
@@ -2531,7 +2534,15 @@ do
                 end
                 local pos=root.Position
                 local dt=math.max(0,now-previousAt)
-                local distance=(pos-savedCFrame.Position).Magnitude
+                local walking=hum.MoveDirection.Magnitude>0.03
+                local walkDt=math.clamp(now-lastWalkSampleAt,0,0.10)
+                if walking then
+                    local d=hum.MoveDirection
+                    walkOffset+=Vector3.new(d.X,0,d.Z)*hum.WalkSpeed*walkDt
+                end
+                lastWalkSampleAt=now
+                local returnPosition=savedCFrame.Position+walkOffset
+                local distance=(pos-returnPosition).Magnitude
                 local step=(pos-previous).Magnitude
                 local movement=pages["Movement"]
                 local tpCard=movement and movement:FindFirstChild("TP Walk")
@@ -2560,12 +2571,17 @@ do
                     completedAt=nil
                     AntiTPIntentionalTeleportUntil=math.max(
                         AntiTPIntentionalTeleportUntil,now+0.30)
-                    if distance>110 then
+                    if distance>110 or walking then
                         -- A huge void trip cannot safely be tweened through
                         -- millions of studs. Restore once, not every frame.
-                        root.CFrame=CFrame.new(savedCFrame.Position)*root.CFrame.Rotation
-                        root.AssemblyLinearVelocity=Vector3.zero
-                        root.AssemblyAngularVelocity=Vector3.zero
+                        root.CFrame=CFrame.new(returnPosition)*root.CFrame.Rotation
+                        -- Do not kill running velocity on an Anti Farm return.
+                        if walking then
+                            local d=hum.MoveDirection
+                            local v=root.AssemblyLinearVelocity
+                            root.AssemblyLinearVelocity=Vector3.new(
+                                d.X*hum.WalkSpeed,v.Y,d.Z*hum.WalkSpeed)
+                        end
                         completedAt=now
                         bringReturnCorrections+=1
                     else
@@ -2573,16 +2589,21 @@ do
                         easingAt=now
                     end
                 end
+                -- A newly pressed movement key cancels the slow easing lock.
+                if easingFrom and walking then
+                    root.CFrame=CFrame.new(returnPosition)*root.CFrame.Rotation
+                    easingFrom=nil
+                    completedAt=now
+                end
                 if easingFrom then
                     local t=math.clamp((now-easingAt)/0.18,0,1)
                     local eased=t*t*(3-2*t)
-                    local p=easingFrom.Position:Lerp(savedCFrame.Position,eased)
+                    local p=easingFrom.Position:Lerp(returnPosition,eased)
                     root.CFrame=CFrame.new(p)*root.CFrame.Rotation
                     if t>=1 then
                         easingFrom=nil
                         completedAt=now
-                        root.AssemblyLinearVelocity=Vector3.zero
-                        root.AssemblyAngularVelocity=Vector3.zero
+                        -- Keep movement velocity instead of setting it to zero.
                         bringReturnCorrections+=1
                     end
                 end
@@ -2805,6 +2826,14 @@ do
                     if outbound~=carrier.UserId and now>=manualUntil then
                         lastIncomingCarryAt=now
                         movingCarryEvidenceUntil=now+0.65
+                        -- Immediately release a real physical lock on this
+                        -- Heartbeat, without waiting for the remote throttle.
+                        local state=h:GetState()
+                        if h.PlatformStand or h.Sit or r.Anchored
+                            or state==Enum.HumanoidStateType.Physics
+                            or state==Enum.HumanoidStateType.Ragdoll then
+                            pcall(function() releaseMovement(h,r) end)
+                        end
                         if now-v353LastReleaseAt>=0.075 then
                             v353LastReleaseAt=now
                             -- Verified actual incoming carrier: not a nearby player/hit.
