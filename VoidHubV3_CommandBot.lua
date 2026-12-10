@@ -1,4 +1,4 @@
--- VoidHub V3 Command Bot add-on (V3 branch only).
+-- VoidHub V3 Command Bot add-on (V3 branch only). V3G22 native Aura / Follow integration.
 -- Incoming commands control THIS CLIENT'S character; other users never run the hub.
 -- Works with standard delivered chat; server-side combat validation still applies.
 local Players = game:GetService("Players")
@@ -197,40 +197,20 @@ local function stopKill(reason)
     currentJob = nil
     if old then
         if old.anim then pcall(function() old.anim:Disconnect() end) end
+        -- Stop native Aura first so it restores the previous manual toggle.
+        if old.auraBridge and old.auraBridge.Parent then
+            pcall(function()
+                old.auraBridge:Invoke("stop", nil, old.auraToken)
+            end)
+        end
+        -- Give the previous Movement Follow session back to the user.
         if old.followBridge and old.followBridge.Parent then
             pcall(function()
                 old.followBridge:Invoke("stop", nil, old.followToken)
             end)
         end
-        if old.mouseDown and old.vim then
-            pcall(function()
-                old.vim:SendMouseButtonEvent(old.x, old.y, 0, false, game, 0)
-            end)
-        end
     end
     if reason then say(reason) end
-end
-
-local function attackClick(job)
-    -- Use exactly the local attack input that the existing PC Aura uses;
-    -- no direct-damage remote or fabricated hit is sent.
-    if type(mouse1click) == "function" then
-        local ok = pcall(mouse1click)
-        if ok then return true end
-    end
-    if not job.vim then return false end
-    local camera = workspace.CurrentCamera
-    if not camera then return false end
-    local size = camera.ViewportSize
-    local x, y = math.floor(size.X * 0.5), math.floor(size.Y * 0.5)
-    local ok = pcall(function()
-        job.vim:SendMouseButtonEvent(x, y, 0, true, game, 0)
-        job.mouseDown, job.x, job.y = true, x, y
-        task.wait(0.012)
-        job.vim:SendMouseButtonEvent(x, y, 0, false, game, 0)
-        job.mouseDown = false
-    end)
-    return ok
 end
 
 local function startKill(target, commander)
@@ -247,33 +227,47 @@ local function startKill(target, commander)
         say("KILL: " .. target.Name .. " isn't alive.")
         return
     end
-    local vim
-    pcall(function() vim = game:GetService("VirtualInputManager") end)
-    if not vim and type(mouse1click) ~= "function" then
-        say("KILL unavailable: this executor has no mouse input support.")
-        return
-    end
-    -- Use the native Movement Follow worker, not a second MoveTo loop.
+
     local followBridge = gui and gui:FindFirstChild("VoidHubV3_CommandFollowBridge", true)
+    local auraBridge = gui and gui:FindFirstChild("VoidHubV3_CommandAuraBridge", true)
     if not followBridge or not followBridge:IsA("BindableFunction") then
-        say("KILL: Native Follow (4 studs behind) isn't ready. Re-execute V3.")
+        say("KILL: Native Follow (4 studs) isn't ready. Re-execute updated V3.")
         return
     end
+    if not auraBridge or not auraBridge:IsA("BindableFunction") then
+        say("KILL: Native Kill Aura isn't ready. Re-execute updated V3.")
+        return
+    end
+
     local token = generation + 1
-    local ok, started, why = pcall(function()
+    local followOk, followStarted, followWhy = pcall(function()
         return followBridge:Invoke("start", target, token)
     end)
-    if not ok or started ~= true then
-        say("KILL: Native Follow couldn't start: " .. tostring(why or started))
+    if not followOk or followStarted ~= true then
+        say("KILL: Native Follow couldn't start: " ..
+            tostring(followWhy or followStarted))
         return
     end
-    local job = {target = target, commander = commander, root = root, hum = hum,
-        char = char, vim = vim, mouseDown = false,
-        followBridge = followBridge, followToken = token}
+
+    local auraOk, auraStarted, auraWhy = pcall(function()
+        return auraBridge:Invoke("start", target, token)
+    end)
+    if not auraOk or auraStarted ~= true then
+        pcall(function() followBridge:Invoke("stop", nil, token) end)
+        say("KILL: Native Aura couldn't start: " ..
+            tostring(auraWhy or auraStarted))
+        return
+    end
+
+    local job = {
+        target = target, commander = commander, root = root, hum = hum,
+        char = char, followBridge = followBridge, followToken = token,
+        auraBridge = auraBridge, auraToken = token
+    }
     currentJob = job
     generation = token
 
-    -- Only hide local outgoing attack tracks. Locomotion, blocking and emotes stay intact.
+    -- Suppress outgoing attack animations only. Keep locomotion, G/F and emotes.
     local animator = hum:FindFirstChildOfClass("Animator")
     local protected = {"walk","run","idle","jump","fall","swim","climb","emote",
         "block","guard","parry","dance","sit","ragdoll","equip"}
@@ -295,12 +289,11 @@ local function startKill(target, commander)
             end
         end)
     end
+
     say("KILL " .. target.Name .. ": " .. commander.Name ..
-        " is controlling YOUR avatar. Native Follow (4 studs) + attacks.")
+        " controls YOUR avatar. Native Follow (4 studs) + native target-only Kill Aura.")
     task.spawn(function()
-        local nextClick = 0
         while active and currentJob == job and generation == token do
-            local now = os.clock()
             local targetChar = target.Character
             local th = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
             local tr = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
@@ -316,19 +309,8 @@ local function startKill(target, commander)
                 stopKill("KILL stopped: target is no longer loaded.")
                 return
             end
-            local distance = (root.Position - tr.Position).Magnitude
-            -- No attacks during typing, manual G/F or owner blocking.
-            if distance <= 15 and now >= nextClick
-                and not UIS:GetFocusedTextBox()
-                and not UIS:IsKeyDown(Enum.KeyCode.F)
-                and not UIS:IsKeyDown(Enum.KeyCode.G) then
-                nextClick = now + 0.065 -- ~15 clicks/s, bounded
-                local ok = attackClick(job)
-                if not ok then
-                    stopKill("KILL stopped: attack input backend unavailable.")
-                    return
-                end
-            end
+            -- Native Aura performs the real range gate, hitbox, and clicks.
+            -- No second manual-click loop to interrupt or throttle it.
             task.wait(0.05)
         end
     end)
