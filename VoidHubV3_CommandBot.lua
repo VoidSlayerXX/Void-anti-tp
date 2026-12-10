@@ -410,46 +410,115 @@ local function createUi(hub, attack)
     if card and card.Parent then card:Destroy() end
     gui, page = hub, attack
 
-    -- Command Bot is the FIRST card in Attack, not hidden at Y=1700+.
-    -- Existing attack controls are moved down ONCE on this specific GUI.
-    local y, reserved = 12, 324
-    if attack:GetAttribute("V3CommandBotTopSpace") ~= true then
-        attack:SetAttribute("V3CommandBotTopSpace", true)
+    -- V3G19: Do not cover Forcefield or shift the quick navigation.
+    -- Restore the 324px top-insertion left by V3G17 on a reused GUI.
+    if attack:GetAttribute("V3CommandBotTopSpace") == true then
         for _, node in ipairs(attack:GetChildren()) do
             if node:IsA("GuiObject") and node.Name ~= "V3CommandBot" then
                 local pos = node.Position
                 node.Position = UDim2.new(pos.X.Scale, pos.X.Offset,
-                    pos.Y.Scale, pos.Y.Offset + reserved)
+                    pos.Y.Scale, pos.Y.Offset - 324)
             end
         end
         local old = attack.CanvasSize
         attack.CanvasSize = UDim2.new(old.X.Scale, old.X.Offset,
-            old.Y.Scale, old.Y.Offset + reserved)
+            old.Y.Scale, math.max(0, old.Y.Offset - 324))
+        attack:SetAttribute("V3CommandBotTopSpace", nil)
     end
-    local sample = attack:FindFirstChild("AttackKillAuraTest", true)
-    local baseColor = (sample and sample:IsA("GuiObject"))
-        and sample.BackgroundColor3 or Color3.fromRGB(24, 28, 37)
-    local accent = Color3.fromRGB(116, 98, 241)
-    local brightness = baseColor.R * 0.2126 + baseColor.G * 0.7152 +
-        baseColor.B * 0.0722
-    local textColor = brightness > 0.55 and Color3.fromRGB(37, 43, 56)
-        or Color3.fromRGB(231, 235, 243)
+
+    local cardHeight, gap = 296, 24
+    local insertAt = attack:GetAttribute("V3CommandBotAfterForcefieldY")
+    if type(insertAt) ~= "number" then
+        local headings = {}
+        local nativeBottom = 90
+        for _, node in ipairs(attack:GetChildren()) do
+            if node:IsA("GuiObject") and node.Name ~= "V3CommandBot" then
+                local top = node.Position.Y.Offset
+                local height = math.max(node.Size.Y.Offset,
+                    node.AbsoluteSize.Y)
+                if top >= 80 and node.Visible then
+                    nativeBottom = math.max(nativeBottom, top + height + 12)
+                end
+                if node:IsA("TextLabel") and node.Name == "V1SectionTitle"
+                    and top >= 80 then
+                    headings[#headings + 1] = node
+                end
+            end
+        end
+        table.sort(headings, function(a, b)
+            return a.Position.Y.Offset < b.Position.Y.Offset
+        end)
+
+        if #headings >= 2 then
+            -- Native section 01 is Forcefield; section 02 is Bring.
+            -- Shift everything from section 02 onward. Never move section 01.
+            local nextSectionY = headings[2].Position.Y.Offset
+            local forcefieldBottom = headings[1].Position.Y.Offset + 34
+            for _, node in ipairs(attack:GetChildren()) do
+                if node:IsA("GuiObject") and node.Name ~= "V3CommandBot" then
+                    local top = node.Position.Y.Offset
+                    if top >= headings[1].Position.Y.Offset
+                        and top < nextSectionY then
+                        forcefieldBottom = math.max(forcefieldBottom,
+                            top + math.max(node.Size.Y.Offset,
+                                node.AbsoluteSize.Y))
+                    end
+                end
+            end
+            insertAt = math.max(nextSectionY, forcefieldBottom + 12)
+            local delta = (insertAt - nextSectionY) + cardHeight + gap
+            for _, node in ipairs(attack:GetChildren()) do
+                if node:IsA("GuiObject") and node.Name ~= "V3CommandBot"
+                    and node.Position.Y.Offset >= nextSectionY then
+                    local pos = node.Position
+                    node.Position = UDim2.new(pos.X.Scale, pos.X.Offset,
+                        pos.Y.Scale, pos.Y.Offset + delta)
+                end
+            end
+            local old = attack.CanvasSize
+            attack.CanvasSize = UDim2.new(old.X.Scale, old.X.Offset,
+                old.Y.Scale, math.max(old.Y.Offset + delta,
+                    nativeBottom + delta, insertAt + cardHeight + 28))
+        else
+            -- Unknown native layout: append safely instead of covering a control.
+            insertAt = nativeBottom + 20
+            local old = attack.CanvasSize
+            attack.CanvasSize = UDim2.new(old.X.Scale, old.X.Offset,
+                old.Y.Scale, math.max(old.Y.Offset, insertAt + cardHeight + 28))
+        end
+        attack:SetAttribute("V3CommandBotAfterForcefieldY", insertAt)
+    end
+
+    local main = hub:FindFirstChild("Main", true)
+    local baseColor = (main and main:IsA("GuiObject"))
+        and main.BackgroundColor3 or Color3.fromRGB(22, 23, 27)
+    local textColor = Color3.fromRGB(240, 241, 245)
+    local actionButtons = {}
+    local toggle, input
+    local paintTheme
 
     card = Instance.new("Frame")
     card.Name = "V3CommandBot"
-    card.Position = UDim2.fromOffset(12, y)
-    card.Size = UDim2.fromOffset(880, 296)
+    card.Position = UDim2.fromOffset(0, insertAt)
+    card.Size = UDim2.fromOffset(880, cardHeight)
     card.BackgroundColor3 = baseColor
     card.BorderSizePixel = 0
-    card.LayoutOrder = -100000
+    card.LayoutOrder = 1000
     card.ZIndex = 3
     card.Parent = attack
     local round = Instance.new("UICorner")
-    round.CornerRadius = UDim.new(0, 12)
+    round.CornerRadius = UDim.new(0, 10)
     round.Parent = card
-    local canvas = attack.CanvasSize
-    attack.CanvasSize = UDim2.new(canvas.X.Scale, canvas.X.Offset,
-        canvas.Y.Scale, math.max(canvas.Y.Offset, y + 330))
+    local border = Instance.new("UIStroke")
+    border.Thickness = 1
+    border.Transparency = 0.46
+    border.Parent = card
+    local accentLine = Instance.new("Frame")
+    accentLine.Name = "ChromeAccentLine"
+    accentLine.Position = UDim2.fromOffset(12, 0)
+    accentLine.Size = UDim2.fromOffset(856, 2)
+    accentLine.BorderSizePixel = 0
+    accentLine.Parent = card
 
     local function label(name, txt, x, yPos, w, h, size)
         local item = Instance.new("TextLabel")
@@ -470,12 +539,13 @@ local function createUi(hub, attack)
         item.Name, item.Text = name, txt
         item.Position = UDim2.fromOffset(x, yPos)
         item.Size = UDim2.fromOffset(w, 36)
-        item.BackgroundColor3 = accent
+        item.BackgroundColor3 = Color3.fromRGB(80, 80, 88)
         item.TextColor3 = Color3.fromRGB(255, 255, 255)
         item.Font = Enum.Font.GothamBold
         item.TextSize = 12
         item.BorderSizePixel = 0
         item.Parent = card
+        actionButtons[#actionButtons + 1] = item
         local c = Instance.new("UICorner")
         c.CornerRadius = UDim.new(0, 8)
         c.Parent = item
@@ -483,10 +553,10 @@ local function createUi(hub, attack)
         return item
     end
 
-    label("Title", "COMMAND BOT  |  YOUR CHARACTER IS THE BOT", 16, 8, 830, 24, 16)
+    label("Title", "COMMAND ME  |  TRUSTED PLAYER COMMANDS", 16, 8, 830, 24, 16)
     label("Help", "Authorized players type .void / .jail / .locker / .bring / .kill NAME or .stop", 16, 35, 850, 35, 12)
 
-    local input = Instance.new("TextBox")
+    input = Instance.new("TextBox")
     input.Name = "ControllerUsername"
     input.Position = UDim2.fromOffset(16, 83)
     input.Size = UDim2.fromOffset(286, 36)
@@ -546,12 +616,12 @@ local function createUi(hub, attack)
         refreshRoster()
         say("Controller removed.")
     end)
-    local toggle
     toggle = button("CommandBotToggle", "", 581, 83, 142, function()
         config.enabled = not config.enabled
         if not config.enabled then stopKill() end
         save()
         toggle.Text = config.enabled and "BOT: ON" or "BOT: OFF"
+        if paintTheme then paintTheme() end
         say(config.enabled and "ON. Trusted players can command YOUR avatar."
             or "OFF. Incoming commands disabled.")
     end)
@@ -564,6 +634,56 @@ local function createUi(hub, attack)
     rosterLabel = label("Roster", "", 16, 159, 840, 54, 12)
     refreshRoster()
     statusLabel = label("BotStatus", botMessage, 16, 226, 840, 52, 12)
+    -- Mirror the exact same Settings attributes used by the V3 God Mode
+    -- and Lock Emote cards. All colours update without re-execution.
+    paintTheme = function()
+        if not active or not card or card.Parent ~= attack then return end
+        local bg = (main and main:IsA("GuiObject"))
+            and main.BackgroundColor3 or baseColor
+        local light = (bg.R * 0.22 + bg.G * 0.70 + bg.B * 0.08) > 0.48
+        local fg = light and Color3.fromRGB(28, 29, 32)
+            or Color3.fromRGB(243, 244, 247)
+        local accent = hub:GetAttribute("V188ThemeAccent")
+        if typeof(accent) ~= "Color3" then accent = fg end
+        local edge = hub:GetAttribute("V188ThemeEdge")
+        if typeof(edge) ~= "Color3" then edge = accent end
+        local brightAccent = accent.R * 0.2126 + accent.G * 0.7152
+            + accent.B * 0.0722 > 0.54
+        local onAccent = brightAccent and Color3.fromRGB(18, 19, 21)
+            or Color3.fromRGB(251, 251, 253)
+
+        card.BackgroundColor3 = bg:Lerp(accent, light and 0.055 or 0.085)
+        border.Color = edge
+        accentLine.BackgroundColor3 = accent
+        for _, node in ipairs(card:GetChildren()) do
+            if node:IsA("TextLabel") then
+                node.TextColor3 = node == statusLabel
+                    and (light and Color3.fromRGB(72, 74, 79)
+                        or Color3.fromRGB(179, 184, 195))
+                    or fg
+            end
+        end
+        input.BackgroundColor3 = bg:Lerp(fg, light and 0.09 or 0.18)
+        input.TextColor3 = fg
+        input.PlaceholderColor3 = fg:Lerp(bg, 0.47)
+        for _, button in ipairs(actionButtons) do
+            if button.Parent then
+                if button == toggle and not config.enabled then
+                    button.BackgroundColor3 = bg:Lerp(fg, light and 0.12 or 0.19)
+                    button.TextColor3 = fg
+                else
+                    button.BackgroundColor3 = accent
+                    button.TextColor3 = onAccent
+                end
+            end
+        end
+    end
+    bind(hub:GetAttributeChangedSignal("V188ThemeAccent"), paintTheme)
+    bind(hub:GetAttributeChangedSignal("V188ThemeEdge"), paintTheme)
+    if main and main:IsA("GuiObject") then
+        bind(main:GetPropertyChangedSignal("BackgroundColor3"), paintTheme)
+    end
+    paintTheme()
 end
 
 local function cleanup()
