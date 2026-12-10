@@ -85,47 +85,25 @@ local function trimmed(input)
     return input:match("^%s*(.-)%s*$") or ""
 end
 local function resolvePlayer(input)
-    -- Prefer exact usernames, then exact display names, then unique
-    -- prefixes, then unique contained matches. Never guess between players.
     local value = trimmed(input):gsub("^@", "")
     if value == "" or #value > 64 or value:lower() == "all" then
-        return nil, "Use one specific player name (not ALL)."
+        return nil, "Use one specific username (not ALL)."
     end
     local needle = value:lower()
-    local tiers = {{}, {}, {}, {}, {}, {}}
+    local exact, partial = {}, {}
     for _, plr in ipairs(Players:GetPlayers()) do
-        local username = plr.Name:lower()
-        local display = plr.DisplayName:lower()
-        if username == needle then
-            tiers[1][#tiers[1] + 1] = plr
-        elseif display == needle then
-            tiers[2][#tiers[2] + 1] = plr
-        elseif username:sub(1, #needle) == needle then
-            tiers[3][#tiers[3] + 1] = plr
-        elseif display:sub(1, #needle) == needle then
-            tiers[4][#tiers[4] + 1] = plr
-        elseif username:find(needle, 1, true) then
-            tiers[5][#tiers[5] + 1] = plr
-        elseif display:find(needle, 1, true) then
-            tiers[6][#tiers[6] + 1] = plr
+        if plr.Name:lower() == needle then return plr end
+        if plr.DisplayName:lower() == needle then
+            exact[#exact + 1] = plr
+        elseif plr.Name:lower():find(needle, 1, true)
+            or plr.DisplayName:lower():find(needle, 1, true) then
+            partial[#partial + 1] = plr
         end
     end
-    for _, matches in ipairs(tiers) do
-        if #matches == 1 then return matches[1] end
-        if #matches > 1 then
-            table.sort(matches, function(a, b)
-                return a.Name:lower() < b.Name:lower()
-            end)
-            local suggestions = {}
-            for i = 1, math.min(#matches, 3) do
-                suggestions[#suggestions + 1] = matches[i].Name
-            end
-            local suffix = #matches > 3 and ", ..." or ""
-            return nil, "Multiple matches for '" .. value .. "': "
-                .. table.concat(suggestions, ", ") .. suffix
-                .. ". Type more of the username."
-        end
-    end
+    if #exact == 1 then return exact[1] end
+    if #exact > 1 then return nil, "Ambiguous display name. Use username." end
+    if #partial == 1 then return partial[1] end
+    if #partial > 1 then return nil, "Ambiguous name. Type more letters." end
     return nil, "Player not in this server: " .. value
 end
 local function roots()
@@ -213,118 +191,6 @@ local function invokeAction(action, target)
     return false, "Unknown action."
 end
 
-
--- Delegate .kill to the hub's existing Follow and Kill Aura controls.
--- Never create a second attack worker or change the core combat settings.
-local function nativeControls()
-    local movement = gui and gui:FindFirstChild("MovementFollow", true)
-    local combat = gui and gui:FindFirstChild("AttackKillAuraTest", true)
-    return {
-        follow = movement and movement:FindFirstChild("FollowToggle", true),
-        input = movement and movement:FindFirstChild("FollowTargetInput", true),
-        aura = combat and combat:FindFirstChild("KillAuraToggle", true)
-    }
-end
-local function nativeOn(button)
-    if not button or not button:IsA("GuiButton") then return nil end
-    local label = tostring(button.Text):upper()
-    if label:find("OFF", 1, true) then return false end
-    if label:find("ON", 1, true) then return true end
-    return nil
-end
-local function pressNative(button)
-    if not button then return false end
-    -- Signal invocation is executor-dependent; never fake a changed GUI state.
-    if type(firesignal) == "function" then
-        local ok = pcall(firesignal, button.Activated)
-        if ok then return true end
-    end
-    if type(getconnections) == "function" then
-        local ok, connections = pcall(getconnections, button.Activated)
-        if ok and type(connections) == "table" then
-            local fired = false
-            for _, connection in ipairs(connections) do
-                local success = false
-                if type(connection.Fire) == "function" then
-                    success = pcall(function() connection:Fire() end)
-                elseif type(connection.Function) == "function" then
-                    success = pcall(connection.Function)
-                end
-                fired = fired or success
-            end
-            if fired then return true end
-        end
-    end
-    return false
-end
-local function ensureNative(button, on)
-    local before = nativeOn(button)
-    if before == on then return true end
-    if before == nil or not pressNative(button) then return false end
-    -- Allow any queued GUI state update to complete.
-    task.wait()
-    return nativeOn(button) == on
-end
-local function restoreNative(job)
-    local native = job and job.native
-    if not native then return end
-    local controls = native.controls
-    if native.followChanged and controls.follow and controls.follow.Parent then
-        if nativeOn(controls.follow) == true then
-            pressNative(controls.follow)
-        end
-        if controls.input and controls.input.Parent then
-            controls.input.Text = native.previousTarget
-        end
-        if native.followWasOn then
-            pressNative(controls.follow)
-        end
-    end
-    if native.auraChanged and controls.aura and controls.aura.Parent
-        and nativeOn(controls.aura) == true then
-        pressNative(controls.aura)
-    end
-end
-local function prepareNativeKill(target)
-    local controls = nativeControls()
-    if not controls.follow or not controls.input or not controls.aura then
-        return nil, "Follow / Kill Aura controls aren't loaded."
-    end
-    if not controls.input:IsA("TextBox")
-        or nativeOn(controls.follow) == nil
-        or nativeOn(controls.aura) == nil then
-        return nil, "Follow / Kill Aura state isn't readable."
-    end
-    local native = {
-        controls = controls,
-        followWasOn = nativeOn(controls.follow),
-        previousTarget = controls.input.Text,
-        followChanged = false,
-        auraChanged = false
-    }
-    -- If Follow is already chasing another target, retarget it cleanly.
-    if native.followWasOn then
-        if not ensureNative(controls.follow, false) then
-            return nil, "Cannot retarget the native Follow switch."
-        end
-        native.followChanged = true
-    end
-    controls.input.Text = target.Name
-    native.followChanged = true
-    if not ensureNative(controls.follow, true) then
-        restoreNative({native = native})
-        return nil, "Cannot activate native Follow from Command Me."
-    end
-    if nativeOn(controls.aura) == false then
-        if not ensureNative(controls.aura, true) then
-            restoreNative({native = native})
-            return nil, "Cannot activate native Kill Aura from Command Me."
-        end
-        native.auraChanged = true
-    end
-    return native
-end
-
 local function stopKill(reason)
     generation += 1
     local old = currentJob
@@ -339,7 +205,6 @@ local function stopKill(reason)
                 old.vim:SendMouseButtonEvent(old.x, old.y, 0, false, game, 0)
             end)
         end
-        restoreNative(old)
     end
     if reason then say(reason) end
 end
@@ -380,13 +245,14 @@ local function startKill(target, commander)
         say("KILL: " .. target.Name .. " isn't alive.")
         return
     end
-    local native, nativeError = prepareNativeKill(target)
-    if not native then
-        say("KILL unavailable: " .. tostring(nativeError))
+    local vim
+    pcall(function() vim = game:GetService("VirtualInputManager") end)
+    if not vim and type(mouse1click) ~= "function" then
+        say("KILL unavailable: this executor has no mouse input support.")
         return
     end
     local job = {target = target, commander = commander, root = root, hum = hum,
-        char = char, mouseDown = false, native = native}
+        char = char, vim = vim, mouseDown = false}
     currentJob = job
     generation += 1
     local token = generation
@@ -414,9 +280,11 @@ local function startKill(target, commander)
         end)
     end
     say("KILL " .. target.Name .. ": " .. commander.Name ..
-        " is controlling YOUR avatar via native Follow + Kill Aura.")
+        " is controlling YOUR avatar. Following + auto-attacking.")
     task.spawn(function()
+        local nextStep, nextClick = 0, 0
         while active and currentJob == job and generation == token do
+            local now = os.clock()
             local targetChar = target.Character
             local th = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
             local tr = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
@@ -432,9 +300,28 @@ local function startKill(target, commander)
                 stopKill("KILL stopped: target is no longer loaded.")
                 return
             end
-            -- Follow and Kill Aura run their original, already-tested workers.
-            -- The bot only monitors the target's life and cancellation.
-            task.wait(0.10)
+            local distance = (root.Position - tr.Position).Magnitude
+            if now >= nextStep then
+                nextStep = now + 0.15
+                if distance > 5 then
+                    -- Movement uses native walking, not visual teleport loops.
+                    local behind = tr.Position - tr.CFrame.LookVector * 3.5
+                    pcall(function() hum:MoveTo(behind) end)
+                end
+            end
+            -- No attacks during typing, manual G/F or owner blocking.
+            if distance <= 15 and now >= nextClick
+                and not UIS:GetFocusedTextBox()
+                and not UIS:IsKeyDown(Enum.KeyCode.F)
+                and not UIS:IsKeyDown(Enum.KeyCode.G) then
+                nextClick = now + 0.065 -- ~15 clicks/s, bounded
+                local ok = attackClick(job)
+                if not ok then
+                    stopKill("KILL stopped: attack input backend unavailable.")
+                    return
+                end
+            end
+            task.wait(0.05)
         end
     end)
 end
