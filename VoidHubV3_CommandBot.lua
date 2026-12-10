@@ -117,20 +117,51 @@ local function roots()
     return result
 end
 local function findHub()
+    -- The V3 hub has TWO objects named Attack: a navigation TextButton
+    -- and the actual Content/Attack ScrollingFrame. Always select the page.
+    local bestGui, bestPage, bestScore = nil, nil, -1
     for _, root in ipairs(roots()) do
-        for _, candidate in ipairs(root:GetDescendants()) do
-            if candidate:IsA("ScreenGui") and candidate.Enabled
-                and (candidate.Name:lower():find("voidhub", 1, true)
-                    or candidate:GetAttribute("VoidHubRelease")) then
-                local attack = candidate:FindFirstChild("Attack", true)
-                if attack and attack:IsA("ScrollingFrame") then
-                    return candidate, attack
+        local candidates = {}
+        if root:IsA("ScreenGui") then
+            candidates[#candidates + 1] = root
+        end
+        for _, node in ipairs(root:GetDescendants()) do
+            if node:IsA("ScreenGui") then
+                candidates[#candidates + 1] = node
+            end
+        end
+        for _, candidate in ipairs(candidates) do
+            local normalized = candidate.Name:lower():gsub("[^%w]", "")
+            if normalized:find("voidhub", 1, true)
+                or candidate:GetAttribute("VoidHubRelease") then
+                local main = candidate:FindFirstChild("Main", true)
+                local content = main and main:FindFirstChild("Content", true)
+                local attack = content and content:FindFirstChild("Attack")
+                if not (attack and attack:IsA("ScrollingFrame")) then
+                    attack = nil
+                    for _, node in ipairs(candidate:GetDescendants()) do
+                        if node.Name == "Attack" and node:IsA("ScrollingFrame") then
+                            attack = node
+                            break
+                        end
+                    end
+                end
+                if attack then
+                    local score = (candidate.Enabled and 10 or 0)
+                        + (attack.Visible and 5 or 0)
+                    if main and main:IsA("GuiObject") and main.Visible then
+                        score += 10
+                    end
+                    if score > bestScore then
+                        bestGui, bestPage, bestScore = candidate, attack, score
+                    end
                 end
             end
         end
     end
-    return nil, nil
+    return bestGui, bestPage
 end
+
 local function invokeAction(action, target)
     if not gui or not gui.Parent then return false, "V3 GUI not found." end
     local events = {
@@ -339,11 +370,19 @@ local function handleCommand(sender, message)
             or (command:upper() .. ": " .. reason))
     end
 end
-bind(Chat.MessageReceived, function(packet)
-    if not packet or not packet.TextSource then return end
-    local sender = Players:GetPlayerByUserId(packet.TextSource.UserId)
-    if sender then handleCommand(sender, packet.Text) end
+-- Some experiences use legacy chat; never let an unavailable text-chat event
+-- abort initialization of the Attack GUI and the Chatted fallback.
+local chatBound, chatError = pcall(function()
+    bind(Chat.MessageReceived, function(packet)
+        if not packet or not packet.TextSource then return end
+        local sender = Players:GetPlayerByUserId(packet.TextSource.UserId)
+        if sender then handleCommand(sender, packet.Text) end
+    end)
 end)
+if not chatBound then
+    warn("[VOID HUB V3 BOT] TextChatService unavailable; using Player.Chatted: " .. tostring(chatError))
+end
+
 local function onPlayer(plr)
     bind(plr.Chatted, function(message) handleCommand(plr, message) end)
 end
