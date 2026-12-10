@@ -330,17 +330,19 @@ if type(_env)=="table" then
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
     -- Rebuild the packed core once when this Follow bridge is first introduced.
-    if _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1~=true then
+    if _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1~=true
+        or _env.__VOIDHUB_V3_COMMAND_AURA_V1~=true then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
     end
-    if priorRevision~="V3G15" then
+    if priorRevision~="V3G18" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G15"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G18"
         and _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1==true
+        and _env.__VOIDHUB_V3_COMMAND_AURA_V1==true
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         -- The cached V3 fast-path skips normal add-on boots. Reload the
@@ -567,6 +569,163 @@ end
         end
     else
         warn("[VOID HUB V3 BOT] Native Follow bridge loader anchor unavailable.")
+    end
+end
+
+
+-- V3G18: expose native Kill Aura to the authorized Command Me .kill worker.
+-- The native GUI's normal toggle and server-validated combat stay unchanged.
+do
+    local auraPatch=[==========[
+-- V3G18 native Aura exact-target bridge, applied after unpacking.
+do
+    local heading="-- ATTACK: KILL AURA (360 SCAN / OPTIONAL PC AURA / NO AVATAR TURN)"
+    local a=string.find(_body,heading,1,true)
+    local b=a and (string.find(_body,"\n-- DEFENSE:",a+#heading,true)
+        or string.find(_body,"\n-- ATTACK:",a+#heading,true))
+    if a and b and not string.find(_body,heading,a+#heading,true) then
+        local section=string.sub(_body,a,b-1)
+        local function editOnce(old,new,label)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                warn("[VOID HUB V3G18 KILL] Missing/ambiguous Aura anchor: "..label)
+                return false
+            end
+            section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+            return true
+        end
+        local ok=editOnce(
+            "        local enabled, alive, clicking = false, true, false",
+            "        local enabled, alive, clicking = false, true, false\n"
+            .."        local commandAuraTarget, commandAuraToken, previousCommandAura = nil, nil, nil",
+            "native Aura state"
+        )
+        if ok then
+            ok=editOnce(
+                "                if other ~= Player and other.Parent == Players\n"
+                .."                    and not inPlayerList(State.Whitelist, other) then",
+                "                if other ~= Player and other.Parent == Players\n"
+                .."                    and ((commandAuraTarget ~= nil and other == commandAuraTarget)\n"
+                .."                    or (commandAuraTarget == nil and not inPlayerList(State.Whitelist, other))) then",
+                "single command target (manual Aura protection retained)"
+            )
+        end
+        if ok then
+            local bridgeCode=[========[
+        -- Command Me controls the existing native Aura worker, not a second click loop.
+        do
+            local bridge=Instance.new("BindableFunction")
+            bridge.Name="VoidHubV3_CommandAuraBridge"
+            bridge.Parent=Gui
+            bridge.OnInvoke=function(operation, targetPlayer, token)
+                if not alive or not Gui.Parent then
+                    return false, "Native Kill Aura has unloaded."
+                end
+                if operation=="start" then
+                    if commandAuraToken~=nil then
+                        return false, "Native Kill Aura is busy with another command."
+                    end
+                    if typeof(targetPlayer)~="Instance"
+                        or not targetPlayer:IsA("Player")
+                        or targetPlayer==Player or targetPlayer.Parent~=Players then
+                        return false, "Target is no longer in this server."
+                    end
+                    -- Native PC Aura needs VIM, but LEGACY is allowed if supported.
+                    local selectedMode=inputMode
+                    if selectedMode=="PC" and not vim then
+                        if type(mouse1click)=="function"
+                            or (type(mouse1press)=="function" and type(mouse1release)=="function") then
+                            selectedMode="LEGACY"
+                        else
+                            return false, "PC Aura requires VirtualInputManager or legacy mouse input."
+                        end
+                    end
+                    readSettings()
+                    previousCommandAura={
+                        enabled=enabled, radius=radius, hitSpeed=hitSpeed,
+                        mode=inputMode, rangeText=rangeBox.Text,
+                        intervalText=intervalBox.Text
+                    }
+                    commandAuraToken=token
+                    commandAuraTarget=targetPlayer
+                    inputMode=selectedMode
+                    radius=15
+                    rangeBox.Text=tostring(radius)
+                    enabled=true
+                    scannedAt=0
+                    nextClickAt=0
+                    liveAura.state.active=true
+                    render()
+                    setStatus("COMMAND KILL: native Aura targets "..targetPlayer.Name.." only.")
+                    return true
+                elseif operation=="stop" then
+                    if commandAuraToken==nil or commandAuraToken~=token then
+                        return false, "Command Me does not own this Aura session."
+                    end
+                    commandAuraTarget=nil
+                    commandAuraToken=nil
+                    restorePCHitbox()
+                    local saved=previousCommandAura
+                    previousCommandAura=nil
+                    if saved then
+                        enabled=saved.enabled
+                        radius=saved.radius
+                        hitSpeed=saved.hitSpeed
+                        inputMode=saved.mode
+                        rangeBox.Text=saved.rangeText
+                        intervalBox.Text=saved.intervalText
+                    else
+                        enabled=false
+                    end
+                    scannedAt=0
+                    nextClickAt=0
+                    liveAura.state.active=enabled
+                    liveAura.state.clicking=false
+                    liveAura.state.hasTarget=false
+                    liveAura.state.targetName=nil
+                    liveAura.state.hitboxExpanded=false
+                    render()
+                    setStatus(enabled and "Manual Kill Aura resumed."
+                        or "Command KILL finished. Native Aura OFF.")
+                    return true
+                end
+                return false, "Unknown native Kill Aura action."
+            end
+            pcall(function()
+                local state=_G
+                if type(getgenv)=="function" then state=getgenv() end
+                if type(state)=="table" then
+                    state.__VOIDHUB_V3_COMMAND_AURA_V1=true
+                end
+            end)
+        end
+
+            ]========]
+            ok=editOnce(
+                "        rangeBox.FocusLost:Connect(readSettings)",
+                bridgeCode.."        rangeBox.FocusLost:Connect(readSettings)",
+                "native Kill Aura lifecycle"
+            )
+        end
+        if ok then
+            _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            print("[VOID HUB V3G18 KILL] Native exact-target Aura bridge installed.")
+        else
+            warn("[VOID HUB V3G18 KILL] Aura bridge skipped; native Aura unchanged.")
+        end
+    else
+        warn("[VOID HUB V3G18 KILL] Aura section not found; native Aura unchanged.")
+    end
+end
+    ]==========]
+    local anchor="local _body = table.concat(_decoded)\n-- Restore the original Freeze V6 function"
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local insertAt=at+#("local _body = table.concat(_decoded)")
+        _source=string.sub(_source,1,insertAt).."\n"..auraPatch
+            ..string.sub(_source,insertAt+1)
+    else
+        warn("[VOID HUB V3G18 KILL] Core Aura bridge insertion marker not unique.")
     end
 end
 
@@ -3111,7 +3270,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G16"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G18"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -3134,7 +3293,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G16"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G18"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
