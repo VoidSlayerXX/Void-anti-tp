@@ -1,6 +1,6 @@
--- VoidHub V3 | G21 UI + M3 multi-freeze Auto Decline | independent branch loader
+-- VoidHub V3 | G23 .kill Follow/Aura fix + M3 Auto Decline | independent branch loader
 -- Source: v3/VoidHubV3_Test.lua
-print("[VOID HUB V3 LOADER G21 + DECLINE M3] Starting V3 / multi-attacker protection build")
+print("[VOID HUB V3 LOADER G23 + DECLINE M3] Starting V3 / multi-attacker protection build")
 local sourceURL = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua"
 
 if type(loadstring) ~= "function" then
@@ -23,7 +23,7 @@ if type(run) ~= "function" then
     return
 end
 
--- G21 core loads the fresh Command Bot from the v3 branch; avoid duplicate starts.
+-- G23 core loads the fresh Command Bot from the v3 branch; avoid duplicate starts.
 local success, result = pcall(run)
 if not success then
     warn("[VOID HUB V3] Runtime error: " .. tostring(result))
