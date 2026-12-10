@@ -85,25 +85,47 @@ local function trimmed(input)
     return input:match("^%s*(.-)%s*$") or ""
 end
 local function resolvePlayer(input)
+    -- Prefer exact usernames, then exact display names, then unique
+    -- prefixes, then unique contained matches. Never guess between players.
     local value = trimmed(input):gsub("^@", "")
     if value == "" or #value > 64 or value:lower() == "all" then
-        return nil, "Use one specific username (not ALL)."
+        return nil, "Use one specific player name (not ALL)."
     end
     local needle = value:lower()
-    local exact, partial = {}, {}
+    local tiers = {{}, {}, {}, {}, {}, {}}
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.Name:lower() == needle then return plr end
-        if plr.DisplayName:lower() == needle then
-            exact[#exact + 1] = plr
-        elseif plr.Name:lower():find(needle, 1, true)
-            or plr.DisplayName:lower():find(needle, 1, true) then
-            partial[#partial + 1] = plr
+        local username = plr.Name:lower()
+        local display = plr.DisplayName:lower()
+        if username == needle then
+            tiers[1][#tiers[1] + 1] = plr
+        elseif display == needle then
+            tiers[2][#tiers[2] + 1] = plr
+        elseif username:sub(1, #needle) == needle then
+            tiers[3][#tiers[3] + 1] = plr
+        elseif display:sub(1, #needle) == needle then
+            tiers[4][#tiers[4] + 1] = plr
+        elseif username:find(needle, 1, true) then
+            tiers[5][#tiers[5] + 1] = plr
+        elseif display:find(needle, 1, true) then
+            tiers[6][#tiers[6] + 1] = plr
         end
     end
-    if #exact == 1 then return exact[1] end
-    if #exact > 1 then return nil, "Ambiguous display name. Use username." end
-    if #partial == 1 then return partial[1] end
-    if #partial > 1 then return nil, "Ambiguous name. Type more letters." end
+    for _, matches in ipairs(tiers) do
+        if #matches == 1 then return matches[1] end
+        if #matches > 1 then
+            table.sort(matches, function(a, b)
+                return a.Name:lower() < b.Name:lower()
+            end)
+            local suggestions = {}
+            for i = 1, math.min(#matches, 3) do
+                suggestions[#suggestions + 1] = matches[i].Name
+            end
+            local suffix = #matches > 3 and ", ..." or ""
+            return nil, "Multiple matches for '" .. value .. "': "
+                .. table.concat(suggestions, ", ") .. suffix
+                .. ". Type more of the username."
+        end
+    end
     return nil, "Player not in this server: " .. value
 end
 local function roots()
