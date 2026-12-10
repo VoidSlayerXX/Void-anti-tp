@@ -337,6 +337,26 @@ if type(_env)=="table" then
     if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G15"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
+        -- The cached V3 fast-path skips normal add-on boots. Reload the
+        -- V3-only M3 decline guard here too, replacing any older R6 instance.
+        task.defer(function()
+            local ok, reason = pcall(function()
+                local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_AutoDecline_M3.lua"
+                local nonce = tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
+                local source = game:HttpGet(url .. "?m3=cache-" .. nonce)
+                if type(source) ~= "string" or #source < 1000 then
+                    error("M3 Auto Decline source missing")
+                end
+                local init, compileError = loadstring(source)
+                if type(init) ~= "function" then
+                    error("M3 Auto Decline compile failed: " .. tostring(compileError))
+                end
+                init()
+            end)
+            if not ok then
+                warn("[VOID HUB V3 M3] Cached startup failed: " .. tostring(reason))
+            end
+        end)
         -- V3 Command Bot must also boot when the compiled V3 GUI is reused.
         -- The normal end-of-file startup is skipped by this early return.
         task.defer(function()
@@ -4272,18 +4292,18 @@ task.defer(function()
         warn("[VOID HUB V353] Trusted Accept add-on unavailable: " .. tostring(reason))
     end
 end)
--- V356 Auto Decline+ R6 responds to incoming requests; local movement
+-- V3 M3 Auto Decline responds to overlapping requests from multiple attackers; local movement
 -- recovery does not force saved CFrames or send Heartbeat remote calls.
 task.defer(function()
     local ok,reason=pcall(function()
-        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua?version=R6_20261208"
+        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_AutoDecline_M3.lua?version=M3_20261210"
         local source=game:HttpGet(url)
         local run,why=loadstring(source)
         if not run then error(why or "Auto Decline+ compile failed") end
         run()
     end)
     if not ok then
-        warn("[VOID HUB V356] Auto Decline+ unavailable: "..tostring(reason))
+        warn("[VOID HUB V3 M3] Multi-freeze Auto Decline unavailable: "..tostring(reason))
     end
 end)
 -- V3G17 Command Bot boot: start from the V3 core itself so direct V3
