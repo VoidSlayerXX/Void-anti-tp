@@ -1753,6 +1753,47 @@ do
         end
     end
     local replacement = [=====[-- V341 AUTO BLOCK: V26 remote method, replacing synthetic F.
+-- V3 toggle memory: preserve only the user's ON/OFF choices across executions.
+-- getgenv() is the primary same-session store; optional JSON file persists across rejoins.
+local V3Preferences
+local V3PreferencesFile = "VoidHubV3_toggle_settings.json"
+do
+    local env = _G
+    pcall(function()
+        if type(getgenv) == "function" then
+            local shared = getgenv()
+            if type(shared) == "table" then env = shared end
+        end
+    end)
+    if type(env.__VOIDHUB_V3_TOGGLE_STATES) ~= "table" then
+        local saved = {}
+        if type(readfile) == "function" then
+            pcall(function()
+                local raw = readfile(V3PreferencesFile)
+                if type(raw) == "string" and #raw > 0 then
+                    local decoded = game:GetService("HttpService"):JSONDecode(raw)
+                    if type(decoded) == "table" then
+                        saved.autoBlock = decoded.autoBlock == true
+                        saved.godMode = decoded.godMode == true
+                    end
+                end
+            end)
+        end
+        env.__VOIDHUB_V3_TOGGLE_STATES = saved
+    end
+    V3Preferences = env.__VOIDHUB_V3_TOGGLE_STATES
+end
+local function saveV3Preferences()
+    if type(writefile) == "function" then
+        pcall(function()
+            writefile(V3PreferencesFile, game:GetService("HttpService"):JSONEncode({
+                autoBlock = V3Preferences.autoBlock == true,
+                godMode = V3Preferences.godMode == true,
+            }))
+        end)
+    end
+end
+
 -- Uses the same CombatService.RF.y RemoteFunction as uploaded V26.
 do
     local RS = game:GetService("ReplicatedStorage")
@@ -1846,7 +1887,11 @@ do
 
     toggle.Activated:Connect(function()
         setEnabled(not enabled)
+        V3Preferences.autoBlock = enabled
+        saveV3Preferences()
     end)
+    -- Restore the previous choice when this V3 GUI is built again.
+    if V3Preferences.autoBlock == true then setEnabled(true) end
     Gui.Destroying:Connect(function()
         if respawnBlockConnection then respawnBlockConnection:Disconnect() end
         alive = false
@@ -1966,7 +2011,11 @@ do
     gmStatus.Text = "OFF. V3G15: (1,400,0) short hops + walking; stop after 1s without hits."
     gmStatus.Parent = gmCard
 
-    local gmEnabled = false
+    local gmEnabled = V3Preferences.godMode == true
+    gmToggle.Text = gmEnabled and "GOD MODE: ON" or "GOD MODE: OFF"
+    if gmEnabled then
+        gmStatus.Text = "READY V3G15. (1,400,0), walking preserved; stops 1s after last hit."
+    end
     local gmAlive = true
     local gmRunning = false
     local gmPhase = "home"
@@ -2331,6 +2380,8 @@ do
     gmToggle.Activated:Connect(function()
         if not gmAlive then return end
         gmEnabled = not gmEnabled
+        V3Preferences.godMode = gmEnabled
+        saveV3Preferences()
         gmToggle.Text = gmEnabled and "GOD MODE: ON" or "GOD MODE: OFF"
         gmPaintTheme()
         if gmEnabled then
