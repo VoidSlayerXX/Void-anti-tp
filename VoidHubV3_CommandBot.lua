@@ -197,8 +197,10 @@ local function stopKill(reason)
     currentJob = nil
     if old then
         if old.anim then pcall(function() old.anim:Disconnect() end) end
-        if old.root and old.root.Parent and old.hum and old.hum.Parent then
-            pcall(function() old.hum:MoveTo(old.root.Position) end)
+        if old.followBridge and old.followBridge.Parent then
+            pcall(function()
+                old.followBridge:Invoke("stop", nil, old.followToken)
+            end)
         end
         if old.mouseDown and old.vim then
             pcall(function()
@@ -251,11 +253,25 @@ local function startKill(target, commander)
         say("KILL unavailable: this executor has no mouse input support.")
         return
     end
+    -- Use the native Movement Follow worker, not a second MoveTo loop.
+    local followBridge = gui and gui:FindFirstChild("VoidHubV3_CommandFollowBridge", true)
+    if not followBridge or not followBridge:IsA("BindableFunction") then
+        say("KILL: Native Follow (4 studs behind) isn't ready. Re-execute V3.")
+        return
+    end
+    local token = generation + 1
+    local ok, started, why = pcall(function()
+        return followBridge:Invoke("start", target, token)
+    end)
+    if not ok or started ~= true then
+        say("KILL: Native Follow couldn't start: " .. tostring(why or started))
+        return
+    end
     local job = {target = target, commander = commander, root = root, hum = hum,
-        char = char, vim = vim, mouseDown = false}
+        char = char, vim = vim, mouseDown = false,
+        followBridge = followBridge, followToken = token}
     currentJob = job
-    generation += 1
-    local token = generation
+    generation = token
 
     -- Only hide local outgoing attack tracks. Locomotion, blocking and emotes stay intact.
     local animator = hum:FindFirstChildOfClass("Animator")
@@ -280,9 +296,9 @@ local function startKill(target, commander)
         end)
     end
     say("KILL " .. target.Name .. ": " .. commander.Name ..
-        " is controlling YOUR avatar. Following + auto-attacking.")
+        " is controlling YOUR avatar. Native Follow (4 studs) + attacks.")
     task.spawn(function()
-        local nextStep, nextClick = 0, 0
+        local nextClick = 0
         while active and currentJob == job and generation == token do
             local now = os.clock()
             local targetChar = target.Character
@@ -301,14 +317,6 @@ local function startKill(target, commander)
                 return
             end
             local distance = (root.Position - tr.Position).Magnitude
-            if now >= nextStep then
-                nextStep = now + 0.15
-                if distance > 5 then
-                    -- Movement uses native walking, not visual teleport loops.
-                    local behind = tr.Position - tr.CFrame.LookVector * 3.5
-                    pcall(function() hum:MoveTo(behind) end)
-                end
-            end
             -- No attacks during typing, manual G/F or owner blocking.
             if distance <= 15 and now >= nextClick
                 and not UIS:GetFocusedTextBox()
