@@ -4266,5 +4266,26 @@ task.defer(function()
         warn("[VOID HUB V356] Auto Decline+ unavailable: "..tostring(reason))
     end
 end)
+-- V3G17 Command Bot boot: start from the V3 core itself so direct V3
+-- execution and the dedicated V3 loader both have the Attack GUI control.
+-- Kept isolated from the protected combat/defense build.
+task.defer(function()
+    local ok, reason = pcall(function()
+        local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_CommandBot.lua"
+        local nonce = tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
+        local source = game:HttpGet(url .. "?v3bot=G17-" .. nonce)
+        if type(source) ~= "string" or #source < 1000 then
+            error("Command Bot source missing or incomplete")
+        end
+        local init, syntaxError = loadstring(source)
+        if type(init) ~= "function" then
+            error("Command Bot compile failed: " .. tostring(syntaxError))
+        end
+        init()
+    end)
+    if not ok then
+        warn("[VOID HUB V3G17 BOT] Startup error: " .. tostring(reason))
+    end
+end)
 local _v309Result=_fn()
 return _v309Result
