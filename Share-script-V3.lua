@@ -1,6 +1,6 @@
--- VoidHub V3 | G21 live No Hit Anims placement | independent branch loader
+-- VoidHub V3 | G21 UI + M3 multi-freeze Auto Decline | independent branch loader
 -- Source: v3/VoidHubV3_Test.lua
-print("[VOID HUB V3 LOADER G21] Starting V3; Command Me must appear below No Hit Anims")
+print("[VOID HUB V3 LOADER G21 + DECLINE M3] Starting V3 / multi-attacker protection build")
 local sourceURL = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua"
 
 if type(loadstring) ~= "function" then
