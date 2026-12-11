@@ -1,4 +1,4 @@
--- VoidHub V3 cross-executor boot R2.
+-- VoidHub V3 cross-executor boot R3.
 -- This launcher uses supported HTTP APIs when available. It does not bypass
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 print("[VOID HUB V3 BOOT] Launcher started")
@@ -61,16 +61,23 @@ if not source then
 end
 print("[VOID HUB V3 BOOT] Downloaded "..#source.." bytes using "..used)
 
-local okCompile,run,why=pcall(loadstring,source,"VoidHubV3")
-if not okCompile or type(run)~="function" then
-    warn("[VOID HUB V3 BOOT] Compile failed: "..tostring(why or run))
+-- Some executor implementations mishandle the optional chunk-name argument.
+-- Compile with the universally supported single source-string argument.
+-- Never confuse the loadstring compilation error with a runtime error.
+local okCompile,run,compileError=pcall(loadstring,source)
+if not okCompile then
+    warn("[VOID HUB V3 BOOT R3] Compiler API failed: "..tostring(run))
     return
 end
-print("[VOID HUB V3 BOOT] Compiled; starting V3 core")
+if type(run)~="function" then
+    warn("[VOID HUB V3 BOOT R3] Source could not compile: "..tostring(compileError or run))
+    return
+end
+print("[VOID HUB V3 BOOT R3] Compiled; starting V3 core")
 local success,result=pcall(run)
 if not success then
-    warn("[VOID HUB V3 BOOT] Runtime error: "..tostring(result))
+    warn("[VOID HUB V3 BOOT R3] Core runtime failed: "..tostring(result))
     return
 end
-print("[VOID HUB V3 BOOT] Core returned successfully")
+print("[VOID HUB V3 BOOT R3] Core returned successfully")
 return result
