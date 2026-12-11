@@ -20,24 +20,25 @@ local function add(name,fn)
     end
 end
 local requests={}
-for _,fn in ipairs({
-    env.request,env.http_request,
-    type(env.syn)=="table" and env.syn.request or nil,
-    type(env.http)=="table" and env.http.request or nil
-}) do
-    if type(fn)=="function" and not requests[fn] then
-        requests[fn]=true
-        add("request",function()
-            local r=fn({Url=url,Method="GET"})
-            if type(r)~="table" then error("HTTP returned "..type(r)) end
-            local status=tonumber(r.StatusCode or r.Status)
-            if status and (status<200 or status>=300) then
-                error("HTTP status "..tostring(status))
-            end
-            return r.Body or r.body
-        end)
-    end
+local function addRequest(name,fn)
+    if type(fn)~="function" or requests[fn] then return end
+    requests[fn]=true
+    add(name,function()
+        local r=fn({Url=url,Method="GET"})
+        if type(r)~="table" then error("HTTP returned "..type(r)) end
+        local status=tonumber(r.StatusCode or r.Status)
+        if status and (status<200 or status>=300) then
+            error("HTTP status "..tostring(status))
+        end
+        return r.Body or r.body
+    end)
 end
+addRequest("request",env.request)
+addRequest("http_request",env.http_request)
+if type(env.syn)=="table" then addRequest("syn.request",env.syn.request) end
+if type(env.http)=="table" then addRequest("http.request",env.http.request) end
+addRequest("request_global",request)
+addRequest("http_request_global",http_request)
 add("game:HttpGet",function() return game:HttpGet(url) end)
 if #methods==0 then
     warn("[VOID HUB V3 BOOT] No supported HTTP fetch method found")
