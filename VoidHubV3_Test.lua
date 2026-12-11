@@ -1,7 +1,7 @@
--- VoidHub V3G24: Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
+-- VoidHub V3G25: Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G24] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G25] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -335,12 +335,12 @@ if type(_env)=="table" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
     end
-    if priorRevision~="V3G23" then
+    if priorRevision~="V3G25" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G23"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G25"
         and _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1==true
         and _env.__VOIDHUB_V3_COMMAND_AURA_V1==true
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
@@ -576,11 +576,11 @@ end
 end
 
 
--- V3G23: expose native Kill Aura to the authorized Command Me .kill worker.
+-- V3G25: expose native Kill Aura to the authorized Command Me .kill worker.
 -- The native GUI's normal toggle and server-validated combat stay unchanged.
 do
     local auraPatch=[==========[
--- V3G23 native Aura exact-target bridge, applied after unpacking.
+-- V3G25 native Aura exact-target bridge, applied after unpacking.
 do
     local heading="-- ATTACK: KILL AURA (360 SCAN / OPTIONAL PC AURA / NO AVATAR TURN)"
     local a=string.find(_body,heading,1,true)
@@ -591,7 +591,7 @@ do
         local function editOnce(old,new,label)
             local x,y=string.find(section,old,1,true)
             if not x or string.find(section,old,y+1,true) then
-                warn("[VOID HUB V3G23 KILL] Missing/ambiguous Aura anchor: "..label)
+                warn("[VOID HUB V3G25 KILL] Missing/ambiguous Aura anchor: "..label)
                 return false
             end
             section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
@@ -716,12 +716,12 @@ do
         end
         if ok then
             _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-            print("[VOID HUB V3G23 KILL] Native exact-target Aura bridge installed.")
+            print("[VOID HUB V3G25 KILL] Native exact-target Aura bridge installed.")
         else
-            warn("[VOID HUB V3G23 KILL] Aura bridge skipped; native Aura unchanged.")
+            warn("[VOID HUB V3G25 KILL] Aura bridge skipped; native Aura unchanged.")
         end
     else
-        warn("[VOID HUB V3G23 KILL] Aura section not found; native Aura unchanged.")
+        warn("[VOID HUB V3G25 KILL] Aura section not found; native Aura unchanged.")
     end
 end
     ]==========]
@@ -3189,6 +3189,33 @@ do
         if not alive or not enabled then return end]===]
         local new=[===[    -- A fresh incoming weld can replicate BEFORE CarryStarted or PlatformStand.
     -- Keep this watcher active on the first attempt and every subsequent grab.
+    -- V3G25: check real physical grab links while moving or jumping.
+    local v357LastConnectionScan=-math.huge
+    local function v357ConnectedCarrier(c,r)
+        local function fromPart(part)
+            if not part or not part:IsA("BasePart") or part:IsDescendantOf(c) then return nil end
+            local model=part:FindFirstAncestorOfClass("Model")
+            local other=model and Players:GetPlayerFromCharacter(model)
+            if other and other~=Player and other.Parent==Players then return other end
+        end
+        local function scan(part)
+            local ok,parts=pcall(function() return part:GetConnectedParts(true) end)
+            if not ok or type(parts)~="table" then return nil end
+            for _,otherPart in ipairs(parts) do
+                local other=fromPart(otherPart)
+                if other then return other end
+            end
+        end
+        local carrier=scan(r)
+        if carrier then return carrier end
+        for _,part in ipairs(c:GetChildren()) do
+            if part:IsA("BasePart") and part~=r then
+                carrier=scan(part)
+                if carrier then return carrier end
+            end
+        end
+        return nil
+    end
     local v353LastReleaseAt=-math.huge
     bindGlobal(RunService.Heartbeat, function(dt)
         enforceReturnLock()
@@ -3196,10 +3223,16 @@ do
         do
             local c,h,r=getParts()
             if c and c==currentCharacter and h and r
-                and not DeathTPIsEscaping and not isManualGrabWindow()
-                and not isOwnOutgoingBringWindow()
-                and not onlyOwnForcefieldJoint(r) then
+                and not DeathTPIsEscaping
+                and not isOwnOutgoingBringWindow() then
                 local carrier=linkedIncomingCarrier(r)
+                if not carrier then
+                    local scanNow=os.clock()
+                    if scanNow-v357LastConnectionScan>=0.035 then
+                        v357LastConnectionScan=scanNow
+                        carrier=v357ConnectedCarrier(c,r)
+                    end
+                end
                 if carrier and carrier~=Player and carrier.Parent==Players then
                     local now=os.clock()
                     local outbound=tonumber(Gui:GetAttribute("CounterTPOutgoingTargetUserId"))
@@ -3216,7 +3249,7 @@ do
                             or state==Enum.HumanoidStateType.Ragdoll then
                             pcall(function() releaseMovement(h,r) end)
                         end
-                        if now-v353LastReleaseAt>=0.075 then
+                        if now-v353LastReleaseAt>=0.05 then
                             v353LastReleaseAt=now
                             -- Verified actual incoming carrier: not a nearby player/hit.
                             Gui:SetAttribute("AntiGrabVerifiedCarrierUserId",carrier.UserId)
@@ -3286,7 +3319,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G23"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G25"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -3309,7 +3342,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G23"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G25"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
