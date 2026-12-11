@@ -1,7 +1,7 @@
--- VoidHub V3G27: God Mode camera + manual Force; Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
+-- VoidHub V3G28: God Mode Shift Lock facing + camera/Force; Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G27] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G28] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -2240,6 +2240,7 @@ end
 do
     local GM_Player = game:GetService("Players").LocalPlayer
     local GM_Run = game:GetService("RunService")
+    local GM_Input = game:GetService("UserInputService")
     local GM_Timeout = 1.0
     -- V3G15: Issue sky hops at the END of Heartbeat, after walking physics.
     -- V3G15 returned during the SAME frame's Heartbeat before the engine
@@ -2764,6 +2765,37 @@ do
     local gmPreRenderConnection = GM_Run.PreRender:Connect(function()
         if gmPhase == "below" then gmRestoreHome() end
     end)
+    -- V3G28: While CameraSubject tracks a local proxy instead of the
+    -- real Humanoid, default Shift Lock may not rotate the avatar.
+    -- Align ONLY yaw with the live camera when mouse is center-locked.
+    -- No translation, AutoRotate changes or movement-input overrides.
+    local function gmSyncShiftLockFacing()
+        if not gmAlive or not gmEnabled or not gmRunning
+            or not gmHumanoid or gmHumanoid.Health <= 0
+            or not gmRoot or not gmRoot.Parent
+            or GM_Input.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+            return
+        end
+        local camera = workspace.CurrentCamera
+        if not camera then return end
+        local look = camera.CFrame.LookVector
+        local horizontal = Vector3.new(look.X, 0, look.Z)
+        if horizontal.Magnitude < 0.01 then return end
+        local direction = horizontal.Unit
+        local rotation = CFrame.lookAt(Vector3.zero, direction).Rotation
+
+        -- The sky-return code otherwise reapplies a stale heading.
+        if gmPhase == "below" and gmHome then
+            gmHome = CFrame.new(gmHome.Position) * rotation
+        end
+        local current = gmRoot.CFrame.LookVector
+        local flat = Vector3.new(current.X, 0, current.Z)
+        if flat.Magnitude > 0.01
+            and flat.Unit:Dot(direction) > 0.9999 then return end
+        -- Preserve current position and velocity; change facing only.
+        gmRoot.CFrame = CFrame.new(gmRoot.Position) * rotation
+    end
+
     -- V3G27: update local grounded follow target before Roblox camera.
     local gmCameraStepName = "VoidHubV3G27Camera_" .. tostring(Gui)
     GM_Run:BindToRenderStep(gmCameraStepName,
@@ -2772,6 +2804,9 @@ do
                 gmUpdateCameraProxy()
             end
         end)
+    local gmShiftLockStepName = "VoidHubV3G28ShiftLock_" .. tostring(Gui)
+    GM_Run:BindToRenderStep(gmShiftLockStepName,
+        Enum.RenderPriority.Camera.Value + 1, gmSyncShiftLockFacing)
 
     gmManualToggle.Activated:Connect(function()
         if not gmAlive then return end
@@ -2830,6 +2865,7 @@ do
         if gmHeartbeatConnection then gmHeartbeatConnection:Disconnect() end
         if gmPreRenderConnection then gmPreRenderConnection:Disconnect() end
         pcall(function() GM_Run:UnbindFromRenderStep(gmCameraStepName) end)
+        pcall(function() GM_Run:UnbindFromRenderStep(gmShiftLockStepName) end)
         if gmCharacterConnection then gmCharacterConnection:Disconnect() end
         if gmLayoutConnection then gmLayoutConnection:Disconnect() end
         if gmThemeConnection then gmThemeConnection:Disconnect() end
