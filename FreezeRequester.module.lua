@@ -16,7 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local remote = ReplicatedStorage:WaitForChild("VoidFreezeRequest", 5)
 assert(remote and remote:IsA("RemoteEvent"), "Install FreezeController.server.lua on the server")
 
-local LOCAL_COOLDOWN = 0.25
+local LOCAL_COOLDOWN = 0.15
 local lastSent = -math.huge
 local FreezeRequester = {}
 
