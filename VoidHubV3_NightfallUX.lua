@@ -326,9 +326,16 @@ local function settingsAddon(gui,main)
             b.BackgroundColor3=Color3.fromRGB(34,45,61)
             b.TextColor3=Color3.fromRGB(224,241,255)
         end
-        for _,b in ipairs({options.focus and focus,options.contrast and contrast,options.cleanHead and head}) do
-            if b then b.BackgroundColor3=accent;b.TextColor3=light(accent)
-                and Color3.fromRGB(9,15,24) or Color3.new(1,1,1) end
+        for _,entry in ipairs({
+            {control=focus,enabled=options.focus},
+            {control=contrast,enabled=options.contrast},
+            {control=head,enabled=options.cleanHead}
+        }) do
+            if entry.enabled then
+                entry.control.BackgroundColor3=accent
+                entry.control.TextColor3=light(accent)
+                    and Color3.fromRGB(9,15,24) or Color3.new(1,1,1)
+            end
         end
         focus.Text=options.focus and "FOCUS: ON" or "FOCUS: OFF"
         contrast.Text=options.contrast and "CONTRAST: ON" or "CONTRAST: OFF"
