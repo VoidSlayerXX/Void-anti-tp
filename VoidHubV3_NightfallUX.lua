@@ -269,11 +269,15 @@ local function styleHead(popup,gui)
     shell.BackgroundTransparency=0.025
     corner(shell,14)
     stroke(shell,"V3UXHeadEdge",a,1.65,options.focus and 0.7 or 0.16)
+    local initialStyle=not shell:GetAttribute("V3UXStyled")
     for _,node in ipairs(shell:GetChildren()) do
         if node:IsA("TextButton") then
-            node.BackgroundColor3=Color3.fromRGB(26,37,52)
-            node.TextColor3=Color3.fromRGB(236,245,255)
-            corner(node,8)
+            -- Paint only once: native on/off button states must retain their live colours.
+            if initialStyle then
+                node.BackgroundColor3=Color3.fromRGB(26,37,52)
+                node.TextColor3=Color3.fromRGB(236,245,255)
+                corner(node,8)
+            end
         elseif node:IsA("TextLabel") then
             if node.Name=="DisplayName" then
                 node.Font=Enum.Font.GothamBold
@@ -286,6 +290,7 @@ local function styleHead(popup,gui)
             end
         end
     end
+    shell:SetAttribute("V3UXStyled",true)
 end
 local function findScroll(gui,name)
     for _,node in ipairs(gui:GetDescendants()) do
@@ -488,15 +493,21 @@ local function sweep()
     if not alive then return end
     local best=nil
     local score=-1
+    local function consider(node)
+        if not node:IsA("ScreenGui") then return end
+        if isIntro(node) then decorateIntro(node) end
+        if isV3Hub(node) then
+            local main=node:FindFirstChild("Main",true)
+            local n=(main.Visible and 10 or 0)+(node.Enabled and 5 or 0)
+            if n>score then score=n;best=node end
+        end
+    end
     for _,root in ipairs(collectRoots()) do
+        consider(root)
         for _,node in ipairs(root:GetChildren()) do
-            if node:IsA("ScreenGui") then
-                if isIntro(node) then decorateIntro(node) end
-                if isV3Hub(node) then
-                    local main=node:FindFirstChild("Main",true)
-                    local n=(main.Visible and 10 or 0)+(node.Enabled and 5 or 0)
-                    if n>score then score=n;best=node end
-                end
+            consider(node)
+            if not node:IsA("ScreenGui") then
+                for _,child in ipairs(node:GetChildren()) do consider(child) end
             end
         end
     end
