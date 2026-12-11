@@ -1,32 +1,75 @@
--- VoidHub V3 NIGHTFALL R1 | Command Me removed | Auto Decline M3.1 retained
--- Source: v3/VoidHubV3_Test.lua, with live Nightfall GUI add-on
-print("[VOID HUB V3 NIGHTFALL R1] Starting V3 / refreshed GUI, head UI and intro")
-local sourceURL = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua"
+-- VoidHub V3 cross-executor boot R2.
+-- This launcher uses supported HTTP APIs when available. It does not bypass
+-- executor limitations or modify the underlying V3 Freeze/combat modules.
+print("[VOID HUB V3 BOOT] Launcher started")
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua"
 
-if type(loadstring) ~= "function" then
-    warn("[VOID HUB V3] loadstring is not available.")
+if type(loadstring)~="function" then
+    warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
     return
 end
 
-local nonce = tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
-local ok, source = pcall(function()
-    return game:HttpGet(sourceURL .. "?cachefix=" .. nonce)
+local env=_G
+pcall(function()
+    if type(getgenv)=="function" and type(getgenv())=="table" then env=getgenv() end
 end)
-if not ok or type(source) ~= "string" or source == "" then
-    warn("[VOID HUB V3] Download failed: " .. tostring(source))
+local methods={}
+local function add(name,fn)
+    if type(fn)=="function" then
+        methods[#methods+1]={name=name,run=fn}
+    end
+end
+local requests={}
+for _,fn in ipairs({
+    env.request,env.http_request,
+    type(env.syn)=="table" and env.syn.request or nil,
+    type(env.http)=="table" and env.http.request or nil
+}) do
+    if type(fn)=="function" and not requests[fn] then
+        requests[fn]=true
+        add("request",function()
+            local r=fn({Url=url,Method="GET"})
+            if type(r)~="table" then error("HTTP returned "..type(r)) end
+            local status=tonumber(r.StatusCode or r.Status)
+            if status and (status<200 or status>=300) then
+                error("HTTP status "..tostring(status))
+            end
+            return r.Body or r.body
+        end)
+    end
+end
+add("game:HttpGet",function() return game:HttpGet(url) end)
+if #methods==0 then
+    warn("[VOID HUB V3 BOOT] No supported HTTP fetch method found")
     return
 end
 
-local run, compileError = loadstring(source)
-if type(run) ~= "function" then
-    warn("[VOID HUB V3] Compile error: " .. tostring(compileError))
+local source,used,lastError
+for _,method in ipairs(methods) do
+    local ok,result=pcall(method.run)
+    if ok and type(result)=="string" and #result>10000 then
+        source=result;used=method.name
+        break
+    end
+    lastError=method.name..": "..tostring(result)
+    warn("[VOID HUB V3 BOOT] Fetch failed: "..lastError)
+end
+if not source then
+    warn("[VOID HUB V3 BOOT] Cannot download V3. Last failure: "..tostring(lastError))
     return
 end
+print("[VOID HUB V3 BOOT] Downloaded "..#source.." bytes using "..used)
 
--- G23 core loads the fresh Command Bot from the v3 branch; avoid duplicate starts.
-local success, result = pcall(run)
+local okCompile,run,why=pcall(loadstring,source,"VoidHubV3")
+if not okCompile or type(run)~="function" then
+    warn("[VOID HUB V3 BOOT] Compile failed: "..tostring(why or run))
+    return
+end
+print("[VOID HUB V3 BOOT] Compiled; starting V3 core")
+local success,result=pcall(run)
 if not success then
-    warn("[VOID HUB V3] Runtime error: " .. tostring(result))
+    warn("[VOID HUB V3 BOOT] Runtime error: "..tostring(result))
     return
 end
+print("[VOID HUB V3 BOOT] Core returned successfully")
 return result
