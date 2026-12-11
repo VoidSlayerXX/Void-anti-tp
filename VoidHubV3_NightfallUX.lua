@@ -245,6 +245,24 @@ local function settleSectionOverlaps(page)
     end
     if moves>0 then print("[VOID HUB V3 NIGHTFALL] Repaired "..moves.." section gaps in "..page.Name) end
 end
+-- Give every native category consistent rounded panels without touching callbacks,
+-- canvas positions, toggle states, or original Settings colour preferences.
+local function polishNativeCards(page,gui)
+    local a=color(gui)
+    local changed=0
+    for _,node in ipairs(page:GetChildren()) do
+        if node:IsA("Frame") and node.Name:sub(1,4)~="V3UX"
+            and not node.Name:find("QuickNavigation",1,true)
+            and not node.Name:find("InactiveNav",1,true)
+            and node.Size.Y.Offset>=70
+            and (node.Size.X.Offset>=340 or node.Size.X.Scale>=0.60) then
+            corner(node,11)
+            stroke(node,"V3UXNativeCardEdge",a,1.1,options.focus and 0.93 or 0.77)
+            changed+=1
+            if changed>=75 then break end
+        end
+    end
+end
 local function styleDock(dock,gui)
     if not dock or not dock.Parent then return end
     local a=color(gui)
@@ -451,6 +469,7 @@ local function install(gui)
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
         nativeSectionOrder(page)
+        polishNativeCards(page,gui)
         if not decorated[page] then
             decorated[page]=true
             bind(page.ChildAdded,function(node)
