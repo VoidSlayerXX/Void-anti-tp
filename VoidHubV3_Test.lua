@@ -2258,7 +2258,7 @@ do
     -- LayoutOrder, so respect both layout modes and measured bounds.
     local gmCard = makeFeatureCard(DefensePage, "God Mode", 615)
     gmCard.Name = "DefenseGodMode"
-    gmCard.Size = UDim2.fromOffset(880, 112)
+    gmCard.Size = UDim2.fromOffset(880, 158)
     local function gmReflow()
         if not gmCard.Parent then return end
         local layout = DefensePage:FindFirstChildOfClass("UIListLayout")
@@ -2328,11 +2328,23 @@ do
     corner(gmToggle, 8)
     gmToggle.Parent = gmCard
 
+    -- V3G27: manual Force can start or stop the cycle independently.
+    local gmManualToggle = Instance.new("TextButton")
+    gmManualToggle.Name = "GodModeForceToggle"
+    gmManualToggle.Position = UDim2.fromOffset(246, 44)
+    gmManualToggle.Size = UDim2.fromOffset(220, 34)
+    gmManualToggle.Font = Enum.Font.GothamBold
+    gmManualToggle.TextSize = 12
+    gmManualToggle.Text = "FORCE: OFF"
+    gmManualToggle.AutoButtonColor = false
+    corner(gmManualToggle, 8)
+    gmManualToggle.Parent = gmCard
+
     local gmStatus = Instance.new("TextLabel")
     gmStatus.Name = "GodModeStatus"
     gmStatus.BackgroundTransparency = 1
-    gmStatus.Position = UDim2.fromOffset(250, 38)
-    gmStatus.Size = UDim2.fromOffset(604, 64)
+    gmStatus.Position = UDim2.fromOffset(16, 88)
+    gmStatus.Size = UDim2.fromOffset(838, 57)
     gmStatus.Font = Enum.Font.Gotham
     gmStatus.TextSize = 12
     gmStatus.TextColor3 = Color3.fromRGB(180, 185, 200)
@@ -2343,6 +2355,7 @@ do
     gmStatus.Parent = gmCard
 
     local gmEnabled = V3Preferences.godMode == true
+    local gmManualActive = false
     gmToggle.Text = gmEnabled and "GOD MODE: ON" or "GOD MODE: OFF"
     if gmEnabled then
         gmStatus.Text = "READY V3G15. (1,400,0), walking preserved; stops 1s after last hit."
@@ -2357,6 +2370,8 @@ do
     local gmLastHopAt = -math.huge
     local gmAwayAt = -math.huge
     local gmViewHome,gmViewFocus = nil,nil
+    local gmCameraProxy = nil
+    local gmPreviousCameraSubject = nil
     local gmHopCount = 0
     local gmWalkStep = Vector3.zero
     local gmReturnVelocity = Vector3.zero
@@ -2401,6 +2416,9 @@ do
         gmToggle.BackgroundColor3 = gmEnabled and accent
             or bg:Lerp(fg, light and 0.12 or 0.19)
         gmToggle.TextColor3 = gmEnabled and onAccent or fg
+        gmManualToggle.BackgroundColor3 = gmManualActive and accent
+            or bg:Lerp(fg, light and 0.12 or 0.19)
+        gmManualToggle.TextColor3 = gmManualActive and onAccent or fg
     end
     local function gmRefreshTheme()
         task.defer(gmPaintTheme)
@@ -2430,6 +2448,56 @@ do
         return Vector3.new(averageWalk.X, 0, averageWalk.Z) * elapsed
     end
 
+    -- Keep the local camera on a grounded follow target while the
+    -- avatar sky-hops. This only affects our view, not replicated motion.
+    local function gmReleaseCamera()
+        local cam = workspace.CurrentCamera
+        if cam and gmCameraProxy and cam.CameraSubject == gmCameraProxy then
+            local subject = gmHumanoid and gmHumanoid.Parent and gmHumanoid
+                or gmPreviousCameraSubject
+            if subject and subject.Parent then
+                pcall(function() cam.CameraSubject = subject end)
+            end
+        end
+        gmPreviousCameraSubject = nil
+        if gmCameraProxy then
+            pcall(function() gmCameraProxy:Destroy() end)
+            gmCameraProxy = nil
+        end
+    end
+
+    local function gmUpdateCameraProxy()
+        if not gmRunning or not gmRoot or not gmRoot.Parent then return end
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        if not gmCameraProxy or not gmCameraProxy.Parent then
+            local part = Instance.new("Part")
+            part.Name = "VoidHubV3LocalCameraTarget"
+            part.Anchored = true
+            part.Size = Vector3.new(0.2, 0.2, 0.2)
+            part.Transparency = 1
+            part.CanCollide = false
+            part.CanTouch = false
+            part.CanQuery = false
+            part.CastShadow = false
+            part.Parent = workspace
+            gmCameraProxy = part
+            gmPreviousCameraSubject = cam.CameraSubject
+        end
+        local pos = gmRoot.Position
+        if gmPhase == "below" and gmHome then
+            pos = gmHome.Position + gmMovementDelta()
+        end
+        gmCameraProxy.CFrame = CFrame.new(pos + Vector3.new(0, 1.65, 0))
+        if cam.CameraSubject ~= gmCameraProxy then
+            local subject = cam.CameraSubject
+            if subject == gmHumanoid or subject == gmPreviousCameraSubject
+                or subject == nil then
+                pcall(function() cam.CameraSubject = gmCameraProxy end)
+            end
+        end
+    end
+
     -- Restore after the short post-physics pulse, before camera render.
     -- Keep post-simulation movement and velocity instead of rewinding it.
     local function gmRestoreHome(force)
@@ -2454,6 +2522,9 @@ do
     local function gmStop(message)
         gmRestoreHome(true)
         gmRunning = false
+        gmManualActive = false
+        gmManualToggle.Text = "FORCE: OFF"
+        gmReleaseCamera()
         gmPhase = "home"
         gmHome = nil
         gmLastHit = -math.huge
@@ -2482,7 +2553,7 @@ do
         end
         if gmPhase == "below" then return end
         local now = os.clock()
-        if now - math.max(gmLastHit, gmLastEnemyStrike) >= GM_Timeout then
+        if not gmManualActive and now - math.max(gmLastHit, gmLastEnemyStrike) >= GM_Timeout then
             gmStop("READY. No recent damage or enemy strike; cycle stopped.")
             return
         end
@@ -2677,7 +2748,7 @@ do
         end
         if gmRunning then
             gmScanEnemyStrikes(now)
-            if now - math.max(gmLastHit, gmLastEnemyStrike) >= GM_Timeout then
+            if not gmManualActive and now - math.max(gmLastHit, gmLastEnemyStrike) >= GM_Timeout then
                 gmStop("READY. No recent damage or enemy strike for 1 second.")
                 return
             end
@@ -2693,20 +2764,44 @@ do
     local gmPreRenderConnection = GM_Run.PreRender:Connect(function()
         if gmPhase == "below" then gmRestoreHome() end
     end)
-    -- V3G15: Run AFTER Roblox's normal camera controller.
-    -- Correct the local rendered view only; do not shorten actual teleport dwell.
-    -- Rotate as the user looks around, but never let the destination jerk the view.
-    local gmCameraStepName = "VoidHubV3G15Camera_" .. tostring(Gui)
+    -- V3G27: update local grounded follow target before Roblox camera.
+    local gmCameraStepName = "VoidHubV3G27Camera_" .. tostring(Gui)
     GM_Run:BindToRenderStep(gmCameraStepName,
-        Enum.RenderPriority.Camera.Value + 10, function()
-            if not gmAlive or not gmEnabled or gmPhase ~= "below"
-                or not gmViewHome then return end
-            local camera = workspace.CurrentCamera
-            if not camera then return end
-            local walkDelta = gmMovementDelta()
-            camera.CFrame = CFrame.new(gmViewHome.Position + walkDelta) * camera.CFrame.Rotation
-            if gmViewFocus then camera.Focus = gmViewFocus + walkDelta end
+        Enum.RenderPriority.Camera.Value - 1, function()
+            if gmAlive and gmEnabled and gmRunning then
+                gmUpdateCameraProxy()
+            end
         end)
+
+    gmManualToggle.Activated:Connect(function()
+        if not gmAlive then return end
+        if gmManualActive then
+            gmStop("READY. Force OFF; auto mode waits for incoming damage.")
+        else
+            if not gmEnabled then
+                gmEnabled = true
+                V3Preferences.godMode = true
+                saveV3Preferences()
+                gmToggle.Text = "GOD MODE: ON"
+            end
+            if not gmRoot or not gmRoot.Parent
+                or not gmHumanoid or gmHumanoid.Health <= 0 then
+                gmStatus.Text = "FORCE unavailable: character is not ready."
+                return
+            end
+            gmManualActive = true
+            gmManualToggle.Text = "FORCE: ON"
+            gmRunning = true
+            gmPhase = "home"
+            gmHome = gmRoot.CFrame
+            gmLastHopAt = -math.huge
+            gmLastHit = os.clock()
+            Gui:SetAttribute("VoidGodModeTeleportActive", true)
+            gmStatus.Text = "FORCE ON. Runs continuously until FORCE OFF."
+            gmUpdateCameraProxy()
+        end
+        gmPaintTheme()
+    end)
 
     gmToggle.Activated:Connect(function()
         if not gmAlive then return end
@@ -2721,6 +2816,7 @@ do
         else
             gmStop("OFF. God Mode is disabled.")
         end
+        gmPaintTheme()
     end)
 
     Gui.Destroying:Connect(function()
