@@ -1,4 +1,4 @@
--- VoidHub V3 / NIGHTFALL UX R1
+-- VoidHub V3 / ECLIPSE UX R2
 -- Cosmetic and layout-only. Never touches combat remotes, permissions, or movement.
 -- Command Me is retired in the V3 startup; this also cleans up an older live instance.
 local Players=game:GetService("Players")
@@ -23,7 +23,7 @@ local connections={}
 local decorated=setmetatable({}, {__mode="k"})
 local introDone=setmetatable({}, {__mode="k"})
 local appliedGui=nil
-local options={focus=false,contrast=false,cleanHead=false}
+local options={focus=false,contrast=false,cleanHead=true}
 local saved=env.__VOIDHUB_V3_UX_OPTIONS
 if type(saved)=="table" then
     for k in pairs(options) do options[k]=saved[k]==true end
@@ -140,7 +140,7 @@ local function decorateIntro(gui)
     badge.Parent=gui
     corner(badge,9)
     stroke(badge,"V3UXIntroStroke",Color3.fromRGB(159,209,255),1,0.28)
-    local t=label(badge,"V3UXBuild","VOIDHUB   /   V3 NIGHTFALL",14,3,225,28,12)
+    local t=label(badge,"V3UXBuild","VOIDHUB   /   V3 ECLIPSE",14,3,225,28,12)
     t.TextColor3=Color3.fromRGB(229,241,255)
     t.ZIndex=201
     for _,d in ipairs(gui:GetDescendants()) do
@@ -263,6 +263,98 @@ local function polishNativeCards(page,gui)
         end
     end
 end
+
+-- ECLIPSE R2: visibly re-skin the real V3 screen and native controls, not
+-- merely the border. Keep native button callbacks, layout coordinates and
+-- all user-custom colour setting mechanisms intact.
+local function styleV3Scene(gui,main)
+    if not main or not main.Parent then return end
+    local accent=color(gui)
+    main.BackgroundColor3=Color3.fromRGB(9,13,24)
+    main.BackgroundTransparency=0
+    corner(main,17)
+    stroke(main,"V3UXMainEdge",accent,1.9,0.10)
+    local gradient=main:FindFirstChild("V3UXEclipseGradient")
+    if not gradient then
+        gradient=Instance.new("UIGradient")
+        gradient.Name="V3UXEclipseGradient"
+        gradient.Rotation=126
+        gradient.Parent=main
+    end
+    gradient.Color=ColorSequence.new({
+        ColorSequenceKeypoint.new(0,Color3.fromRGB(9,13,24)),
+        ColorSequenceKeypoint.new(0.5,Color3.fromRGB(21,26,44)),
+        ColorSequenceKeypoint.new(1,Color3.fromRGB(7,10,18))
+    })
+    local top=main:FindFirstChild("V3UXLightBeam")
+    if not top then
+        top=Instance.new("Frame")
+        top.Name="V3UXLightBeam"
+        top.Position=UDim2.new(0,10,0,2)
+        top.Size=UDim2.new(1,-20,0,3)
+        top.BorderSizePixel=0
+        top.BackgroundColor3=accent
+        top.BackgroundTransparency=0.08
+        top.ZIndex=10
+        top.Active=false
+        top.Parent=main
+        corner(top,3)
+        local beam=Instance.new("UIGradient")
+        beam.Color=ColorSequence.new({
+            ColorSequenceKeypoint.new(0,Color3.fromRGB(110,95,230)),
+            ColorSequenceKeypoint.new(0.5,Color3.fromRGB(95,214,255)),
+            ColorSequenceKeypoint.new(1,Color3.fromRGB(196,114,255))
+        })
+        beam.Parent=top
+    end
+    -- Only revisit existing nodes on a theme or new GUI install: no per-frame UI work.
+    for _,node in ipairs(main:GetDescendants()) do
+        if node.Name:sub(1,4)~="V3UX" then
+            if node:IsA("ScrollingFrame") then
+                node.ScrollBarImageColor3=accent
+                if node.BackgroundTransparency<0.95 then
+                    node.BackgroundColor3=Color3.fromRGB(13,18,30)
+                end
+                corner(node,12)
+            elseif node:IsA("Frame") and node.Parent and
+                (node.Parent:IsA("ScrollingFrame") or node.Parent.Name=="Content")
+                and node.Size.Y.Offset>=64 and node.Size.X.Offset>=150 then
+                node.BackgroundColor3=Color3.fromRGB(21,28,43)
+                corner(node,12)
+                stroke(node,"V3UXPanelEdge",accent,0.85,0.78)
+                local g=node:FindFirstChild("V3UXPanelGradient")
+                if not g then
+                    g=Instance.new("UIGradient")
+                    g.Name="V3UXPanelGradient"
+                    g.Rotation=90
+                    g.Parent=node
+                end
+                g.Color=ColorSequence.new(Color3.fromRGB(24,34,52),Color3.fromRGB(14,19,31))
+            elseif node:IsA("TextLabel") and node.Name=="V1SectionTitle" then
+                node.Font=Enum.Font.GothamBold
+                node.TextColor3=accent
+                node.TextSize=14
+            elseif node:IsA("TextButton") then
+                local caption=node.Text:upper():gsub("%s+","")
+                local navigation=(node.Name:lower():find("tab",1,true)~=nil)
+                    or caption=="DEFENSE" or caption=="ATTACK"
+                    or caption=="MOVEMENT" or caption=="VISUAL"
+                    or caption=="MONITOR" or caption=="SETTINGS"
+                if navigation and node.Size.Y.Offset>=20 then
+                    corner(node,9)
+                    node.Font=Enum.Font.GothamBold
+                    node.BackgroundColor3=Color3.fromRGB(29,40,60)
+                    node.TextColor3=Color3.fromRGB(232,244,255)
+                    stroke(node,"V3UXNavStroke",accent,1,0.54)
+                elseif node.Size.Y.Offset>=26 and node.Size.Y.Offset<=56 then
+                    -- Individual actions stay in place and retain their state colours.
+                    corner(node,8)
+                end
+            end
+        end
+    end
+end
+
 local function styleDock(dock,gui)
     if not dock or not dock.Parent then return end
     local a=color(gui)
@@ -285,32 +377,68 @@ local function styleHead(popup,gui)
     local shell=popup:FindFirstChild("VoidV255HeadMenu",true)
     if not (shell and shell:IsA("Frame")) then return end
     local a=color(gui)
-    shell.BackgroundColor3=Color3.fromRGB(10,16,26)
-    shell.BackgroundTransparency=0.025
-    corner(shell,14)
-    stroke(shell,"V3UXHeadEdge",a,1.65,options.focus and 0.7 or 0.16)
-    local initialStyle=not shell:GetAttribute("V3UXStyled")
+    -- The extra ALL row was part of the old 270px layout.
+    -- Remove only the 3 head actions; keep personal Freeze, Gymban, Safe,
+    -- Void, Locker, Jail, Friend and Close bound to their native callbacks.
+    for _,name in ipairs({"V270BringAll","V270LockerAll","V270JailAll"}) do
+        local b=shell:FindFirstChild(name)
+        if b and b:IsA("TextButton") then
+            b.Visible=false
+            b.Active=false
+            b.Selectable=false
+        end
+    end
+    popup.Size=UDim2.fromOffset(326,220)
+    shell.Size=UDim2.fromOffset(326,220)
+    shell.BackgroundColor3=Color3.fromRGB(11,16,28)
+    shell.BackgroundTransparency=0.015
+    corner(shell,15)
+    stroke(shell,"V3UXHeadEdge",a,1.6,0.12)
+    local feedback=shell:FindFirstChild("Feedback")
+    if feedback and feedback:IsA("TextLabel") then
+        feedback.Position=UDim2.fromOffset(12,188)
+        feedback.Size=UDim2.fromOffset(300,22)
+        feedback.TextSize=10
+        feedback.Visible=not options.cleanHead
+    end
+    local protection=shell:FindFirstChild("Protection")
+    if protection then protection.Visible=not options.cleanHead end
+    local divider=shell:FindFirstChild("V3UXHeadDivider")
+    if not divider then
+        divider=Instance.new("Frame")
+        divider.Name="V3UXHeadDivider"
+        divider.Position=UDim2.fromOffset(12,87)
+        divider.Size=UDim2.fromOffset(302,1)
+        divider.BorderSizePixel=0
+        divider.Active=false
+        divider.Parent=shell
+    end
+    divider.BackgroundColor3=a
+    divider.BackgroundTransparency=0.55
     for _,node in ipairs(shell:GetChildren()) do
-        if node:IsA("TextButton") then
-            -- Paint only once: native on/off button states must retain their live colours.
-            if initialStyle then
-                node.BackgroundColor3=Color3.fromRGB(26,37,52)
-                node.TextColor3=Color3.fromRGB(236,245,255)
-                corner(node,8)
+        if node:IsA("TextButton") and node.Visible then
+            corner(node,9)
+            if not node:GetAttribute("V3UXStyled") then
+                node.BackgroundColor3=Color3.fromRGB(31,43,64)
+                node.TextColor3=Color3.fromRGB(242,247,255)
+                node.Font=Enum.Font.GothamBold
+                node:SetAttribute("V3UXStyled",true)
             end
+            stroke(node,"V3UXActionEdge",a,0.8,0.77)
         elseif node:IsA("TextLabel") then
             if node.Name=="DisplayName" then
                 node.Font=Enum.Font.GothamBold
-                node.TextColor3=Color3.fromRGB(245,250,255)
+                node.TextColor3=Color3.fromRGB(247,251,255)
+                node.TextSize=16
+            elseif node.Name=="Info" then
+                node.TextColor3=Color3.fromRGB(153,215,247)
             elseif options.contrast then
-                node.TextColor3=Color3.fromRGB(220,234,250)
-            end
-            if node.Name=="Feedback" or node.Name=="Protection" then
-                node.Visible=not options.cleanHead
+                node.TextColor3=Color3.fromRGB(217,234,250)
             end
         end
     end
     shell:SetAttribute("V3UXStyled",true)
+    popup:SetAttribute("V3UXCompact","ECLIPSE-R2")
 end
 local function findScroll(gui,name)
     for _,node in ipairs(gui:GetDescendants()) do
@@ -337,15 +465,15 @@ local function settingsAddon(gui,main)
     corner(card,12)
     local a=color(gui)
     stroke(card,"V3UXCardEdge",a,1.4,0.25)
-    local h=label(card,"V3UXTitle","NIGHTFALL   //   CONTROL CENTER",15,10,610,24,15)
+    local h=label(card,"V3UXTitle","ECLIPSE   //   CONTROL CENTER",15,10,610,24,15)
     h.TextColor3=Color3.fromRGB(239,247,255)
-    local sub=label(card,"V3UXCaption","Customise your HUD and check performance without touching combat.",15,36,680,22,11)
+    local sub=label(card,"V3UXCaption","New interface • Clean player HUD • Memory monitor • Your V3 functions stay intact.",15,36,680,22,11)
     sub.TextColor3=Color3.fromRGB(165,190,215)
     local focus=button(card,"V3UXFocus","FOCUS UI",15,68,148,38)
     local contrast=button(card,"V3UXContrast","CONTRAST",174,68,148,38)
     local head=button(card,"V3UXHeadClean","HEAD DETAILS",333,68,148,38)
     local perf=button(card,"V3UXPerf","CHECK MEMORY",492,68,166,38)
-    local info=label(card,"V3UXStatus","V3 NIGHTFALL  •  Original functions preserved",15,123,645,39,11)
+    local info=label(card,"V3UXStatus","ECLIPSE R2  •  Native V3 actions preserved",15,123,645,39,11)
     info.TextWrapped=true
     info.TextColor3=Color3.fromRGB(179,206,235)
     local controls={focus,contrast,head,perf}
@@ -385,8 +513,8 @@ local function settingsAddon(gui,main)
     end)
     bind(head.Activated,function()
         options.cleanHead=not options.cleanHead;save();paint()
-        info.Text=options.cleanHead and "Clean head UI: name, HP and actions; extra labels hidden."
-            or "Full head UI: feedback and protection labels restored."
+        info.Text=options.cleanHead and "Compact head menu: ALL buttons removed; individual actions still available."
+            or "Compact head menu: extra labels restored, no ALL buttons."
         gui:SetAttribute("V3UXRefresh",os.clock())
     end)
     bind(perf.Activated,function()
@@ -441,8 +569,7 @@ local function install(gui)
         print("[VOID HUB V3 NIGHTFALL] Applying refreshed V3 UI to "..gui.Name)
     end
     local a=color(gui)
-    corner(main,14)
-    stroke(main,"V3UXMainEdge",a,1.7,options.focus and 0.8 or 0.30)
+    styleV3Scene(gui,main)
     local rail=main:FindFirstChild("V3UXSideRail")
     if not rail then
         rail=Instance.new("Frame")
@@ -460,7 +587,7 @@ local function install(gui)
     rail.Visible=not options.focus
     local chip=main:FindFirstChild("V3UXEditionChip")
     if not chip then
-        chip=label(main,"V3UXEditionChip","NIGHTFALL   •   V3.1",0,0,150,22,11)
+        chip=label(main,"V3UXEditionChip","ECLIPSE   •   V3.2",0,0,150,22,11)
         chip.Position=UDim2.new(0.5,-70,0,12)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
@@ -512,7 +639,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","NIGHTFALL-R1")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R2")
 end
 local function sweep()
     if not alive then return end
@@ -547,4 +674,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 NIGHTFALL] UX R1 loaded; original combat/defense untouched, Command Me cleanup requested")
+print("[VOID HUB V3 ECLIPSE] UX R2 loaded: restyled V3, compact head, ALL head actions hidden")
