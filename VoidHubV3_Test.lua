@@ -1,7 +1,7 @@
--- VoidHub V3G25: Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
+-- VoidHub V3G26: Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G25] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G26] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -335,12 +335,12 @@ if type(_env)=="table" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
     end
-    if priorRevision~="V3G25" then
+    if priorRevision~="V3G26" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G25"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G26"
         and _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1==true
         and _env.__VOIDHUB_V3_COMMAND_AURA_V1==true
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
@@ -576,11 +576,11 @@ end
 end
 
 
--- V3G25: expose native Kill Aura to the authorized Command Me .kill worker.
+-- V3G26: expose native Kill Aura to the authorized Command Me .kill worker.
 -- The native GUI's normal toggle and server-validated combat stay unchanged.
 do
     local auraPatch=[==========[
--- V3G25 native Aura exact-target bridge, applied after unpacking.
+-- V3G26 native Aura exact-target bridge, applied after unpacking.
 do
     local heading="-- ATTACK: KILL AURA (360 SCAN / OPTIONAL PC AURA / NO AVATAR TURN)"
     local a=string.find(_body,heading,1,true)
@@ -591,7 +591,7 @@ do
         local function editOnce(old,new,label)
             local x,y=string.find(section,old,1,true)
             if not x or string.find(section,old,y+1,true) then
-                warn("[VOID HUB V3G25 KILL] Missing/ambiguous Aura anchor: "..label)
+                warn("[VOID HUB V3G26 KILL] Missing/ambiguous Aura anchor: "..label)
                 return false
             end
             section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
@@ -716,12 +716,12 @@ do
         end
         if ok then
             _body=string.sub(_body,1,a-1)..section..string.sub(_body,b)
-            print("[VOID HUB V3G25 KILL] Native exact-target Aura bridge installed.")
+            print("[VOID HUB V3G26 KILL] Native exact-target Aura bridge installed.")
         else
-            warn("[VOID HUB V3G25 KILL] Aura bridge skipped; native Aura unchanged.")
+            warn("[VOID HUB V3G26 KILL] Aura bridge skipped; native Aura unchanged.")
         end
     else
-        warn("[VOID HUB V3G25 KILL] Aura section not found; native Aura unchanged.")
+        warn("[VOID HUB V3G26 KILL] Aura section not found; native Aura unchanged.")
     end
 end
     ]==========]
@@ -3189,7 +3189,7 @@ do
         if not alive or not enabled then return end]===]
         local new=[===[    -- A fresh incoming weld can replicate BEFORE CarryStarted or PlatformStand.
     -- Keep this watcher active on the first attempt and every subsequent grab.
-    -- V3G25: check real physical grab links while moving or jumping.
+    -- V3G26: check real physical grab links while moving or jumping.
     local v357LastConnectionScan=-math.huge
     local function v357ConnectedCarrier(c,r)
         local function fromPart(part)
@@ -3308,7 +3308,7 @@ do
     local mark='local _fn,_err\nif type(_cacheEntry)=="table"'
     local at=string.find(_source,mark,1,true)
     if at and not string.find(_source,mark,at+#mark,true) then
-        _source=string.sub(_source,1,at-1).."-- V356: insert bounded Freeze burst patch at final core compilation stage.\ndo\n    local mark=\"local _compiled, _compileErr = loadstring(_body)\"\n    local at=string.find(_source,mark,1,true)\n    if at and not string.find(_source,mark,at+#mark,true) then\n        _source=string.sub(_source,1,at-1)..\"\\n-- V356: bounded extra Freeze requests only for existing eligible GUI request targets.\\n-- Baseline Freeze batching, Anti Grab, Anti Farm, and Auto Decline are unchanged.\\ndo\\n    local first = \\\"local function StartAutoSendAccept()\\\"\\n    local last = \\\"local function StopAutoSendAccept()\\\"\\n    local a = string.find(_body, first, 1, true)\\n    local b = a and string.find(_body, last, a+#first, true)\\n    if a and b and not string.find(_body, first, a+#first, true) then\\n        local section = string.sub(_body,a,b-1)\\n        local function once(old,new)\\n            local i,j=string.find(section,old,1,true)\\n            if not i or string.find(section,old,j+1,true) then return false end\\n            section=string.sub(section,1,i-1)..new..string.sub(section,j+1)\\n            return true\\n        end\\n        local ok = once(\\n            \\\"    local function queueFreezePriority(...)\\\",\\n            [==[    -- Event-triggered four-request burst; at most once per target in\\n    -- four seconds and two burst targets per second globally.\\n    local v356Pending=setmetatable({}, {__mode=\\\"k\\\"})\\n    local v356LastByTarget=setmetatable({}, {__mode=\\\"k\\\"})\\n    local v356LastGlobal=-math.huge\\n    local function queueFreezePriority(...)]==])\\n        ok=once(\\n            \\\"    local function sendFreezeRequest(target)\\\",\\n            [==[    local function queueFreezeEventBurst(...)\\n        local now=os.clock()\\n        for i=1,select(\\\"#\\\",...) do\\n            local candidate=playerFromIncoming(select(i,...))\\n            if candidate and isReadyFreezeTarget(candidate) then\\n                v356Pending[candidate]=now+0.8\\n            end\\n        end\\n        queueFreezePriority(...)\\n    end\\n\\n    local function sendFreezeRequest(target)]==]) and ok\\n        ok=once(\\n            \\\"        local ok, err = pcall(function()\\\\n            CarryRequest:FireServer(target, 1, 0, 1, 0, 180, 0)\\\\n        end)\\\",\\n            [==[        local v356Count=1\\n        if v356Pending[target] and now<=v356Pending[target]\\n            and now-v356LastGlobal>=0.5\\n            and now-(v356LastByTarget[target] or -math.huge)>=4.0 then\\n            v356Count=4\\n            v356Pending[target]=nil\\n            v356LastByTarget[target]=now\\n            v356LastGlobal=now\\n        end\\n        local ok, err = pcall(function()\\n            for attempt=1,v356Count do\\n                CarryRequest:FireServer(target, 1, 0, 1, 0, 180, 0)\\n            end\\n        end)]==]) and ok\\n        ok=once(\\n            \\\"SendRequestGui.OnClientEvent:Connect(queueFreezePriority)\\\",\\n            \\\"SendRequestGui.OnClientEvent:Connect(queueFreezeEventBurst)\\\") and ok\\n        if ok then\\n            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)\\n            local fn,why=loadstring(candidate)\\n            if type(fn)==\\\"function\\\" then\\n                _body=candidate\\n                print(\\\"[VOID HUB V356] Freeze request-event 4-burst integrated (4s target / 0.5s global cooldown)\\\")\\n            else\\n                warn(\\\"[VOID HUB V356] Freeze compilation rejected; original retained: \\\"..tostring(why))\\n            end\\n        else\\n            warn(\\\"[VOID HUB V356] Freeze handler anchors changed; original retained\\\")\\n        end\\n    else\\n        warn(\\\"[VOID HUB V356] Freeze function not found; original retained\\\")\\n    end\\nend\\n\"..string.sub(_source,at)\n        print(\"[VOID HUB V356] Freeze burst body patch staged\")\n    else\n        warn(\"[VOID HUB V356] Core compiler anchor unavailable; original retained\")\n    end\nend\n"..string.sub(_source,at)
+        _source=string.sub(_source,1,at-1).."-- V356: insert bounded Freeze burst patch at final core compilation stage.\ndo\n    local mark=\"local _compiled, _compileErr = loadstring(_body)\"\n    local at=string.find(_source,mark,1,true)\n    if at and not string.find(_source,mark,at+#mark,true) then\n        _source=string.sub(_source,1,at-1)..\"\\n-- V356: bounded extra Freeze requests only for existing eligible GUI request targets.\\n-- Baseline Freeze batching, Anti Grab, Anti Farm, and Auto Decline are unchanged.\\ndo\\n    local first = \\\"local function StartAutoSendAccept()\\\"\\n    local last = \\\"local function StopAutoSendAccept()\\\"\\n    local a = string.find(_body, first, 1, true)\\n    local b = a and string.find(_body, last, a+#first, true)\\n    if a and b and not string.find(_body, first, a+#first, true) then\\n        local section = string.sub(_body,a,b-1)\\n        local function once(old,new)\\n            local i,j=string.find(section,old,1,true)\\n            if not i or string.find(section,old,j+1,true) then return false end\\n            section=string.sub(section,1,i-1)..new..string.sub(section,j+1)\\n            return true\\n        end\\n        local ok = once(\\n            \\\"    local function queueFreezePriority(...)\\\",\\n            [==[    -- Event-triggered four-request burst; at most once per target in\\n    -- four seconds and two burst targets per second globally.\\n    local v356Pending=setmetatable({}, {__mode=\\\"k\\\"})\\n    local v356LastByTarget=setmetatable({}, {__mode=\\\"k\\\"})\\n    local v356LastGlobal=-math.huge\\n    local function queueFreezePriority(...)]==])\\n        ok=once(\\n            \\\"    local function sendFreezeRequest(target)\\\",\\n            [==[    local function queueFreezeEventBurst(...)\\n        local now=os.clock()\\n        for i=1,select(\\\"#\\\",...) do\\n            local candidate=playerFromIncoming(select(i,...))\\n            if candidate and isReadyFreezeTarget(candidate) then\\n                v356Pending[candidate]=now+0.4\\n            end\\n        end\\n        queueFreezePriority(...)\\n    end\\n\\n    local function sendFreezeRequest(target)]==]) and ok\\n        ok=once(\\n            \\\"        local ok, err = pcall(function()\\\\n            CarryRequest:FireServer(target, 1, 0, 1, 0, 180, 0)\\\\n        end)\\\",\\n            [==[        local v356Count=1\\n        if v356Pending[target] and now<=v356Pending[target]\\n            and now-v356LastGlobal>=0.5\\n            and now-(v356LastByTarget[target] or -math.huge)>=8.0 then\\n            v356Count=4\\n            v356Pending[target]=nil\\n            v356LastByTarget[target]=now\\n            v356LastGlobal=now\\n        end\\n        local ok, err = pcall(function()\\n            for attempt=1,v356Count do\\n                CarryRequest:FireServer(target, 1, 0, 1, 0, 180, 0)\\n            end\\n        end)]==]) and ok\\n        ok=once(\\n            \\\"SendRequestGui.OnClientEvent:Connect(queueFreezePriority)\\\",\\n            \\\"SendRequestGui.OnClientEvent:Connect(queueFreezeEventBurst)\\\") and ok\\n        if ok then\\n            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)\\n            local fn,why=loadstring(candidate)\\n            if type(fn)==\\\"function\\\" then\\n                _body=candidate\\n                print(\\\"[VOID HUB V356] Freeze request-event 4-burst integrated (4s target / 0.5s global cooldown)\\\")\\n            else\\n                warn(\\\"[VOID HUB V356] Freeze compilation rejected; original retained: \\\"..tostring(why))\\n            end\\n        else\\n            warn(\\\"[VOID HUB V356] Freeze handler anchors changed; original retained\\\")\\n        end\\n    else\\n        warn(\\\"[VOID HUB V356] Freeze function not found; original retained\\\")\\n    end\\nend\\n\"..string.sub(_source,at)\n        print(\"[VOID HUB V356] Freeze burst body patch staged\")\n    else\n        warn(\"[VOID HUB V356] Core compiler anchor unavailable; original retained\")\n    end\nend\n"..string.sub(_source,at)
         print("[VOID HUB V356] Freeze 4-burst installer staged")
     else
         warn("[VOID HUB V356] Intermediate compiler anchor unavailable; V355 retained")
@@ -3319,7 +3319,7 @@ end
 do
     local oldKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V353"'
     local legacyKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V295"'
-    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G25"'
+    local newKey='local _cacheKey = table.concat(_cacheIdentity, "/").."/V3G26"'
     local key=string.find(_source,oldKey,1,true) and oldKey or legacyKey
     local pos=string.find(_source,key,1,true)
     if pos and not string.find(_source,key,pos+#key,true) then
@@ -3338,11 +3338,74 @@ do
     end
 end
 
+-- V3G26: safe Freeze queue / priority tuning, V2 untouched.
+do
+    local mark="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at=string.find(_source,mark,1,true)
+    if at and not string.find(_source,mark,at+#mark,true) then
+        local installer=[=========[
+do
+    local mark="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,mark,1,true)
+    if at and not string.find(_source,mark,at+#mark,true) then
+        local patch=[=======[
+-- V3G26: V3 Freeze queue and proximity prioritization (unchanged remote budget).
+do
+    local first="local function StartAutoSendAccept()"
+    local last="local function StopAutoSendAccept()"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if a and b and not string.find(_body,first,a+#first,true) then
+        local section=string.sub(_body,a,b-1)
+        local changes={
+            {"local MAX_PRIORITY_QUEUE = 64", "local MAX_PRIORITY_QUEUE = 72"},
+            {"local PROXIMITY_PRIORITY_RADIUS = 24", "local PROXIMITY_PRIORITY_RADIUS = 32"},
+            {"local PRIORITY_REQUEUE_GAP = 0.08", "local PRIORITY_REQUEUE_GAP = 0.04"},
+            {"local PROXIMITY_REQUEUE_GAP = 0.22", "local PROXIMITY_REQUEUE_GAP = 0.10"}
+        }
+        local valid=true
+        for _,pair in ipairs(changes) do
+            local x,y=string.find(section,pair[1],1,true)
+            if not x or string.find(section,pair[1],y+1,true) then
+                valid=false
+                warn("[VOID HUB V3G26] Freeze signature missing: "..pair[1])
+                break
+            end
+            section=string.sub(section,1,x-1)..pair[2]..string.sub(section,y+1)
+        end
+        if valid then
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local fn,why=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V3G26] Freeze queue=72, radius=32, gaps=0.04/0.10 installed")
+            else
+                warn("[VOID HUB V3G26] Freeze compile rejected: "..tostring(why))
+            end
+        end
+    else
+        warn("[VOID HUB V3G26] Freeze boundary missing; previous module retained")
+    end
+end
+]=======]
+        _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
+    else
+        warn("[VOID HUB V3G26] Freeze core compiler boundary not unique")
+    end
+end
+]=========]
+        _source=string.sub(_source,1,at-1)..installer.."\n"..string.sub(_source,at)
+        print("[VOID HUB V3G26] Freeze priority tuning staged")
+    else
+        warn("[VOID HUB V3G26] Freeze intermediate compiler boundary unavailable")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G25"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G26"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
