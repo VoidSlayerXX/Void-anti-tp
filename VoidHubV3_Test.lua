@@ -322,6 +322,24 @@ local function _voidHubV3VisualBranding()
 end
 _voidHubV3VisualBranding()
 
+-- V3 NIGHTFALL R1: boot from the original V3 loader, including cached-core starts.
+-- This visual module never changes the original combat/defense logic.
+-- Only install client cosmetics after the authorized V3 GUI exists.
+task.defer(function()
+    local ok,reason=pcall(function()
+        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_NightfallUX.lua"
+        local nonce=tostring(os.time()).."-"..tostring(math.random(100000,999999))
+        local code=game:HttpGet(url.."?nightfall="..nonce)
+        if type(code)~="string" or #code<10000 then
+            error("Nightfall UI source missing or incomplete")
+        end
+        local init,err=loadstring(code)
+        if type(init)~="function" then error("Nightfall compile: "..tostring(err)) end
+        init()
+    end)
+    if not ok then warn("[VOID HUB V3 NIGHTFALL] UI unavailable: "..tostring(reason)) end
+end)
+
 if type(_env)=="table" then
     -- Do not write decoded core into an executor readfile cache.
     _env.__VOIDHUB_V2_NO_DISK_CACHE=true
@@ -365,26 +383,7 @@ if type(_env)=="table" then
                 warn("[VOID HUB V3 M3] Cached startup failed: " .. tostring(reason))
             end
         end)
-        -- V3 Command Bot must also boot when the compiled V3 GUI is reused.
-        -- The normal end-of-file startup is skipped by this early return.
-        task.defer(function()
-            local ok, why = pcall(function()
-                local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_CommandBot.lua"
-                local nonce = tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
-                local source = game:HttpGet(url .. "?bot=cache-" .. nonce)
-                if type(source) ~= "string" or #source < 1000 then
-                    error("Command Bot download failed or incomplete")
-                end
-                local init, syntaxError = loadstring(source)
-                if type(init) ~= "function" then
-                    error("Command Bot compile failed: " .. tostring(syntaxError))
-                end
-                init()
-            end)
-            if not ok then
-                warn("[VOID HUB V3 BOT] Cached GUI startup failed: " .. tostring(why))
-            end
-        end)
+        -- Command Me retired in V3 Nightfall. No bot module is loaded.
         for _,key in ipairs({
             "__VOIDHUB_V314_UI_BOOT",
             "__VOIDHUB_V308_ANIMATION_BOOT",
@@ -4825,26 +4824,6 @@ task.defer(function()
         warn("[VOID HUB V3 M3] Multi-freeze Auto Decline unavailable: "..tostring(reason))
     end
 end)
--- V3G17 Command Bot boot: start from the V3 core itself so direct V3
--- execution and the dedicated V3 loader both have the Attack GUI control.
--- Kept isolated from the protected combat/defense build.
-task.defer(function()
-    local ok, reason = pcall(function()
-        local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_CommandBot.lua"
-        local nonce = tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
-        local source = game:HttpGet(url .. "?v3bot=G17-" .. nonce)
-        if type(source) ~= "string" or #source < 1000 then
-            error("Command Bot source missing or incomplete")
-        end
-        local init, syntaxError = loadstring(source)
-        if type(init) ~= "function" then
-            error("Command Bot compile failed: " .. tostring(syntaxError))
-        end
-        init()
-    end)
-    if not ok then
-        warn("[VOID HUB V3G17 BOT] Startup error: " .. tostring(reason))
-    end
-end)
+-- V3 Nightfall: Command Me removed; no remote chat control worker starts.
 local _v309Result=_fn()
 return _v309Result
