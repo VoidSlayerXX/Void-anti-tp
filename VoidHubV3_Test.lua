@@ -1,7 +1,7 @@
--- VoidHub V3G26: Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
+-- VoidHub V3G27: God Mode camera + manual Force; Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G26] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G27] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -2351,14 +2351,14 @@ do
     gmStatus.TextXAlignment = Enum.TextXAlignment.Left
     gmStatus.TextYAlignment = Enum.TextYAlignment.Center
     gmStatus.TextWrapped = true
-    gmStatus.Text = "OFF. V3G15: (1,400,0) short hops + walking; stop after 1s without hits."
+    gmStatus.Text = "OFF. V3G27: automatic hit trigger + manual Force; camera follows ground."
     gmStatus.Parent = gmCard
 
     local gmEnabled = V3Preferences.godMode == true
     local gmManualActive = false
     gmToggle.Text = gmEnabled and "GOD MODE: ON" or "GOD MODE: OFF"
     if gmEnabled then
-        gmStatus.Text = "READY V3G15. (1,400,0), walking preserved; stops 1s after last hit."
+        gmStatus.Text = "READY V3G27. Auto on hit; Force manually runs until OFF."
     end
     local gmAlive = true
     local gmRunning = false
@@ -2733,7 +2733,7 @@ do
     local gmPostSimulationConnection = GM_Run.PostSimulation:Connect(function()
         if gmPhase == "below" then gmRestoreHome() end
     end)
-    print("[VOID HUB V3G15] God Mode Heartbeat sky-hop fix installed, target (1,400,0)")
+    print("[VOID HUB V3G27] God Mode manual Force + grounded local camera installed")
     local gmHeartbeatConnection = GM_Run.Heartbeat:Connect(function(deltaTime)
         if gmPhase == "below" then gmRestoreHome() end
         if not gmAlive or not gmEnabled then return end
@@ -2812,7 +2812,7 @@ do
         gmPaintTheme()
         if gmEnabled then
             if gmRoot and gmRoot.Parent then gmSafe = gmRoot.CFrame end
-            gmStatus.Text = "READY V3G15. (1,400,0), walking preserved; stops 1s after last hit."
+            gmStatus.Text = "READY V3G27. Auto on hit; Force manually runs until OFF."
         else
             gmStop("OFF. God Mode is disabled.")
         end
