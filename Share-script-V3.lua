@@ -1,6 +1,6 @@
--- VoidHub V3 | G24 .kill 10000-CPS request + M3 Auto Decline | independent branch loader
--- Source: v3/VoidHubV3_Test.lua
-print("[VOID HUB V3 LOADER G24 + DECLINE M3] Starting V3 / multi-attacker protection build")
+-- VoidHub V3 NIGHTFALL R1 | Command Me removed | Auto Decline M3.1 retained
+-- Source: v3/VoidHubV3_Test.lua, with live Nightfall GUI add-on
+print("[VOID HUB V3 NIGHTFALL R1] Starting V3 / refreshed GUI, head UI and intro")
 local sourceURL = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua"
 
 if type(loadstring) ~= "function" then
