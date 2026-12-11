@@ -22,6 +22,7 @@ local alive=true
 local connections={}
 local decorated=setmetatable({}, {__mode="k"})
 local introDone=setmetatable({}, {__mode="k"})
+local skinned=setmetatable({}, {__mode="k"})
 local appliedGui=nil
 local options={focus=false,contrast=false,cleanHead=true}
 local saved=env.__VOIDHUB_V3_UX_OPTIONS
@@ -270,6 +271,8 @@ end
 local function styleV3Scene(gui,main)
     if not main or not main.Parent then return end
     local accent=color(gui)
+    if skinned[main] == accent then return end
+    skinned[main]=accent
     main.BackgroundColor3=Color3.fromRGB(9,13,24)
     main.BackgroundTransparency=0
     corner(main,17)
