@@ -121,6 +121,8 @@ end
 local function decorateIntro(gui)
     if not alive or introDone[gui] or not gui.Parent then return end
     introDone[gui]=true
+    local previous=gui:FindFirstChild("V3UXIntroIdentity")
+    if previous then previous:Destroy() end
     local main=gui:FindFirstChild("Blackout",true)
     if main and main:IsA("GuiObject") then
         main.BackgroundColor3=Color3.fromRGB(5,8,15)
@@ -303,9 +305,13 @@ local function settingsAddon(gui,main)
     local settings=findScroll(gui,"settings")
     if not settings then return end
     local old=settings:FindFirstChild("V3UXControlCenter")
-    if old then return old end
+    if old and decorated[old] then return old end
+    -- Re-execution disconnects the old button callbacks. Rebuild their card
+    -- rather than leaving a visible but unresponsive Settings section behind.
+    if old then old:Destroy() end
     local card=Instance.new("Frame")
     card.Name="V3UXControlCenter"
+    decorated[card]=true
     card.Size=UDim2.new(1,-24,0,184)
     card.BackgroundColor3=Color3.fromRGB(19,27,39)
     card.BorderSizePixel=0
