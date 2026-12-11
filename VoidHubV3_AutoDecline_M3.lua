@@ -1,4 +1,5 @@
--- VoidHub V3 Auto Decline+ M3: short, bounded recovery for overlapping freezes from 3 players.
+-- VoidHub V3 Auto Decline+ M3.1: faster local lock recovery and eventless lock rescue.
+-- Bounded outbound responses remain unchanged; never increase server spam.
 -- Server-authoritative freezes can still defeat client-side recovery.
 -- Based on Freeze(5).txt: Freeze can FireServer CarryRequest in a Heartbeat loop
 -- WITHOUT waiting for SendRequestGui, so event-only defenses can respond too late.
@@ -165,9 +166,13 @@ local function markPressure(...)
         if now-timeSeen<=3.0 then concurrent+=1
         else attackerTimes[id]=nil end
     end
+    -- Only the latest three events matter for detecting a burst.
+    -- Bounding this history prevents a request flood from growing
+    -- an expensive list on the client.
     eventTimes[#eventTimes+1]=now
-    for i=#eventTimes,1,-1 do
-        if now-eventTimes[i]>1.5 then table.remove(eventTimes,i) end
+    if #eventTimes>3 then table.remove(eventTimes,1) end
+    while #eventTimes>0 and now-eventTimes[1]>1.5 do
+        table.remove(eventTimes,1)
     end
     -- The server does not always reveal each sender. A burst of request
     -- events is pressure evidence, not proof of three separate users.
@@ -271,7 +276,8 @@ end)
 connect(RunService.Heartbeat,function()
     if not alive or not config.Enabled or not config.MoveRecovery then return end
     local now=os.clock()
-    if now-lastUpdate<0.05 then return end
+    -- Local Humanoid recovery at most 40 times/s; no extra server traffic.
+    if now-lastUpdate<0.025 then return end
     lastUpdate=now
     local h=humanoid
     local r=root
@@ -294,6 +300,10 @@ connect(RunService.Heartbeat,function()
             detectedLocks+=1
             latestEvent="MOVEMENT LOCK"
             lockRescueBudget=math.max(lockRescueBudget,7)
+            -- Request-spam freezes may bypass SendRequestGui entirely.
+            -- Give this confirmed lock a short release window even if
+            -- no incoming request event was observed.
+            activeUntil=math.max(activeUntil,now+1.5)
             -- Further overlapping events replenish the bounded budget.
             lastRescueAt=-math.huge
             print("[VOID HUB V355 R3] Freeze/Bring movement lock detected #"..detectedLocks)
@@ -486,4 +496,4 @@ task.spawn(function()
         task.wait(1.5)
     end
 end)
-print("[VOID HUB V3 M3] Auto Decline multi-attacker guard active; bounded, no idle remote spam. Auto Accept OFF.")
+print("[VOID HUB V3 M3.1] Bounded Auto Decline active; fast local recovery, eventless lock rescue, no idle remote spam. Auto Accept OFF.")
