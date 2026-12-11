@@ -1,9 +1,12 @@
--- VoidHub V3 / ECLIPSE UX R2
--- Cosmetic and layout-only. Never touches combat remotes, permissions, or movement.
+-- VoidHub V3 / ECLIPSE UX R3: event-driven carry controls for owned experiences
+-- Visual upgrade plus opt-in, cooldown-limited carry handling for games you own.
+-- No continuous remote requests, mass targeting, or existing defense changes.
 -- Command Me is retired in the V3 startup; this also cleans up an older live instance.
 local Players=game:GetService("Players")
 local TweenService=game:GetService("TweenService")
 local Stats=game:GetService("Stats")
+local RunService=game:GetService("RunService")
+local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local me=Players.LocalPlayer
 if not me then return end
 local env=_G
@@ -24,12 +27,106 @@ local decorated=setmetatable({}, {__mode="k"})
 local introDone=setmetatable({}, {__mode="k"})
 local skinned=setmetatable({}, {__mode="k"})
 local appliedGui=nil
-local options={focus=false,contrast=false,cleanHead=true}
+local options={focus=false,contrast=false,cleanHead=true,carryAccept=false,carryDecline=false}
 local saved=env.__VOIDHUB_V3_UX_OPTIONS
 if type(saved)=="table" then
     for k in pairs(options) do options[k]=saved[k]==true end
 end
 local function save() env.__VOIDHUB_V3_UX_OPTIONS=options end
+
+-- V3 ECLIPSE R3: Auto Accept and Auto Decline share one request handler.
+-- In owned experiences only, process a genuine incoming request at most once.
+-- Never generate requests per Heartbeat or for every player in the server.
+local carryLinks={}
+local carryLast={}
+local carryActive=false
+local carryStats={accepted=0,declined=0,stopped=0,skipped=0}
+local function carryOwnExperience()
+    if RunService:IsStudio() then return true end
+    return game.CreatorType==Enum.CreatorType.User
+        and game.CreatorId==me.UserId
+end
+local function carryRemote(name)
+    local remote=ReplicatedStorage:FindFirstChild(name)
+    return remote and remote:IsA("RemoteEvent") and remote or nil
+end
+local function carryStop()
+    carryActive=false
+    for _,connection in ipairs(carryLinks) do
+        pcall(function() connection:Disconnect() end)
+    end
+    table.clear(carryLinks)
+    table.clear(carryLast)
+end
+local function carryAllow(requester,tag)
+    if typeof(requester)~="Instance" or not requester:IsA("Player")
+        or requester==me or requester.Parent~=Players then
+        return false
+    end
+    local key=tostring(requester.UserId)..":"..tag
+    local now=os.clock()
+    if now-(carryLast[key] or -math.huge)<0.75 then
+        carryStats.skipped+=1
+        return false
+    end
+    carryLast[key]=now
+    return true
+end
+local function carryStart()
+    carryStop()
+    if not (options.carryAccept or options.carryDecline) then
+        return true,"OFF (no carry listeners)"
+    end
+    if not carryOwnExperience() then
+        options.carryAccept=false
+        options.carryDecline=false
+        save()
+        return false,"Only enabled in Studio or experiences owned by this account."
+    end
+    local incoming=carryRemote("SendRequestGui")
+    local accepting=carryRemote("CarryRequest")
+    local declining=carryRemote("DeclineRequest")
+    local started=carryRemote("CarryStarted")
+    local stopping=carryRemote("StopCarry")
+    if not incoming then
+        return false,"SendRequestGui RemoteEvent not found."
+    end
+    if options.carryAccept and not accepting then
+        return false,"CarryRequest RemoteEvent not found."
+    end
+    if options.carryDecline and not declining then
+        return false,"DeclineRequest RemoteEvent not found."
+    end
+    carryActive=true
+    carryLinks[#carryLinks+1]=incoming.OnClientEvent:Connect(function(requester)
+        if not carryActive then return end
+        if options.carryAccept and accepting and carryAllow(requester,"accept") then
+            local ok=pcall(function()
+                -- Server must validate requester identity and consent.
+                -- Match payload with the owned game's RemoteEvent contract.
+                accepting:FireServer(requester,1,0,1,0,180,0)
+            end)
+            if ok then carryStats.accepted+=1 end
+        elseif options.carryDecline and not options.carryAccept
+            and declining and carryAllow(requester,"decline") then
+            if pcall(function() declining:FireServer() end) then
+                carryStats.declined+=1
+            end
+        end
+    end)
+    if started and stopping then
+        carryLinks[#carryLinks+1]=started.OnClientEvent:Connect(function(requester)
+            if carryActive and options.carryDecline and not options.carryAccept
+                and carryAllow(requester,"stop") then
+                if pcall(function() stopping:FireServer() end) then
+                    carryStats.stopped+=1
+                end
+            end
+        end)
+    end
+    return true,"Listening for incoming carry requests only."
+end
+
 local function bind(signal,callback)
     local con=signal:Connect(callback)
     connections[#connections+1]=con
@@ -37,6 +134,7 @@ local function bind(signal,callback)
 end
 local function cleanup()
     alive=false
+    carryStop()
     for _,con in ipairs(connections) do
         pcall(function() con:Disconnect() end)
     end
@@ -461,7 +559,7 @@ local function settingsAddon(gui,main)
     local card=Instance.new("Frame")
     card.Name="V3UXControlCenter"
     decorated[card]=true
-    card.Size=UDim2.new(1,-24,0,184)
+    card.Size=UDim2.new(1,-24,0,276)
     card.BackgroundColor3=Color3.fromRGB(19,27,39)
     card.BorderSizePixel=0
     card.Parent=settings
@@ -479,7 +577,16 @@ local function settingsAddon(gui,main)
     local info=label(card,"V3UXStatus","ECLIPSE R2  •  Native V3 actions preserved",15,123,645,39,11)
     info.TextWrapped=true
     info.TextColor3=Color3.fromRGB(179,206,235)
-    local controls={focus,contrast,head,perf}
+    local carryHeading=label(card,"V3UXCarryHeading",
+        "CARRY REQUESTS  //  EVENT MODE  (OWNED EXPERIENCES)",15,165,610,22,12)
+    carryHeading.TextColor3=Color3.fromRGB(177,218,255)
+    local acceptButton=button(card,"V3UXCarryAccept","AUTO ACCEPT: OFF",15,194,210,36)
+    local declineButton=button(card,"V3UXCarryDecline","AUTO DECLINE: OFF",236,194,210,36)
+    local carryNote=label(card,"V3UXCarryNote",
+        "Disabled until you opt in. No heartbeat spam.",15,234,630,30,11)
+    carryNote.TextColor3=Color3.fromRGB(165,190,215)
+    carryNote.TextWrapped=true
+    local controls={focus,contrast,head,perf,acceptButton,declineButton}
     local function paint()
         local accent=color(gui)
         for _,b in ipairs(controls) do
@@ -489,7 +596,9 @@ local function settingsAddon(gui,main)
         for _,entry in ipairs({
             {control=focus,enabled=options.focus},
             {control=contrast,enabled=options.contrast},
-            {control=head,enabled=options.cleanHead}
+            {control=head,enabled=options.cleanHead},
+            {control=acceptButton,enabled=options.carryAccept},
+            {control=declineButton,enabled=options.carryDecline}
         }) do
             if entry.enabled then
                 entry.control.BackgroundColor3=accent
@@ -500,6 +609,8 @@ local function settingsAddon(gui,main)
         focus.Text=options.focus and "FOCUS: ON" or "FOCUS: OFF"
         contrast.Text=options.contrast and "CONTRAST: ON" or "CONTRAST: OFF"
         head.Text=options.cleanHead and "HEAD: CLEAN" or "HEAD: FULL"
+        acceptButton.Text=options.carryAccept and "AUTO ACCEPT: ON" or "AUTO ACCEPT: OFF"
+        declineButton.Text=options.carryDecline and "AUTO DECLINE: ON" or "AUTO DECLINE: OFF"
         card.BackgroundColor3=main.BackgroundColor3:Lerp(accent,0.07)
         stroke(card,"V3UXCardEdge",accent,1.3,0.25)
     end
@@ -526,6 +637,28 @@ local function settingsAddon(gui,main)
             " MB. Use a fresh client to compare executor performance.")
             or "Memory reading unavailable in this client."
     end)
+    local function setCarryState(field)
+        options[field]=not options[field]
+        -- Only one response action should run per incoming request.
+        if options[field] then
+            if field=="carryAccept" then options.carryDecline=false
+            else options.carryAccept=false end
+        end
+        save()
+        local ok,message=carryStart()
+        carryNote.Text=message
+        if not ok then
+            options.carryAccept=false;options.carryDecline=false;save()
+        end
+        paint()
+    end
+    bind(acceptButton.Activated,function() setCarryState("carryAccept") end)
+    bind(declineButton.Activated,function() setCarryState("carryDecline") end)
+    if options.carryAccept or options.carryDecline then
+        local ok,message=carryStart()
+        carryNote.Text=message
+        if not ok then paint() end
+    end
     local function position()
         if not card.Parent then return end
         local layout=settings:FindFirstChildOfClass("UIListLayout")
@@ -554,7 +687,7 @@ local function settingsAddon(gui,main)
                 end
             end
             card.Position=UDim2.fromOffset(9,math.ceil(bottom))
-            settings.CanvasSize=UDim2.fromOffset(0,math.max(settings.CanvasSize.Y.Offset,bottom+210))
+            settings.CanvasSize=UDim2.fromOffset(0,math.max(settings.CanvasSize.Y.Offset,bottom+320))
         end
     end
     position();task.delay(2,position)
@@ -590,7 +723,7 @@ local function install(gui)
     rail.Visible=not options.focus
     local chip=main:FindFirstChild("V3UXEditionChip")
     if not chip then
-        chip=label(main,"V3UXEditionChip","ECLIPSE   •   V3.2",0,0,150,22,11)
+        chip=label(main,"V3UXEditionChip","ECLIPSE   •   V3.3",0,0,150,22,11)
         chip.Position=UDim2.new(0.5,-70,0,12)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
@@ -642,7 +775,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R2")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R3")
 end
 local function sweep()
     if not alive then return end
@@ -677,4 +810,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R2 loaded: restyled V3, compact head, ALL head actions hidden")
+print("[VOID HUB V3 ECLIPSE] UX R3: improved GUI, compact head, optional owned-game carry events")
