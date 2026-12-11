@@ -3426,5 +3426,56 @@ task.defer(function()
         warn("[VOID HUB V356] Auto Decline+ unavailable: "..tostring(reason))
     end
 end)
+-- V357: V2 overhead menu shows only player-specific controls.
+-- Hide Bring All / Locker All / Jail All on the HEAD BillboardGui only.
+-- The docked MINI GUI buttons and all original ALL command handlers stay intact.
+task.defer(function()
+    local ok,why=pcall(function()
+        local Players=game:GetService("Players")
+        local localPlayer=Players.LocalPlayer
+        if not localPlayer then return end
+        local playerGui=localPlayer:WaitForChild("PlayerGui")
+        local function cleanPopup(popup)
+            if not popup:IsA("BillboardGui")
+                or popup.Name~="VoidHubV255_HeadPlayerActions" then return end
+            task.spawn(function()
+                local shell=popup:WaitForChild("VoidV255HeadMenu",15)
+                if not shell then return end
+                local names={"V270BringAll","V270LockerAll","V270JailAll"}
+                for _,name in ipairs(names) do
+                    if not shell:WaitForChild(name,15) then return end
+                end
+                -- Allow the existing V275 layout to finish before resizing it.
+                task.defer(function()
+                    if not popup.Parent or not shell.Parent then return end
+                    for _,name in ipairs(names) do
+                        local button=shell:FindFirstChild(name)
+                        if button then
+                            button.Visible=false
+                            button.Active=false
+                        end
+                    end
+                    popup.Size=UDim2.fromOffset(326,218)
+                    shell.Size=UDim2.fromOffset(326,218)
+                    local feedback=shell:FindFirstChild("Feedback")
+                    if feedback then
+                        feedback.Position=UDim2.fromOffset(12,185)
+                    end
+                    print("[VOID HUB V357] V2 head menu cleaned; ALL actions remain in mini GUI")
+                end)
+            end)
+        end
+        local env=type(getgenv)=="function" and getgenv() or nil
+        if type(env)=="table" and env.__VOIDHUB_V357_HEAD_MENU_CONN then
+            pcall(function() env.__VOIDHUB_V357_HEAD_MENU_CONN:Disconnect() end)
+        end
+        local conn=playerGui.DescendantAdded:Connect(cleanPopup)
+        if type(env)=="table" then env.__VOIDHUB_V357_HEAD_MENU_CONN=conn end
+        for _,item in ipairs(playerGui:GetDescendants()) do
+            cleanPopup(item)
+        end
+    end)
+    if not ok then warn("[VOID HUB V357] Head menu cleanup: "..tostring(why)) end
+end)
 local _v309Result=_fn()
 return _v309Result
