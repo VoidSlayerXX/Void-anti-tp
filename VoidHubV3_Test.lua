@@ -2,6 +2,43 @@
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 print("[VOID HUB V3G28] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+
+-- Compatibility-only HTTP reader used for V3 GUI and auxiliary modules.
+-- Prefer a supported request API; keep game:HttpGet for other environments.
+local function _v3Fetch(url)
+    local env=_G
+    pcall(function()
+        if type(getgenv)=="function" and type(getgenv())=="table" then env=getgenv() end
+    end)
+    local attempted={}
+    local seen={}
+    local function attemptRequest(name,fn)
+        if type(fn)~="function" or seen[fn] then return nil end
+        seen[fn]=true
+        local ok,result=pcall(function()
+            local response=fn({Url=url,Method="GET"})
+            if type(response)~="table" then error("HTTP response is not a table") end
+            local code=tonumber(response.StatusCode or response.Status)
+            if code and (code<200 or code>=300) then error("HTTP "..tostring(code)) end
+            return response.Body or response.body
+        end)
+        if ok and type(result)=="string" and #result>0 then return result end
+        attempted[#attempted+1]=name..": "..tostring(result)
+        return nil
+    end
+    local result=attemptRequest("request",env.request)
+        or attemptRequest("http_request",env.http_request)
+        or attemptRequest("syn.request",type(env.syn)=="table" and env.syn.request or nil)
+        or attemptRequest("http.request",type(env.http)=="table" and env.http.request or nil)
+        or attemptRequest("request global",request)
+        or attemptRequest("http_request global",http_request)
+    if result then return result end
+    local ok,body=pcall(function() return game:HttpGet(url) end)
+    if ok and type(body)=="string" and #body>0 then return body end
+    attempted[#attempted+1]="game:HttpGet: "..tostring(body)
+    error("[VOID HUB V3 FETCH] "..table.concat(attempted," | "),0)
+end
+
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -329,7 +366,7 @@ task.defer(function()
     local ok,reason=pcall(function()
         local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_NightfallUX.lua"
         local nonce=tostring(os.time()).."-"..tostring(math.random(100000,999999))
-        local code=game:HttpGet(url.."?nightfall="..nonce)
+        local code=_v3Fetch(url.."?nightfall="..nonce)
         if type(code)~="string" or #code<10000 then
             error("Nightfall UI source missing or incomplete")
         end
@@ -369,7 +406,7 @@ if type(_env)=="table" then
             local ok, reason = pcall(function()
                 local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_AutoDecline_M3.lua"
                 local nonce = tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
-                local source = game:HttpGet(url .. "?m3=cache-" .. nonce)
+                local source = _v3Fetch(url .. "?m3=cache-" .. nonce)
                 if type(source) ~= "string" or #source < 1000 then
                     error("M3 Auto Decline source missing")
                 end
@@ -4801,7 +4838,7 @@ task.defer(_v309ThemeHeadTags)
 task.defer(function()
     local ok, reason = pcall(function()
         local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_TrustedAccept.lua"
-        local source = game:HttpGet(url)
+        local source = _v3Fetch(url)
         local run, compileError = loadstring(source)
         if not run then error(compileError or "Trusted Accept compile failed") end
         run()
@@ -4815,7 +4852,7 @@ end)
 task.defer(function()
     local ok,reason=pcall(function()
         local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_AutoDecline_M3.lua?version=M3_20261210"
-        local source=game:HttpGet(url)
+        local source=_v3Fetch(url)
         local run,why=loadstring(source)
         if not run then error(why or "Auto Decline+ compile failed") end
         run()
