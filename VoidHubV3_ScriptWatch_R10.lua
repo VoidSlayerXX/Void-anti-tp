@@ -1,4 +1,4 @@
--- VoidHub V3 ScriptWatch R12 - compact MONITOR section + player highlights, compatible R10 URL.
+-- VoidHub V3 ScriptWatch R13 - Script Watch placed after native Monitor player list, compatible R10 URL.
 -- Uses the actual native GUI layout (Monitor is the Abuse page internally).
 local env=_G
 pcall(function()
@@ -7,8 +7,8 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
-    if env.__VOIDHUB_V3_WATCH_R12_ACTIVE and env.__VOIDHUB_V3_WATCH_R10_ACTIVE then
-        print("[VOID HUB V3 WATCH R12] Already installed")
+    if env.__VOIDHUB_V3_WATCH_R13_ACTIVE and env.__VOIDHUB_V3_WATCH_R10_ACTIVE then
+        print("[VOID HUB V3 WATCH R13] Already installed")
         return
     end
     local Players=game:GetService("Players")
@@ -20,7 +20,7 @@ local function _voidHubScriptWatchR10()
         pcall(scope.__VOIDHUB_V3_WATCH_R9_CLEANUP)
     end
     scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=true
-    scope.__VOIDHUB_V3_WATCH_R12_ACTIVE=true
+    scope.__VOIDHUB_V3_WATCH_R13_ACTIVE=true
     -- Keep legacy R11 marker so cached V3-core installers do not overwrite R12.
     scope.__VOIDHUB_V3_WATCH_BUILD="R11"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
@@ -73,7 +73,7 @@ local function _voidHubScriptWatchR10()
         end
         if statusLabel then statusLabel.Text=message end
     end
-    showDiagnostic("SCRIPT WATCH R12 LOADED  |  Locating native V3 GUI")
+    showDiagnostic("SCRIPT WATCH R13 LOADED  |  Locating native V3 GUI")
     local function bind(signal,fn)
         local ok,con=pcall(function() return signal:Connect(fn) end)
         if ok and con then connections[#connections+1]=con end
@@ -86,6 +86,12 @@ local function _voidHubScriptWatchR10()
             if rec.animConnection then pcall(function() rec.animConnection:Disconnect() end) end
         end
         clearNativeHighlights()
+        if nativeLayout and nativeLayout.Parent and originalSortOrder then
+            pcall(function() nativeLayout.SortOrder=originalSortOrder end)
+        end
+        for node,order in pairs(nativeLayoutOrders) do
+            if node and node.Parent then pcall(function() node.LayoutOrder=order end) end
+        end
         for node,oldPos in pairs(shifted) do
             if node and node.Parent then pcall(function() node.Position=oldPos end) end
         end
@@ -96,7 +102,7 @@ local function _voidHubScriptWatchR10()
         if mountedPage and mountedPage.Parent then mountedPage:Destroy() end
         scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=nil
-        scope.__VOIDHUB_V3_WATCH_R12_ACTIVE=nil
+        scope.__VOIDHUB_V3_WATCH_R13_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_BUILD=nil
         if statusGui and statusGui.Parent then statusGui:Destroy() end
     end
@@ -318,8 +324,11 @@ local function _voidHubScriptWatchR10()
     local list,scanButton,combatButton,status,heading,subtitle,foot
     local trackedValue,reviewValue,modeValue,section,sectionStroke
     local rows={}
-    local WATCH_HEIGHT=194
-    local WATCH_GAP=12
+    local WATCH_HEIGHT=239
+    local WATCH_GAP=16
+    local nativeLayout,originalSortOrder
+    local nativeLayoutOrders={}
+    local function repositionWatch() end
     shifted={}
     originalCanvas=nil
     nativeMonitor=nil
@@ -522,6 +531,7 @@ local function _voidHubScriptWatchR10()
             row.holder.Visible=true
         end
         list.CanvasSize=UDim2.fromOffset(0,math.max(52,n*49+8))
+        repositionWatch()
         syncNativeHighlights(entries,now)
     end
     local function smallStat(parent,title,x)
@@ -557,7 +567,7 @@ local function _voidHubScriptWatchR10()
         frame.BorderSizePixel=0
         frame.Position=UDim2.fromOffset(6,5)
         frame.Size=UDim2.new(1,-16,0,WATCH_HEIGHT)
-        frame.LayoutOrder=-20000
+        frame.LayoutOrder=2147483647
         frame.ZIndex=monitor.ZIndex+2
         frame.Parent=monitor
         rounded(frame,10)
@@ -570,24 +580,72 @@ local function _voidHubScriptWatchR10()
         edge.Parent=frame
         sectionStroke=edge
 
-        -- Preserve original MONITOR tools by moving them below the new section.
-        -- If MONITOR uses UIListLayout, LayoutOrder does this without repositioning.
-        local layout=monitor:FindFirstChildOfClass("UIListLayout")
-        if not layout then
-            for _,child in ipairs(monitor:GetChildren()) do
-                if child:IsA("GuiObject") and child~=frame then
-                    shifted[child]=child.Position
-                    local old=child.Position
-                    child.Position=UDim2.new(old.X.Scale,old.X.Offset,
-                        old.Y.Scale,old.Y.Offset+WATCH_HEIGHT+WATCH_GAP)
+        -- R13: leave every original Monitor item in place. Put the watch panel
+        -- after the final native player row and extend the scrolling canvas.
+        originalCanvas=monitor.CanvasSize
+        nativeLayout=monitor:FindFirstChildOfClass("UIListLayout")
+        if nativeLayout then
+            originalSortOrder=nativeLayout.SortOrder
+            if nativeLayout.SortOrder~=Enum.SortOrder.LayoutOrder then
+                -- Retain native visual order when changing sorting to LayoutOrder.
+                local siblings={}
+                for _,child in ipairs(monitor:GetChildren()) do
+                    if child:IsA("GuiObject") and child~=frame then
+                        siblings[#siblings+1]=child
+                    end
+                end
+                table.sort(siblings,function(a,b)
+                    return a.AbsolutePosition.Y<b.AbsolutePosition.Y
+                end)
+                for i,node in ipairs(siblings) do
+                    nativeLayoutOrders[node]=node.LayoutOrder
+                    node.LayoutOrder=i
+                end
+                nativeLayout.SortOrder=Enum.SortOrder.LayoutOrder
+            end
+        end
+        local lastBottom=0
+        repositionWatch=function()
+            if not (alive and frame.Parent and monitor.Parent) then return end
+            local wantedY
+            if nativeLayout then
+                -- LayoutOrder handles placement, but CanvasSize still needs room.
+                wantedY=math.max(0,frame.AbsolutePosition.Y-monitor.AbsolutePosition.Y
+                    +monitor.CanvasPosition.Y)
+            else
+                local top=monitor.AbsolutePosition.Y-monitor.CanvasPosition.Y
+                local furthest=0
+                -- Native content can grow when players join. Measuring descendants
+                -- ensures the watch sits below every player row rather than covering it.
+                for _,node in ipairs(monitor:GetDescendants()) do
+                    if node:IsA("GuiObject") and node.Visible
+                        and node~=frame and not node:IsDescendantOf(frame)
+                        and node.AbsoluteSize.Y>0 then
+                        local y=node.AbsolutePosition.Y-top+node.AbsoluteSize.Y
+                        if y>0 and y<30000 then
+                            furthest=math.max(furthest,y)
+                        end
+                    end
+                end
+                if furthest>0 then lastBottom=furthest end
+                wantedY=math.ceil(math.max(0,lastBottom)+WATCH_GAP)
+                if math.abs(frame.Position.Y.Offset-wantedY)>1 then
+                    frame.Position=UDim2.fromOffset(6,wantedY)
+                end
+            end
+            local lower=math.ceil(wantedY+WATCH_HEIGHT+18)
+            if monitor.AutomaticCanvasSize==Enum.AutomaticSize.None then
+                local c=monitor.CanvasSize
+                local base=originalCanvas or c
+                local minOffset=lower-base.Y.Scale*monitor.AbsoluteSize.Y
+                local goal=math.max(base.Y.Offset,minOffset)
+                if c.Y.Offset<goal-1 or c.Y.Scale~=base.Y.Scale then
+                    monitor.CanvasSize=UDim2.new(
+                        base.X.Scale,base.X.Offset,base.Y.Scale,goal)
                 end
             end
         end
-        originalCanvas=monitor.CanvasSize
-        if monitor.AutomaticCanvasSize==Enum.AutomaticSize.None then
-            local c=monitor.CanvasSize
-            monitor.CanvasSize=UDim2.new(c.X.Scale,c.X.Offset,c.Y.Scale,c.Y.Offset+WATCH_HEIGHT+WATCH_GAP+8)
-        end
+        task.defer(repositionWatch)
 
         heading=makeCardLabel(frame,"SCRIPT WATCH  /  PLAYER SCANNER",13,true)
         heading.Position=UDim2.fromOffset(12,7)
@@ -619,7 +677,7 @@ local function _voidHubScriptWatchR10()
         list=Instance.new("ScrollingFrame")
         list.Name="ScriptWatchPlayerList"
         list.Position=UDim2.fromOffset(11,128)
-        list.Size=UDim2.new(1,-22,0,45)
+        list.Size=UDim2.new(1,-22,0,90)
         list.BackgroundColor3=Color3.fromRGB(10,17,29)
         list.BorderSizePixel=0
         list.ScrollBarThickness=3
@@ -629,7 +687,7 @@ local function _voidHubScriptWatchR10()
         list.Parent=frame
         rounded(list,7)
         foot=makeCardLabel(frame,"Indicators are not proof of scripts. Lag and game mechanics may trigger them.",9,false)
-        foot.Position=UDim2.fromOffset(12,175)
+        foot.Position=UDim2.fromOffset(12,221)
         foot.Size=UDim2.new(1,-22,0,14)
         foot.TextColor3=Color3.fromRGB(139,157,182)
         bind(scanButton.Activated,function()
@@ -647,12 +705,12 @@ local function _voidHubScriptWatchR10()
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R12")
-        showDiagnostic("SCRIPT WATCH R12 READY  |  Open the MONITOR tab")
+        gui:SetAttribute("V3ScriptWatchBuild","R13")
+        showDiagnostic("SCRIPT WATCH R13 READY  |  MONITOR: scroll down to Script Watch")
         task.delay(4,function()
             if statusGui and statusGui.Parent then statusGui:Destroy() end
         end)
-        print("[VOID HUB V3 WATCH R12] Compact MONITOR section with native highlight ready")
+        print("[VOID HUB V3 WATCH R13] Script Watch placed BELOW native players; scroll down")
         draw()
     end
     task.spawn(function()
