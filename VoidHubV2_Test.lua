@@ -464,12 +464,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V353" then
+    if priorRevision~="V369" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V353"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V369"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -531,7 +531,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V353\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V369\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -1844,6 +1844,26 @@ do
     card.Position = UDim2.fromOffset(0, 448)
     card.Size = UDim2.fromOffset(880, 152)
 
+    -- V369: one saved Auto Block state per whitelisted Roblox account.
+    -- Keep ON/OFF across re-execution; never overwrite it during GUI cleanup.
+    local player = game:GetService("Players").LocalPlayer
+    local id = tostring(player and player.UserId or 0)
+    local stateKey = "__VOIDHUB_V369_AUTOBLOCK_" .. id
+    local stateFile = "VoidHubV2_AutoBlock_" .. id .. ".txt"
+    local stateEnv = nil
+    pcall(function()
+        if type(getgenv) == "function" then stateEnv = getgenv() end
+    end)
+    local previous = nil
+    if type(stateEnv) == "table" then previous = stateEnv[stateKey] end
+    if type(previous) ~= "boolean" and type(readfile) == "function" then
+        local ok, value = pcall(readfile, stateFile)
+        if ok and (value == "ON" or value == "OFF") then
+            previous = (value == "ON")
+        end
+    end
+    if type(previous) ~= "boolean" then previous = false end
+
     local enabled = false
     local alive = true
     local loopToken = 0
@@ -1893,9 +1913,16 @@ do
         return ok
     end
 
-    local function setEnabled(on)
+    local function setEnabled(on, persist)
         if not alive then return end
         enabled = on == true
+        if persist then
+            if type(stateEnv) == "table" then stateEnv[stateKey] = enabled end
+            if type(writefile) == "function" then
+                pcall(writefile, stateFile, enabled and "ON" or "OFF")
+            end
+            print("[VOID HUB V369] Auto Block saved for user " .. id .. ": " .. (enabled and "ON" or "OFF"))
+        end
         toggle.Text = enabled and "AUTO BLOCK: ON" or "AUTO BLOCK: OFF"
         animateToggle(toggle, enabled)
         loopToken += 1
@@ -1915,8 +1942,11 @@ do
     end
 
     toggle.Activated:Connect(function()
-        setEnabled(not enabled)
+        setEnabled(not enabled, true)
     end)
+    -- Apply prior state only after all native event connections exist.
+    setEnabled(previous, false)
+    print("[VOID HUB V369] Auto Block restored for user " .. id .. ": " .. (enabled and "ON" or "OFF"))
     Gui.Destroying:Connect(function()
         alive = false
         enabled = false
@@ -2412,7 +2442,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V355"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V369"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
