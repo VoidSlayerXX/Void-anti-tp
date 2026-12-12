@@ -184,7 +184,7 @@ local function startNativeHeadSwitch()
 
                 caption=Instance.new("TextLabel")
                 caption.Name="V365HeadMenuCaption"
-                caption.Size=UDim2.fromOffset(262,31)
+                caption.Size=UDim2.fromOffset(140,31)
                 caption.Position=UDim2.fromOffset(18,486)
                 caption.BackgroundTransparency=1
                 caption.Text="PLAYER HEAD MENU"
@@ -197,8 +197,8 @@ local function startNativeHeadSwitch()
 
                 toggle=Instance.new("TextButton")
                 toggle.Name="V365HeadMenuToggle"
-                toggle.Size=UDim2.fromOffset(176,30)
-                toggle.Position=UDim2.fromOffset(305,486)
+                toggle.Size=UDim2.fromOffset(109,30)
+                toggle.Position=UDim2.fromOffset(170,486)
                 toggle.BorderSizePixel=0
                 toggle.Font=Enum.Font.GothamBold
                 toggle.TextSize=12
@@ -257,6 +257,318 @@ local function startNativeHeadSwitch()
         end
     end)
 end
+-- V370: Native V2 Settings GUI Size control, 10% through 100%.
+-- Every whitelisted user gets independent file/session settings.
+-- The popup is unscaled so even a 10% GUI can be recovered.
+local function startV370GuiSize()
+    task.spawn(function()
+        local ok,problem=pcall(function()
+            local Players=game:GetService("Players")
+            local UIS=game:GetService("UserInputService")
+            local player=Players.LocalPlayer
+            if not player then return end
+            local pg=player:WaitForChild("PlayerGui",20)
+            if not pg then return end
+            local uid=tostring(player.UserId)
+            local file="VoidHubV2_GuiSize_"..uid..".txt"
+            local env
+            pcall(function() if type(getgenv)=="function" then env=getgenv() end end)
+            if type(env)=="table" and type(env.__VOIDHUB_V370_SCALE_CLEANUP)=="function" then
+                pcall(env.__VOIDHUB_V370_SCALE_CLEANUP)
+            end
+            local stateKey="__VOIDHUB_V370_GUI_SIZE_"..uid
+            local percent=type(env)=="table" and env[stateKey] or nil
+            if type(percent)~="number" and type(readfile)=="function" then
+                local success,v=pcall(readfile,file)
+                if success then percent=tonumber(v) end
+            end
+            if type(percent)~="number" then
+                percent=UIS.TouchEnabled and 65 or 100
+            end
+            percent=math.clamp(math.floor(percent+0.5),10,100)
+
+            local alive=true
+            local connections={}
+            local panel,screen,root,scale,trigger,popup,emergency
+            local bar,fill,thumb,readout
+            local viewportKey=nil
+            local dragInput=nil
+            local dragging=false
+            local function bind(signal,fn)
+                local c=signal:Connect(fn)
+                connections[#connections+1]=c
+                return c
+            end
+            local function rounded(element,r)
+                local corner=Instance.new("UICorner")
+                corner.CornerRadius=UDim.new(0,r)
+                corner.Parent=element
+            end
+            local function button(name,text,parent,pos,size,z)
+                local b=Instance.new("TextButton")
+                b.Name=name
+                b.Text=text
+                b.Font=Enum.Font.GothamBold
+                b.TextSize=13
+                b.TextColor3=Color3.fromRGB(237,245,255)
+                b.BackgroundColor3=Color3.fromRGB(49,71,94)
+                b.BorderSizePixel=0
+                b.Position=pos
+                b.Size=size
+                b.ZIndex=z
+                b.Active=true
+                b.Parent=parent
+                rounded(b,8)
+                return b
+            end
+            local function roots()
+                local t={pg}
+                pcall(function() t[#t+1]=game:GetService("CoreGui") end)
+                pcall(function()
+                    if type(gethui)=="function" then
+                        local h=gethui()
+                        if h then t[#t+1]=h end
+                    end
+                end)
+                return t
+            end
+            local function locate()
+                for _,container in ipairs(roots()) do
+                    if container and container.Parent then
+                        for _,node in ipairs(container:GetDescendants()) do
+                            if node:IsA("Frame") and node.Name=="V188ThemePanel" then
+                                local settings=node.Parent and node.Parent:FindFirstChild("V188ThemeSettings")
+                                local g=node:FindFirstAncestorOfClass("ScreenGui")
+                                if g and settings and settings:IsA("GuiButton") then
+                                    local m=g:FindFirstChild("Main")
+                                    if not (m and m:IsA("GuiObject")) then
+                                        m=g:FindFirstChild("Main",true)
+                                    end
+                                    if not (m and m:IsA("GuiObject")) then
+                                        local a=node
+                                        while a and a.Parent~=g do a=a.Parent end
+                                        m=a
+                                    end
+                                    if m and m:IsA("GuiObject") then return node,g,m end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            local function getViewport()
+                local camera=workspace.CurrentCamera
+                local v=camera and camera.ViewportSize
+                if not v or v.X<200 or v.Y<150 then
+                    return Vector2.new(960,540)
+                end
+                return v
+            end
+            local function applyScale()
+                if not (root and root.Parent and scale and scale.Parent) then return end
+                local v=getViewport()
+                local width=root.Size.X.Scale*v.X+root.Size.X.Offset
+                local height=root.Size.Y.Scale*v.Y+root.Size.Y.Offset
+                if width<100 then width=920 end
+                if height<100 then height=600 end
+                local fit=math.min(1,(v.X*0.92)/width,(v.Y*0.85)/height)
+                scale.Scale=math.max(0.02,fit*percent/100)
+                viewportKey=tostring(math.floor(v.X)).."/"..tostring(math.floor(v.Y))
+            end
+            local function draw()
+                if trigger and trigger.Parent then trigger.Text="GUI SIZE: "..percent.."%" end
+                if readout and readout.Parent then readout.Text=percent.."%  (10% - 100%)" end
+                local alpha=(percent-10)/90
+                if fill and fill.Parent then fill.Size=UDim2.new(alpha,0,1,0) end
+                if thumb and thumb.Parent then thumb.Position=UDim2.new(alpha,0,0.5,0) end
+                if emergency and emergency.Parent then emergency.Visible=percent<=35 end
+            end
+            local function setPercent(value,save)
+                percent=math.clamp(math.floor(value+0.5),10,100)
+                if save then
+                    if type(env)=="table" then env[stateKey]=percent end
+                    if type(writefile)=="function" then pcall(writefile,file,tostring(percent)) end
+                end
+                applyScale()
+                draw()
+            end
+            local function popupToggle()
+                if popup and popup.Parent then popup.Visible=not popup.Visible end
+            end
+            local function createPopup(g)
+                if popup and popup.Parent then popup:Destroy() end
+                local old=g:FindFirstChild("V370GuiSizePopup")
+                if old then old:Destroy() end
+                local p=Instance.new("Frame")
+                p.Name="V370GuiSizePopup"
+                p.AnchorPoint=Vector2.new(0.5,0.5)
+                p.Position=UDim2.fromScale(0.5,0.5)
+                p.Size=UDim2.fromOffset(330,190)
+                p.BackgroundColor3=Color3.fromRGB(21,29,41)
+                p.BorderSizePixel=0
+                p.ZIndex=2000
+                p.Visible=false
+                p.Active=true
+                p.Parent=g
+                rounded(p,12)
+                popup=p
+
+                local title=Instance.new("TextLabel")
+                title.Name="Title"
+                title.Size=UDim2.fromOffset(235,29)
+                title.Position=UDim2.fromOffset(17,10)
+                title.BackgroundTransparency=1
+                title.Text="V2  /  GUI SIZE"
+                title.TextColor3=Color3.fromRGB(237,245,255)
+                title.Font=Enum.Font.GothamBold
+                title.TextXAlignment=Enum.TextXAlignment.Left
+                title.TextSize=15
+                title.ZIndex=2001
+                title.Parent=p
+
+                local close=button("Close","X",p,UDim2.fromOffset(281,11),UDim2.fromOffset(33,28),2002)
+                bind(close.Activated,function() p.Visible=false end)
+
+                readout=Instance.new("TextLabel")
+                readout.Name="Value"
+                readout.Position=UDim2.fromOffset(18,43)
+                readout.Size=UDim2.fromOffset(294,25)
+                readout.BackgroundTransparency=1
+                readout.TextColor3=Color3.fromRGB(192,222,252)
+                readout.Font=Enum.Font.GothamBold
+                readout.TextSize=16
+                readout.ZIndex=2001
+                readout.Parent=p
+
+                bar=Instance.new("Frame")
+                bar.Name="SliderBar"
+                bar.Position=UDim2.fromOffset(24,91)
+                bar.Size=UDim2.fromOffset(282,10)
+                bar.BackgroundColor3=Color3.fromRGB(75,85,103)
+                bar.BorderSizePixel=0
+                bar.ZIndex=2001
+                bar.Active=true
+                bar.Parent=p
+                rounded(bar,6)
+
+                fill=Instance.new("Frame")
+                fill.Name="Fill"
+                fill.BackgroundColor3=Color3.fromRGB(113,181,244)
+                fill.BorderSizePixel=0
+                fill.Size=UDim2.fromScale(0,1)
+                fill.ZIndex=2002
+                fill.Parent=bar
+                rounded(fill,6)
+
+                thumb=button("SliderHandle","",bar,UDim2.new(0,0,0.5,0),UDim2.fromOffset(24,26),2003)
+                thumb.AnchorPoint=Vector2.new(0.5,0.5)
+                thumb.BackgroundColor3=Color3.fromRGB(225,240,255)
+
+                local function move(input)
+                    if not bar or not bar.Parent or bar.AbsoluteSize.X<1 then return end
+                    local f=math.clamp((input.Position.X-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1)
+                    setPercent(10+90*f,true)
+                end
+                for _,target in ipairs({bar,thumb}) do
+                    bind(target.InputBegan,function(input)
+                        if input.UserInputType==Enum.UserInputType.Touch
+                            or input.UserInputType==Enum.UserInputType.MouseButton1 then
+                            dragging=true
+                            dragInput=input
+                            move(input)
+                        end
+                    end)
+                end
+                bind(UIS.InputChanged,function(input)
+                    if not dragging then return end
+                    if input.UserInputType==Enum.UserInputType.MouseMovement
+                        or (input.UserInputType==Enum.UserInputType.Touch and input==dragInput) then
+                        move(input)
+                    end
+                end)
+                bind(UIS.InputEnded,function(input)
+                    if input==dragInput or (dragging and input.UserInputType==Enum.UserInputType.MouseButton1) then
+                        dragging=false
+                        dragInput=nil
+                    end
+                end)
+
+                local minus=button("Minus","- 5%",p,UDim2.fromOffset(21,126),UDim2.fromOffset(87,37),2002)
+                local reset=button("Reset","RESET",p,UDim2.fromOffset(122,126),UDim2.fromOffset(86,37),2002)
+                local plus=button("Plus","+ 5%",p,UDim2.fromOffset(222,126),UDim2.fromOffset(87,37),2002)
+                bind(minus.Activated,function() setPercent(percent-5,true) end)
+                bind(plus.Activated,function() setPercent(percent+5,true) end)
+                bind(reset.Activated,function()
+                    setPercent(UIS.TouchEnabled and 65 or 100,true)
+                end)
+                draw()
+            end
+            local function install(newPanel,newScreen,newRoot)
+                if trigger and trigger.Parent then trigger:Destroy() end
+                if emergency and emergency.Parent then emergency:Destroy() end
+                if popup and popup.Parent then popup:Destroy() end
+                panel,screen,root=newPanel,newScreen,newRoot
+                scale=root:FindFirstChild("V370MainScale")
+                if not (scale and scale:IsA("UIScale")) then
+                    scale=Instance.new("UIScale")
+                    scale.Name="V370MainScale"
+                    scale.Parent=root
+                end
+                local old=panel:FindFirstChild("V370GuiSizeButton")
+                if old then old:Destroy() end
+                trigger=button("V370GuiSizeButton","GUI SIZE",panel,
+                    UDim2.fromOffset(289,486),UDim2.fromOffset(192,30),85)
+                trigger.TextSize=12
+                bind(trigger.Activated,popupToggle)
+                createPopup(screen)
+                local oldEmergency=screen:FindFirstChild("V370RestoreSize")
+                if oldEmergency then oldEmergency:Destroy() end
+                emergency=button("V370RestoreSize","SIZE",screen,
+                    UDim2.new(1,-75,0,48),UDim2.fromOffset(63,30),1995)
+                bind(emergency.Activated,function()
+                    if popup then popup.Visible=true end
+                end)
+                applyScale()
+                draw()
+                print("[VOID HUB V370] Real V2 Settings GUI size slider installed; "..percent.."%")
+            end
+            local function cleanup()
+                alive=false
+                if trigger and trigger.Parent then trigger:Destroy() end
+                if popup and popup.Parent then popup:Destroy() end
+                if emergency and emergency.Parent then emergency:Destroy() end
+                for _,c in ipairs(connections) do
+                    pcall(function() c:Disconnect() end)
+                end
+            end
+            if type(env)=="table" then env.__VOIDHUB_V370_SCALE_CLEANUP=cleanup end
+            local nextWarning=0
+            while alive do
+                local success,why=pcall(function()
+                    local p,g,m=locate()
+                    if p and g and m and (panel~=p or root~=m
+                        or not trigger or not trigger.Parent
+                        or not scale or not scale.Parent) then
+                        install(p,g,m)
+                    elseif p and g and m and scale then
+                        local v=getViewport()
+                        local key=tostring(math.floor(v.X)).."/"..tostring(math.floor(v.Y))
+                        if key~=viewportKey then applyScale() end
+                    elseif not p then
+                        panel=nil
+                    end
+                end)
+                if not success and os.clock()-nextWarning>5 then
+                    nextWarning=os.clock()
+                    warn("[VOID HUB V370] GUI Size installer: "..tostring(why))
+                end
+                task.wait(1.25)
+            end
+        end)
+        if not ok then warn("[VOID HUB V370] GUI Size startup: "..tostring(problem)) end
+    end)
+end
+
 -- Settings observer starts after compilation, before V2 execution.
 
 -- V367: Delta/mobile-friendly loader diagnostics and fallback.
@@ -325,6 +637,7 @@ end
 -- Start the Settings observer only after a build successfully compiles.
 -- It must still start BEFORE run(), which can block in its own UI loop.
 startNativeHeadSwitch()
+startV370GuiSize()
 
 local success,result=pcall(run)
 if not success then
