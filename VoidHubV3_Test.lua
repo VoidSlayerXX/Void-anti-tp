@@ -3721,6 +3721,139 @@ end
 end
 
 
+-- V3 FH1: rigid Follow and real overhead Head UI; does not change V2.
+-- V3 FH1: Head UI ON opens the native overhead menu even with main hub visible.
+-- Only V3 decoded source is changed; V2 and mini-player actions are untouched.
+do
+    local edits={
+        {
+            [==[            if Holder.Visible and Main.Visible then
+                return originalOpen()]==],
+            [==[            if Holder.Visible and Main.Visible
+                and Gui:GetAttribute("V3HeadUIEnabled")~=true then
+                return originalOpen()]==],
+            "overhead instead of dock"
+        },
+        {
+            [==[                and not Main.Visible
+                and dockTarget]==],
+            [==[                and (not Main.Visible or Gui:GetAttribute("V3HeadUIEnabled")==true)
+                and dockTarget]==],
+            "overhead keyboard controls"
+        },
+        {
+            [==[                if not Gui.Parent or not Gui.Enabled
+                    or Holder.Visible or Main.Visible or not other]==],
+            [==[                if not Gui.Parent or not Gui.Enabled
+                    or ((Holder.Visible or Main.Visible)
+                        and Gui:GetAttribute("V3HeadUIEnabled")~=true) or not other]==],
+            "E bridge"
+        },
+        {
+            [==[            if (main and main.Visible) or (holder and holder.Visible) then return end]==],
+            [==[            if ((main and main.Visible) or (holder and holder.Visible))
+                and gui:GetAttribute("V3HeadUIEnabled")~=true then return end]==],
+            "E selection while GUI open"
+        },
+        {
+            [==[        popup.MaxDistance = 72]==],
+            [==[        popup.MaxDistance = 160]==],
+            "head popup visible range"
+        },
+        {
+            [==[                or Holder.Visible or Main.Visible then return end]==],
+            [==[                or ((Holder.Visible or Main.Visible)
+                    and Gui:GetAttribute("V3HeadUIEnabled")~=true) then return end]==],
+            "native E fallback"
+        },
+        {
+            [==[                    or Holder.Visible or Main.Visible
+                    or (popup.Enabled and floating.Visible) then return end]==],
+            [==[                    or ((Holder.Visible or Main.Visible)
+                        and Gui:GetAttribute("V3HeadUIEnabled")~=true)
+                    or (popup.Enabled and floating.Visible) then return end]==],
+            "native E select callback"
+        }
+    }
+    for _,entry in ipairs(edits) do
+        local old,new,label=entry[1],entry[2],entry[3]
+        local a,b=string.find(_source,old,1,true)
+        if a and not string.find(_source,old,b+1,true) then
+            _source=string.sub(_source,1,a-1)..new..string.sub(_source,b+1)
+            print("[VOID HUB V3 FH1] Updated "..label)
+        else
+            warn("[VOID HUB V3 FH1] "..label.." signature missing/ambiguous")
+        end
+    end
+end
+-- V3 FH1: patch the final Follow body in the V3 packed build.
+do
+    local needle="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at=string.find(_source,needle,1,true)
+    if at and not string.find(_source,needle,at+#needle,true) then
+        local patch=[===========[
+-- V3 FH1: update only the native Follow implementation before final core compilation.
+do
+    local needle="local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\"\n    and type(_v2CoreCache.compiledCore)==\"function\""
+    local at=string.find(_source,needle,1,true)
+    if at and not string.find(_source,needle,at+#needle,true) then
+        local patch=[=========[
+-- V3 FH1: rigid 4-stud Follow with frame-by-frame position and facing.
+do
+    local first="-- MOVEMENT: FOLLOW (V63) - FAST + RESPAWN-PERSISTENT"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,"-- MOVEMENT:",a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V3 FH1] Native Follow section not found; preserving existing module")
+    else
+        local section=string.sub(_body,a,b-1)
+        local changed=true
+        local function once(old,new,label)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then
+                warn("[VOID HUB V3 FH1] Follow "..label.." signature missing or ambiguous")
+                changed=false
+                return
+            end
+            section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+        end
+        once("    local UPDATE_INTERVAL = 0.05",
+             "    local UPDATE_INTERVAL = 0 -- frame-synced Follow","tick")
+        once("    local MOVE_EPSILON = 0.3",
+             "    local MOVE_EPSILON = 0.02","tolerance")
+        once([==[        local levelFacing = Vector3.new(otherRoot.Position.X, destinationPoint.Y, otherRoot.Position.Z)
+        local destination = CFrame.lookAt(destinationPoint, levelFacing)]==],
+             [==[        -- Match target's rotation directly: no orbiting/swinging correction.
+        local destination = otherRoot.CFrame * CFrame.new(0,0,BEHIND_STUDS)]==],
+             "rigid target-relative facing")
+        once("    bindGlobal(RunService.Heartbeat, function(dt)",
+             "    bindGlobal(RunService.RenderStepped, function(dt)",
+             "frame-synced update")
+        if changed then
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local fn,why=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V3 FH1] FOLLOW locked at 4 studs, rotation matched every frame")
+            else
+                warn("[VOID HUB V3 FH1] Follow compile rejected: "..tostring(why))
+            end
+        end
+    end
+end
+]=========]
+        _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
+    else
+        warn("[VOID HUB V3 FH1] Final core compiler boundary missing")
+    end
+end
+]===========]
+        _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
+    else
+        warn("[VOID HUB V3 FH1] Outer packed compiler boundary missing")
+    end
+end
+
 -- V3 R4: recover from malformed generated installer strings on executors.
 -- Use the latest intact source stage; never execute a failed compilation.
 local _fn,_err=loadstring(_source)
