@@ -637,7 +637,8 @@ local function _voidHubScriptWatchR10()
                     bottom=math.max(bottom,y)
                 end
             end
-            tab.Position=UDim2.fromOffset(monitorTab.Position.X.Offset,math.ceil(bottom+5))
+            tab.Position=UDim2.new(monitorTab.Position.X.Scale,
+                monitorTab.Position.X.Offset,0,math.ceil(bottom+5))
         end
 
         -- Scroll the TAB NAVIGATION if it is scrollable; do not reduce the
@@ -736,7 +737,9 @@ local function _voidHubScriptWatchR10()
             -- Hide ONLY sibling pages, never tab navigation or monitor children.
             for _,page in ipairs(monitor.Parent:GetChildren()) do
                 if page:IsA("GuiObject") and page~=frame
-                    and (page:IsA("ScrollingFrame") or page:IsA("Frame")) then
+                    and (page:IsA("ScrollingFrame")
+                        or knownTabs[norm(page.Name)]
+                        or norm(page.Name)=="ABUSE") then
                     page.Visible=false
                 end
             end
@@ -755,11 +758,10 @@ local function _voidHubScriptWatchR10()
             tab.BackgroundTransparency=monitorTab.BackgroundTransparency
         end
         bind(tab.Activated,function() task.defer(showWatch) end)
-        local hooked={}
-        for _,other in ipairs(main:GetDescendants()) do
-            if other:IsA("TextButton") and other~=tab and knownTabs[tabText(other)]
-                and not hooked[other] then
-                hooked[other]=true
+        -- All existing native nav buttons (including Settings/Help) close the
+        -- separate page. Preserve their own pre-existing click handlers.
+        for _,other in ipairs(parent:GetChildren()) do
+            if other:IsA("TextButton") and other~=tab then
                 bind(other.Activated,function() leaveWatch() end)
             end
         end
