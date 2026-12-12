@@ -440,20 +440,12 @@ local function _voidHubScriptWatchR10()
         end
         h.stroke.Color=tint
         h.stroke.Enabled=true
-        if not (h.badge and h.badge.Parent) then
-            h.badge=Instance.new("TextLabel")
-            h.badge.Name="V3ScriptWatchFlagLabel"
-            h.badge.BackgroundTransparency=1
-            h.badge.Font=Enum.Font.GothamBold
-            h.badge.TextSize=9
-            h.badge.TextXAlignment=Enum.TextXAlignment.Right
-            h.badge.Position=UDim2.new(1,-184,0,6)
-            h.badge.Size=UDim2.fromOffset(72,17)
-            h.badge.ZIndex=row.ZIndex+2
-            h.badge.Parent=row
+        -- The outline + background signal is visible without covering
+        -- player names, buttons, or monitor fields with extra labels.
+        if h.badge then
+            pcall(function() h.badge:Destroy() end)
+            h.badge=nil
         end
-        h.badge.Text=isHigh and "HIGH SIGNAL" or "REVIEW"
-        h.badge.TextColor3=tint
     end
     local function syncNativeHighlights(entries,now)
         local wanted={}
