@@ -1,4 +1,4 @@
--- VoidHub V3 / ECLIPSE UX R5 (Post-hit speed checks): event-driven carry controls for owned experiences
+-- VoidHub V3 / ECLIPSE UX R6 (Combat and movement watch): event-driven carry controls for owned experiences
 -- Visual upgrade plus opt-in, cooldown-limited carry handling for games you own.
 -- No continuous remote requests, mass targeting, or existing defense changes.
 -- Command Me is retired in the V3 startup; this also cleans up an older live instance.
@@ -27,10 +27,12 @@ local decorated=setmetatable({}, {__mode="k"})
 local introDone=setmetatable({}, {__mode="k"})
 local skinned=setmetatable({}, {__mode="k"})
 local appliedGui=nil
-local options={focus=false,contrast=false,cleanHead=true,carryAccept=false,carryDecline=false,motionWatch=false}
+local options={focus=false,contrast=false,cleanHead=true,carryAccept=false,carryDecline=false,motionWatch=false,combatWatch=true}
 local saved=env.__VOIDHUB_V3_UX_OPTIONS
 if type(saved)=="table" then
-    for k in pairs(options) do options[k]=saved[k]==true end
+    for k in pairs(options) do
+        if saved[k]~=nil then options[k]=saved[k]==true end
+    end
 end
 local function save() env.__VOIDHUB_V3_UX_OPTIONS=options end
 
@@ -553,11 +555,137 @@ end
 -- Never reads executor state, fires remotes or interferes with player movement.
 local motion={records={},panel=nil,lines=nil,lastDraw=0}
 local function motionFlag(rec,key,points,now)
-    if now-(rec.cooldowns[key] or -math.huge)<6 then return end
+    if now-(rec.cooldowns[key] or -math.huge)<7 then return end
     rec.cooldowns[key]=now
     rec.score=math.min(100,rec.score+points)
     rec.reason=key
     rec.lastSeen=now
+end
+local function motionPrune(queue,now,window)
+    local cut=now-window
+    while #queue>0 and queue[1]<cut do table.remove(queue,1) end
+    return #queue
+end
+local function motionClearRecord(rec)
+    if rec and rec.animationLink then
+        pcall(function() rec.animationLink:Disconnect() end)
+        rec.animationLink=nil
+    end
+end
+local function motionReset()
+    for _,rec in pairs(motion.records) do motionClearRecord(rec) end
+    table.clear(motion.records)
+end
+-- The client cannot read another player's executor or private input.
+-- Combat events below observe only replicated animation playback / block states.
+local function motionAnimationKind(track)
+    local textValue=""
+    local ok=pcall(function()
+        textValue=tostring(track.Name or "").." "..tostring(track.Animation and track.Animation.Name or "")
+    end)
+    if not ok then return "unknown" end
+    local n=textValue:lower()
+    if n:find("block",1,true) or n:find("guard",1,true)
+        or n:find("parry",1,true) or n:find("shield",1,true)
+        or n:find("defend",1,true) then return "block" end
+    if n:find("punch",1,true) or n:find("attack",1,true)
+        or n:find("swing",1,true) or n:find("slash",1,true)
+        or n:find("strike",1,true) or n:find("kick",1,true)
+        or n:find("jab",1,true) or n:find("melee",1,true)
+        or n:find("m1",1,true) then return "attack" end
+    if n:find("emote",1,true) or n:find("dance",1,true)
+        or n:find("wave",1,true) or n:find("idle",1,true)
+        or n:find("walk",1,true) or n:find("run",1,true)
+        or n:find("sit",1,true) then return "other" end
+    local priority=track.Priority
+    if priority==Enum.AnimationPriority.Action
+        or priority==Enum.AnimationPriority.Action2
+        or priority==Enum.AnimationPriority.Action3
+        or priority==Enum.AnimationPriority.Action4 then return "action" end
+    return "other"
+end
+local function motionBlockingState(character,hum)
+    -- Only values actually replicated by a game are observable.
+    for _,node in ipairs({character,hum}) do
+        for _,key in ipairs({"Blocking","IsBlocking","Guarding","IsGuarding"}) do
+            if node:GetAttribute(key)==true then return true end
+            local flag=node:FindFirstChild(key)
+            if flag and flag:IsA("BoolValue") and flag.Value then return true end
+        end
+    end
+    return false
+end
+local function motionBlockEvent(rec,now)
+    local incoming=rec.incomingAttackAt or 0
+    local delay=now-incoming
+    -- Require repeated reactive timing, never one normal well-timed block.
+    if delay>=0 and delay<=0.45
+        and incoming>(rec.lastReactionAttackAt or 0) then
+        rec.lastReactionAttackAt=incoming
+        rec.blockReactions[#rec.blockReactions+1]=now
+        if motionPrune(rec.blockReactions,now,14)>=5 then
+            motionFlag(rec,"Repeated timed blocks (possible Auto Block)",24,now)
+        end
+    end
+end
+local function motionObserveAnimation(player,rec,track)
+    if not alive or not options.motionWatch or not options.combatWatch
+        or player.Character~=rec.character then return end
+    local now=os.clock()
+    local kind=motionAnimationKind(track)
+    if kind=="block" then
+        rec.blockSeen=rec.blockSeen+1
+        motionBlockEvent(rec,now)
+        return
+    end
+    if kind~="attack" and kind~="action" then return end
+    local root=rec.character:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local nearest=nil
+    local nearestDist=12
+    local nearbyCount=0
+    for _,other in ipairs(Players:GetPlayers()) do
+        if other~=player then
+            local otherChar=other.Character
+            local otherRoot=otherChar and otherChar:FindFirstChild("HumanoidRootPart")
+            local otherHum=otherChar and otherChar:FindFirstChildOfClass("Humanoid")
+            if otherRoot and otherHum and otherHum.Health>0 then
+                local dist=(otherRoot.Position-root.Position).Magnitude
+                if dist<=12 then
+                    nearbyCount=nearbyCount+1
+                    if dist<nearestDist then
+                        nearest=other;nearestDist=dist
+                    end
+                end
+            end
+        end
+    end
+    if kind=="action" then
+        -- Generic Action priority alone does NOT prove it was an attack.
+        if nearbyCount>0 then
+            rec.unknownActions[#rec.unknownActions+1]=now
+            if motionPrune(rec.unknownActions,now,1.8)>=13 then
+                motionFlag(rec,"Very rapid unclassified actions",9,now)
+            end
+        end
+        return
+    end
+    rec.attackSeen=rec.attackSeen+1
+    rec.attacks[#rec.attacks+1]=now
+    local rate=motionPrune(rec.attacks,now,1.5)
+    if nearest then
+        local victim=motion.records[nearest]
+        if victim and victim.character==nearest.Character then
+            victim.incomingAttackAt=now
+        end
+    end
+    -- High-frequency, named attack animations near several other players:
+    -- a *pattern* sometimes seen with Kill Aura, not confirmation of hits.
+    if rate>=9 and nearbyCount>=2 then
+        motionFlag(rec,"Rapid multi-player attacks (Kill Aura-like)",26,now)
+    elseif rate>=8 and nearbyCount>=1 then
+        motionFlag(rec,"Unusually rapid attack animations",16,now)
+    end
 end
 local function motionSample()
     if not options.motionWatch then return end
@@ -572,13 +700,37 @@ local function motionSample()
             if root and hum and hum.Health>0 then
                 local rec=motion.records[p]
                 if not rec or rec.character~=char then
+                    motionClearRecord(rec)
                     rec={character=char,score=0,reason="None",lastSeen=0,
                         cooldowns={},steps=0,air=0,pos=nil,when=nil,
                         lastHealth=hum.Health,hitStart=nil,hitUntil=0,postHitFast=0,
-                        teleportUntil=0}
+                        teleportUntil=0,animator=nil,animationLink=nil,
+                        attacks={},unknownActions={},blockReactions={},
+                        incomingAttackAt=0,lastReactionAttackAt=0,
+                        blocking=false,attackSeen=0,blockSeen=0}
                     motion.records[p]=rec
                 end
-                -- Health loss is the only client-observable hit proxy.
+                -- Attach once per character, not once per frame.
+                -- AnimationPlayed is event-driven and has no remote traffic.
+                local animator=hum:FindFirstChildOfClass("Animator")
+                if options.combatWatch and animator and rec.animator~=animator then
+                    motionClearRecord(rec)
+                    rec.animator=animator
+                    rec.animationLink=bind(animator.AnimationPlayed,function(track)
+                        local ok,reason=pcall(motionObserveAnimation,p,rec,track)
+                        if not ok then warn("[VOID HUB V3 COMBAT] "..tostring(reason)) end
+                    end)
+                end
+                if options.combatWatch then
+                    local isBlocking=motionBlockingState(char,hum)
+                    if isBlocking and not rec.blocking then
+                        motionBlockEvent(rec,now)
+                    end
+                    rec.blocking=isBlocking
+                end
+                -- Health monitoring remains ONLY for the previously requested
+                -- post-hit speed check; combat flags above never require damage.
+
                 -- Damage can also come from the map, so this is never proof of a fight.
                 if rec.lastHealth and hum.Health < rec.lastHealth-0.25 then
                     if now>(rec.hitUntil or 0) then
@@ -671,12 +823,16 @@ local function motionSample()
                 rec.pos=root.Position
                 rec.when=now
             else
+                motionClearRecord(motion.records[p])
                 motion.records[p]=nil
             end
         end
     end
-    for p in pairs(motion.records) do
-        if not present[p] then motion.records[p]=nil end
+    for p,rec in pairs(motion.records) do
+        if not present[p] then
+            motionClearRecord(rec)
+            motion.records[p]=nil
+        end
     end
 end
 local function motionDraw()
@@ -706,7 +862,7 @@ local function motionDraw()
             local r=results[i]
             local recent=r.at>0 and os.clock()-r.at<90 and r.score>=15
             local state=recent and (r.score>=55 and "HIGH" or "POSSIBLE") or "NO SIGNAL"
-            local reason=recent and r.reason or "No unusual movement observed"
+            local reason=recent and r.reason or "No suspicious pattern observed"
             local row=label(lines,"V3UXMotionRow"..i,
                 string.format("%s (@%s)   |   %s (%.0f/100)   |   %s",
                     r.name:sub(1,16),r.username:sub(1,16),state,r.score,reason),
@@ -730,7 +886,7 @@ local function monitorAddon(gui)
     if old then old:Destroy() end
     local card=Instance.new("Frame")
     card.Name="V3UXMotionWatch"
-    card.Size=UDim2.new(1,-24,0,310)
+    card.Size=UDim2.new(1,-24,0,352)
     card.BackgroundColor3=Color3.fromRGB(18,27,40)
     card.BorderSizePixel=0
     card.Parent=page
@@ -738,30 +894,34 @@ local function monitorAddon(gui)
     corner(card,12)
     stroke(card,"V3UXMotionEdge",color(gui),1.4,0.25)
     decorated[card]=true
-    local heading=label(card,"V3UXMotionTitle","MOVEMENT WATCH  //  V3",12,11,430,25,15)
+    local heading=label(card,"V3UXMotionTitle","SCRIPT WATCH  //  MOVEMENT + COMBAT",12,11,430,25,15)
     heading.TextColor3=Color3.fromRGB(236,246,255)
     local toggle=button(card,"V3UXMotionToggle","SCAN: OFF",12,42,135,34)
+    local combatToggle=button(card,"V3UXCombatToggle","COMBAT: ON",156,42,144,34)
     local note=label(card,"V3UXMotionNote",
-        "TP Walk / Fly / Speed after damage. ;bring and ;goto are ignored.",
-        158,43,510,32,11)
+        "Movement and replicated combat patterns; no HP needed for combat.",
+        12,87,645,28,11)
     note.TextColor3=Color3.fromRGB(174,199,228)
     local scroller=Instance.new("ScrollingFrame")
     scroller.Name="V3UXMotionLines"
-    scroller.Position=UDim2.fromOffset(12,88)
-    scroller.Size=UDim2.new(1,-24,0,168)
+    scroller.Position=UDim2.fromOffset(12,120)
+    scroller.Size=UDim2.new(1,-24,0,166)
     scroller.CanvasSize=UDim2.fromOffset(0,0)
     scroller.ScrollBarThickness=4
     scroller.BackgroundColor3=Color3.fromRGB(10,17,28)
     scroller.BorderSizePixel=0
     scroller.Parent=card;corner(scroller,8)
     local foot=label(card,"V3UXMotionFoot",
-        "Damage means observed HP loss, not a confirmed player hit. Legitimate ;speed commands and lag can cause false flags. No auto-actions.",
-        12,266,630,32,11)
+        "Suspicion only. Attack/block animations may not replicate; legitimate combos and lag can look similar. No automatic targeting.",
+        12,298,645,40,11)
     foot.TextWrapped=true
     foot.TextColor3=Color3.fromRGB(158,185,212)
     local function paint()
         local a=color(gui)
         toggle.Text=options.motionWatch and "SCAN: ON" or "SCAN: OFF"
+        combatToggle.Text=options.combatWatch and "COMBAT: ON" or "COMBAT: OFF"
+        combatToggle.BackgroundColor3=options.combatWatch and a or Color3.fromRGB(42,55,73)
+        combatToggle.TextColor3=options.combatWatch and foreground(a) or Color3.fromRGB(238,246,255)
         toggle.BackgroundColor3=options.motionWatch and a or Color3.fromRGB(42,55,73)
         toggle.TextColor3=options.motionWatch and foreground(a) or Color3.fromRGB(238,246,255)
         stroke(card,"V3UXMotionEdge",a,1.3,0.25)
@@ -769,7 +929,19 @@ local function monitorAddon(gui)
     bind(toggle.Activated,function()
         options.motionWatch=not options.motionWatch
         save()
-        if not options.motionWatch then table.clear(motion.records) end
+        if not options.motionWatch then motionReset() end
+        paint();motionDraw()
+    end)
+    bind(combatToggle.Activated,function()
+        options.combatWatch=not options.combatWatch
+        save()
+        if not options.combatWatch then
+            for _,rec in pairs(motion.records) do
+                motionClearRecord(rec)
+                rec.animator=nil
+                rec.blocking=false
+            end
+        end
         paint();motionDraw()
     end)
     local function position()
@@ -789,7 +961,7 @@ local function monitorAddon(gui)
             end
             card.Position=UDim2.fromOffset(9,math.ceil(bottom))
             page.CanvasSize=UDim2.fromOffset(0,
-                math.max(page.CanvasSize.Y.Offset,bottom+345))
+                math.max(page.CanvasSize.Y.Offset,bottom+385))
         end
     end
     motion.panel=card
@@ -1040,7 +1212,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R5")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R6")
 end
 local function sweep()
     if not alive then return end
@@ -1075,4 +1247,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R5: improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R6: improved GUI, compact head, optional owned-game carry events")
