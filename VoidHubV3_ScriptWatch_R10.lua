@@ -33,6 +33,7 @@ local function _voidHubScriptWatchR10()
     local alive=true
     local mountedGui, mountedMain, mountedContent, mountedPage, mountedTab
     local nativeTabs={}
+    local shifted={},originalCanvas,nativeMonitor
     local connections={}
     local records={}
     local scannerOn=true
@@ -318,9 +319,9 @@ local function _voidHubScriptWatchR10()
     local list,scanButton,combatButton,status,heading,subtitle,foot
     local trackedValue,reviewValue,modeValue,section,sectionStroke
     local rows={}
-    local shifted={}
-    local originalCanvas
-    local nativeMonitor
+    shifted={}
+    originalCanvas=nil
+    nativeMonitor=nil
     local function makeCardLabel(parent,label,size,isBold)
         local obj=text(parent,label,size,isBold)
         obj.TextTruncate=Enum.TextTruncate.AtEnd
