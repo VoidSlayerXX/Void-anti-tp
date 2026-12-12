@@ -1,4 +1,4 @@
--- VoidHub V3 / ECLIPSE UX R9 (native Head UI toggle) (Native Script Watch section + responsive scanner): event-driven carry controls for owned experiences
+-- VoidHub V3 / ECLIPSE UX R9 FH2 (native Settings and Head UI toggle) (Native Script Watch section + responsive scanner): event-driven carry controls for owned experiences
 -- Visual upgrade plus opt-in, cooldown-limited carry handling for games you own.
 -- No continuous remote requests, mass targeting, or existing defense changes.
 -- Command Me is retired in the V3 startup; this also cleans up an older live instance.
@@ -1373,6 +1373,90 @@ local function scriptWatchSection(gui,main)
     return page
 end
 
+-- V3 FH2: Put the REAL Head UI switch inside the hub's native SETTINGS
+-- panel. Many V3 builds use V188ThemePanel, not a Settings ScrollingFrame.
+local function nativeHeadSettingsAddon(gui,main)
+    local panel=main:FindFirstChild("V188ThemePanel")
+        or gui:FindFirstChild("V188ThemePanel",true)
+    if not panel or not panel:IsA("Frame") then return end
+    if decorated[panel] and panel:FindFirstChild("V3FH2HeadToggle") then return end
+    decorated[panel]=true
+    local prevToggle=panel:FindFirstChild("V3FH2HeadToggle")
+    if prevToggle then prevToggle:Destroy() end
+    local prevLabel=panel:FindFirstChild("V3FH2HeadLabel")
+    if prevLabel then prevLabel:Destroy() end
+
+    local status=panel:FindFirstChild("Status")
+    if status and status:IsA("TextLabel") then
+        status.Position=UDim2.fromOffset(18,522)
+        status.Size=UDim2.fromOffset(463,25)
+        status.TextSize=10
+    end
+    local heading=Instance.new("TextLabel")
+    heading.Name="V3FH2HeadLabel"
+    heading.Text="PLAYER HEAD UI"
+    heading.BackgroundTransparency=1
+    heading.Position=UDim2.fromOffset(18,486)
+    heading.Size=UDim2.fromOffset(272,32)
+    heading.TextXAlignment=Enum.TextXAlignment.Left
+    heading.Font=Enum.Font.GothamBold
+    heading.TextSize=12
+    heading.TextColor3=Color3.fromRGB(225,236,248)
+    heading.ZIndex=85
+    heading.Parent=panel
+
+    local toggle=Instance.new("TextButton")
+    toggle.Name="V3FH2HeadToggle"
+    toggle.Position=UDim2.fromOffset(302,486)
+    toggle.Size=UDim2.fromOffset(178,32)
+    toggle.BorderSizePixel=0
+    toggle.TextSize=12
+    toggle.Font=Enum.Font.GothamBold
+    toggle.AutoButtonColor=true
+    toggle.ZIndex=86
+    toggle.Parent=panel
+    corner(toggle,8)
+    local outline=Instance.new("UIStroke")
+    outline.Thickness=1
+    outline.Transparency=0.3
+    outline.Parent=toggle
+
+    local function repaint()
+        if not alive or not toggle.Parent then return end
+        local accent=color(gui)
+        toggle.Text=options.headUI and "HEAD UI: ON" or "HEAD UI: OFF"
+        toggle.BackgroundColor3=options.headUI and accent
+            or Color3.fromRGB(46,56,70)
+        toggle.TextColor3=options.headUI and
+            (light(accent) and Color3.fromRGB(12,21,30)
+                or Color3.fromRGB(245,247,251))
+            or Color3.fromRGB(245,247,251)
+        outline.Color=accent
+    end
+    local function setEnabled(value)
+        options.headUI=value==true
+        save()
+        gui:SetAttribute("V3HeadUIEnabled",options.headUI)
+        if not options.headUI then
+            local popup=me.PlayerGui:FindFirstChild("VoidHubV255_HeadPlayerActions")
+            if popup and popup:IsA("BillboardGui") then
+                popup.Enabled=false
+                popup.Adornee=nil
+            end
+        end
+        repaint()
+    end
+    bind(toggle.Activated,function() setEnabled(not options.headUI) end)
+    bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),repaint)
+    bind(gui:GetAttributeChangedSignal("V3HeadUIEnabled"),function()
+        local value=gui:GetAttribute("V3HeadUIEnabled")
+        if typeof(value)=="boolean" then options.headUI=value;repaint() end
+    end)
+    gui:SetAttribute("V3HeadUIEnabled",options.headUI)
+    repaint()
+    print("[VOID HUB V3 FH2] Head UI toggle installed inside native Settings")
+end
+
 local function install(gui)
     if not alive or not gui or not gui.Parent then return end
     local main=gui:FindFirstChild("Main",true)
@@ -1431,6 +1515,7 @@ local function install(gui)
         end
     end
     settingsAddon(gui,main)
+    nativeHeadSettingsAddon(gui,main)
     local scriptPage=scriptWatchSection(gui,main)
     monitorAddon(gui)
     if scriptPage and not decorated[scriptPage] then
