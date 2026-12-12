@@ -34,6 +34,9 @@ local function _voidHubScriptWatchR10()
     local navScroll,navOldCanvas,navOldAuto=nil,nil,nil
     local connections={}
     local records={}
+    -- The local player is a victim too; this is the best observable signal
+    -- when a remote player's auto-attacks hit the user.
+    local localVictim={humanoid=nil,lastHp=nil,connection=nil}
     local nativeHighlights={}
     local clearNativeHighlights=function() end
     local scannerOn=true
@@ -87,6 +90,10 @@ local function _voidHubScriptWatchR10()
         for _,con in ipairs(connections) do pcall(function() con:Disconnect() end) end
         for _,rec in pairs(records) do
             if rec.animConnection then pcall(function() rec.animConnection:Disconnect() end) end
+            if rec.damageConnection then pcall(function() rec.damageConnection:Disconnect() end) end
+        end
+        if localVictim.connection then
+            pcall(function() localVictim.connection:Disconnect() end)
         end
         clearNativeHighlights()
         if nativeLayout and nativeLayout.Parent and originalSortOrder then
@@ -342,7 +349,7 @@ local function _voidHubScriptWatchR10()
     end
     local function observeDamage(victim,newHp,now)
         if not (alive and scannerOn and combatOn) then return end
-        local victimRecord=records[victim]
+        local victimRecord=victim==localPlayer and localVictim or records[victim]
         if not victimRecord or not victimRecord.humanoid then return end
         local oldHp=victimRecord.lastHp
         victimRecord.lastHp=newHp
@@ -472,6 +479,28 @@ local function _voidHubScriptWatchR10()
     local function sample()
         if not scannerOn then return end
         local now=os.clock()
+        -- Also watch the user's own HealthChanged, without adding them to the
+        -- Script Watch player list. Each respawn gets exactly one listener.
+        local myChar=localPlayer.Character
+        local myHum=myChar and myChar:FindFirstChildOfClass("Humanoid")
+        if localVictim.humanoid~=myHum then
+            if localVictim.connection then
+                pcall(function() localVictim.connection:Disconnect() end)
+            end
+            localVictim.humanoid=myHum
+            localVictim.lastHp=myHum and myHum.Health or nil
+            localVictim.connection=nil
+            if myHum then
+                localVictim.connection=myHum.HealthChanged:Connect(function(value)
+                    if not alive then return end
+                    if not scannerOn or not combatOn then
+                        localVictim.lastHp=value
+                        return
+                    end
+                    observeDamage(localPlayer,value,os.clock())
+                end)
+            end
+        end
         for _,p in ipairs(Players:GetPlayers()) do
             if p~=localPlayer then
                 local rec=addRecord(p)
@@ -977,7 +1006,7 @@ local function _voidHubScriptWatchR10()
                         showDiagnostic("SCRIPT WATCH R15  |  Monitor tab not found - see F9")
                     end
                 end
-            elseif os.clock()-lastSample>=0.12 then
+            elseif os.clock()-lastSample>=0.08 then
                 lastSample=os.clock()
                 local ok,reason=pcall(sample)
                 if not ok then warn("[VOID HUB V3 WATCH R16] Scanner: "..tostring(reason)) end
@@ -986,7 +1015,7 @@ local function _voidHubScriptWatchR10()
                 lastDraw=os.clock()
                 pcall(draw)
             end
-            task.wait(0.12)
+            task.wait(0.08)
         end
     end)
 end
