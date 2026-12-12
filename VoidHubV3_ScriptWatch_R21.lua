@@ -1,4 +1,4 @@
--- VoidHub V3 ScriptWatch R21 - fix core conflict, header placement and exclusive native content.
+-- VoidHub V3 ScriptWatch R22 - evidence-focused detection; no fast-hit/skill/ordinary-command flags.
 -- Native Monitor rows remain untouched; no compacting or overlaying existing sections.
 local env=_G
 pcall(function()
@@ -26,9 +26,9 @@ local function _voidHubScriptWatchR10()
     scope.__VOIDHUB_V3_WATCH_R19_ACTIVE=true
     scope.__VOIDHUB_V3_WATCH_R20_ACTIVE=true
     scope.__VOIDHUB_V3_WATCH_R21_ACTIVE=true
-    scope.__VOIDHUB_V3_WATCH_BUILD="R21"
+    scope.__VOIDHUB_V3_WATCH_BUILD="R22"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
-    print("[VOID HUB V3 WATCH R17] Scanner initializing; locating native Monitor page")
+    print("[VOID HUB V3 WATCH R22] Evidence-focused scanner initializing")
     local alive=true
     local mountedGui, mountedMain, mountedContent, mountedPage, mountedTab
     local nativeTabs={}
@@ -315,7 +315,7 @@ local function _voidHubScriptWatchR10()
             rec={
                 score=0, reason="No unusual pattern", lastFlag=0,
                 flagTimes={}, pos=nil, when=0, character=nil,
-                speedStreak=0, airStreak=0, tpSteps={},
+                tpSteps={}, autoBlockTimes={}, lastBlockMatch=0,
                 attacks={}, blocks={}, damageEvents={}, lastAttack=0,
                 humanoid=nil, animator=nil, animConnection=nil,
                 damageConnection=nil, lastHp=nil
@@ -337,60 +337,56 @@ local function _voidHubScriptWatchR10()
         while #t>0 and t[1]<now-window do table.remove(t,1) end
         return #t
     end
+    -- TP Walk needs repeated directional micro-teleports, not ordinary speed,
+    -- one large ;goto / ;bring teleport, flight, or lagged running.
     local function motionSample(rec,char,root,hum,now)
         if rec.character~=char then
             rec.character=char
             rec.pos=nil
             rec.when=0
             rec.tpSteps={}
-            rec.speedStreak=0
-            rec.airStreak=0
         end
         local pos=root.Position
         local dt=now-rec.when
-        if rec.pos and dt>=0.045 and dt<=0.65
+        if rec.pos and dt>=0.045 and dt<=0.35
             and hum.Health>0 and not hum.Sit then
             local delta=pos-rec.pos
-            local horizontal=Vector3.new(delta.X,0,delta.Z).Magnitude
-            local speed=horizontal/dt
+            local horizontal=Vector3.new(delta.X,0,delta.Z)
+            local distance=horizontal.Magnitude
+            local speed=distance/dt
             local vertical=math.abs(delta.Y)
             local physicsSpeed=0
             pcall(function()
                 local v=root.AssemblyLinearVelocity
                 physicsSpeed=Vector3.new(v.X,0,v.Z).Magnitude
             end)
-            -- An isolated huge move may be ;bring, ;goto or normal game TP.
-            -- Repeated short jumps without matching physical movement are
-            -- better TP-walk evidence than absolute speed alone.
-            local snap=horizontal>=3.5 and horizontal<=110
-                and speed>math.max(85,math.min(170,hum.WalkSpeed*2))
-                and (physicsSpeed<speed*0.72 or speed>350)
-            if snap then table.insert(rec.tpSteps,now) end
-            local jumps=prune(rec.tpSteps,now,3.0)
-            if jumps>=3 then
-                flag(rec,"tpwalk","POSSIBLE TP WALK | repeated position jumps",39,now)
-                -- Keep some evidence, but avoid unbounded memory.
-                rec.tpSteps={now}
+            local looksLikeStep=distance>=6 and distance<=38
+                and speed>math.max(130,hum.WalkSpeed*4)
+                and physicsSpeed<speed*0.3 and vertical<14
+            if looksLikeStep then
+                rec.tpSteps[#rec.tpSteps+1]={
+                    t=now,dir=horizontal.Unit
+                }
             end
-            -- Differentiate continuous speed modification from abrupt jumps.
-            if speed>78 and speed<1800 and vertical<35 then
-                rec.speedStreak=rec.speedStreak+dt
-                if rec.speedStreak>0.95 then
-                    flag(rec,"speed","SPEED PATTERN | sustained fast movement",23,now)
-                    rec.speedStreak=0.18
-                end
-            else
-                rec.speedStreak=math.max(0,rec.speedStreak-dt*2)
+            while #rec.tpSteps>0 and now-rec.tpSteps[1].t>3.6 do
+                table.remove(rec.tpSteps,1)
             end
-            local airborne=hum.FloorMaterial==Enum.Material.Air
-            if airborne and vertical<1.2 and speed>16 then
-                rec.airStreak=rec.airStreak+dt
-                if rec.airStreak>3.0 then
-                    flag(rec,"flight","FLIGHT PATTERN | prolonged horizontal hover",25,now)
-                    rec.airStreak=0
+            if #rec.tpSteps>=5
+                and now-rec.tpSteps[1].t>=1.1 then
+                local aligned=0
+                for _,a in ipairs(rec.tpSteps) do
+                    local count=0
+                    for _,b in ipairs(rec.tpSteps) do
+                        if a.dir:Dot(b.dir)>0.7 then count=count+1 end
+                    end
+                    aligned=math.max(aligned,count)
                 end
-            else
-                rec.airStreak=math.max(0,rec.airStreak-dt*2)
+                if aligned>=5 then
+                    flag(rec,"tpWalk",
+                        "POSSIBLE TP WALK | repeated directional micro-teleports",
+                        57,now)
+                    rec.tpSteps={}
+                end
             end
         end
         rec.pos=pos
@@ -413,16 +409,50 @@ local function _voidHubScriptWatchR10()
         end
         return false
     end
+    -- Attack rate is useful context for damage correlation, NEVER an
+    -- independent script warning: skilled players can attack very quickly.
     local function recordAttack(p,rec,t)
         rec.lastAttack=t
-        table.insert(rec.attacks,t)
-        local count=prune(rec.attacks,t,2)
-        -- Rapid attack animations alone are weak: require a nearby target.
-        if count>=11 and nearEnemy(p,17) then
-            flag(rec,"rapidCombat",
-                "POSSIBLE KILL AURA | rapid attack bursts near players",
-                count>=17 and 35 or 24,t)
-            rec.attacks={t}
+        rec.attacks[#rec.attacks+1]=t
+        prune(rec.attacks,t,2)
+    end
+    -- Repeated precisely attack-synchronised block animations from multiple
+    -- opponents can merit review. Blocks alone or being hard to kill do not.
+    local function observeBlock(p,rec,now)
+        local char=p.Character
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        if not root or now-(rec.lastBlockMatch or 0)<0.13 then return end
+        local attackers={}
+        for _,other in ipairs(Players:GetPlayers()) do
+            if other~=p then
+                local otherRec=records[other]
+                local oc=other.Character
+                local otherRoot=oc and oc:FindFirstChild("HumanoidRootPart")
+                if otherRec and otherRoot and
+                    (root.Position-otherRoot.Position).Magnitude<=13
+                    and now-otherRec.lastAttack>=0
+                    and now-otherRec.lastAttack<=0.18 then
+                    attackers[#attackers+1]=other.UserId
+                end
+            end
+        end
+        if #attackers==0 then return end
+        rec.lastBlockMatch=now
+        local events=rec.autoBlockTimes
+        events[#events+1]={t=now,attacker=attackers[1]}
+        while #events>0 and events[1].t<now-7 do
+            table.remove(events,1)
+        end
+        if #events<8 or now-events[1].t<2.0 then return end
+        local ids={}
+        for _,e in ipairs(events) do ids[e.attacker]=true end
+        local distinct=0
+        for _ in pairs(ids) do distinct=distinct+1 end
+        if distinct>=2 then
+            flag(rec,"autoBlock",
+                "POSSIBLE AUTO BLOCK | repeated attack-synced blocks",
+                55,now)
+            rec.autoBlockTimes={}
         end
     end
     local function observeDamage(victim,newHp,now)
@@ -482,19 +512,21 @@ local function _voidHubScriptWatchR10()
         end
         local victims=0
         for _ in pairs(distinct) do victims=victims+1 end
-        if #events>=4 and rearCount>=3 then
-            flag(rec,"auraRear",
-                "POSSIBLE KILL AURA | repeated damage behind attacker",39,now)
-        elseif #events>=5 and victims>=2 and (rearCount>=2 or
-                now-rec.lastAttack>0.9) then
-            flag(rec,"auraMulti",
-                "POSSIBLE KILL AURA | rapid multi-target damage",34,now)
-        elseif #events>=8 and now-rec.lastAttack>0.9 then
-            flag(rec,"auraDamage",
-                "POSSIBLE KILL AURA | repeated damage with no visible swings",
-                26,now)
+        -- Neither fast attacks nor winning fights is Kill Aura evidence.
+        -- Require independently observed damage from several victims,
+        -- including multiple hits behind the attacker's facing direction.
+        local duration=#events>=2 and
+            (events[#events].t-events[1].t) or 0
+        if duration>=1.3 and
+            ((#events>=7 and victims>=2 and rearCount>=5) or
+             (#events>=9 and victims>=3 and rearCount>=3)) then
+            flag(rec,"killAura",
+                "POSSIBLE KILL AURA | multi-target rear-angle damage",
+                60,now)
+            rec.damageEvents={}
         end
     end
+
     local function attachHumanoid(p,rec,hum)
         if rec.humanoid==hum then return end
         if rec.damageConnection then
@@ -508,6 +540,8 @@ local function _voidHubScriptWatchR10()
         rec.lastHp=hum.Health
         rec.attacks={}
         rec.damageEvents={}
+        rec.autoBlockTimes={}
+        rec.lastBlockMatch=0
         rec.damageConnection=hum.HealthChanged:Connect(function(value)
             if not alive then return end
             local now=os.clock()
@@ -539,11 +573,7 @@ local function _voidHubScriptWatchR10()
             if labelText:find("block",1,true)
                 or labelText:find("parry",1,true)
                 or labelText:find("guard",1,true) then
-                table.insert(rec.blocks,now)
-                if prune(rec.blocks,now,2)>=12 then
-                    flag(rec,"blocks","BLOCK PATTERN | unusually rapid blocks",20,now)
-                    rec.blocks={now}
-                end
+                observeBlock(p,rec,now)
             elseif labelText:find("punch",1,true)
                 or labelText:find("attack",1,true)
                 or labelText:find("swing",1,true)
@@ -554,6 +584,48 @@ local function _voidHubScriptWatchR10()
             end
         end)
     end
+
+    -- Ordinary in-game commands are ignored. Only explicit Bring All and
+    -- targeted Void commands are shown as LOW-confidence command indicators;
+    -- a command seen in public chat is never proof of an exploit.
+    local function observeChatCommand(p,message)
+        if not (alive and scannerOn and p~=localPlayer) then return end
+        local msg=string.lower(tostring(message or ""))
+        msg=msg:match("^%s*(.-)%s*$") or ""
+        local op,arg=msg:match("^[;%.:]%s*([%w_%-]+)%s*(.*)$")
+        if not op then return end
+        local command
+        if op=="bringall" or op=="bring_all" or
+            (op=="bring" and arg:match("^all%s*$")) then
+            command="BRING ALL"
+        elseif op=="void" and arg:match("^@?[%w_]+") then
+            command="VOID TARGET"
+        end
+        if command then
+            local rec=addRecord(p)
+            flag(rec,"command"..command,
+                "SPECIAL COMMAND | "..command.." (not proof)",22,os.clock())
+        end
+    end
+    local function bindChatPlayer(p)
+        if p==localPlayer then return end
+        pcall(function()
+            bind(p.Chatted,function(msg)
+                observeChatCommand(p,msg)
+            end)
+        end)
+    end
+    for _,p in ipairs(Players:GetPlayers()) do bindChatPlayer(p) end
+    bind(Players.PlayerAdded,bindChatPlayer)
+    pcall(function()
+        local textChat=game:GetService("TextChatService")
+        bind(textChat.MessageReceived,function(msg)
+            local source=msg.TextSource
+            local p=source and Players:GetPlayerByUserId(source.UserId)
+            if p then observeChatCommand(p,msg.Text) end
+        end)
+    end)
+
     local function sample()
         if not scannerOn then return end
         local now=os.clock()
@@ -593,8 +665,6 @@ local function _voidHubScriptWatchR10()
                 else
                     rec.pos=nil
                     rec.when=0
-                    rec.speedStreak=0
-                    rec.airStreak=0
                     rec.tpSteps={}
                 end
             end
@@ -776,7 +846,7 @@ local function _voidHubScriptWatchR10()
         reviewValue.Text=tostring(reviewed)
         modeValue.Text=scannerOn and "LIVE" or "PAUSED"
         modeValue.TextColor3=scannerOn and Color3.fromRGB(122,228,178) or Color3.fromRGB(255,198,119)
-        status.Text=scannerOn and "TP Walk + Kill Aura signals (not proof)"
+        status.Text=scannerOn and "Specific exploit-like patterns only (not proof)"
             or "Scanner paused. Enable SCAN to resume."
         local n=math.min(#entries,25)
         for i=1,n do
@@ -974,10 +1044,10 @@ local function _voidHubScriptWatchR10()
         mountedTab=tab
         local function syncNavScroll() end
 
-        heading=makeCardLabel(frame,"SCRIPT WATCH  /  V3 R21",14,true)
+        heading=makeCardLabel(frame,"SCRIPT WATCH  /  V3 R22",14,true)
         heading.Position=UDim2.fromOffset(12,8)
         heading.Size=UDim2.new(1,-22,0,21)
-        subtitle=makeCardLabel(frame,"MOVEMENT + COMBAT  |  PATTERN INDICATORS",10,false)
+        subtitle=makeCardLabel(frame,"TP WALK  /  KILL AURA  /  AUTO BLOCK  /  MASS CMDS",10,false)
         subtitle.Position=UDim2.fromOffset(12,31)
         subtitle.Size=UDim2.new(1,-22,0,15)
         subtitle.TextColor3=Color3.fromRGB(149,176,207)
@@ -1014,7 +1084,7 @@ local function _voidHubScriptWatchR10()
         list.Parent=frame
         list.ZIndex=frame.ZIndex+1
         rounded(list,7)
-        foot=makeCardLabel(frame,"Indicators aren't proof of scripts. Lag / game mechanics can look similar.",9,false)
+        foot=makeCardLabel(frame,"Fast hits, good skills and normal cmds are ignored. Alerts are not proof.",9,false)
         foot.Size=UDim2.new(1,-22,0,18)
         foot.TextColor3=Color3.fromRGB(139,157,182)
         local function fitWatchPage()
@@ -1143,7 +1213,7 @@ local function _voidHubScriptWatchR10()
                 bind(other.Activated,function() leaveWatch(tabText(other)) end)
             end
         end
-        frame:SetAttribute("ScriptWatchModule","R21-EXCLUSIVE")
+        frame:SetAttribute("ScriptWatchModule","R22-EVIDENCE-ONLY")
         bind(scanButton.Activated,function()
             scannerOn=not scannerOn
             if scannerOn then lastSample=0 end
@@ -1161,12 +1231,12 @@ local function _voidHubScriptWatchR10()
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R21")
-        showDiagnostic("SCRIPT WATCH R21 READY  |  Exclusive page")
+        gui:SetAttribute("V3ScriptWatchBuild","R22")
+        showDiagnostic("SCRIPT WATCH R22 READY  |  Evidence-only detection")
         task.delay(4,function()
             if statusGui and statusGui.Parent then statusGui:Destroy() end
         end)
-        print("[VOID HUB V3 WATCH R21] Native content switched exclusively")
+        print("[VOID HUB V3 WATCH R22] Evidence-only detector / exclusive page")
         draw()
     end
     task.spawn(function()
