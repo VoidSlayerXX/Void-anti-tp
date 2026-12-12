@@ -604,8 +604,16 @@ local function motionSample()
                         if not excluded then
                             -- One-off ;goto / ;bring / map teleports are expected gameplay.
                             -- Ignore large jumps instead of awarding suspicion points.
+                            local sustainedFastCandidate=horizontal>120
+                                and math.abs(delta.Y)<60
+                                and (velocity>120 or hum.WalkSpeed>70)
                             if horizontal>120 or math.abs(delta.Y)>85 then
-                                rec.teleportUntil=now+1.25
+                                -- Large single-step jumps are safe to ignore.
+                                -- High continuous WalkSpeed or velocity can still be
+                                -- evaluated by the post-hit speed test below.
+                                if not sustainedFastCandidate then
+                                    rec.teleportUntil=now+1.25
+                                end
                                 rec.steps=0
                             elseif now>(rec.teleportUntil or 0) then
                                 if horizontal>12 and horizontal<90 and speed>42
