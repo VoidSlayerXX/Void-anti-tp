@@ -80,11 +80,16 @@ print("[VOID HUB V3 BOOT R4] Compiled; starting V3 core")
 local function preloadWatchR11()
     local watchUrl="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ScriptWatch_R10.lua?ui=R11_20261212A"
     local body
-    local candidates={env.request,env.http_request}
-    if type(env.syn)=="table" then candidates[#candidates+1]=env.syn.request end
-    if type(env.http)=="table" then candidates[#candidates+1]=env.http.request end
-    candidates[#candidates+1]=request
-    candidates[#candidates+1]=http_request
+    local candidates={}
+    local function addCandidate(fn)
+        if type(fn)=="function" then candidates[#candidates+1]=fn end
+    end
+    addCandidate(env.request)
+    addCandidate(env.http_request)
+    if type(env.syn)=="table" then addCandidate(env.syn.request) end
+    if type(env.http)=="table" then addCandidate(env.http.request) end
+    addCandidate(request)
+    addCandidate(http_request)
     for _,fn in ipairs(candidates) do
         if type(fn)=="function" then
             local ok,r=pcall(fn,{Url=watchUrl,Method="GET"})
