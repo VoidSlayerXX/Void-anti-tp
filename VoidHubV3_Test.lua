@@ -455,6 +455,12 @@ for i=1,#_payload do
 end
 local _source=string.sub(table.concat(_out),1,1490614)
 if #_source~=1490614 then error("V2 package integrity check failed") end
+-- V3 R4: retain pre-patch compile candidates. Snapshots are only syntax-tested
+-- when a later source transformation breaks compilation.
+local _v3RecoveryStages={{name="decoded base",source=_source}}
+local function _v3SaveStage(name)
+    _v3RecoveryStages[#_v3RecoveryStages+1]={name=name,source=_source}
+end
 
 -- V3-only presentation correction in the decoded source, before nested compilation.
 -- Exact, unique visual replacements. Does not alter gameplay or whitelist checks.
@@ -3471,6 +3477,7 @@ end
     end
 end
 
+_v3SaveStage("before V356 Freeze patch")
 -- V356: bounded GUI-triggered Freeze four-request burst; retain all V355 modules.
 do
     local mark='local _fn,_err\nif type(_cacheEntry)=="table"'
@@ -3506,6 +3513,7 @@ do
     end
 end
 
+_v3SaveStage("before V3G26 queue patch")
 -- V3G26: safe Freeze queue / priority tuning, V2 untouched.
 do
     local mark="local _fn,_err\nif type(_cacheEntry)==\"table\""
@@ -3570,6 +3578,7 @@ end
 end
 
 
+_v3SaveStage("before V3G29 smooth-TP patch")
 -- V3G29: clean, movement-preserving return for normal Bring, Bring ALL,
 -- and manual INSTA aftercare. Anti Grab and target server teleports untouched.
 do
@@ -3680,12 +3689,33 @@ end
 end
 
 
+-- V3 R4: recover from malformed generated installer strings on executors.
+-- Use the latest intact source stage; never execute a failed compilation.
 local _fn,_err=loadstring(_source)
-if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
+local _v3RecoveredFrom=nil
+if type(_fn)~="function" then
+    warn("[VOID HUB V3 R4] Latest generated package failed: "..tostring(_err))
+    for stageIndex=#_v3RecoveryStages,1,-1 do
+        local candidate=_v3RecoveryStages[stageIndex]
+        local compiled,why=loadstring(candidate.source)
+        if type(compiled)=="function" then
+            _fn=compiled
+            _source=candidate.source
+            _v3RecoveredFrom=candidate.name
+            print("[VOID HUB V3 R4] Recovered using: "..candidate.name)
+            break
+        else
+            warn("[VOID HUB V3 R4] Skipped "..candidate.name..": "..tostring(why))
+        end
+    end
+end
+if type(_fn)~="function" then
+    error("V3 package compilation failed in all recovery stages: "..tostring(_err))
+end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G29"
-    print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
+    _env.__VOIDHUB_V2_COMPILER_REVISION=_v3RecoveredFrom and "V3R4 RECOVERY" or "V3R4"
+    print("[VOID HUB V3 R4] CORE COMPILED; GUI installer starting"..(_v3RecoveredFrom and " (recovered)" or ""))
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
