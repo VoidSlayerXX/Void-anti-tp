@@ -1,4 +1,6 @@
--- VoidHub V356 Auto Decline+ R6: cancel work promptly after attacks and avoid idle network traffic.
+-- VoidHub V2 Auto Decline+ M3.1 (ported from V3 for V2): faster local lock recovery and eventless lock rescue.
+-- Bounded outbound responses remain unchanged; never increase server spam.
+-- Server-authoritative freezes can still defeat client-side recovery.
 -- Based on Freeze(5).txt: Freeze can FireServer CarryRequest in a Heartbeat loop
 -- WITHOUT waiting for SendRequestGui, so event-only defenses can respond too late.
 -- No idle network spam; immediate request handling plus short, bounded follow-up.
@@ -50,6 +52,11 @@ local recoveries=0
 local detectedLocks=0
 local lastIncomingAt=-math.huge
 local activeUntil=0
+local attackerTimes={}
+local eventTimes={}
+local overlapUntil=0
+local overlapDetected=0
+local maxObservedPressure=0
 local inForcedLock=false
 local lastStatusUpdate=0
 local updateStatus=nil
@@ -95,14 +102,17 @@ local function attach(c)
     inForcedLock=false
     lockRescueBudget=0
     lastProactiveAt=-math.huge
+    attackerTimes={}
+    eventTimes={}
+    overlapUntil=0
     latestEvent="RESPAWN"
     if humanoid then
         connect(humanoid.Died,function()
             if alive and os.clock()-lastIncomingAt<10 then
                 attackDeaths+=1
-                warn("[VOID HUB Decline+ R3] Death during incoming-request window; check Auto Accept OFF and server-side freeze handling. Requests="..requestEvents.." Declines="..replyAttempts.." Carry="..carryEvents) 
+                warn("[VOID HUB V359 Decline+ M3] Death during incoming-request window; check Auto Accept OFF and server-side freeze handling. Requests="..requestEvents.." Declines="..replyAttempts.." Carry="..carryEvents) 
             else
-                warn("[VOID HUB Decline+ R3] Death with NO recent incoming request detected; freeze may bypass client request events.")
+                warn("[VOID HUB V359 Decline+ M3] Death with NO recent incoming request detected; freeze may bypass client request events.")
             end
         end)
     end
@@ -140,6 +150,45 @@ local function fireStopCarry()
     return ok
 end
 
+-- Re-arm the limited defense when a second/third player sends a new
+-- request, even if the previous freeze is still holding the character.
+local function markPressure(...)
+    local now=os.clock()
+    for i=1,select("#",...) do
+        local value=select(i,...)
+        if typeof(value)=="Instance" and value:IsA("Player")
+            and value~=me and value.Parent==Players then
+            attackerTimes[value.UserId]=now
+        end
+    end
+    local concurrent=0
+    for id,timeSeen in pairs(attackerTimes) do
+        if now-timeSeen<=3.0 then concurrent+=1
+        else attackerTimes[id]=nil end
+    end
+    -- Only the latest three events matter for detecting a burst.
+    -- Bounding this history prevents a request flood from growing
+    -- an expensive list on the client.
+    eventTimes[#eventTimes+1]=now
+    if #eventTimes>3 then table.remove(eventTimes,1) end
+    while #eventTimes>0 and now-eventTimes[1]>1.5 do
+        table.remove(eventTimes,1)
+    end
+    -- The server does not always reveal each sender. A burst of request
+    -- events is pressure evidence, not proof of three separate users.
+    local highPressure=concurrent>=2 or #eventTimes>=3
+    if highPressure then
+        overlapUntil=math.max(overlapUntil,now+3.2)
+        overlapDetected+=1
+    end
+    maxObservedPressure=math.max(maxObservedPressure,
+        concurrent,highPressure and math.min(3,#eventTimes) or 0)
+    activeUntil=math.max(activeUntil,now+(highPressure and 3.4 or 2.0))
+    lockRescueBudget=math.min(16,
+        math.max(lockRescueBudget,3)+(highPressure and 5 or 2))
+    if highPressure then lastProactiveAt=-math.huge end
+end
+
 local function incomingRequest(...)
     if not alive or not config.Enabled then return end
     -- The Player argument may identify the request recipient instead
@@ -148,8 +197,8 @@ local function incomingRequest(...)
     local now=os.clock()
     requestEvents+=1
     lastIncomingAt=now
-    activeUntil=math.max(activeUntil,now+1.10)
-    latestEvent="INCOMING REQUEST"
+    markPressure(...)
+    latestEvent=(now<=overlapUntil) and "OVERLAPPING REQUESTS" or "INCOMING REQUEST"
     -- Prompt delivery can already trail CarryRequest: react without waiting.
     fireDecline()
     fireStopCarry()
@@ -170,8 +219,8 @@ local function watchRemote(remote)
             local now=os.clock()
             carryEvents+=1
             lastIncomingAt=now
-            activeUntil=math.max(activeUntil,now+1.10)
-            latestEvent="CARRY STARTED"
+            markPressure(...)
+            latestEvent=(now<=overlapUntil) and "OVERLAPPING CARRY" or "CARRY STARTED"
             -- The event arguments may vary; protection handles the carry signal.
             fireStopCarry()
             fireDecline()
@@ -183,8 +232,8 @@ local function watchRemote(remote)
             local now=os.clock()
             promptEvents+=1
             lastIncomingAt=now
-            activeUntil=math.max(activeUntil,now+0.70)
-            latestEvent="PROMPT"
+            markPressure(...)
+            latestEvent=(now<=overlapUntil) and "OVERLAPPING PROMPTS" or "PROMPT"
             -- Avoid a possible echo loop if the server re-sends this event.
             if now-lastPromptAt>=0.20 then
                 lastPromptAt=now
@@ -207,7 +256,8 @@ task.spawn(function()
         if alive and config.Enabled then
             local now=os.clock()
             local active=now<=activeUntil or inForcedLock
-            local interval=now<=activeUntil and 0.14 or 0.28
+            local interval=now<=overlapUntil and 0.11
+                or (now<=activeUntil and 0.14 or 0.28)
             if active and now-lastProactiveAt>=interval then
                 local h=humanoid
                 if h and h.Health>0 and character==me.Character then
@@ -226,7 +276,8 @@ end)
 connect(RunService.Heartbeat,function()
     if not alive or not config.Enabled or not config.MoveRecovery then return end
     local now=os.clock()
-    if now-lastUpdate<0.05 then return end
+    -- Local Humanoid recovery at most 40 times/s; no extra server traffic.
+    if now-lastUpdate<0.025 then return end
     lastUpdate=now
     local h=humanoid
     local r=root
@@ -248,9 +299,14 @@ connect(RunService.Heartbeat,function()
             inForcedLock=true
             detectedLocks+=1
             latestEvent="MOVEMENT LOCK"
-            lockRescueBudget=5 -- at most five additional StopCarry calls per detected lock
+            lockRescueBudget=math.max(lockRescueBudget,7)
+            -- Request-spam freezes may bypass SendRequestGui entirely.
+            -- Give this confirmed lock a short release window even if
+            -- no incoming request event was observed.
+            activeUntil=math.max(activeUntil,now+1.5)
+            -- Further overlapping events replenish the bounded budget.
             lastRescueAt=-math.huge
-            print("[VOID HUB V355 R3] Freeze/Bring movement lock detected #"..detectedLocks)
+            print("[VOID HUB V359 M3] Freeze/Bring movement lock detected #"..detectedLocks)
         end
     elseif not suspicious then
         inForcedLock=false
@@ -297,11 +353,12 @@ task.spawn(function()
         local now=os.clock()
         if alive and config.Enabled and config.LockRescue and inForcedLock
             and now<=activeUntil
-            and lockRescueBudget>0 and now-lastRescueAt>=0.25
+            and lockRescueBudget>0 and now-lastRescueAt>=0.16
             and humanoid and humanoid.Health>0 and not humanoid.SeatPart then
             lockRescueBudget-=1
             lastRescueAt=now
             if fireStopCarry() then lockRescueActions+=1 end
+            if now<=overlapUntil then fireDecline() end
         end
     end
 end)
@@ -362,7 +419,7 @@ local function buildPanel(gui,page)
     label.BackgroundTransparency=1
     label.Position=UDim2.fromOffset(12,6)
     label.Size=UDim2.new(1,-92,0,25)
-    label.Text="AUTO DECLINE+ R6 / MOVE"
+    label.Text="AUTO DECLINE+ V2 M3 / MULTI FREEZE"
     label.TextColor3=Color3.fromRGB(245,247,250)
     label.Font=Enum.Font.GothamBold
     label.TextSize=12
@@ -402,7 +459,7 @@ local function buildPanel(gui,page)
             "\nDecline SENDS: "..replyAttempts.." | Stop sends: "..stopAttempts..
             " | Errors: "..declineErrors..
             "\nLocks: "..detectedLocks.." | Rescue: "..lockRescueActions..
-            " | Deaths: "..attackDeaths.." | Local fixes: "..recoveries..
+            " | Deaths: "..attackDeaths.." | Local fixes: "..recoveries.." | Multi: "..maxObservedPressure..
             "\nEvent: "..latestEvent.." | Remote: "..(declinable and "FOUND" or "MISSING")..
             "\nAuto Send & Accept MUST be OFF. Server-side effects can still win."
         local accent=gui:GetAttribute("V188ThemeAccent")
@@ -431,12 +488,12 @@ task.spawn(function()
         local gui,page=findSettings()
         if gui and page then
             local ok,why=pcall(buildPanel,gui,page)
-            if not ok then warn("[VOID HUB V355] Auto Decline+ UI: "..tostring(why)) end
+            if not ok then warn("[VOID HUB V359] Auto Decline+ UI: "..tostring(why)) end
             if gui:GetAttribute("VoidHubRelease") then
-                gui:SetAttribute("VoidHubRelease","V356")
+                gui:SetAttribute("VoidHubRelease","V359")
             end
         end
         task.wait(1.5)
     end
 end)
-print("[VOID HUB V356 R6] Auto Decline+ active: event/lock driven, zero idle remote calls, fast post-attack cleanup. Auto Accept OFF.")
+print("[VOID HUB V2 M3.1] Bounded Auto Decline active; fast local recovery, eventless lock rescue, no idle remote spam. Auto Accept OFF.")
