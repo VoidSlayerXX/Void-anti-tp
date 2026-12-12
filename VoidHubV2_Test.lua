@@ -1,7 +1,7 @@
--- VoidHubV2 V358: Auto Decline R6 fast recovery; CloudcTuT and Rip_xettri granted script access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V359: V3 M3.1 Auto Decline multi-freeze recovery ported to V2; all V358 GUI, whitelist, Anti Farm, Auto Block and Head UI features retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V358] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V359] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -3412,18 +3412,18 @@ task.defer(function()
         warn("[VOID HUB V353] Trusted Accept add-on unavailable: " .. tostring(reason))
     end
 end)
--- V356 Auto Decline+ R6 responds to incoming requests; local movement
+-- V359 Auto Decline+ M3.1 responds to overlapping incoming requests; local movement
 -- recovery does not force saved CFrames or send Heartbeat remote calls.
 task.defer(function()
     local ok,reason=pcall(function()
-        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua?version=R6_20261208"
+        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua?version=M3_20261212"
         local source=game:HttpGet(url)
         local run,why=loadstring(source)
         if not run then error(why or "Auto Decline+ compile failed") end
         run()
     end)
     if not ok then
-        warn("[VOID HUB V356] Auto Decline+ unavailable: "..tostring(reason))
+        warn("[VOID HUB V359] Auto Decline+ unavailable: "..tostring(reason))
     end
 end)
 -- V357: V2 overhead menu shows only player-specific controls.
