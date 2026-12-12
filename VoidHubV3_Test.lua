@@ -3665,7 +3665,7 @@ do
         warn("[VOID HUB V3G29] Signatures changed; original V3 remains intact")
     end
 end
-]======]
+]=======]
         _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
         print("[VOID HUB V3G29] Smooth return patch staged")
     else
