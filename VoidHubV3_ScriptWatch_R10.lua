@@ -874,35 +874,75 @@ local function _voidHubScriptWatchR10()
         tab.Active=true
         tab.Visible=true
         if headerSlot and headerSlot.Parent then
-            -- Keep the existing badge dimensions and navigation layout.
-            for _,node in ipairs({headerSlot}) do
-                if node:IsA("TextLabel") or node:IsA("TextButton") then
-                    hiddenHeaderLabels[node]=node.TextTransparency
-                    node.TextTransparency=1
-                end
-            end
-            for _,node in ipairs(headerSlot:GetDescendants()) do
-                if node:IsA("TextLabel") or node:IsA("TextButton") then
-                    local name=norm(node.Text)
-                    if name:find("PRIVATE",1,true) or
-                        name:find("CONTROL",1,true) then
-                        hiddenHeaderLabels[node]=node.TextTransparency
-                        node.TextTransparency=1
+            -- Use the real on-screen PRIVATE / CONTROL text area, never the
+            -- V3 logo. We replace its words and retain its original bounds.
+            hiddenHeaderLabels[headerSlot]=headerSlot.TextTransparency
+            headerSlot.TextTransparency=1
+            tab.Size=UDim2.new(1,0,1,0)
+            tab.Position=UDim2.fromScale(0,0)
+            tab.ZIndex=headerSlot.ZIndex+3
+            tab.Parent=headerSlot
+            -- Separate PRIVATE and CONTROL text nodes are also removed.
+            for _,node in ipairs(gui:GetDescendants()) do
+                if (node:IsA("TextLabel") or node:IsA("TextButton"))
+                    and node~=headerSlot and node~=tab then
+                    local cap=norm(node.Text)
+                    if cap=="PRIVATE" or cap=="CONTROL" then
+                        local dy=math.abs(node.AbsolutePosition.Y
+                            -headerSlot.AbsolutePosition.Y)
+                        local dx=math.abs(node.AbsolutePosition.X
+                            -headerSlot.AbsolutePosition.X)
+                        if dx<115 and dy<23 then
+                            hiddenHeaderLabels[node]=node.TextTransparency
+                            node.TextTransparency=1
+                        end
                     end
                 end
             end
-            tab.Size=UDim2.fromScale(1,1)
-            tab.Position=UDim2.fromScale(0,0)
-            tab.ZIndex=headerSlot.ZIndex+6
-            tab.Parent=headerSlot
         else
-            -- Fallback for V3 skins without an accessible PRIVATE / CONTROL
-            -- label. Fixed top-bar position from the V3 screenshot.
-            tab.AnchorPoint=Vector2.new(0,0)
-            tab.Size=UDim2.fromOffset(106,22)
-            tab.Position=UDim2.fromOffset(138,9)
-            tab.ZIndex=main.ZIndex+12
-            tab.Parent=main
+            -- If the theme renders PRIVATE / CONTROL as a graphic instead
+            -- of text, anchor to SETTINGS (immediately to its right).
+            local settings
+            for _,item in ipairs(main:GetDescendants()) do
+                if item:IsA("TextButton") and tabText(item)=="SETTINGS" then
+                    settings=item
+                    break
+                end
+            end
+            if settings and settings.Parent then
+                local w=math.max(125,math.floor(settings.Size.X.Offset*1.30))
+                tab.Size=UDim2.fromOffset(w,math.max(20,settings.Size.Y.Offset))
+                tab.Position=UDim2.new(settings.Position.X.Scale,
+                    settings.Position.X.Offset-w-8,
+                    settings.Position.Y.Scale,settings.Position.Y.Offset)
+                tab.ZIndex=settings.ZIndex+3
+                tab.Parent=settings.Parent
+            else
+                -- UIScale-safe relative fallback: x~25% of header width,
+                -- not the earlier incorrect 138 logical-pixel offset.
+                tab.Size=UDim2.new(0.17,0,0,22)
+                tab.Position=UDim2.new(0.25,0,0,8)
+                tab.ZIndex=main.ZIndex+7
+                tab.Parent=main
+            end
+            -- Clear the old PRIVATE/CONTROL words if they were rendered
+            -- separately, but do not touch title/logo or SETTINGS.
+            for _,node in ipairs(gui:GetDescendants()) do
+                if (node:IsA("TextLabel") or node:IsA("TextButton"))
+                    and node~=tab then
+                    local cap=norm(node.Text)
+                    if cap:find("PRIVATE",1,true)
+                        or cap:find("CONTROL",1,true) then
+                        local y=node.AbsolutePosition.Y-tab.AbsolutePosition.Y
+                        local dx=node.AbsolutePosition.X-tab.AbsolutePosition.X
+                        if math.abs(y)<25 and dx>=-20
+                            and dx<=tab.AbsoluteSize.X+25 then
+                            hiddenHeaderLabels[node]=node.TextTransparency
+                            node.TextTransparency=1
+                        end
+                    end
+                end
+            end
         end
         rounded(tab,7)
         local tabEdge=Instance.new("UIStroke")
