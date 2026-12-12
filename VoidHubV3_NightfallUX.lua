@@ -1226,6 +1226,14 @@ local function scriptWatchSection(gui,main)
             for _,native in ipairs(pageList(gui)) do native.Visible=(native==page) end
             page.Visible=true
             page.CanvasPosition=Vector2.zero
+            -- Native quick-navigation overlays are siblings of the category pages.
+            -- Hide them only while Script Watch is selected.
+            for _,panel in ipairs(content:GetChildren()) do
+                if panel:IsA("GuiObject")
+                    and panel.Name:find("V1QuickNavigation_",1,true) then
+                    panel.Visible=false
+                end
+            end
             gui:SetAttribute("V3UXActiveSection","ScriptWatch")
             nav.BackgroundColor3=color(gui)
             nav.TextColor3=foreground(color(gui))
@@ -1239,6 +1247,7 @@ local function scriptWatchSection(gui,main)
                     or caption=="VISUAL" or caption=="MONITOR" or caption=="SETTINGS" then
                     bind(node.Activated,function()
                         page.Visible=false
+                        -- Let native V3 switch its own quick-navigation and sections.
                         gui:SetAttribute("V3UXActiveSection",caption)
                     end)
                 end
@@ -1284,12 +1293,25 @@ local function scriptWatchSection(gui,main)
                     tab.Size=UDim2.new(0,math.floor(usable/#tabs),tab.Size.Y.Scale,tab.Size.Y.Offset)
                 end
             end
-        elseif parent:IsA("ScrollingFrame") then
-            parent.CanvasSize=UDim2.new(0,0,0,layout.AbsoluteContentSize.Y+12)
+        else
+            local height=parent.AbsoluteSize.Y
+            if height<=0 then height=parent.Size.Y.Offset end
+            local usable=height-8-math.max(0,#tabs-1)*3
+            local row=math.floor(usable/#tabs)
+            if row>=25 then
+                for _,tab in ipairs(tabs) do
+                    tab.Size=UDim2.new(tab.Size.X.Scale,tab.Size.X.Offset,0,row)
+                end
+            elseif parent:IsA("ScrollingFrame") then
+                parent.CanvasSize=UDim2.new(0,0,0,layout.AbsoluteContentSize.Y+12)
+            else
+                parent.ClipsDescendants=false
+            end
         end
     elseif grid then
         local width=parent.AbsoluteSize.X
-        if width>0 then grid.CellSize=UDim2.fromOffset(math.floor((width-18)/#tabs),
+        if width>0 then grid.CellSize=UDim2.fromOffset(
+            math.max(55,math.floor((width-18)/#tabs)),
             math.max(26,monitorTab.AbsoluteSize.Y)) end
         nav.LayoutOrder=monitorTab.LayoutOrder+1
     else
@@ -1354,6 +1376,7 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
+    chip.Text="ECLIPSE   •   R8"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
