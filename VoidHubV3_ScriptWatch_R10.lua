@@ -1,4 +1,4 @@
--- VoidHub V3 ScriptWatch R13 - Script Watch placed after native Monitor player list, compatible R10 URL.
+-- VoidHub V3 ScriptWatch R14 - bottom of Monitor, race-safe update, visible version, compatible R10 URL.
 -- Uses the actual native GUI layout (Monitor is the Abuse page internally).
 local env=_G
 pcall(function()
@@ -7,8 +7,8 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
-    if env.__VOIDHUB_V3_WATCH_R13_ACTIVE and env.__VOIDHUB_V3_WATCH_R10_ACTIVE then
-        print("[VOID HUB V3 WATCH R13] Already installed")
+    if env.__VOIDHUB_V3_WATCH_R14_ACTIVE and env.__VOIDHUB_V3_WATCH_R10_ACTIVE then
+        print("[VOID HUB V3 WATCH R14] Already installed")
         return
     end
     local Players=game:GetService("Players")
@@ -20,8 +20,8 @@ local function _voidHubScriptWatchR10()
         pcall(scope.__VOIDHUB_V3_WATCH_R9_CLEANUP)
     end
     scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=true
-    scope.__VOIDHUB_V3_WATCH_R13_ACTIVE=true
-    -- Keep legacy R11 marker so cached V3-core installers do not overwrite R12.
+    scope.__VOIDHUB_V3_WATCH_R14_ACTIVE=true
+    -- Keep legacy R11 marker to block cached legacy installers until core R14 loads.
     scope.__VOIDHUB_V3_WATCH_BUILD="R11"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
     print("[VOID HUB V3 WATCH R10] Scanner initializing; locating native Abuse/Monitor page")
@@ -73,7 +73,7 @@ local function _voidHubScriptWatchR10()
         end
         if statusLabel then statusLabel.Text=message end
     end
-    showDiagnostic("SCRIPT WATCH R13 LOADED  |  Locating native V3 GUI")
+    showDiagnostic("SCRIPT WATCH R14 LOADED  |  Locating native V3 GUI")
     local function bind(signal,fn)
         local ok,con=pcall(function() return signal:Connect(fn) end)
         if ok and con then connections[#connections+1]=con end
@@ -102,7 +102,7 @@ local function _voidHubScriptWatchR10()
         if mountedPage and mountedPage.Parent then mountedPage:Destroy() end
         scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=nil
-        scope.__VOIDHUB_V3_WATCH_R13_ACTIVE=nil
+        scope.__VOIDHUB_V3_WATCH_R14_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_BUILD=nil
         if statusGui and statusGui.Parent then statusGui:Destroy() end
     end
@@ -442,8 +442,8 @@ local function _voidHubScriptWatchR10()
             h.badge.Font=Enum.Font.GothamBold
             h.badge.TextSize=9
             h.badge.TextXAlignment=Enum.TextXAlignment.Right
-            h.badge.Position=UDim2.new(1,-177,0,6)
-            h.badge.Size=UDim2.fromOffset(77,17)
+            h.badge.Position=UDim2.new(1,-184,0,6)
+            h.badge.Size=UDim2.fromOffset(72,17)
             h.badge.ZIndex=row.ZIndex+2
             h.badge.Parent=row
         end
@@ -627,7 +627,8 @@ local function _voidHubScriptWatchR10()
                         end
                     end
                 end
-                if furthest>0 then lastBottom=furthest end
+                -- Recompute instead of accumulating stale positions when player rows leave.
+                lastBottom=furthest
                 wantedY=math.ceil(math.max(0,lastBottom)+WATCH_GAP)
                 if math.abs(frame.Position.Y.Offset-wantedY)>1 then
                     frame.Position=UDim2.fromOffset(6,wantedY)
@@ -647,7 +648,7 @@ local function _voidHubScriptWatchR10()
         end
         task.defer(repositionWatch)
 
-        heading=makeCardLabel(frame,"SCRIPT WATCH  /  PLAYER SCANNER",13,true)
+        heading=makeCardLabel(frame,"SCRIPT WATCH  •  R14 / BOTTOM",13,true)
         heading.Position=UDim2.fromOffset(12,7)
         heading.Size=UDim2.new(1,-22,0,18)
         subtitle=makeCardLabel(frame,"MOVEMENT + COMBAT  •  PATTERN INDICATORS ONLY",9,false)
@@ -705,12 +706,12 @@ local function _voidHubScriptWatchR10()
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R13")
-        showDiagnostic("SCRIPT WATCH R13 READY  |  MONITOR: scroll down to Script Watch")
+        gui:SetAttribute("V3ScriptWatchBuild","R14")
+        showDiagnostic("SCRIPT WATCH R14 READY  |  MONITOR: scroll to the bottom")
         task.delay(4,function()
             if statusGui and statusGui.Parent then statusGui:Destroy() end
         end)
-        print("[VOID HUB V3 WATCH R13] Script Watch placed BELOW native players; scroll down")
+        print("[VOID HUB V3 WATCH R14] Script Watch LAST in native MONITOR, version label visible")
         draw()
     end
     task.spawn(function()
@@ -722,7 +723,7 @@ local function _voidHubScriptWatchR10()
                     local installed,reason=pcall(install,gui,main,content,monitor,monitorTab)
                     if not installed then
                         warn("[VOID HUB V3 WATCH R10] Install error: "..tostring(reason))
-                        showDiagnostic("SCRIPT WATCH R10  |  Install error - see F9")
+                        showDiagnostic("SCRIPT WATCH R14  |  Install error - see F9")
                     end
                 else
                     attempts=attempts+1
