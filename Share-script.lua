@@ -257,8 +257,9 @@ local function startNativeHeadSwitch()
         end
     end)
 end
--- V371: restore the original, full-size V2 GUI (no GUI-size slider).
--- Clean up any old V370 controls when users re-execute without rejoining.
+-- V372: V2 original full-size layout restore. The V370 resize experiment
+-- added a UIScale to the live Main. Prior cleanup ran BEFORE that Main existed.
+-- Watch the real V2 GUI after creation/re-execution, remove only V370 controls.
 local function restoreOriginalV2GuiSize()
     task.spawn(function()
         local env
@@ -266,38 +267,75 @@ local function restoreOriginalV2GuiSize()
             if type(getgenv)=="function" then env=getgenv() end
         end)
         if type(env)=="table" then
-            local previous=env.__VOIDHUB_V370_SCALE_CLEANUP
-            if type(previous)=="function" then pcall(previous) end
+            local prev=env.__VOIDHUB_V372_SIZE_RESTORE_CLEANUP
+            if type(prev)=="function" then pcall(prev) end
+            local old=env.__VOIDHUB_V370_SCALE_CLEANUP
+            if type(old)=="function" then pcall(old) end
             env.__VOIDHUB_V370_SCALE_CLEANUP=nil
         end
-        local containers={}
-        local seen={}
-        local function add(item)
-            if item and not seen[item] then
-                seen[item]=true
-                containers[#containers+1]=item
+
+        local alive=true
+        local user=game:GetService("Players").LocalPlayer
+        if user then
+            local uid=tostring(user.UserId)
+            if type(env)=="table" then
+                env["__VOIDHUB_V370_GUI_SIZE_"..uid]=100
+            end
+            if type(writefile)=="function" then
+                pcall(writefile,"VoidHubV2_GuiSize_"..uid..".txt","100")
             end
         end
-        pcall(function()
-            local me=game:GetService("Players").LocalPlayer
-            if me then add(me:FindFirstChildOfClass("PlayerGui")) end
-        end)
-        pcall(function() add(game:GetService("CoreGui")) end)
-        pcall(function()
-            if type(gethui)=="function" then add(gethui()) end
-        end)
-        local removed={
-            V370MainScale=true,
-            V370GuiSizeButton=true,
-            V370GuiSizePopup=true,
-            V370RestoreSize=true
-        }
-        for _,container in ipairs(containers) do
-            pcall(function()
-                for _,node in ipairs(container:GetDescendants()) do
-                    if removed[node.Name] then node:Destroy() end
+
+        local fixed=setmetatable({}, {__mode="k"})
+        local function repair(container)
+            if not container or not container.Parent then return end
+            for _,obj in ipairs(container:GetDescendants()) do
+                if obj:IsA("Frame") and obj.Name=="V188ThemePanel" then
+                    local gui=obj:FindFirstAncestorOfClass("ScreenGui")
+                    if gui and gui.Parent then
+                        local root=gui:FindFirstChild("Main")
+                        if not (root and root:IsA("GuiObject")) then
+                            root=gui:FindFirstChild("Main",true)
+                        end
+                        if not (root and root:IsA("GuiObject")) then
+                            local node=obj
+                            while node and node.Parent~=gui do node=node.Parent end
+                            root=node
+                        end
+                        if root and root:IsA("GuiObject") then
+                            local oldScale=root:FindFirstChild("V370MainScale")
+                            if oldScale then oldScale:Destroy() end
+                            if not fixed[root] then
+                                fixed[root]=true
+                                print("[VOID HUB V372] Original big V2 GUI restored: "..gui.Name)
+                            end
+                        end
+                        for _,name in ipairs({"V370GuiSizePopup","V370RestoreSize"}) do
+                            local old=gui:FindFirstChild(name)
+                            if old then old:Destroy() end
+                        end
+                        local button=obj:FindFirstChild("V370GuiSizeButton")
+                        if button then button:Destroy() end
+                    end
+                end
+            end
+        end
+
+        if type(env)=="table" then
+            env.__VOIDHUB_V372_SIZE_RESTORE_CLEANUP=function() alive=false end
+        end
+        print("[VOID HUB V372] Full-size V2 GUI watchdog active (V3 untouched)")
+        while alive do
+            local ok,why=pcall(function()
+                if user then repair(user:FindFirstChildOfClass("PlayerGui")) end
+                repair(game:GetService("CoreGui"))
+                if type(gethui)=="function" then
+                    local okRoot,uiRoot=pcall(gethui)
+                    if okRoot then repair(uiRoot) end
                 end
             end)
+            if not ok then warn("[VOID HUB V372] Size restore: "..tostring(why)) end
+            task.wait(0.8)
         end
     end)
 end
