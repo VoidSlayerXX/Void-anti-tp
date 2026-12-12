@@ -1,8 +1,8 @@
--- VoidHub V3 cross-executor boot R4 + core-integrated R10 Script Watch (Abuse monitor page).
+-- VoidHub V3 cross-executor boot R4 + R11 Script Watch (embedded in native Monitor page).
 -- This launcher uses supported HTTP APIs when available. It does not bypass
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 print("[VOID HUB V3 BOOT] Launcher started")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_SCRIPTWATCH_R10_20261212"
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_SCRIPTWATCH_R11_20261212"
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
@@ -75,7 +75,47 @@ if type(run)~="function" then
 end
 print("[VOID HUB V3 BOOT R4] Compiled; starting V3 core")
 
--- R10 Script Watch starts automatically from VoidHubV3_Test.lua before the V3 core decodes.
+-- Start the R11 native Monitor section first, with a fresh URL to avoid stale GUI cache.
+-- The V3 core also loads the module, but its shared active flag prevents duplicates.
+local function preloadWatchR11()
+    local watchUrl="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ScriptWatch_R10.lua?ui=R11_20261212A"
+    local body
+    local candidates={env.request,env.http_request}
+    if type(env.syn)=="table" then candidates[#candidates+1]=env.syn.request end
+    if type(env.http)=="table" then candidates[#candidates+1]=env.http.request end
+    candidates[#candidates+1]=request
+    candidates[#candidates+1]=http_request
+    for _,fn in ipairs(candidates) do
+        if type(fn)=="function" then
+            local ok,r=pcall(fn,{Url=watchUrl,Method="GET"})
+            if ok and type(r)=="table" then
+                local code=tonumber(r.StatusCode or r.Status)
+                local content=r.Body or r.body
+                if (not code or (code>=200 and code<300))
+                    and type(content)=="string" and #content>10000 then
+                    body=content
+                    break
+                end
+            end
+        end
+    end
+    if not body then
+        local ok,r=pcall(function() return game:HttpGet(watchUrl) end)
+        if ok and type(r)=="string" and #r>10000 then body=r end
+    end
+    if not body then
+        warn("[VOID HUB V3 WATCH R11] Preload unavailable; core will retry")
+        return
+    end
+    local ok,fn=pcall(loadstring,body)
+    if ok and type(fn)=="function" then
+        local started,err=pcall(fn)
+        if not started then warn("[VOID HUB V3 WATCH R11] Start error: "..tostring(err)) end
+    else
+        warn("[VOID HUB V3 WATCH R11] Module failed to compile")
+    end
+end
+pcall(preloadWatchR11)
 local success,result=pcall(run)
 if not success then
     warn("[VOID HUB V3 BOOT R4] Core runtime failed: "..tostring(result))
