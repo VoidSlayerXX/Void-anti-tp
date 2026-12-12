@@ -1,4 +1,4 @@
--- VoidHub V3 / ECLIPSE UX R4 (Movement Watch): event-driven carry controls for owned experiences
+-- VoidHub V3 / ECLIPSE UX R5 (Post-hit speed checks): event-driven carry controls for owned experiences
 -- Visual upgrade plus opt-in, cooldown-limited carry handling for games you own.
 -- No continuous remote requests, mass targeting, or existing defense changes.
 -- Command Me is retired in the V3 startup; this also cleans up an older live instance.
@@ -573,9 +573,21 @@ local function motionSample()
                 local rec=motion.records[p]
                 if not rec or rec.character~=char then
                     rec={character=char,score=0,reason="None",lastSeen=0,
-                        cooldowns={},steps=0,fast=0,air=0,pos=nil,when=nil}
+                        cooldowns={},steps=0,air=0,pos=nil,when=nil,
+                        lastHealth=hum.Health,hitStart=nil,hitUntil=0,postHitFast=0,
+                        teleportUntil=0}
                     motion.records[p]=rec
                 end
+                -- Health loss is the only client-observable hit proxy.
+                -- Damage can also come from the map, so this is never proof of a fight.
+                if rec.lastHealth and hum.Health < rec.lastHealth-0.25 then
+                    if now>(rec.hitUntil or 0) then
+                        rec.hitStart=now
+                        rec.postHitFast=0
+                    end
+                    rec.hitUntil=now+3
+                end
+                rec.lastHealth=hum.Health
                 if rec.pos then
                     local dt=now-(rec.when or now)
                     if dt>=0.2 and dt<=0.9 then
@@ -590,27 +602,43 @@ local function motionSample()
                             or state==Enum.HumanoidStateType.Climbing
                             or state==Enum.HumanoidStateType.Dead
                         if not excluded then
-                            if horizontal>100 or math.abs(delta.Y)>85 then
-                                motionFlag(rec,"Large teleport-like jump",20,now)
-                            end
-                            if horizontal>12 and horizontal<90 and speed>42
-                                and speed>velocity*1.65+16 then
-                                rec.steps=rec.steps+1
-                            else
-                                rec.steps=math.max(0,rec.steps-1)
-                            end
-                            if rec.steps>=3 then
-                                motionFlag(rec,"TP Walk-like steps",24,now)
+                            -- One-off ;goto / ;bring / map teleports are expected gameplay.
+                            -- Ignore large jumps instead of awarding suspicion points.
+                            if horizontal>120 or math.abs(delta.Y)>85 then
+                                rec.teleportUntil=now+1.25
                                 rec.steps=0
+                            elseif now>(rec.teleportUntil or 0) then
+                                if horizontal>12 and horizontal<90 and speed>42
+                                    and speed>velocity*1.65+16 then
+                                    rec.steps=rec.steps+1
+                                else
+                                    rec.steps=math.max(0,rec.steps-1)
+                                end
+                                if rec.steps>=3 then
+                                    motionFlag(rec,"TP Walk-like steps",24,now)
+                                    rec.steps=0
+                                end
                             end
-                            if speed>72 and horizontal<100 then
-                                rec.fast=rec.fast+1
+                            -- Only flag speed if it persists AFTER observed damage.
+                            -- Ignore a single knockback burst or a one-off teleport.
+                            local afterHit=rec.hitStart and now-rec.hitStart>=0.2
+                                and now<=(rec.hitUntil or 0)
+                            local movementLikeSpeed=(horizontal<120
+                                or velocity>70 or hum.WalkSpeed>70)
+                            local fastAfterHit=speed>72 and horizontal>10
+                                and movementLikeSpeed and math.abs(v.Y)<40
+                            if afterHit and fastAfterHit
+                                and now>(rec.teleportUntil or 0) then
+                                rec.postHitFast=rec.postHitFast+dt
                             else
-                                rec.fast=math.max(0,rec.fast-1)
+                                rec.postHitFast=0
                             end
-                            if rec.fast>=3 then
-                                motionFlag(rec,"Repeated high speed",14,now)
-                                rec.fast=0
+                            if rec.postHitFast>=1.05 then
+                                motionFlag(rec,"Speed persisted after damage",30,now)
+                                -- A new health drop is needed for another speed warning.
+                                rec.postHitFast=0
+                                rec.hitStart=nil
+                                rec.hitUntil=0
                             end
                             local params=RaycastParams.new()
                             params.FilterType=Enum.RaycastFilterType.Exclude
@@ -625,11 +653,11 @@ local function motionSample()
                                 rec.air=0
                             end
                         else
-                            rec.steps=0;rec.fast=0;rec.air=0
+                            rec.steps=0;rec.air=0;rec.postHitFast=0
                         end
                         rec.score=math.max(0,rec.score-dt*0.18)
                     else
-                        rec.steps=0;rec.fast=0;rec.air=0
+                        rec.steps=0;rec.air=0;rec.postHitFast=0
                     end
                 end
                 rec.pos=root.Position
@@ -706,7 +734,7 @@ local function monitorAddon(gui)
     heading.TextColor3=Color3.fromRGB(236,246,255)
     local toggle=button(card,"V3UXMotionToggle","SCAN: OFF",12,42,135,34)
     local note=label(card,"V3UXMotionNote",
-        "TP Walk / Fly / Teleport / Speed — suspicious patterns only.",
+        "TP Walk / Fly / Speed after damage. ;bring and ;goto are ignored.",
         158,43,510,32,11)
     note.TextColor3=Color3.fromRGB(174,199,228)
     local scroller=Instance.new("ScrollingFrame")
@@ -719,7 +747,7 @@ local function monitorAddon(gui)
     scroller.BorderSizePixel=0
     scroller.Parent=card;corner(scroller,8)
     local foot=label(card,"V3UXMotionFoot",
-        "Client-side estimates. Lag and game abilities can cause false flags. No auto-actions.",
+        "Damage means observed HP loss, not a confirmed player hit. Legitimate ;speed commands and lag can cause false flags. No auto-actions.",
         12,266,630,32,11)
     foot.TextWrapped=true
     foot.TextColor3=Color3.fromRGB(158,185,212)
@@ -1004,7 +1032,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R4")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R5")
 end
 local function sweep()
     if not alive then return end
@@ -1039,4 +1067,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R4: improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R5: improved GUI, compact head, optional owned-game carry events")
