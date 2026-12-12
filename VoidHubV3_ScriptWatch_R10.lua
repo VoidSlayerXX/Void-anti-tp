@@ -1,4 +1,4 @@
--- VoidHub V3 ScriptWatch R16 - reliable movement sampling + combat-pattern signals.
+-- VoidHub V3 ScriptWatch R17 - topbar placement and real Monitor discovery.
 -- Native Monitor rows remain untouched; no compacting or overlaying existing sections.
 local env=_G
 pcall(function()
@@ -7,8 +7,8 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
-    if env.__VOIDHUB_V3_WATCH_R16_ACTIVE then
-        print("[VOID HUB V3 WATCH R16] Already installed")
+    if env.__VOIDHUB_V3_WATCH_R17_ACTIVE then
+        print("[VOID HUB V3 WATCH R17] Already installed")
         return
     end
     local Players=game:GetService("Players")
@@ -23,7 +23,8 @@ local function _voidHubScriptWatchR10()
     scope.__VOIDHUB_V3_WATCH_R14_ACTIVE=true -- block older R14 core startup
     scope.__VOIDHUB_V3_WATCH_R15_ACTIVE=true
     scope.__VOIDHUB_V3_WATCH_R16_ACTIVE=true
-    scope.__VOIDHUB_V3_WATCH_BUILD="R16"
+    scope.__VOIDHUB_V3_WATCH_R17_ACTIVE=true
+    scope.__VOIDHUB_V3_WATCH_BUILD="R17"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
     print("[VOID HUB V3 WATCH R10] Scanner initializing; locating native Abuse/Monitor page")
     local alive=true
@@ -37,6 +38,7 @@ local function _voidHubScriptWatchR10()
     -- The local player is a victim too; this is the best observable signal
     -- when a remote player's auto-attacks hit the user.
     local localVictim={humanoid=nil,lastHp=nil,connection=nil}
+    local hiddenHeaderLabels={}
     local nativeHighlights={}
     local clearNativeHighlights=function() end
     local scannerOn=true
@@ -79,7 +81,7 @@ local function _voidHubScriptWatchR10()
         end
         if statusLabel then statusLabel.Text=message end
     end
-    showDiagnostic("SCRIPT WATCH R16  |  Finding native V3 tabs")
+    showDiagnostic("SCRIPT WATCH R17  |  Locating native player monitor")
     local function bind(signal,fn)
         local ok,con=pcall(function() return signal:Connect(fn) end)
         if ok and con then connections[#connections+1]=con end
@@ -112,6 +114,11 @@ local function _voidHubScriptWatchR10()
             pcall(function() if navOldCanvas then navScroll.CanvasSize=navOldCanvas end end)
             pcall(function() if navOldAuto then navScroll.AutomaticCanvasSize=navOldAuto end end)
         end
+        for node,alpha in pairs(hiddenHeaderLabels) do
+            if node and node.Parent then
+                pcall(function() node.TextTransparency=alpha end)
+            end
+        end
         if mountedTab and mountedTab.Parent then mountedTab:Destroy() end
         if mountedPage and mountedPage.Parent then mountedPage:Destroy() end
         scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=nil
@@ -119,6 +126,7 @@ local function _voidHubScriptWatchR10()
         scope.__VOIDHUB_V3_WATCH_R14_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R15_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R16_ACTIVE=nil
+        scope.__VOIDHUB_V3_WATCH_R17_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_BUILD=nil
         if statusGui and statusGui.Parent then statusGui:Destroy() end
     end
@@ -161,8 +169,48 @@ local function _voidHubScriptWatchR10()
     end
     local knownTabs={DEFENSE=true,ATTACK=true,PVPTOOLS=true,MOVEMENT=true,
         VISUAL=true,VISUALS=true,MONITOR=true}
+    -- The V3 monitor may be named Abuse or have a theme-specific internal name.
+    -- Find its visible heading first, instead of requiring fixed node names.
+    local function findHeaderSlot(main)
+        local best,bestScore=nil,-1
+        for _,label in ipairs(main:GetDescendants()) do
+            if label:IsA("TextLabel") or label:IsA("TextButton") then
+                local caption=norm(label.Text)
+                local full=caption:find("PRIVATE",1,true)
+                    and caption:find("CONTROL",1,true)
+                local partial=caption=="PRIVATE" or caption=="CONTROL"
+                if full or partial then
+                    local candidate=label
+                    local p=label.Parent
+                    while p and p~=main do
+                        if p:IsA("GuiObject") then
+                            local w,h=p.AbsoluteSize.X,p.AbsoluteSize.Y
+                            local y=p.AbsolutePosition.Y-main.AbsolutePosition.Y
+                            if w>=65 and w<=240 and h>=12 and h<=44
+                                and y>=-5 and y<=70 then
+                                candidate=p
+                                break
+                            end
+                        end
+                        p=p.Parent
+                    end
+                    local y=candidate.AbsolutePosition.Y-main.AbsolutePosition.Y
+                    local w=candidate.AbsoluteSize.X
+                    if y>=-5 and y<=72 and w>=48 then
+                        local score=(full and 100 or 60)
+                            +(candidate:IsA("Frame") and 12 or 0)
+                            +(w>=85 and w<=180 and 10 or 0)
+                        if score>bestScore then
+                            best,bestScore=candidate,score
+                        end
+                    end
+                end
+            end
+        end
+        return best
+    end
     local function locateGui()
-        local bestGui,bestMain,bestContent,bestMonitor,bestTab,bestScore
+        local bestGui,bestMain,bestContent,bestMonitor,bestTab,bestSlot,bestScore
         bestScore=-1
         local roots={}
         local pg=localPlayer:FindFirstChildOfClass("PlayerGui")
@@ -174,46 +222,89 @@ local function _voidHubScriptWatchR10()
                 if hui then roots[#roots+1]=hui end
             end
         end)
+        local seen={}
         for _,root in ipairs(roots) do
-            local screens={}
-            if root:IsA("ScreenGui") then screens[#screens+1]=root end
-            for _,n in ipairs(root:GetChildren()) do
-                if n:IsA("ScreenGui") then screens[#screens+1]=n
-                else
-                    for _,nested in ipairs(n:GetChildren()) do
-                        if nested:IsA("ScreenGui") then screens[#screens+1]=nested end
-                    end
-                end
+            local guis={}
+            if root:IsA("ScreenGui") then guis[#guis+1]=root end
+            for _,obj in ipairs(root:GetDescendants()) do
+                if obj:IsA("ScreenGui") then guis[#guis+1]=obj end
             end
-            for _,gui in ipairs(screens) do
-                -- Structural detection: the GUI can be renamed VoidHonored, etc.
-                local main=gui:FindFirstChild("Main",true)
-                local content=main and main:FindFirstChild("Content",true)
-                -- The visible MONITOR tab owns the internal Abuse page in V3.
-                local monitor=content and (content:FindFirstChild("Abuse",true)
-                    or content:FindFirstChild("Monitor",true))
-                if main and content and monitor and monitor:IsA("ScrollingFrame") then
-                    local mtab
-                    for _,item in ipairs(main:GetDescendants()) do
-                        if item:IsA("TextButton") and tabText(item)=="MONITOR" then
-                            mtab=item
-                            break
+            for _,gui in ipairs(guis) do
+                if not seen[gui] then
+                    seen[gui]=true
+                    local main=gui:FindFirstChild("Main",true)
+                    if not main then
+                        for _,node in ipairs(gui:GetDescendants()) do
+                            if node:IsA("TextLabel") and
+                                norm(node.Text):find("VOIDHONORED",1,true) then
+                                local p=node.Parent
+                                while p and p~=gui do
+                                    if p:IsA("Frame") and p.AbsoluteSize.X>=350 then
+                                        main=p
+                                    end
+                                    p=p.Parent
+                                end
+                                break
+                            end
                         end
                     end
-                    if mtab then
-                        local score=(gui.Enabled and 30 or 0)
-                            +(main.Visible and 20 or 0)
-                        if mtab.Visible then score=score+5 end
+                    local content=main and main:FindFirstChild("Content",true)
+                    local monitor=content and
+                        (content:FindFirstChild("Abuse",true)
+                         or content:FindFirstChild("Monitor",true))
+                    local headingFound=false
+                    if main then
+                        for _,item in ipairs(main:GetDescendants()) do
+                            if item:IsA("TextLabel") or item:IsA("TextButton") then
+                                local title=norm(item.Text)
+                                if title=="PLAYERMONITOR" or
+                                    title=="LIVESERVERPLAYERS" then
+                                    headingFound=true
+                                    local node=item.Parent
+                                    while node and node~=main do
+                                        if node:IsA("ScrollingFrame") then
+                                            monitor=node
+                                            break
+                                        end
+                                        node=node.Parent
+                                    end
+                                    if monitor and monitor:IsA("ScrollingFrame") then
+                                        break
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    if monitor and not monitor:IsA("ScrollingFrame") then
+                        monitor=monitor:FindFirstChildWhichIsA("ScrollingFrame",true)
+                    end
+                    local mtab
+                    if main then
+                        for _,item in ipairs(main:GetDescendants()) do
+                            if item:IsA("TextButton") and
+                                tabText(item)=="MONITOR" then
+                                mtab=item
+                                break
+                            end
+                        end
+                    end
+                    if main and monitor and monitor:IsA("ScrollingFrame") then
+                        local slot=findHeaderSlot(main)
+                        local score=(gui.Enabled and 20 or 0)
+                            +(main.Visible and 12 or 0)
+                            +(headingFound and 45 or 0)
+                            +(mtab and 12 or 0)
+                            +(slot and 10 or 0)
                         if score>bestScore then
                             bestScore=score
-                            bestGui,bestMain,bestContent,bestMonitor,bestTab=
-                                gui,main,content,monitor,mtab
+                            bestGui,bestMain,bestContent,bestMonitor,bestTab,bestSlot=
+                                gui,main,content or monitor.Parent,monitor,mtab,slot
                         end
                     end
                 end
             end
         end
-        return bestGui,bestMain,bestContent,bestMonitor,bestTab
+        return bestGui,bestMain,bestContent,bestMonitor,bestTab,bestSlot
     end
     local function button(parent,caption)
         local b=Instance.new("TextButton")
@@ -754,7 +845,7 @@ local function _voidHubScriptWatchR10()
         val.Size=UDim2.new(1,-15,0,17)
         return val,item
     end
-    local function install(gui,main,content,monitor,monitorTab)
+    local function install(gui,main,content,monitor,monitorTab,headerSlot)
         if mountedGui==gui and mountedPage and mountedPage.Parent then return end
         mountedGui=gui;mountedMain=main;mountedContent=content
         nativeMonitor=monitor
@@ -764,8 +855,15 @@ local function _voidHubScriptWatchR10()
         if oldPanel then oldPanel:Destroy() end
         local oldPage=content:FindFirstChild("ScriptWatch",true)
         if oldPage then oldPage:Destroy() end
+        -- Old releases put a cloned SCRIPT WATCH button over the first
+        -- player row. Remove ONLY those buttons, never player row Frames.
         for _,item in ipairs(main:GetDescendants()) do
-            if item.Name=="V3R9ScriptWatchTab" or item.Name=="V3R15ScriptWatchTab" or item.Name=="V3R16ScriptWatchTab" then
+            if (item.Name=="V3R9ScriptWatchTab"
+                    or item.Name=="V3R15ScriptWatchTab"
+                    or item.Name=="V3R16ScriptWatchTab"
+                    or item.Name=="V3R17ScriptWatchHeader"
+                    or (item:IsA("TextButton")
+                        and tabText(item)=="SCRIPTWATCH")) then
                 item:Destroy()
             end
         end
@@ -798,82 +896,61 @@ local function _voidHubScriptWatchR10()
         edge.Parent=frame
         sectionStroke=edge
 
-        -- Clone a real tab instead of squeezing the existing nav buttons.
-        -- A cloned Roblox button keeps its normal dimensions and visual style.
-        local parent=monitorTab.Parent
-        local tab=monitorTab:Clone()
-        tab.Name="V3R16ScriptWatchTab"
+        -- Use the PRIVATE / CONTROL header badge itself as the button host.
+        -- This NEVER inserts a sixth tab into the five-column native row
+        -- and NEVER alters player rows / whitelist layout dimensions.
+        local tab=Instance.new("TextButton")
+        tab.Name="V3R17ScriptWatchHeader"
+        tab.Text="SCRIPT WATCH"
+        tab.Font=Enum.Font.GothamBold
+        tab.TextSize=10
+        tab.TextColor3=Color3.fromRGB(225,241,255)
+        tab.BackgroundColor3=Color3.fromRGB(28,41,62)
+        tab.BorderSizePixel=0
+        tab.AutoButtonColor=true
+        tab.Active=true
         tab.Visible=true
-        tab.Size=monitorTab.Size
-        tab.AutomaticSize=Enum.AutomaticSize.None
-        tab.LayoutOrder=monitorTab.LayoutOrder+100
-        local changed=false
-        if norm(tab.Text)=="MONITOR" then tab.Text="SCRIPT WATCH";changed=true end
-        for _,child in ipairs(tab:GetDescendants()) do
-            if child:IsA("TextLabel") and norm(child.Text)=="MONITOR" then
-                child.Text="SCRIPT WATCH"; changed=true
-            end
-        end
-        if not changed then tab.Text="SCRIPT WATCH" end
-        tab.Parent=parent
-        mountedTab=tab
-
-        local tabLayout=parent:FindFirstChildOfClass("UIListLayout")
-        if tabLayout then
-            local maxOrder=tab.LayoutOrder
-            for _,other in ipairs(parent:GetChildren()) do
-                if other:IsA("GuiObject") and other~=tab then
-                    maxOrder=math.max(maxOrder,other.LayoutOrder)
+        if headerSlot and headerSlot.Parent then
+            -- Keep the existing badge dimensions and navigation layout.
+            for _,node in ipairs({headerSlot}) do
+                if node:IsA("TextLabel") or node:IsA("TextButton") then
+                    hiddenHeaderLabels[node]=node.TextTransparency
+                    node.TextTransparency=1
                 end
             end
-            tab.LayoutOrder=maxOrder+1
+            for _,node in ipairs(headerSlot:GetDescendants()) do
+                if node:IsA("TextLabel") or node:IsA("TextButton") then
+                    local name=norm(node.Text)
+                    if name:find("PRIVATE",1,true) or
+                        name:find("CONTROL",1,true) then
+                        hiddenHeaderLabels[node]=node.TextTransparency
+                        node.TextTransparency=1
+                    end
+                end
+            end
+            tab.Size=UDim2.fromScale(1,1)
+            tab.Position=UDim2.fromScale(0,0)
+            tab.ZIndex=headerSlot.ZIndex+6
+            tab.Parent=headerSlot
         else
-            local bottom=0
-            for _,other in ipairs(parent:GetChildren()) do
-                if other:IsA("GuiObject") and other~=tab and other.Visible then
-                    local y=other.Position.Y.Offset+other.AbsoluteSize.Y
-                    bottom=math.max(bottom,y)
-                end
-            end
-            tab.Position=UDim2.new(monitorTab.Position.X.Scale,
-                monitorTab.Position.X.Offset,0,math.ceil(bottom+5))
+            -- Fallback for V3 skins without an accessible PRIVATE / CONTROL
+            -- label. Fixed top-bar position from the V3 screenshot.
+            tab.AnchorPoint=Vector2.new(0,0)
+            tab.Size=UDim2.fromOffset(106,22)
+            tab.Position=UDim2.fromOffset(138,9)
+            tab.ZIndex=main.ZIndex+12
+            tab.Parent=main
         end
+        rounded(tab,7)
+        local tabEdge=Instance.new("UIStroke")
+        tabEdge.Color=accent(gui)
+        tabEdge.Thickness=1
+        tabEdge.Transparency=0.4
+        tabEdge.Parent=tab
+        mountedTab=tab
+        local function syncNavScroll() end
 
-        -- Scroll the TAB NAVIGATION if it is scrollable; do not reduce the
-        -- size of any existing tab. The player list keeps its own scroller.
-        local node=parent
-        while node and node~=main do
-            if node:IsA("ScrollingFrame") then
-                navScroll=node
-                navOldCanvas=node.CanvasSize
-                navOldAuto=node.AutomaticCanvasSize
-                break
-            end
-            node=node.Parent
-        end
-        local function syncNavScroll()
-            if not (navScroll and navScroll.Parent and tab.Parent) then return end
-            local bottom=tab.AbsolutePosition.Y-navScroll.AbsolutePosition.Y
-                +navScroll.CanvasPosition.Y+tab.AbsoluteSize.Y+8
-            for _,other in ipairs(parent:GetChildren()) do
-                if other:IsA("GuiObject") and other.Visible then
-                    bottom=math.max(bottom,
-                        other.AbsolutePosition.Y-navScroll.AbsolutePosition.Y
-                        +navScroll.CanvasPosition.Y+other.AbsoluteSize.Y+8)
-                end
-            end
-            if navScroll.AutomaticCanvasSize==Enum.AutomaticSize.None then
-                local target=math.ceil(math.max(navOldCanvas.Y.Offset,
-                    bottom-navOldCanvas.Y.Scale*navScroll.AbsoluteSize.Y))
-                navScroll.CanvasSize=UDim2.new(navOldCanvas.X.Scale,
-                    navOldCanvas.X.Offset,navOldCanvas.Y.Scale,target)
-            end
-        end
-        bind(tab:GetPropertyChangedSignal("AbsolutePosition"),syncNavScroll)
-        bind(tab:GetPropertyChangedSignal("AbsoluteSize"),syncNavScroll)
-        task.defer(syncNavScroll)
-
-        heading=makeCardLabel(frame,"SCRIPT WATCH  /  V3 R16",14,true)
+        heading=makeCardLabel(frame,"SCRIPT WATCH  /  V3 R17",14,true)
         heading.Position=UDim2.fromOffset(12,8)
         heading.Size=UDim2.new(1,-22,0,21)
         subtitle=makeCardLabel(frame,"MOVEMENT + COMBAT  |  PATTERN INDICATORS",10,false)
@@ -932,7 +1009,6 @@ local function _voidHubScriptWatchR10()
         local function showWatch()
             if not (alive and frame.Parent) then return end
             selected=true
-            -- Hide ONLY sibling pages, never tab navigation or monitor children.
             for _,page in ipairs(monitor.Parent:GetChildren()) do
                 if page:IsA("GuiObject") and page~=frame
                     and (page:IsA("ScrollingFrame")
@@ -952,15 +1028,21 @@ local function _voidHubScriptWatchR10()
             if not selected then return end
             selected=false
             frame.Visible=false
-            tab.BackgroundColor3=monitorTab.BackgroundColor3
-            tab.BackgroundTransparency=monitorTab.BackgroundTransparency
+            tab.BackgroundColor3=Color3.fromRGB(28,41,62)
+            tab.BackgroundTransparency=0
         end
         bind(tab.Activated,function() task.defer(showWatch) end)
-        -- All existing native nav buttons (including Settings/Help) close the
-        -- separate page. Preserve their own pre-existing click handlers.
-        for _,other in ipairs(parent:GetChildren()) do
+        -- The original nav and top Settings controls remain the same size
+        -- and retain their own callbacks. They simply close the watch page.
+        local navNames={DEFENSE=true,ATTACK=true,PVPTOOLS=true,
+            MOVEMENT=true,VISUAL=true,VISUALS=true,
+            MONITOR=true,SETTINGS=true,HELP=true}
+        for _,other in ipairs(main:GetDescendants()) do
             if other:IsA("TextButton") and other~=tab then
-                bind(other.Activated,function() leaveWatch() end)
+                local name=tabText(other)
+                if navNames[name] then
+                    bind(other.Activated,leaveWatch)
+                end
             end
         end
         bind(scanButton.Activated,function()
@@ -980,21 +1062,21 @@ local function _voidHubScriptWatchR10()
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R16")
-        showDiagnostic("SCRIPT WATCH R16 READY  |  Open SCRIPT WATCH tab")
+        gui:SetAttribute("V3ScriptWatchBuild","R17")
+        showDiagnostic("SCRIPT WATCH R17 READY  |  Click the top bar button")
         task.delay(4,function()
             if statusGui and statusGui.Parent then statusGui:Destroy() end
         end)
-        print("[VOID HUB V3 WATCH R16] Standalone page + enhanced motion/combat detector")
+        print("[VOID HUB V3 WATCH R17] Top button mounted; native player list unchanged")
         draw()
     end
     task.spawn(function()
         local attempts=0
         while alive do
-            if not (mountedGui and mountedGui.Parent and mountedPage and mountedPage.Parent) then
-                local ok,gui,main,content,monitor,monitorTab=pcall(locateGui)
+            if not (mountedGui and mountedGui.Parent and mountedPage and mountedPage.Parent and mountedTab and mountedTab.Parent) then
+                local ok,gui,main,content,monitor,monitorTab,headerSlot=pcall(locateGui)
                 if ok and gui then
-                    local installed,reason=pcall(install,gui,main,content,monitor,monitorTab)
+                    local installed,reason=pcall(install,gui,main,content,monitor,monitorTab,headerSlot)
                     if not installed then
                         warn("[VOID HUB V3 WATCH R16] Install error: "..tostring(reason))
                         showDiagnostic("SCRIPT WATCH R16  |  Install error - see F9")
@@ -1009,7 +1091,7 @@ local function _voidHubScriptWatchR10()
             elseif os.clock()-lastSample>=0.08 then
                 lastSample=os.clock()
                 local ok,reason=pcall(sample)
-                if not ok then warn("[VOID HUB V3 WATCH R16] Scanner: "..tostring(reason)) end
+                if not ok then warn("[VOID HUB V3 WATCH R17] Scanner: "..tostring(reason)) end
             end
             if mountedPage and os.clock()-lastDraw>=1.15 then
                 lastDraw=os.clock()
