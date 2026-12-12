@@ -1,8 +1,8 @@
--- VoidHub V3 cross-executor boot R3.
+-- VoidHub V3 cross-executor boot R4.
 -- This launcher uses supported HTTP APIs when available. It does not bypass
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 print("[VOID HUB V3 BOOT] Launcher started")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua"
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_20261212"
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
@@ -66,18 +66,18 @@ print("[VOID HUB V3 BOOT] Downloaded "..#source.." bytes using "..used)
 -- Never confuse the loadstring compilation error with a runtime error.
 local okCompile,run,compileError=pcall(loadstring,source)
 if not okCompile then
-    warn("[VOID HUB V3 BOOT R3] Compiler API failed: "..tostring(run))
+    warn("[VOID HUB V3 BOOT R4] Compiler API failed: "..tostring(run))
     return
 end
 if type(run)~="function" then
-    warn("[VOID HUB V3 BOOT R3] Source could not compile: "..tostring(compileError or run))
+    warn("[VOID HUB V3 BOOT R4] Source could not compile: "..tostring(compileError or run))
     return
 end
-print("[VOID HUB V3 BOOT R3] Compiled; starting V3 core")
+print("[VOID HUB V3 BOOT R4] Compiled; starting V3 core")
 local success,result=pcall(run)
 if not success then
-    warn("[VOID HUB V3 BOOT R3] Core runtime failed: "..tostring(result))
+    warn("[VOID HUB V3 BOOT R4] Core runtime failed: "..tostring(result))
     return
 end
-print("[VOID HUB V3 BOOT R3] Core returned successfully")
+print("[VOID HUB V3 BOOT R4] Core returned successfully")
 return result
