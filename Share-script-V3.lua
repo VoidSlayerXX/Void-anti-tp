@@ -1,8 +1,8 @@
--- VoidHub V3 cross-executor boot R4 + R21 unified Script Watch and native page switching.
+-- VoidHub V3 cross-executor boot R4 + R22 evidence-focused Script Watch.
 -- This launcher uses supported HTTP APIs when available. It does not bypass
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 print("[VOID HUB V3 BOOT] Launcher started")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_SCRIPTWATCH_R21_CORE_SYNC_20261212"
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_SCRIPTWATCH_R22_EVIDENCE_20261212"
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
@@ -75,10 +75,10 @@ if type(run)~="function" then
 end
 print("[VOID HUB V3 BOOT R4] Compiled; starting V3 core")
 
--- Start the R21 standalone Script Watch with top-bar placement first.
+-- Start the R22 Script Watch; native tab placement remains unchanged.
 -- The V3 core also loads the module, but its shared active flag prevents duplicates.
-local function preloadWatchR21()
-    local watchUrl="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ScriptWatch_R21.lua?ui=R21_CORE_SYNC_20261212H"
+local function preloadWatchR22()
+    local watchUrl="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ScriptWatch_R21.lua?ui=R22_EVIDENCE_ONLY_20261212"
     local body
     local candidates={}
     local function addCandidate(fn)
@@ -109,24 +109,24 @@ local function preloadWatchR21()
         if ok and type(r)=="string" and #r>10000 then body=r end
     end
     if not body then
-        warn("[VOID HUB V3 WATCH R21] Preload unavailable; core will retry")
+        warn("[VOID HUB V3 WATCH R22] Preload unavailable; core will retry")
         return
     end
     local ok,fn=pcall(loadstring,body)
     if ok and type(fn)=="function" then
         local started,err=pcall(fn)
-        if not started then warn("[VOID HUB V3 WATCH R21] Start error: "..tostring(err)) end
+        if not started then warn("[VOID HUB V3 WATCH R22] Start error: "..tostring(err)) end
     else
-        warn("[VOID HUB V3 WATCH R21] Module failed to compile")
+        warn("[VOID HUB V3 WATCH R22] Module failed to compile")
     end
 end
-pcall(preloadWatchR21)
+pcall(preloadWatchR22)
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
--- watcher which replaced R21 while the core was starting.
+-- watcher which replaced the new detector while the core was starting.
 if not env.__VOIDHUB_V3_WATCH_R21_ACTIVE then
-    warn("[VOID HUB V3 WATCH R21] Another module replaced the page; reinstalling R21")
-    pcall(preloadWatchR21)
+    warn("[VOID HUB V3 WATCH R22] Another module replaced the page; reinstalling R22")
+    pcall(preloadWatchR22)
 end
 if not success then
     warn("[VOID HUB V3 BOOT R4] Core runtime failed: "..tostring(result))
