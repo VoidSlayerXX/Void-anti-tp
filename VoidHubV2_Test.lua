@@ -1,7 +1,7 @@
--- VoidHubV2 V361: fix cached-core skipping Head UI toggle and Auto Decline; keep Settings header usable.
+-- VoidHubV2 V362: align visible Head UI toggle in V2 Settings; keep Auto Decline and all existing features.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V361] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V362] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -326,9 +326,9 @@ local function _v358InstallHeadUISettings()
 
         local toggle=Instance.new("TextButton")
         toggle.Name="V358HeadMenuToggle"
-        toggle.AnchorPoint=Vector2.new(1,0)
-        toggle.Position=UDim2.new(0,260,0,12)
-        toggle.Size=UDim2.fromOffset(184,29)
+        toggle.AnchorPoint=Vector2.new(0,0)
+        toggle.Position=UDim2.fromOffset(282,10)
+        toggle.Size=UDim2.fromOffset(166,29)
         toggle.BorderSizePixel=0
         toggle.Font=Enum.Font.GothamBold
         toggle.TextSize=11
@@ -411,7 +411,7 @@ local function _v358InstallHeadUISettings()
         end
         connect(gui.Destroying,reinstall)
         if panel~=gui then connect(panel.Destroying,reinstall) end
-        print("[VOID HUB V361] Head UI toggle visible beside Settings title")
+        print("[VOID HUB V362] Head UI toggle installed in V2 Settings header")
     end)
     if not success then
         warn("[VOID HUB V358] Settings toggle failed: "..tostring(why))
