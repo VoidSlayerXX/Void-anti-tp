@@ -1,7 +1,7 @@
--- VoidHubV2 V351: Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V362: align visible Head UI toggle in V2 Settings; keep Auto Decline and all existing features.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V351] FRESH SOURCE LOADED / VoidHubV2.lua")
+print("[VOID HUB V362] FRESH SOURCE LOADED / VoidHubV2.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -189,6 +189,236 @@ local _payload={
 [=[1j6r/_%lo:_`C(B49>v2&8vV!g/B(*M9i,)96>M">@7Y0i&;4Yj^VW#@V`qPqKs1+nMM2^.+gL3.2vVTv#I;(p/VA5DlU3U4YGHBd9JwHd:O!##XG*`!b81Sd;a^Pi;c/@#qWx5?ZCC1m/fVTGIWw_+_KJgmZ2KFr:IB-1eEiCH`7guvWt%qQgYsA"FrqT#v-#xW^-C+h/XP)'Fb*6$q.8VvT.5*Elf9tB.B^nlye3EY3TTo0a1w$GDQtevVn2_ZI$M!<%#239j>txMtw72fot_r&:%tF<#7`Ok;dtHkpL4I/oV;4Vj0Ueoe.%3/EK?D5$kU?hhJld_arIEJ:l3Q$rf1@i,73EeRltC@_$:Y(4UhuhFuqOj^3b3*"+iWUNM#SYmCK-J$1s+5#5Lin9g;QL&O0:<BNrQ4_)l9ct14CKZjFh:,e^T#u.-&PN@IKiBMo9(bEvG"X2R"W8upa<03$7*F#qdm"A(m^-r^;H_gHl4^$;et&?bkc"+)5:mbM0*D"4DO486wLZG4D5xe>T>Eam<T;YxY+PD&T0H>MCq2I0fXSs8$Go<.v2bVnsfNw6K_(o,;6Z;436w4;MMtw6aN?RT+&/BvE<'x`7koX?7QEI32,?)sfnWs@la_Z!f-.B6sF$#R+_%kNfXmw9r:o+wr1IT<)N#I@IScR.rD2_qY'KW_JS>la:PI_/Q?A)>xo"k"HUxrxD.+gKvDd<bBmyT8NWR8o0966HNIqO,rg(`OAf.H+/9pQ0F9SDN1PNAv(Syej4>)XN!#XQ!sW;(B',kP974C?*7u%I.Or@tJ91eDHf0oW7*s'U^pLuqHJ9Q5R786qX@O4^)qh/XP)>9D<%.le3Tep!!sF/LVkB4LJGu`Wi9VZ!Ww3T/y!GDQu6`?OAvv9Lj.<+(k46yIJ5MxUqPU"coq<ImcB<)#;-iBl+3T'.?h,_HrFnWB8F`DgR!CtGDPDK7sR_-Tfyavam'10c'+5a8JmLY7DNeT4lb8sgF7&NoJLSeMq)NNBn">bRHjoTrx8Zdq<'-DkA.4'Hk&n;tgIaW*e(D1e'73CtZ;r@5c3K^?M$5^C.i%py_QSJ0;IPI$e.(bEv0?ZCCX^fy_C,l(xeCHVo1YCT;CbY8(U.3o1F*YFHdgd:"yMuE$d7wa@D)Ly/vg2RmGfJel#7TK1R>:7&9eNqm;G+be4,x10Vp4wblq^p,o0a11-GDQtev94odv9LjI!&*3S$8wSNKF?j'fos2;@A"6_<,$`*R%yjFPL/0<1LL!PopDq+Yp%S7BW6'?5#xn)mQKJwSgmBPHB*7u'LUT1h.6XILYSd46UaAT:h/fue2_'#Ra:bA2@i21UNM#SPIZe<Ii3rdDkLWWmxdDm^dX!4JuYHRIrKHtfmU6SMtI$v?A;05.OK_1PP:qCT<tnv(jPt^)+yi7V###,D7LoG,^r#TYCU(WvL<2TB9P^c.nABavW0Q7g)aVS6^h1!)M!F/g1l&TTgB@#<F>LU><9MQeNSU-CrP0v+WSAav"LBjVSUe*0Vi!-4"n^&`;eU'Zn7e79R$ER&1/W6e8<hrOKP:b<EA7i&.u&MfE3-tS#`8I-W/5_l^*qFb>MmDB$:t*2,h(q_#$GL^0.G,CopAc$o6':t`<`ka!BRm@@CrP*b4JFc8<N?QfotuEe8T_hM%CS_fTboJ@lqZ,#lpgZY29:^c^G-DeZG'<_E*>K@O9Sd:NyO9nu_l64xBHjE+;2ZF65u>&XV?*w>K0_e*._C9sh/BpE^Uh/nl6_`&fwFI%N"H`7hGtyOTlc!iZ.9pWC)":yfac#!71PkDYF)Hxb'$3m^yk#)WlB;h(tB049cpQV@pV>A*KFM2_Y+<YUaQ-+sjv9Lj.!&*3S!IUNkd:d:4S/>&B&92LO*xV4gk"5?hT`ulL,?O!!nWsA'a_Z!f/E$9%,$qdjrf3Vub#y$?49;%/"dHGoZ.Fe;eT4lb89KG3&loNVmK_arYO@0UJV@R#qnUT-Uxs:OEW*%93*8Sf`.Kdysa*I;3%*:v3_,JLiEMq4LxYDI9RGq7#v>ecie9MRS^YNV?Z/yc?ZCC1m/fVTCV4fN/PX*KvYW>;k6UuH1eDHfH`7guooI5>V8pHT:O10B%4!C6O00p4h/XP)>t$O'>99^vs81&g:w`Xd+_C+KlyI5$q,#fPI&r;oH&:5U`?OBHv9Lj.:25e49IfgdMtv>KL"kO<&/@S`>_S4<l>`4UTWPEP2.&Pwm?WibOkHYgCV+NP,Ukcd_,v5+`$!_"BVjs5"^aFll;H"0OQEhS%!^9B'j9jUcU&rWNn(^E*"*<*Y_7KS^J`CJDZ+jU3DpQanCm9LV#YfI5CX0V1*SX@KHUatRMl@;6"5&"%>9e$hKEh,i>*WK>''!L#S*G@m/e+xE3;b*,aI(wm#2o^LE,2NB8Tw)4V"/LZmRj6Oo3p&96xgF#!Rt/M%#$Kh/XPD'Fb*6>91XxeoRJHG1VoP.YGt5kaK39q,$JT<Ty9dI7ladpKcx$XPt_<:n/o,$Re+dpMPUKL<O#56tFs"JMT4fS"v,IkvsRZ@o5GRr,OQSY4fxAJ$MK3E')uta'tc+a;YI'(*c1Z5a7`RLY7DNeT4lb@^'Z9">etedpyw#_b(ZUI^X.YdAO)RM`D8d?J18wDd>LOZ_:.Ssa)*gJ<G,_0.M<xN5O<>d:O!##XG*`9SDMpcxw::Pgh?f?>e'1%k34df(hAk,l'Y#CHVo1oq.KV`Z$x8A!7-c+Y2>Cu<s%Kc"*,;8T2iH&Nei7esDIdLd@qq5#$68>A_PHT;YxY+PD&T0nS.sfW0B`q+'ugA^/PmGAjQ5`?OAvv9Lj.9iZBK"YZgwk`C?;S'mSB%6r<h>uFm*kX96SkuvXW!Gi5?e?,_vP6HRG8_xk^F$#R+_%kNftyhvwFgS#Z'Jq-hfKX9VM4^2@%!R3A*II#xSdnnPTVhL;*"+i0UNM#SnIH2#J@t2p3J4K9w#D*/R&c<b<(<Yd)`hbEnmjuSd:N';#XG*`9SDMpT_,E(S#S^u?ydi1%koOJZ0PgGF/'#84C?+$f$,0+_JL9d1m`oL4Zt26qh;&6N7C.y9KbG;82Ecpk%GZG_j<)X'Fa1*>A_PHT;YxYBut<Q0P.:+nu`?JNW$&<JZdRD0i5asvVn2!ZI$M!<%#239j>txfob:!fot`3&3lj'<'x`7fKO?:SA1Jv,>$9GtEfuMcPgiX/EK?DF$#RRreJT&^00LYCSZls)(Lf2c?!>QeRmZj6#M5H#w&5'hEy4&O5u%H2GX+(UNM#SnIH2#.+gL3,saOwvXZN<UWkHr?wYe7-qd5-ifslEPSuij#bLtO))!Y9i`D#RiFPFG(bEvG?ZCCXq?ryd2Qr:kCGQW+oq9wBUW'+!J;o+$HVpmfrFP11QJCC&:ODY+(nAm6lYsl9h&+E(7Skt+'FVJ0emc3b7eK@NB.tAVX)pI2q$mqD4nuYTG<y87t_`Jm_E1K7!(p%-6q*bEds-(rN5jh*6_mk5!"*dpf0LMRTai1J,rH<3Vb%8ma$^9)#*ZJjF$#RR_%kNftyhvw>xB4D(FgpafOHUBONY(L?%us4(f9L+iaxKaQcQw6:hj>RmwtNi`%t8LHeYXg/jT,5sf7mxuRTQw3%*;HIxwX,K@O9SNR3uE?aPc5!x-QTlUH-si;u5M<>1XE;@KP"W9%ye,l'XfCHVo1YCT;Cb?@gA6yT9S%3i55rEYscP7.b`88t,35Xk?vO3L<ZW3-m.FhW1Z3BlCiT?"mc+PD&TB.s#!na>ssYn4p_K%NZeCo(DLqJbOMv9MU2!&*3S6yyjMl9d$!N2:^K6y,TU!<H8<S^J(1enUDG2*pbXdBK,^b?A<3/E%xV2+l+j_%lo:tyhvw4>j.-"wxC#l>k)1M7oP98UUA6:o(p3Qc698j^3bJ*"+iWnX/ii`'m>uJ,DV$BS8c^Z_:.,sa)*g3%*:vIxwX,gM)@@YlVYM?&rNN#Y1GLd:<STTY6kf(dH;F)'11lm/fV-,l'Y#CHVo1YCT;C^h@T&Bk<qx2)7UgaWgi^QIO^x))I*#"y8%OjY&hCjx+jB'Fb)y>A_PHT;YxY+PD&TB5y8XWyq?j`aF+c0Vr!)3_T$1`?OBHv9Lj.!&*3S6yyjMMtw6aL"AoKI#qr_"tS+Bkuv(;MoWVq.9l.1ViY63aB(Cx/EL*uF$#RR_%kNftyhvw4>j.-!C;,0M:ghTUtVv0HyI3+64%P^QpATnOKZ-#I4+r0qME-pV>JOaA@yI:H$i$jb/7SQUXq8&JufPB4ZC8+N;a$jd:N';#XG*`9SDMpPNAv(SZMDp(bE$l?ZCCXm/fVTCV6P*CL`btYCT;Cr>QdT1eDHf2.q_.vWhL:MrYS^:nS)G&In:Ter,LKh(I9y<DK^*FXSP9T;YxY+PD&TB.s#!KiKEEq$mqD0a11TGDQtepkfm,X4v/R;JJ"h.N<70tZ3c2b7:Kk)-UfJ<'x`!S"v,IkvsRZ1K2J8m;nC6Y4ZTIK!APN,"m,fTyOTAtyhvw4>j.-D+F+PLY7DNc6b)i$t,w1*a?QmkY"G3h#5C2&tS?_sgHnnU``iq.,0@Y03)B/vYa;dVsmD.&l`gxIxwX,K@O9SOVvwy?_lpH#u-p3c"#HVOPQhp"VC*o&l`LQR%BR%9rB(s4A3(uoqK.6W9r8/A6t6D2DMqlsd&)wbv>_B"?c7M89`Z`bu6VMUX?ga?Y3_Z%2Vy4T<kffB&5:B02QBoX-uImq$mqD0a11T,`%HjvVb0t^fPmN#bum9-RP"3uV!rZ^c!$LJt?YM?uh$)S"v,2kvsRZ1JIMAVcP7sayT4pCw?PY1j/%"XQ275Yj:sHHwLp4"<d+pL_h(;M9hxy$t,w1:o*A'Qc698RB3$5IVmG1qNJZfV6E4TE1qiSDd<atZ_:.Ssa)*gH%S5c$r#7et$)xjMu:%Q75q<Z68Mj-S-3sMKX7";>*Kx$&nBOAq)/Tr.Z*OL.t,EiYBWB@Pr+PA>A/tl*yL!EjyR6:c!iYd"?c7M89`Z`g0NC4^+AXmFcM(i2,?KJvWo<j@d8P,#CGgeX-uHRq$mqDGp1MD4YOIlt@ovds"XO(Aw4@>6sIByqD0`ycSA52G(U3v>t@p;h*sHAky5XB@o5GRVj0V"UtMNBK!.wl,^.X<vW%*7Z(I/c1o1eL'-knXh'LfieMT)%>d85:'r7@%Qg>CGj^3bJ*"+iWoxgfGW;@kyB<vGo4&k*)tb9lRs^?r,3%*:vIxwX,K@O9SN>acl8SgAx"!7uPOQGCZS"Eb((fLjQ?ZCCXm/fVT,l'Y#%m5G-le%?uW#L*DH%yQqF$AWGW7B-NOmuyAAYlqA!A&r4KAZ+^TB(uq4tpMT>A_PHT;YxY+PD&TB.s#!uyh6f`biqRGjk8.-S)Wh`AQaAb^FTX95LdB6w4:DMtw6afot_r&3lj')+/GRk!a^WP+dDi1hPgK`QmxxaAQ-4A_e3w!dNq.t#_:ysC4US;H+G@56ID_t>.rXmja#j$t,vp:o*A'Qc698j^3bJ:M8CrsHTj"_fUwD7bjBv'6i4gcEn7lvK'o#3%*;HIxwX,K@O9Sd:NyO#aYi5))XtElVb_+TXVD`DJ</c'Ia.gVX2UcAAOTRCHX4IYCT;Cr>QdT1eDHfH`7gu^)1`vLv>3u7<XYx%6T6*lx!gJfIKPL'OaX)(.U^%g`u2R+I!`12B8ivor4>X`>:l00cMA3GDQte`?OAvv9Lj.!&*3S8UT?Rc;W7rOOV">&6VXK!!52>S)7kZQ)@3P1.pi@Vce7`aV-f!/;Tud,yJIXv1f;5t7t@e4>j.H5a7`RLY7DNeT4lb$t,vp*b1ilvRo*-NMvSD>BFeBsEt<`YmKLY.*CR<5@DM-Z_:t#sa)*g3%*:vIxwX,K@O9SKZ;"f!)_3t+#faXPIpb`iBMo9(bEvG?ZCCXW2v@q,p*20CHVo1YCT;Cr>QdTBk?e@3@lXp_*9_2c!iYd"?c7M89`Z`c^$R<h/W&;'Fb*6('8ZnT;XLvENrH`B2x$@W,t-/XVp"TFj6J#G?q,ht@mc&^E-+0:12uN!CYemqbN0rTA,,_<'Q`f)AAUEh*sHcS?(M>3EG>+o8eiJa`1h1#1a*SF$#RRh%evB`#H`9Dn>_)'5tjDfmi<yNr^ME?anR0'r888bw2XKjb8JC&JVXLm@FcZX7';x.,1Fj,$H>_nVZ*IavUR,DG?7&0JLi)j'Y;KRE<Il6"Pg#Bt#r(PNAv(PI$pJ?"Fw+/nlOGW?UmYC:?'_/Vr%GqMM-sv6*GaI@QPl2cJFhonNDTc!iYd"?c7M%S+K?jc"6-SCw)j?6C(r(D?7Ehe#I&BW7Yw2J$<+v"sabW9`K>A`1>*G?qHqt?S,*X343y!+DlSEEw+HMtw6afot_r;1)j7)`$k?S$xKTU?hi,.rnuoOh49Doe.%3/EK?D"!7W!_-`N.XlS;F1->3P5Xj5oh,>7-eLuio8OVeT#u_^#k;d'FTY$PU:/*ghYtRw9nIH1f.+gL3Dch79mw#`w`?%CpH%S5cIqd-'ig-0dRl.L$7!mn'!'XA_ie2dBPg-*u<eL?d#T&VRM6);sCuD7R.:,?_sfT,nr>RNc1eDHf4x_UTq-5'QN7cV175KT3#'W7uK`1nvL?+(O5^Vk+*wdg7eRmU^+Pa38$ZP^_gU!CaP6#RQ?K.#%!"G:(k!N&j_(m'o!!TJ@6yyjMMtw6aKH`X"FHLyq3".,nkXs@Tc99!;2eE>6Vj0Ueoe.%3/EK?D1KkE$tT/g0`_D&6EKoKp0R.%&c<V&$K<a9<:P78RI7bY>Qc698j^3bJ*"+iWm>%Ge^.nq/C:4PfF?uZprK;YcUW0gcHti8u5BPSuc?QH^RG>6N7YhWL*`r.0j`I<5a8+,!>`Ef)@:-/&Uy--7A%*(mCL^ofYCT;Cr>QdT3@yxk2A('(og4hlMU&lbAQcxj#v3rEcZV8@R++@R>Btxv$3Eo+jy:Q.+K$-W+_`f0po0tjaVSDDAyR?MGDQu6`?OAvv9Lj.!$ar:&OP<Ff.$tHSDaCR;*TmW"t-xww+k4*Pmx5</4x4xm<9_1`DTkgB<4q50mBM+_#&$"tyhvw4>j.-$y_0veS`:2T$sKf8TNZ99r,3/dpqN<_^i1r@<NWoNGNfHnIH2#.+gL3Dd<bBrKlRe_C?`;GE/DZJ!-F&c;Zl+KAcp@9S1:$!B5R6k$qs?PjTEW:jE_O9N8s1Vv!)5HFSnS/PdF#YEs:Ar>QdT1eDHfH`7guvNw*rWwm@XAny2I*#:;+gMVd?jYi^85ZZ0%)&3d7lt0>/Fj-jmBpNIL_0a<N`aOb>0a1w$GDQte`?OAvv9Lj.:2`u5$V%w!l?e?RL>.g0@rpE`&j3?VpgT;SS"d/g,YIs3r/NnWW8DOgBY%oY3H``A_%ln`tyhvw4>j.-5a7`Rf4;9(MVpRtBQPc7'g;%1j@Ef;T:_UB85o"EX#%0!Xq^M/C:6gF/RO3uv#Ri5VUG1QH%U<d1G3v6c;`g>MtGNJ@_+sD9SC$+PNAv(iBMo9(bEvG&hmv!ZKJw;9v?i(4+8/>e8yoftwJhgI$5bS+Y2>Cu<s%KbyoIG"G"_E80aRjjyw1&SDC<J*>J".>A_P1T;YxY+PD&TB.s#!pot%OaA>h00^)38+Z@Whu:@NjN6>xV9Q0076yyk!Mtw6afot_r&3lj'&.MG(ggHqYPO_Dc%9q_gnU^,JVwis2Cs%`_EytT6c9GfiTwaC8@!4oMD.3KiLY7DNeT4lb$t,vp*i,T;jr8HURdqUk8.0pYN@,hfnIH2#.+gL3Dd<bBZ_:.SPR2wpHB5Xg1*SXChix+&d2Cs^9o?^9!JI.uhIaY0i?;d<?ZC@^?ZAr+m/fVT,l'Y#CHVo1oq9x-VZe2eF`"NN4^$?1aX6!:c!hoT"?c7M89`Z`f4;R8MUqHC7jx:g&/.#glrrkKBYt#v/PvL&uB;_bV?!Zy<k/UD3a(,S`Gkc.XNTAjB4WpCEFUndMtw6afot_r&3lj'<'x`7S"v,IR-6,'/q;#!p5D!foeql*A`/1S,@i?8reSW7a;YIIEi,p"5`:h&Z4u8weT4lb$t,vp:o*A'hFuqSQL0s/;j@/bsN7/%gK@Q:.+gL3Dd<bBZ_:.Ssa)*g;bb?AIso`/KFhqjK_nc67vt#9$A>$rd4y3cL?Z0x?xaI_*>es@m7Am+DRPMb/PO':YEtXZr>QdT1eDHfH`7gu^)c&"Lu4jg>)uvF*'Sx2c"IipS&LHo<<JW^)$2'ti&a,bEo3s'0mTV1X"Uo%X7BpdK!RQ13_QK8Q,TUgv9Lj.!&*3S6yyjMMtw6aS%to:FHsgt)__s9S$xKMkqohN'pI2bcDS8CN>V;a@cnUY*gQwy_##uQtyhvw4>j.-"dHGog1b^KMVpRv&MBsi#Xe(Ld59PiPh!2+8.0OPN@,hfnIH2#.+gL3Dd<bBZ_:.S_ApA#G(n-a3C7yagKU-@Qo4t;?Ac6!%521@durJ"Sy3s<(fJwj?ZCCXm/fVT,l'Y#+Wx?@mxZ0Oa@pU&F,DjU3@kmtaaCoIcYF,>94;i(*-ZtdWZ0Cmh/XP)'Fb*6>A_PHT;YxY+PD&T-;qO^X"U7rYoip1)Ph5%GDQte`?OAvv9Lj.!&*3S6yyjMp0%41Sb0^a&0dds#7mV<S"u3mkvsRZ@o5GRVj0V"oe.%3Cs1".,A4#cm2`_;rZ3uR4>j.H5a7`RLY7DNeT4lb$t,vp"$/PfhG%tgSy"Z2:JJjeNGNf;nIH2#.+gL3Dd<bBZ_:.Ssa)*gJ<1k7JWU/tOpe7)OVukg?_lpH%5k@jl"M1FPgRd?(iL3'%k"MM_ccnDD7MCu4CZ$vYEthUr>QdT1eDHfH`7guaX54-Q4,!%6$J.0AYd2fO4^)qh/XP)'Fb*6>A_PHT;YxYGht"YB3!>rX)pI2q$mqD0a11T0o1kw`;c+/v9Lj.!&*3S6yyjMc7-:BMV@A(<ImgG<'wfAS"v,IkvsRZ@o5GRVj0V"YoBI:E6LQ),_?8)_-`o?`#H_`4<XAM0,r`Dt<:I-W1nasEhITE,9$X'Qc69"j^3bJ*"+iWUNM#SU`_Zr.+gKvDd<bBZ_:.SZg^O.3%+YqIxwX,K@O9SL"Cw(@_-87!./?vn6RYdKY<bO84#bj?UZAArX0IPAAOTRCHX4IYCT;Cr>QdT1eDHf4x_UTs'.#cWQF&$8r;iI80sa"k%GZG_$_UD'NX.W&Q")vhfd.DENHV&B/Ziynu8.Jq$mpv0a11TGDQte`?OAvv9Lj.<+(k46yIJ5M>w_NSD`mU&:82R<"W8Af0t+dQ)@e5@tjFkVk-5&oe7+REn@vsJT<DX_%lo5tyhvw4>j.-5a7`ReT)@*OoW:.@_@?;"@IpahG_tMT@AwJ>_S'VUNKO3nIH2#.+gL3Dd<bBZ_:.Sa<.6J,u"r>&h0$YemSnWRG>6Y#aPJJ""ypAk$B)<i?;d1?y^)p?W@f)qYd*VHFT!W4BsXwoqr(c_.dc^1eDI7H`7guaX54-c!hoT"?c7M89`Z`O4#IeU)`KV<EIu?(DH>7jyG'pF6oQ^+_BQ-po0nXq'2BV0a11TGDQte`?OAv`e,aA8TY69!C>PmlxZ%wLXn_q&/BU@<'x`7S"v,IkvsRZ@o5GRp;M#lokJsV6iUXD'I_<St^;ZcbU$,<CS^Hq'K<<Omn7T`K_u`E7;px+@@%)gQg:qnj^3bJ*"+iWUNM#SUt()5A@Rrh/R3"+mZPY.sYF;jH%.&*IxwXGK@O9Sd:NyO#XG*`9SDMpd:2`niECfp(26s!*>dgxm7Am+DQ.ie4CZ$yos<<*b>N'13DWBM4"+9&u;ZX_cWw4f"?c8!89`Z`O4^)qh/XP)7s+>Q>A^V>T;YxY+PD&TB.s#!X)pI2VYf74/d2Kg)AS/YvVDPm_(P<2%WkvZ&2Gx4dv?CBL?$S,?a26V"tRT#hFs?uQ(M!R@p:VMm!'vAcOjv?/EK?DF$#RR_%kNftyhvw(2sGv5a7`RLY7DNeT4lb$t,vp'KW+6TWyGij^3b3*"+iWUNM#SnIH2#Ib9Rb/QkZ/cA.B4WRAZR3',XR<anBQK@O9Sd:NyO#XG*`Bn7QHPNAv(iBMo91.-:s?ZCC1m/fVT,m6p;0nA1Qor?+dVZXg"FIRifGUF7Et^3%pL(%G7:O10B!CENCdVF+,SL&v.?ydZ#'G#h@k5H"RB;_x"B.tAVX)pI2mLjB30Ucx+3_.G!re@LJTe51Q!+:`P#<YW_ka"&oKB7oJ@AGNs)`$k6kvBm_P+S50/oV"5myKMfoe/Cc/EK?D]=],
 [=[2ID;Om9WGMYKGJ%@#HVP!@xU4La2;%M9hxy>GQNK:ff('b;t04j^3bJ*"+iWqT?ijZFSR:C>"57/L7)uve-!kpKso/H(,.e-r`E'gijdHNNB%H,("6^9SDMpPNAv(iBMo9(hmPZ#TUFNZlKLAHG"?e*)j4:o84SXqAU1%J;SFj0KeK9qa.$1Q.KjX8t2EO89_e)O4^)qSDEVU?"3_I*?DMLgI^DE+H_(x.2*heWC6G-V"_OcJyE>L2E.Luv3$5'^k3l2$tXVA7"94lKZj;6fot`3&3lj'(DXL9fE5vUa7qowJ1M43XX3LKY4ZTk/DNEA0gu&Qhh./Qa;FP:J;^gO%PQ(GLY6JLeT4lb$t,vp*b4IbuXfCK`^VPDG*k?FhoEbbT,NCu9v"ZX!.'#gZSMWaT!X<v>%jt3$p!`vw2ps;Wn<52BqTXT3YI>6PIq_GiBMo9;$U!*'e&f8Z0-W*A>Y?k3d/77Y:pJ6^grI'G_WeN0KeKFqa.$1Q.KjX8t2EO89_e)O4^)qSDEVU?"3_I*?DMLgI^DE+H_(x:'1QLX)pI2q$mqDJg#wk-Z#WAsbXo/`?&R>:Ml%r$OllVK`V4MN6nte&3k;a<'x`7S"v,ISA3t91-jU'pR76+Wvy>y-.AtUF$#R+_%kNftyhvwCQvYKD*@8RLY7DNeT4lb-AaRv:o*A'Qc698QcRUS8QMwPos2g1qA2@!.+gKvDd<bBZ_:.SWRB9y3%MyJ5:U30gL8G;Luoa2!+b2B"ZW<,lWSR+K:fQ7JmX'7&3ELuZ/aZoE4SI1+_`fFv`"D4VY_Rh1f.8%HZN>,aX54-c!hoT"?c7M$_61xdU^Ay^)x(_<EJq^('q,^l:c4m$ICLWB.s#!X)pI2q$mqD)Pp8iGDQte`?OAvsvppl!&*3p!'N`BMtv>Kc>q/b>dJ6r*?bMciH&f'S#_v@,YIs3m?XQQWWao2/>uV12-dtsraPj6a!L?r4Gdm^%QE$rf4>ktmn,U3$t,vp'7YM'hFbc>jT%#F@VU'Rrj*$)`(KPhE5H8M.8<6Rshvt!WQcunCP^T%IrTm0hfiB#OQ0xs6">Qt++#86cx!1:iBMo#(bd?O#SX>NZjg>7A?CLCCNN0?tc4Qx`CCt-Gd?gb05"3Tsb!5"Kebo:>#4I`"@SxwlSm1uR+ObB;fcV_>Ec;ZPg-jNB`K*$+bT5^qN88>q)hUAAxsd@3$N3nomn0YZ3YCk6#)S>6q*nEN"CkFS%to06yh"y<*1Z,l1xkpTYIYg/nPl:oTx-_oi2j79BAWf'H3mLo4`p^_a_w!G%G*,""J,7hJnMDKZU'v"^'`U:o*ABQc698Pg-b1*!bxDmYSYnnPcIOCt$G!@w^yZv#R,ps^?c53%*:v)j$?ys<jBPPIS'%8u(p56t<i.N65F;SZ%1(JT4q('h#GBq#Ds?CUi&>668M+YCT;Cr>QdTFHc%w0j)q4`#V2JpNhC:"?c7M89`Z`vt/o^L>8;C'NY!l8PqR6T;Yx2+PD&T1jAA/m<'5xrYJorJ%I/qGAjQ3`?OAv^Lqw9GG/ey#8/hkdua!'Kg#20*h;u#&InJ1S"v,2kvsRZ/4wc1m;dw:a#0RX#1BS6F$#RR_%kNf_IHs`J>AF:#V+DYh/*5HPfCJV8UU@J:gt*wk;e!bj^3b3*"+iWUNM#SXqa4y6(<Z&5$kS"sHTX)UXRF.FIA?'J!-F#i)NNYd:N("#XG*`9SDMpie0HFkrlIc91wK>?_c`)m/fVTAGO*dCL``/YCT;CVT!S_J!;*K4"dmfu>o_fN7c.08Ncym#tMgwlx5W;LY%$!#q5Xm)%(c%i:qKp/;l!K-!l*:m)tP5drry,0a11TGDQteux(w2`Z_ju85+s$#;Sy0KF?ipfos2;@A"6_<,$`*R%yjFMu*<C2-Yq5mEXm%Vx*OcEWM2e2-VR$u"?A+`*'4-Ec%I8#Xonbe85LEM`I>e$x<l8*&a-9kWD,VO/o3F:JUE6UNM#,nJWG;C:Ghg!^N8_mZmYrb9-.A3-1A80h7OTeq0pHMtnf>7Y-8>%5aDMl7t@8R'U(V(l#>:*<rcmm8!lcCr;8Z65dD;YCT;C^KODp1lX/7.QllXaSc.FOtmS!"Frw_-^w#,kB`*2MTld:;,NPP(HCvJTDqm&Dp^-C.NI?JX!*E_VXcCfB<EiW3f&JseOqps^f+?9!_3uc6yyk!N"0u6R+FnXG"v'0'fO5Of/30#S>l_,@o3vaVj0V"XQeJyK(9+N5"KJhm:hqWT$1B`J<l<5&l6MLeNYdYSb0aY9pmrY"@`?5b5Do0j^3bJ2H`G2UNM#SU`_^L+pBOk-vn%WYXl:Xp2Ie6,w'6%A<NomT_(V^q^.>+#XG*`9SDMphKWv8R':hA"a'8`5yuW2vL<u_3S6PLGVC'9Zwuj*_'jT"1eEhV2c,YJaaV4AQK,To#v+Zy/KEc5w4,G_^2eJo'Qt6<4")!QOX$I*/bO`T#b0v;ft?koNPXf`@eIn4Ix.H2lQXAev/V>2!_f(I6yyk!fQ:A&KH^4v%;VCb<).tRiDXdwMp/e9-#5`YtEnKxb%S3NCuM*a5#x"!t%)&etsEpiG(W&65W$&Ds!A_"f5(PX$t,w1'/1VOiW!o^NOer3&oqDUn8l1mY3tqWEWMik3(S.nnBUF*vNJXe3%*;H59w89cRPS`M%E'y?;t#`!`yd0k%l9^Y37vU5wst1%ko4+pgyk3H++*U4<%11W&kb/r>Qd-1lF/q2D92-aamU/bsQm+"E;TE!A9Lnf-kVRjYqk+:iZl7&IS2@PQj>"C$CuM0M/I^v<3k^q'23A0a11T2.J7"pcfA'^E,Gv8TRQ/4*v;aT@C4$S&IiN;k*QP)a'o%f0LMVg,^yy2-nv@`Q?hTUZpN_/GiE+F$#RRtrMcR_&2CvFfc#e!Au5Dj<49@M;(%2>cL(Q&ggOOS+l9%iW<uq*$J*xUNM#SnIH2#-K-91JTGvEu);KjWRAigE+9iMFf/6Wes)QjRm3g<H<aWk'kG!La!kw&iBMo9(bEvG*>+NLZ0"F:JAIO#.9L1nvYUp0tx3DTF,Din/1+7kaSdymc!hoT9j"!A&M1qhf-VPDg/St8?#scm(DlX9eH_So$B#kgB.s#!X)pI2q$mqDGIEI52'<F3v9f1*iyq<?!&*3S6yyjMMtw6aL!Ns.DIY#$0Ji(^uYXM?dT$47&iA?mpO`"ZokSI4DRf'r4D19to3O7;bU$,9,Xd$L"Yf@0moGPuT?(i(5^sT&;Eax'Qc5A%j^3bJ:in&#UPk2LnIH2#.+gL33y`Ni`.LaDT!F5n:edRN$?Yq6vPZS,Lxm2$97E#<(fR16kxj+Hi;1C484r/??SmZ7YO(;+,jxiK4;iEdvYUp)tx3DT4eORcH`9,JaX54-OmK`1"?b>L"?YS(O03R9h/XP)6Oa(i:bKCqsERN+8D*dY&iiZAiP*`WYo2kKG-dC"+@"9BsZnm<v1Ndc<HScJ#'2.xfobmLN6eZE@?;*R*<JL/iBc1It;6V+@o5GROZd*`cVIUu#*f.wF$#RRt#$m"^(_L*+f,@<5_oC;qEqG)ZFoF<@vsi16?_Q_Qc5@yRa(T!*(Q@nsHk(>p(3G,:9tWi$#!nTdCJ%0RL.v:;ei0uB9v%yK;%63N"CWk7!<.1+(h#AlZ-nSTWA!>C+L#y"W3JA^Hy_52;ebs4_m7/YEtUmaVx4xH_giu3J4Y.tyOHhQ.Txy$@V*P$ssx?cxll_TGe5D(jx-S*boF%ePsc7Gi,QoB2x$?mF&LoVYf8%0W6Sl3f(FNuQPC%`ZJI,!&*xw6yyjMep'$vgM_nUHy.W@+Z.S:NYi-ukt^Z@.9kefmx>%gVxe#aCV";KF*?TBuYxt3^*m3"Ci,%!!CGMTdu&P7c>eTW$t,w1"#EHKQc5Aej^3bJ;f&oxUFAE2ZkDHN249<6,xWFYn&$+>NwKe?A:Qb`5%i('XlvRXd:NyO#XG*`%6,Z6dWIZLTY6Vf8hCUV*>"&GZ2L3GCVq5Q/RmG#YEtU_r>QdT1eDHf1lSS-rFMouSI);I<fIFv7QI5ueT"S8QJiHq?"n9g*"+gAeH6kq.?o1AB.s"dX)pI2q$mqD0V_btG?qL$pLE7lZ.v)8%WVvX!'Nm6fPZ>3L!c;x<-)Lu77`uHg.1kRMw,Do@tU-OrIU:EZ*_5qCs%NS1j6r/_%kO7tyhvw4>j.-""J"Tf5DR/S`S9I!hrP@>@TdAbujb8i;:d;&R:TJZ!J8^gH_h'.+gL3Dd<bBZ_:.Ssa)*gDmr>R4!hk0cZPb/MVPJV7Y/n&@#WT7PN@IKiBMo9(bEvG)&_e7Z2/G?FJnHHCHX4>YCT;Cb>rV`1eEhMH`7gusC0:Lbraj4>++uL*'#C4PnN&TT@L!?IVd!c?#-u)l8s9O8^2Ra$ykWdj/ZKyN?#yT0XWkLI@UyBQ,lQbv9Lj.!&*3S6yyjMMtw6afot_r&3lj'<'x`7S"v,IkvsRZ01.mSVdU_sRjJQn7Ds4b)/G4nc9>llu"k<I/1&Io5YgK"LY7DNNxgB!>E262""QM!dl(p/S?_v8;Jo8ppuNYPX7&Oa?i_C6$#PUNi0$hgKX0*^3'x$SFhKa>O3,XWd:O!##XG*`9SDMpPNAv(iBMo9(bEvG?ZCCXm/fVTC:Q"S!#K7MeXw%aLbrCP<bwP3)_V"laYDythKs<!"@J_D82EZrlx@(MLY%d&5%r5C>A_PHT;YxYA?uJf/S&:)opXhhqZ9Ue0a11TGDQte`?OAvZ3YpZ:26?V&3:.iR)VWf`<;I3AURe-4"D>7fcPXklN&c<@o5G+Vj0V"Y4ZT&BE;nL5'kDTXSwyNtyl%34>j.-5a7`ReT)@*eQFX2$t,vp:o*A'Qc698R,mV_@!(jXalbb?Y8_YTC7p8X.sivQn;%vK_I!+pIZ.op1GP/.gm"1RRMlC;6$A%*%q"I,idp6'elJ95(fKC@?ZCCXYI1)xCUhu`0gPGWvYUpXvr,$ZF,E)"4!J*&s&MI)Qg!#c<gXBY6xV1"eqTt5h/W%L'Fb*6(DQDxTC(Op+JE,xB62IEm<9mAXk1n'31HI*+<Ydd_-8H:SE74i>Y0Bj&:`e?Kf&D;fot`3&3lj'<!?@pfL9TCMoXJT@x<,dVceGrWVkMl#(eu1F$#RR_%kNftyhvw4F$J@5Xcl1g/K@xOusD'"GnwE"@`20S*HUrY-:<#86M:jZwawK^,,#)J+RaL7UF6(Z_:.Ssa)*g3%*:v4Ye<!dWn*EKZjLwG"2^t9F98?PNAv(iBMo9;$U!*)&_dS_))Z-HEE*FCG5T6ho;tYR0qcV>B6<30KeKRaSbf*c!hoT"?c7M89`Z`lSjhnU";&W5Z?4&Fd_$7T;YxY+PD&TB.s#!X)pI2VxmpgB<w*p4!7VHmVqmx_E15l:MW.p/Kd%mtWZ93^aCf/Jt?YN/NT%Yuv5ULZIP1G@o5G+Vj0V"oe.%3/EK?DF"X79m:%P>trHbM/OVxj(f-SDeRNMrK_4Gb$yaVI">xt'bujq3NlTc'>b?aXgqP8o`(s9B.+hkcDd<bBZ_:.Ssa)*g2(J1v3CbbVKHadWL>`;+#`AN/#u0Pnlq2HYi>++U91G5?'*LbFXT,#E,cu;QCO%IEoq`"Nr>ROQ1eDHfH`7guaX54-g/Q>T>+#&9#<nrKeq#jBTysXI5`v2/>;<WEjyP-oGJj`N.S^ygX!!ikYn??^A,IMB-7mB"_j->:v9LjI!&*3S6yyjMMtw6aP0ohQ;*TO_"9tT)Ly<OQN422o"'aWVtBf:ZW:dsRB!m>8.8<IOv3$a(_Iofj0R*,*#:<Ygfh7!`f+y?y$t+J9:o*A'Qc698j^3bJ?!f8!mw`.lUyZVSA"^K(Df`?*Z_:.Ssa)*g3%*:vIxwX,g*(HKLuQb#>>SkE"_>8;cUW0XiFOb+(bEvG?ZCCXm/fVT,l'Y#CHVo1q9<2.rx4(vGcC.V4Xqjwu?ED,k:ZTH7>Ter#:25wlSluhKy^F75yLJW*!.@-T?!In+PD&TB.s#!X)pI2q$mqD0a11T4(Bq(UWZ_*^)^^;!,At`$8wc@Mst>ONSUi3;0-V1)`G5LjraJmOq#/710TG+r,Qh?Ym&^`#2-v.F$#RR_%kNftyhvw4>j.-5a7`Rf2NAfb5W-E$wyC1:dVLxK><.c_`mfgEA9CLgSUoBKXsOY?igy&(mn(UZaXXjsa)*g3%*:vIxwX,K@O9Sd:NyO"yhq^#uLJ$lZ-4KTXT^(<brym/Q17@M&0RWDYb(e)`mRmjJ8<_u46k'1eEi:H`7guaX54-c!hoT89R3)86qI0O4^)qh/XP)'Fb*6>A_PHiWl#<EN8"m+CVtZhlvdZXWloKFKuO0J;;repLE8.O9/LF7YMfZ2e/t%fobF&fot`3&3lj'<'x`7S"v,IkvsRZ@o5GRVaDtFWZ5m/J_#Hu,UjY'U'_>#tyhvw4>j.-5a7`RLY7DNeT4lb$t,vp+$;&MTD.**i;wJ'<DTprNGL^QnIH2#.+gL3Dd<bBZ_:.Ssa)*g&rA;^IxwX,K@O9Sd:NyO#XG*`9SDMpcwI`#efJ3v?S)p/)_`NQ_d^?KHEE-e/Panwoq_iX^Djf;Jtil,3fN?Vw6<g!Lx5kk6@^xk%4!?yO01&@h/XP)'Fb*6>A_PHT;YxYHM-9VDkCoWe!!UmLVcEW7g1;'$$RenfjNi4TYHv)Dh?T3/KcjEtWZ93fdAEIArLQ!?wU5/S"v,2kvsRZ@o5GRVj0V"YQ(N!0ykaPF$$?n_%kNftyhvwI$K&f%nnrEh,;Z`P1EJ7:2ZA/'088ok<CIiKCS-@2@HCTUNM#SnIH2#.+gL3Dd<bBseP0-^*mF)2DYaS2*"F8i"JXaRm!Hs6">Kj(3c$)PN@IKiBMo9(bEvG'*mlxm5?UcA%EuV4C>hvtawud`'d7fH'8Hc2bO/JYiy71hHn&7"?b?989`Z`O4^)qh/XP))A`HG$n8AFQ/_+QFkw2oD/hpPUH8+iX78s.3N"$cGDQu6`?OAvv9Lj.6Y^)%!gsxnby243L>DUn6y6W.'+J#^j#JCfTXD+^8h9XjVj0V"oe.%3/EK?D,UjS!aaL84nqMh>Cp2NQ#w2F_LY'ofM9hxy$t,w1:o*A'Qc698j^3bJ;f9E,n&.6SYo1ihE1hWLDd<atZ_:.Ssa)*g3%*:v2*"88Ky8uYYhoYAJ:"?+@4DYvPN`SwTY7!?@VhG0&-o'FVo5KHB!2rX,^GxivXnC$rD#/EIYO2(+^31wr*VIRLxZqi/mo,@89`Z`O4^)qh/XP);,EbQ>A_P1T;YxY+PD&TB.s#!uB'^gRbOJ"<48LZ()E2wUw^"3Te5J0!+u+A!&Qt1N#6IVTA59K&:.jN(bd&IS%<k+MvL#Q10`V)Y:y(&mRje./EL+QF$#RR_%kNf_`C(B4>js`5a7`ReT)@*eQFX2$t,vp:o*A'cl57kh#"RsG+$?)eB3aXQ*>lC<R!cX3)wdTrM_Lq`@+9$HAa9a3CtKKgM,!`RGw6H7Vhb!"^ifKl#6_SvpYd+(bEvG?ZCCXf00;<,l'Y#6;tFsM*$P`q>MQ;.6g)5BV4c$UwhInl>@2_";xSn89`Z`K`.tfS#DCs;,L)^)_8?`he%VSBYm`0/KE0!X"umMq+VAJGg2$_G?$RopMHj.v3,##9nmt<!CX1PMtw72fot_r&2HLh!"c4AkXrqGO/no$1i)>oVbAZwW:w&f/E$KxF(dL<vN(?4X1ucdI#Ku+)'ceAc<b8aONFm27!M2Q@8OguQc69"j^3bJ@VU&hn`JXcaxv;"C9V9xDd?g2vxB.VsXRd`DO^8%JNX5tnLELJXk8?1#WBFA,7fpAw3s1xV;ODO(cB;W3@vm`Q)r?5,it+>"FesJY>y(>rG5BE;+T$oF?P'-REqxEc!hoT"?c7M#vG)6jcWUcKyfS?5Zw+Z*wo.nhcft_AB!7qCOqg6u@%!Xm/39JGg)akGDS99`?OAv`xZYNBVD&s*@h>Kg2_@7fos3-&3lj'<'x`7k"3_/c1U;3.:$`;tL_ui`>bbxB>/wy0fZXdm9dI<p0@VI4>jt:5a7`RLY7DNeT4lb!a;J`'/1VQp`#2tfllFi86Cu!mw%%ZY2mm>.+R@$58wcevZ@K&a;;%;DlC0'/U)D+epgQxRGw^D?yoP,Bsa1pPNAv(iBMo9(bEvG?ZCCXmjD>>,klS13y8/emZ!(_W9GKhGd^8lG?$Xos$.bOekUGI"?c8!89`Z`eT#")h/XPD'Fb*6(EJ0ijyXDUFkw3#D/hpPUH8+i`ba<Q4JW85+<ln<_aX+oX2i!u%P%-y%3_WvkV^8b^l(-?6?Cul'm-f4S'"-rSFQIo8oOv/Vj0V"oe.%3AZt#H#%T-"_)Z6`toAfu-s/pZ%l'Mye0Yu2K^#S&$y'YG(h&tHc1V`6S@>x^@:sCLXE,HxnIH1fDqjuL-vn%Wam&CCqJC7kGYQE_4_)l9KC;*yLuxpy?X6ie+$MmNk$TgFK;V#&:.S9n%ri<%X8$l6C:?-r,^7Bt_pq5Fr</Fn1lO2B4Y4'&tyOT8bu7x76""Q`"@quDO9Uh@TAZX:6Obf.*>H(dhdW<d+H7H>2h-8en:WvGdn(3u7g2,RELHqqv9H4lYLL_%<,SZS,stHsMVZ/`UUo;$;FrFp)a'lYl:8x"SAVea,7g)7t'2!moixY@CsSfRF)C+kbx1N#Nl(Ul0dkhe#UGjffPE5@LZGrJ6Ua1V!amB5kY#EdTY#xZ:K,YWs,CX*Xp3/iF0@+P+Cl@Vvy<&-sb18YEK4b2IrKcnKFhqjMV+NA"^h'D"ZN2Acq8Q?TVi2T(hvnd)$cvO^Im'E,c:db3d8bamyMdTrE92sFGo?w.P%>gooHj0g+E@E9R4M))CdXkL)Zd`U<+0e;*`O2?"<A?l8s9OH-Mx?('?LyrJp-aXryDN1;a@eGEWyyreyv!a&lfk6"5i)6#kY.tVh4(kyB4X<.8Wh&K5((Pp-3!kvsR3@mcv5oU)n.Vx3Oa5)pyH,a"5MmW*<Qnk4b31*xZx'-LqWf51U2TuykcJn6uv"?)8ybyGBHj^2i6&h:<GqQC6-pDFP5C8!lk.9L`kvxBtFsXRd`1lm&c/mh9bKF_ocKZUmv8U`+o.6`u^eqKt<j&#p^<(2"O?_co.Us^tm?MT?B+C1nTtc?HFa91c6.6d^D4!qwSu7r'Rc!iZ_8sg-'&M1qfs<_ppS(UX^5ZZ<n)fE`BicCm`:R)mZ2IFnlXc-LDZMWQ1J^U?e4@!pU`;c>*LCrxcJoq+E$rvs(l"im!P7jn&>d7j53wS`vf/30-P,(Lj@o3vfm_hF9Ypx^?A)iT7,@qveuX`%uY-jLuJwJ*05YgK_g*P-BPic'jG#.do9q.Ydc8XYoPh!2S*!tc!UG3H)Uy5YICt@1,$!svFoq`PitBV,/GDkj$-y0ZrXs4q#d:NyO#XG*`%py.PlW.91k7"`C84r/?(c/HIW;(>RAa`JbCHX4Im^:b;b>sDZJ0s`&+Zwq$coT:oU'"ED;0>#*!A&qtO4K!fU":jA'Fb)y$5HA.TuI7l7&I*9#%lV)pQ:7Zq,-._A$6)U+<o,c`FPo?ZfLqy!&b4$&:KA.k?lmFd4Wrq6?bN4&T^U*i@/<-PHbUHFdo__m@;-4a`DsxA`'tj,X,jea''.tauOsoD/mXO+ew`>l?h$Imv5"w$t,vp)c<Y6hd2!eWtE03"XTu@ppSlkZj?fjIc-Jt)-C7DnF3w,uQc6HJ:8>n.NON"rAcB"X2IsX!IWrC9SDN1cyCM<Pfdo7&63ha79N/X^ff8-CW0tS.t,EGvx7GMu:!_SC4@Wa4Y1i>_.xhTj)<``>+*d_"@SxweTQ@_L%9&^7UP,3%RKWbq_D5lDquL)6s-6&]=],
 }
+-- V361 FIX: boot the Head UI control BEFORE any V353 cached-core early return.
+-- V361 | V2 ONLY: responsive Head UI ON/OFF toggle within SETTINGS.
+-- A disabled overhead popup stays hidden even if a touch/E selection retries it.
+-- Mini GUI/player actions are untouched.
+local function _v358InstallHeadUISettings()
+    local success,why=pcall(function()
+        local Players=game:GetService("Players")
+        local me=Players.LocalPlayer
+        if not me then return end
+        local pg=me:WaitForChild("PlayerGui",15)
+        if not pg then return end
+        local env
+        pcall(function()
+            if type(getgenv)=="function" then env=getgenv() end
+        end)
+        if type(env)=="table"
+            and type(env.__VOIDHUB_V358_HEAD_UI_CLEANUP)=="function" then
+            pcall(env.__VOIDHUB_V358_HEAD_UI_CLEANUP)
+        end
+
+        local alive=true
+        local connections={}
+        local seenPopups=setmetatable({}, {__mode="k"})
+        local function connect(signal,callback)
+            local c=signal:Connect(callback)
+            connections[#connections+1]=c
+            return c
+        end
+        -- Save in the executor session; file persistence is optional on mobile.
+        local headEnabled
+        if type(env)=="table"
+            and type(env.__VOIDHUB_V358_HEAD_UI_ENABLED)=="boolean" then
+            headEnabled=env.__VOIDHUB_V358_HEAD_UI_ENABLED
+        end
+        if headEnabled==nil and type(readfile)=="function" then
+            local readOk,value=pcall(readfile,"VoidHubV2_HeadUI.txt")
+            if readOk and (value=="ON" or value=="OFF") then
+                headEnabled=value=="ON"
+            end
+        end
+        if headEnabled==nil then headEnabled=true end
+        local function hidePopup(popup)
+            if not popup or not popup.Parent then return end
+            if popup.Enabled then popup.Enabled=false end
+            if popup.Adornee~=nil then popup.Adornee=nil end
+        end
+        local function watchPopup(popup)
+            if not alive or not popup:IsA("BillboardGui")
+                or popup.Name~="VoidHubV255_HeadPlayerActions"
+                or seenPopups[popup] then return end
+            seenPopups[popup]=true
+            connect(popup:GetPropertyChangedSignal("Enabled"),function()
+                if alive and not headEnabled and popup.Enabled then
+                    hidePopup(popup)
+                end
+            end)
+            if not headEnabled then hidePopup(popup) end
+        end
+        connect(pg.DescendantAdded,watchPopup)
+        for _,node in ipairs(pg:GetDescendants()) do
+            if node:IsA("BillboardGui") then watchPopup(node) end
+        end
+
+        local roots={pg}
+        pcall(function() roots[#roots+1]=game:GetService("CoreGui") end)
+        pcall(function()
+            if type(gethui)=="function" then
+                local root=gethui()
+                if root then roots[#roots+1]=root end
+            end
+        end)
+        local function locateSettings()
+            -- The V2 ScreenGui name can differ between executors/builds.
+            -- Prefer the exact V188 Settings content, not a specific GUI name.
+            for _,root in ipairs(roots) do
+                if root and root.Parent then
+                    for _,node in ipairs(root:GetDescendants()) do
+                        if node:IsA("GuiObject") and node.Name=="V188ThemePanel" then
+                            local screen=node:FindFirstAncestorOfClass("ScreenGui")
+                            if screen then return screen,node end
+                        end
+                    end
+                end
+            end
+            -- Fallback for builds which renamed the Settings content frame.
+            for _,root in ipairs(roots) do
+                if root and root.Parent then
+                    for _,node in ipairs(root:GetDescendants()) do
+                        if node:IsA("GuiObject") and
+                            (node.Name=="SettingsPage" or node.Name=="SettingsContent") then
+                            local screen=node:FindFirstAncestorOfClass("ScreenGui")
+                            if screen and screen.Name:lower():find("void",1,true) then
+                                return screen,node
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        local gui,panel
+        local deadline=os.clock()+45
+        repeat
+            if not alive then return end
+            gui,panel=locateSettings()
+            if panel then break end
+            task.wait(0.35)
+        until os.clock()>deadline
+        if not panel then
+            warn("[VOID HUB V358] V2 Settings not found; Head UI toggle unavailable")
+            return
+        end
+
+        for _,name in ipairs({"V358HeadMenuLabel","V358HeadMenuToggle"}) do
+            local oldControl=panel:FindFirstChild(name)
+            if oldControl then oldControl:Destroy() end
+        end
+        local status=panel:FindFirstChild("Status")
+        local oldStatusPosition,oldStatusSize
+        -- Do not reposition the original Settings status text.
+        -- The new switch floats inside the top row, rather than at y=487.
+
+        local caption=Instance.new("TextLabel")
+        caption.Name="V358HeadMenuLabel"
+        caption.BackgroundTransparency=1
+        caption.Position=UDim2.new(0,12,0,7)
+        caption.Size=UDim2.new(1,-196,0,34)
+        caption.Font=Enum.Font.GothamBold
+        caption.TextSize=11
+        caption.TextColor3=Color3.fromRGB(229,235,245)
+        caption.TextXAlignment=Enum.TextXAlignment.Left
+        caption.Text=""
+        caption.Visible=false
+        caption.ZIndex=999
+        caption.Parent=panel
+
+        local toggle=Instance.new("TextButton")
+        toggle.Name="V358HeadMenuToggle"
+        toggle.AnchorPoint=Vector2.new(0,0)
+        toggle.Position=UDim2.fromOffset(282,10)
+        toggle.Size=UDim2.fromOffset(166,29)
+        toggle.BorderSizePixel=0
+        toggle.Font=Enum.Font.GothamBold
+        toggle.TextSize=11
+        toggle.TextColor3=Color3.fromRGB(246,249,254)
+        toggle.AutoButtonColor=true
+        toggle.Active=true
+        toggle.ZIndex=1000
+        toggle.Parent=panel
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,8)
+        corner.Parent=toggle
+        local outline=Instance.new("UIStroke")
+        outline.Thickness=1
+        outline.Transparency=0.25
+        outline.Parent=toggle
+
+        local function repaint()
+            if not alive or not toggle.Parent then return end
+            toggle.Text=headEnabled and "HEAD UI: ON" or "HEAD UI: OFF"
+            local theme=gui:GetAttribute("V188ThemeAccent")
+            local accent=typeof(theme)=="Color3"
+                and theme or Color3.fromRGB(110,160,215)
+            toggle.BackgroundColor3=headEnabled and accent
+                or Color3.fromRGB(50,58,73)
+            toggle.TextColor3=headEnabled
+                and Color3.fromRGB(17,21,29) or Color3.fromRGB(236,240,247)
+            outline.Color=accent
+            caption.TextColor3=headEnabled
+                and Color3.fromRGB(229,235,245)
+                or Color3.fromRGB(180,189,204)
+        end
+        local function setEnabled(on,persist)
+            headEnabled=on==true
+            gui:SetAttribute("V358HeadUIEnabled",headEnabled)
+            if type(env)=="table" then
+                env.__VOIDHUB_V358_HEAD_UI_ENABLED=headEnabled
+            end
+            if not headEnabled then
+                for popup in pairs(seenPopups) do hidePopup(popup) end
+            end
+            if persist and type(writefile)=="function" then
+                pcall(writefile,"VoidHubV2_HeadUI.txt",
+                    headEnabled and "ON" or "OFF")
+            end
+            repaint()
+            if persist and status and status.Parent then
+                status.Text=headEnabled
+                    and "Head menu ON: tap/select a player to show it."
+                    or "Head menu OFF: mini GUI and other controls stay active."
+            end
+        end
+        connect(toggle.Activated,function()
+            setEnabled(not headEnabled,true)
+        end)
+        connect(gui:GetAttributeChangedSignal("V188ThemeAccent"),repaint)
+        setEnabled(headEnabled,false)
+
+        local function cleanup()
+            if not alive then return end
+            alive=false
+            for _,connection in ipairs(connections) do
+                pcall(function() connection:Disconnect() end)
+            end
+            if caption.Parent then caption:Destroy() end
+            if toggle.Parent then toggle:Destroy() end
+            if status and status.Parent and oldStatusPosition then
+                status.Position=oldStatusPosition
+                status.Size=oldStatusSize
+            end
+        end
+        if type(env)=="table" then
+            env.__VOIDHUB_V358_HEAD_UI_CLEANUP=cleanup
+        end
+        -- If the core replaces an old GUI during re-execution, reinstall
+        -- on the new Settings panel instead of leaving the toggle behind.
+        local function reinstall()
+            if not alive then return end
+            cleanup()
+            task.delay(0.45,_v358InstallHeadUISettings)
+        end
+        connect(gui.Destroying,reinstall)
+        if panel~=gui then connect(panel.Destroying,reinstall) end
+        print("[VOID HUB V362] Head UI toggle installed in V2 Settings header")
+    end)
+    if not success then
+        warn("[VOID HUB V358] Settings toggle failed: "..tostring(why))
+    end
+end
+task.defer(_v358InstallHeadUISettings)
+
 local _env
 pcall(function()
     if type(getgenv)=="function" then _env=getgenv() end
@@ -200,12 +430,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V351" then
+    if priorRevision~="V353" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V351"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V353"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -216,6 +446,16 @@ if type(_env)=="table" then
             local startup=_env[key]
             if type(startup)=="function" then task.defer(startup) end
         end
+        -- V361: cached launches must still initialize the M3.1 Auto Decline addon.
+        task.defer(function()
+            local ok,why=pcall(function()
+                local src=game:HttpGet("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua?version=M3_20261212")
+                local fn,err=loadstring(src)
+                if not fn then error(err or "Auto Decline+ compile failed") end
+                fn()
+            end)
+            if not ok then warn("[VOID HUB V361] Cached Auto Decline+ error: "..tostring(why)) end
+        end)
         return _env.__VOIDHUB_V2_V314_COMPILED()
     end
 end
@@ -257,7 +497,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V351\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V353\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -822,10 +1062,10 @@ do
         "local function StopAutoSendAccept()",function(s)
         local total=0;local x,n
         for _,pair in ipairs({
-            {"FREEZE_BATCH_INTERVAL","0.075"},
-            {"FREEZE_MAX_REQUESTS_PER_BATCH","3"},
-            {"FREEZE_V6_X10_BURST","3"},
-            {"FREEZE_REQUEST_BURST_CREDITS","3"}
+            {"FREEZE_BATCH_INTERVAL","0.035"},
+            {"FREEZE_MAX_REQUESTS_PER_BATCH","4"},
+            {"FREEZE_V6_X10_BURST","4"},
+            {"FREEZE_REQUEST_BURST_CREDITS","4"}
         }) do
             x,n=constant(s,pair[1],pair[2])
             if n>0 then s=x;total+=n end
@@ -1742,31 +1982,41 @@ do
 do
     local function replaceUnique(old, new, label)
         local a,b=string.find(_body,old,1,true)
-        if a and not string.find(_body,old,b+1,true) then
-            _body=string.sub(_body,1,a-1)..new..string.sub(_body,b+1)
-            return true
+        if not a or string.find(_body,old,b+1,true) then
+            warn("[VOID HUB V353] "..label.." differs; keeping the existing implementation")
+            return false
         end
-        local already=string.find(_body,new,1,true)
-        if not a and already and not string.find(_body,new,already+#new,true) then
-            print("[VOID HUB V351] "..label.." already updated")
-            return true
-        end
-        warn("[VOID HUB V351] "..label.." signature not unique; existing module retained")
-        return false
+        _body=string.sub(_body,1,a-1)..new..string.sub(_body,b+1)
+        return true
     end
-    local watcherReady=replaceUnique(
-        "    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid)",
-        "    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid, counterMode)",
-        "return watcher signature")
-    local watcherPatched=false
-    if watcherReady then
-    local returnStart="    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid, counterMode)"
+    -- V353: identify the real return watcher before the persistent V193 observer.
+    -- Older updates can change its parameter list, spacing, or indentation.
     local returnEnd="    -- V193: ONE persistent GYMBAN Heartbeat observer."
-    local first=string.find(_body,returnStart,1,true)
-    local last=first and string.find(_body,returnEnd,first+#returnStart,true)
-    if first and last and not string.find(_body,returnStart,first+#returnStart,true) then
-    local part=string.sub(_body,first,last-1)
-    if not string.find(part,"-- V344 Anti Farm only:",1,true) then
+    local last=string.find(_body,returnEnd,1,true)
+    if last and string.find(_body,returnEnd,last+#returnEnd,true) then last=nil end
+    local first,signatureEnd=nil,nil
+    if last then
+        local cursor=1
+        while true do
+            local a,b=string.find(_body,
+                "local%s+function%s+startBringReturnHold%s*%b()",cursor)
+            if not a or a>=last then break end
+            if last-a<=25000 then first,signatureEnd=a,b end
+            cursor=b+1
+        end
+    end
+    if first and signatureEnd and last then
+        local signature=string.sub(_body,first,signatureEnd)
+        if not string.find(signature,"counterMode",1,true) then
+            local modified,count=string.gsub(signature,
+                "%)(%s*)$",", counterMode)%1",1)
+            if count==1 then
+                _body=string.sub(_body,1,first-1)..modified
+                    ..string.sub(_body,signatureEnd+1)
+                last=last+#modified-#signature
+            end
+        end
+        local part=string.sub(_body,first,last-1)
     -- Other legitimate stop calls can exist in this function; do not
     -- use them as a unique insertion anchor. Insert after its signature.
     local lineEnd=string.find(part,"\n",1,true)
@@ -1784,14 +2034,14 @@ do
             local started=os.clock()
             local previous=savedCFrame.Position
             local previousAt=started
-            local corrected=false
+            local corrections=0
             local easingFrom=nil
             local easingAt=0
             local completedAt=nil
             local function monitor()
                 local now=os.clock()
                 if generation~=bringReturnGeneration then return end
-                if now-started>1.15 or not Gui.Parent or shuttingDown
+                if now-started>2.75 or not Gui.Parent or shuttingDown
                     or Player.Character~=ownCharacter or DeathTPIsEscaping
                     or isManualGrabWindow()
                     or Gui:GetAttribute("AntiGrabRecovering")==true
@@ -1829,8 +2079,14 @@ do
                         and savedCFrame.Position.Y>workspace.FallenPartsDestroyHeight+100)
                 local abrupt=suspicious and (classroom or void
                     or distance>=90)
-                if not corrected and not easingFrom and abrupt then
-                    corrected=true
+                -- Catch delayed server snaps even if displacement spans frames.
+                -- Ignore intentional TP Walk movement; manual teleport owners
+                -- are already excluded above.
+                local delayedSnap=distance>=45 and (classroom or void or distance>=200)
+                    and extra==0 and now-started>=0.08
+                if corrections<3 and not easingFrom and (abrupt or delayedSnap) then
+                    corrections+=1
+                    completedAt=nil
                     AntiTPIntentionalTeleportUntil=math.max(
                         AntiTPIntentionalTeleportUntil,now+0.30)
                     if distance>110 then
@@ -1847,7 +2103,7 @@ do
                     end
                 end
                 if easingFrom then
-                    local t=math.clamp((now-easingAt)/0.15,0,1)
+                    local t=math.clamp((now-easingAt)/0.08,0,1)
                     local eased=t*t*(3-2*t)
                     local p=easingFrom.Position:Lerp(savedCFrame.Position,eased)
                     root.CFrame=CFrame.new(p)*root.CFrame.Rotation
@@ -1859,7 +2115,9 @@ do
                         bringReturnCorrections+=1
                     end
                 end
-                if completedAt and now-completedAt>=0.20 then
+                -- Continue watching after the first correction for late server snaps.
+                if completedAt and now-completedAt>=0.40
+                    and now-started>=2.0 then
                     stopBringReturnHold()
                     return
                 end
@@ -1867,24 +2125,20 @@ do
                 previousAt=now
             end
             bringReturnConnection=RunService.Heartbeat:Connect(monitor)
+            monitor() -- recover on the same tick if already displaced
             return
         end
 ]====]
     part=string.sub(part,1,lineEnd)..branch.."\n"..string.sub(part,lineEnd+1)
     _body=string.sub(_body,1,first-1)..part..string.sub(_body,last)
-    end
-    watcherPatched=true
     else
-        warn("[VOID HUB V351] Return watcher boundaries changed; keeping existing recovery")
-    end
+        warn("[VOID HUB V353] Watcher section changed; preserving current return monitor")
     end
 
-    if watcherPatched then
-        replaceUnique(
-            "startBringReturnHold(savedCFrame, Player.Character, 1.45, true)",
-            "startBringReturnHold(savedCFrame, Player.Character, counterMode and 1.15 or 1.45, true, counterMode)",
-            "Anti Farm return call")
-    end
+    replaceUnique(
+        "startBringReturnHold(savedCFrame, Player.Character, 1.45, true)",
+        "startBringReturnHold(savedCFrame, Player.Character, counterMode and 1.15 or 1.45, true, counterMode)",
+        "Anti Farm return call")
 
     -- A whitelist player being in attack range at the moment of HP loss
     -- is not attribution. Require an explicit damage tag, or unique recent
@@ -1948,12 +2202,13 @@ do
                 end]====],
         "whitelist hit attribution")
 
+    -- V357: count genuine tiny HP losses promptly; never guess blocked hits.
     -- V348: V207's optional tracking counters are not always installed.
     -- Patch the actual HealthChanged -> hit("Damage", ...) condition instead
     -- of assuming an exact counter layout. Keep whitelist attribution intact.
     do
         local original="if damage > 0.01 then"
-        local threshold="if damage >= (0.1 - 0.0001) then"
+        local threshold="if damage > 0.001 then"
         local found={}
         local cursor=1
         while true do
@@ -1970,7 +2225,7 @@ do
             local at=found[1]
             _body=string.sub(_body,1,at-1)..threshold
                 ..string.sub(_body,at+#original)
-            print("[VOID HUB V348] 0.1 and 0.5 HP Damage trigger ready")
+            print("[VOID HUB V357] Verified small-damage trigger ready (>0.001 HP)")
         elseif string.find(_body,threshold,1,true) then
             print("[VOID HUB V348] Damage threshold already installed")
         else
@@ -1981,11 +2236,7 @@ do
         end
     end
 
-    if watcherPatched then
-        print("[VOID HUB V351] Anti Farm Heartbeat return patch installed")
-    else
-        warn("[VOID HUB V351] Return patch not applied; original return code preserved")
-    end
+    print("[VOID HUB V344] Anti Farm Heartbeat return + whitelist attribution guard installed")
 end
 ]======]
     _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
@@ -1995,25 +2246,139 @@ end
 end
 
 
--- V351: Grant Jemyynew0 SCRIPT ACCESS at the actual V184 whitelist
+-- V353: Grant Jemyynew0 SCRIPT ACCESS at the actual V184 whitelist
 -- replacement literal. Do not search for the old compiler signature:
 -- it appears repeatedly inside historical installer strings.
 do
     local anchor="local SCRIPT_ACCESS_WHITELIST = {]======])"
-    local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n]======])"
+    local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n    [\"rip_xettri\"] = true,\n    [\"suley596\"] = true,\n]======])"
     local at,last=string.find(_source,anchor,1,true)
     if not at or string.find(_source,anchor,last+1,true) then
-        error("[VOID HUB V351] Unique script access injection point missing")
+        error("[VOID HUB V353] Unique script access injection point missing")
     end
     _source=string.sub(_source,1,at-1)..updated..string.sub(_source,last+1)
-    print("[VOID HUB V351] SCRIPT ACCESS: Jemyynew0 installed")
+    print("[VOID HUB V357] SCRIPT ACCESS: Jemyynew0, SUNAX111, CloudcTuT, Rip_xettri installed")
+end
+
+
+-- V353: Anti Grab first-attempt / repeated-grab fast physical-joint release.
+-- Install AFTER V313 and V344, inside the final decoded GUI, not the obfuscated payload.
+do
+    local anchor="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local installer=[=========[
+do
+    local marker="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,marker,1,true)
+    if at and not string.find(_source,marker,at+#marker,true) then
+        local patch=[=======[
+-- V353: detect a real incoming grab joint on EVERY heartbeat, including the
+-- first contact. Do not confuse outgoing Counter TP / manual G with a grab.
+do
+    local first="    -- Anti Grab V181:"
+    local last="-- DEFENSE: ANTI TP"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,last,a+#first,true)
+    if not a or not b or string.find(_body,first,a+#first,true) then
+        warn("[VOID HUB V353] Anti Grab section unavailable; previous version retained")
+    else
+        local segment=string.sub(_body,a,b-1)
+        local old=[===[    bindGlobal(RunService.Heartbeat, function(dt)
+        enforceReturnLock()
+        if not alive or not enabled then return end]===]
+        local new=[===[    -- A fresh incoming weld can replicate BEFORE CarryStarted or PlatformStand.
+    -- Keep this watcher active on the first attempt and every subsequent grab.
+    local v353LastReleaseAt=-math.huge
+    bindGlobal(RunService.Heartbeat, function(dt)
+        enforceReturnLock()
+        if not alive or not enabled then return end
+        do
+            local c,h,r=getParts()
+            if c and c==currentCharacter and h and r
+                and not DeathTPIsEscaping and not isManualGrabWindow()
+                and not isOwnOutgoingBringWindow()
+                and not onlyOwnForcefieldJoint(r) then
+                local carrier=linkedIncomingCarrier(r)
+                if carrier and carrier~=Player and carrier.Parent==Players then
+                    local now=os.clock()
+                    local outbound=tonumber(Gui:GetAttribute("CounterTPOutgoingTargetUserId"))
+                    local manualUntil=tonumber(Gui:GetAttribute(
+                        "ManualGOutboundUntil_"..tostring(carrier.UserId))) or -math.huge
+                    if outbound~=carrier.UserId and now>=manualUntil then
+                        lastIncomingCarryAt=now
+                        movingCarryEvidenceUntil=now+0.65
+                        if now-v353LastReleaseAt>=0.075 then
+                            v353LastReleaseAt=now
+                            -- Verified actual incoming carrier: not a nearby player/hit.
+                            Gui:SetAttribute("AntiGrabVerifiedCarrierUserId",carrier.UserId)
+                            Gui:SetAttribute("AntiGrabVerifiedHoldUntil",now+0.55)
+                            pcall(function() releaseMovement(h,r) end)
+                            if not isOwnCounterTPWindow() then
+                                -- Avoid cancelling our own outgoing remote exchange.
+                                pcall(function() cancelIncomingGrab(true) end)
+                            end
+                        end
+                    end
+                end
+            end
+        end]===]
+        local x,y=string.find(segment,old,1,true)
+        local valid=x~=nil and string.find(segment,old,(y or 0)+1,true)==nil
+        if valid then
+            segment=string.sub(segment,1,x-1)..new..string.sub(segment,y+1)
+            local needle="if now - lastProactiveCarryReleaseAt >= 0.06 then"
+            local v,w=string.find(segment,needle,1,true)
+            if v and not string.find(segment,needle,w+1,true) then
+                segment=string.sub(segment,1,v-1)
+                    .."if now - lastProactiveCarryReleaseAt >= 0.035 then"
+                    ..string.sub(segment,w+1)
+            end
+            local candidate=string.sub(_body,1,a-1)..segment..string.sub(_body,b)
+            local fn,why=loadstring(candidate)
+            if type(fn)=="function" then
+                _body=candidate
+                print("[VOID HUB V353] Anti Grab fast first-contact + continuous joint defense installed")
+            else
+                warn("[VOID HUB V353] Compile check rejected patch: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V353] Heartbeat signature not unique; V353 protection retained")
+        end
+    end
+end
+]=======]
+        _source=string.sub(_source,1,at-1)..patch..string.sub(_source,at)
+        print("[VOID HUB V353] Final-body Anti Grab patch staged")
+    else
+        warn("[VOID HUB V353] Final-body compiler boundary missing")
+    end
+end
+]=========]
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+        print("[VOID HUB V353] Anti Grab fast-watch installer staged")
+    else
+        warn("[VOID HUB V353] Intermediate builder compiler boundary missing")
+    end
+end
+
+-- V356: bounded GUI-triggered Freeze four-request burst; retain all V355 modules.
+do
+    local mark='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local at=string.find(_source,mark,1,true)
+    if at and not string.find(_source,mark,at+#mark,true) then
+        _source=string.sub(_source,1,at-1).."-- V356: insert bounded Freeze burst patch at final core compilation stage.\ndo\n    local mark=\"local _compiled, _compileErr = loadstring(_body)\"\n    local at=string.find(_source,mark,1,true)\n    if at and not string.find(_source,mark,at+#mark,true) then\n        _source=string.sub(_source,1,at-1)..\"\\n-- V356: bounded extra Freeze requests only for existing eligible GUI request targets.\\n-- Baseline Freeze batching, Anti Grab, Anti Farm, and Auto Decline are unchanged.\\ndo\\n    local first = \\\"local function StartAutoSendAccept()\\\"\\n    local last = \\\"local function StopAutoSendAccept()\\\"\\n    local a = string.find(_body, first, 1, true)\\n    local b = a and string.find(_body, last, a+#first, true)\\n    if a and b and not string.find(_body, first, a+#first, true) then\\n        local section = string.sub(_body,a,b-1)\\n        local function once(old,new)\\n            local i,j=string.find(section,old,1,true)\\n            if not i or string.find(section,old,j+1,true) then return false end\\n            section=string.sub(section,1,i-1)..new..string.sub(section,j+1)\\n            return true\\n        end\\n        local ok = once(\\n            \\\"    local function queueFreezePriority(...)\\\",\\n            [==[    -- Event-triggered four-request burst; at most once per target in\\n    -- four seconds and two burst targets per second globally.\\n    local v356Pending=setmetatable({}, {__mode=\\\"k\\\"})\\n    local v356LastByTarget=setmetatable({}, {__mode=\\\"k\\\"})\\n    local v356LastGlobal=-math.huge\\n    local function queueFreezePriority(...)]==])\\n        ok=once(\\n            \\\"    local function sendFreezeRequest(target)\\\",\\n            [==[    local function queueFreezeEventBurst(...)\\n        local now=os.clock()\\n        for i=1,select(\\\"#\\\",...) do\\n            local candidate=playerFromIncoming(select(i,...))\\n            if candidate and isReadyFreezeTarget(candidate) then\\n                v356Pending[candidate]=now+0.8\\n            end\\n        end\\n        queueFreezePriority(...)\\n    end\\n\\n    local function sendFreezeRequest(target)]==]) and ok\\n        ok=once(\\n            \\\"        local ok, err = pcall(function()\\\\n            CarryRequest:FireServer(target, 1, 0, 1, 0, 180, 0)\\\\n        end)\\\",\\n            [==[        local v356Count=1\\n        if v356Pending[target] and now<=v356Pending[target]\\n            and now-v356LastGlobal>=0.5\\n            and now-(v356LastByTarget[target] or -math.huge)>=4.0 then\\n            v356Count=4\\n            v356Pending[target]=nil\\n            v356LastByTarget[target]=now\\n            v356LastGlobal=now\\n        end\\n        local ok, err = pcall(function()\\n            for attempt=1,v356Count do\\n                CarryRequest:FireServer(target, 1, 0, 1, 0, 180, 0)\\n            end\\n        end)]==]) and ok\\n        ok=once(\\n            \\\"SendRequestGui.OnClientEvent:Connect(queueFreezePriority)\\\",\\n            \\\"SendRequestGui.OnClientEvent:Connect(queueFreezeEventBurst)\\\") and ok\\n        if ok then\\n            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)\\n            local fn,why=loadstring(candidate)\\n            if type(fn)==\\\"function\\\" then\\n                _body=candidate\\n                print(\\\"[VOID HUB V356] Freeze request-event 4-burst integrated (4s target / 0.5s global cooldown)\\\")\\n            else\\n                warn(\\\"[VOID HUB V356] Freeze compilation rejected; original retained: \\\"..tostring(why))\\n            end\\n        else\\n            warn(\\\"[VOID HUB V356] Freeze handler anchors changed; original retained\\\")\\n        end\\n    else\\n        warn(\\\"[VOID HUB V356] Freeze function not found; original retained\\\")\\n    end\\nend\\n\"..string.sub(_source,at)\n        print(\"[VOID HUB V356] Freeze burst body patch staged\")\n    else\n        warn(\"[VOID HUB V356] Core compiler anchor unavailable; original retained\")\n    end\nend\n"..string.sub(_source,at)
+        print("[VOID HUB V356] Freeze 4-burst installer staged")
+    else
+        warn("[VOID HUB V356] Intermediate compiler anchor unavailable; V355 retained")
+    end
 end
 
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V351"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V355"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -2545,7 +2910,7 @@ local function _v314AntiFarmLockEmote()
         label.Font=Enum.Font.GothamBold
         label.TextSize=15
         label.TextXAlignment=Enum.TextXAlignment.Left
-        label.Text="LOCK EMOTE  /  V351"
+        label.Text="LOCK EMOTE  /  V355"
         label.Parent=card
         local info=Instance.new("TextLabel")
         info.BackgroundTransparency=1
@@ -3204,7 +3569,7 @@ local function _v314AntiFarmLockEmote()
                     or card.Parent~=movement
                     or capture.Parent~=card
                     or fallback.Parent~=card
-                    or label.Text~="LOCK EMOTE  /  V351" then
+                    or label.Text~="LOCK EMOTE  /  V355" then
                     warn("[VOID HUB V337] Lock Emote UI replaced; repairing current GUI")
                     reattachOnRebuild()
                     break
@@ -3229,7 +3594,7 @@ local function _v314AntiFarmLockEmote()
         end
         style()
         gui:SetAttribute("V318MovementInstalled",true)
-        gui:SetAttribute("VoidHubRelease","V351")
+        gui:SetAttribute("VoidHubRelease","V355")
         print("[VOID HUB V337] Direct verified Action4 Lock Emote installed in "..gui.Name
             .." (enabled="..tostring(gui.Enabled)
             ..", movement-visible="..tostring(movement.Visible)..")")
@@ -3269,9 +3634,91 @@ if type(_env)=="table" then
     _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
     _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
 end
-print("[VOID HUB V351] LAUNCHING GUI OBSERVER")
+print("[VOID HUB V353] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
 task.defer(_v308AnimationRecovery)
 task.defer(_v309ThemeHeadTags)
+-- V353 trusted carry-request handler extension. Isolated from the obfuscated core
+-- so Freeze, Anti Farm, Lock Emote, and the existing GUI stay unchanged.
+task.defer(function()
+    local ok, reason = pcall(function()
+        local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_TrustedAccept.lua"
+        local source = game:HttpGet(url)
+        local run, compileError = loadstring(source)
+        if not run then error(compileError or "Trusted Accept compile failed") end
+        run()
+    end)
+    if not ok then
+        warn("[VOID HUB V353] Trusted Accept add-on unavailable: " .. tostring(reason))
+    end
+end)
+-- V359 Auto Decline+ M3.1 responds to overlapping incoming requests; local movement
+-- recovery does not force saved CFrames or send Heartbeat remote calls.
+task.defer(function()
+    local ok,reason=pcall(function()
+        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV2_AutoDeclinePlus.lua?version=M3_20261212"
+        local source=game:HttpGet(url)
+        local run,why=loadstring(source)
+        if not run then error(why or "Auto Decline+ compile failed") end
+        run()
+    end)
+    if not ok then
+        warn("[VOID HUB V359] Auto Decline+ unavailable: "..tostring(reason))
+    end
+end)
+-- V357: V2 overhead menu shows only player-specific controls.
+-- Hide Bring All / Locker All / Jail All on the HEAD BillboardGui only.
+-- The docked MINI GUI buttons and all original ALL command handlers stay intact.
+task.defer(function()
+    local ok,why=pcall(function()
+        local Players=game:GetService("Players")
+        local localPlayer=Players.LocalPlayer
+        if not localPlayer then return end
+        local playerGui=localPlayer:WaitForChild("PlayerGui")
+        local function cleanPopup(popup)
+            if not popup:IsA("BillboardGui")
+                or popup.Name~="VoidHubV255_HeadPlayerActions" then return end
+            task.spawn(function()
+                local shell=popup:WaitForChild("VoidV255HeadMenu",15)
+                if not shell then return end
+                local names={"V270BringAll","V270LockerAll","V270JailAll"}
+                for _,name in ipairs(names) do
+                    if not shell:WaitForChild(name,15) then return end
+                end
+                -- Allow the existing V275 layout to finish before resizing it.
+                task.defer(function()
+                    if not popup.Parent or not shell.Parent then return end
+                    for _,name in ipairs(names) do
+                        local button=shell:FindFirstChild(name)
+                        if button then
+                            button.Visible=false
+                            button.Active=false
+                        end
+                    end
+                    popup.Size=UDim2.fromOffset(326,218)
+                    shell.Size=UDim2.fromOffset(326,218)
+                    local feedback=shell:FindFirstChild("Feedback")
+                    if feedback then
+                        feedback.Position=UDim2.fromOffset(12,185)
+                    end
+                    print("[VOID HUB V357] V2 head menu cleaned; ALL actions remain in mini GUI")
+                end)
+            end)
+        end
+        local env=type(getgenv)=="function" and getgenv() or nil
+        if type(env)=="table" and env.__VOIDHUB_V357_HEAD_MENU_CONN then
+            pcall(function() env.__VOIDHUB_V357_HEAD_MENU_CONN:Disconnect() end)
+        end
+        local conn=playerGui.DescendantAdded:Connect(cleanPopup)
+        if type(env)=="table" then env.__VOIDHUB_V357_HEAD_MENU_CONN=conn end
+        for _,item in ipairs(playerGui:GetDescendants()) do
+            cleanPopup(item)
+        end
+    end)
+    if not ok then warn("[VOID HUB V357] Head menu cleanup: "..tostring(why)) end
+end)
+
+
+
 local _v309Result=_fn()
 return _v309Result
