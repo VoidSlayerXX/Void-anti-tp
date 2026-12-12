@@ -7,10 +7,8 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
-    if env.__VOIDHUB_V3_WATCH_R20_ACTIVE then
-        print("[VOID HUB V3 WATCH R20] Already installed")
-        return
-    end
+    -- Re-executing R20 replaces a stale installation instead of
+    -- silently returning with no visible change.
     local Players=game:GetService("Players")
     local RunService=game:GetService("RunService")
     local localPlayer=Players.LocalPlayer
@@ -935,7 +933,7 @@ local function _voidHubScriptWatchR10()
             if settings and settings.Parent then
                 local width=settings.Size.X.Offset
                 tab.Size=settings.Size
-                tab.Position=UDim2.new(settings.Position.X.Scale,
+                tab.Position=UDim2.new(settings.Position.X.Scale-settings.Size.X.Scale,
                     settings.Position.X.Offset-width-9,
                     settings.Position.Y.Scale,settings.Position.Y.Offset)
                 tab.ZIndex=settings.ZIndex+3
