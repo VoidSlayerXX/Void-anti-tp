@@ -42,6 +42,18 @@ end
 -- V3 R21 Script Watch: match the share launcher to prevent competing watcher versions.
 -- Do not start the old R10 module: it replaces the new layout after execution.
 task.spawn(function()
+    -- The share loader may have already installed this exact module.
+    -- A second installation used to remove the first GUI and re-open Monitor.
+    local watchEnv=_G
+    pcall(function()
+        if type(getgenv)=="function" and type(getgenv())=="table" then
+            watchEnv=getgenv()
+        end
+    end)
+    if watchEnv.__VOIDHUB_V3_WATCH_R21_ACTIVE then
+        print("[VOID HUB V3 WATCH R21] Share module already active; skip duplicate")
+        return
+    end
     local ok,reason=pcall(function()
         local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ScriptWatch_R21.lua"
             .."?watch=20261212-R21_UNIQUE_EXCLUSIVE"
