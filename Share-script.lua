@@ -249,7 +249,7 @@ local function startNativeHeadSwitch()
                     nextWarning=os.clock()+5
                     warn("[VOID HUB V365] Settings insertion: "..tostring(why))
                 end
-                task.wait(0.5)
+                task.wait(1.5)
             end
         end)
         if not ok then
@@ -257,38 +257,95 @@ local function startNativeHeadSwitch()
         end
     end)
 end
-startNativeHeadSwitch()
+-- Settings observer starts after compilation, before V2 execution.
 
+-- V367: Delta/mobile-friendly loader diagnostics and fallback.
+-- Keep all V2 GUI features and original V2 source unchanged.
 local function fetchCompiled(url,label)
     local fetched,source=pcall(function()
         return game:HttpGet(url)
     end)
     if not fetched or type(source)~="string" or source=="" then
-        warn("[VOID HUB V2] "..label.." download failed: "..tostring(source))
+        warn("[VOID HUB V367] "..label.." HTTP failed: "..tostring(source))
+        -- Some executor HTTP implementations reject cache-busting queries.
+        local cleanURL=string.match(url,"^[^?]+")
+        if cleanURL and cleanURL~=url then
+            fetched,source=pcall(function()
+                return game:HttpGet(cleanURL)
+            end)
+        end
+    end
+    if not fetched or type(source)~="string" or source=="" then
+        warn("[VOID HUB V367] "..label.." download unavailable: "..tostring(source))
         return nil
     end
-    local compiled,why=loadstring(source)
+
+    local bytes=#source
+    if bytes>1500000 then
+        print("[VOID HUB V367] "..label.." large V2 package: "..tostring(bytes).." bytes")
+    end
+    -- A few executors throw during compilation instead of returning nil,error.
+    local ok,compiled,why=pcall(loadstring,source)
+    source=nil
+    if not ok then
+        warn("[VOID HUB V367] "..label.." compile exception: "..tostring(compiled))
+        return nil
+    end
     if type(compiled)~="function" then
-        warn("[VOID HUB V2] "..label.." compile failed: "..tostring(why))
+        warn("[VOID HUB V367] "..label.." compile failed: "..tostring(why))
         return nil
     end
-    print("[VOID HUB V365] Compiled "..label.." ("..tostring(#source).." bytes)")
+    print("[VOID HUB V367] Compiled "..label.." ("..tostring(bytes).." bytes)")
     return compiled
 end
 
+-- Autoexecute can start before Roblox has populated PlayerGui on mobile.
+if not game:IsLoaded() then
+    local started=os.clock()
+    while not game:IsLoaded() and os.clock()-started<12 do
+        task.wait(0.25)
+    end
+end
+
 local nonce=tostring(os.time()).."-"..tostring(math.random(100000,999999))
-local run=fetchCompiled(mainURL.."?v365="..nonce,"fresh main V2")
+local mainRequest=mainURL.."?v367="..nonce
+local fallbackRequest=fixedURL.."?v367="..nonce
+local run=fetchCompiled(mainRequest,"fresh main V2")
+local usingFallback=false
 if not run then
-    warn("[VOID HUB V365] Main V2 failed! Using older V355 fallback; F9 shows why.")
-    run=fetchCompiled(fixedURL.."?v365="..nonce,"V355 fallback")
+    warn("[VOID HUB V367] Main V2 could not compile; trying V355 fallback.")
+    run=fetchCompiled(fallbackRequest,"V355 fallback")
+    usingFallback=true
 end
 if not run then
-    warn("[VOID HUB V365] Neither V2 source compiled.")
+    warn("[VOID HUB V367] V2 did not load: BOTH builds failed download/compile. Copy this console error to the script owner.")
     return
 end
+
+-- Start the Settings observer only after a build successfully compiles.
+-- It must still start BEFORE run(), which can block in its own UI loop.
+startNativeHeadSwitch()
+
 local success,result=pcall(run)
 if not success then
-    warn("[VOID HUB V365] V2 runtime error: "..tostring(result))
-    return
+    warn("[VOID HUB V367] "..(usingFallback and "V355 fallback" or "Main V2").." runtime error: "..tostring(result))
+    if usingFallback then
+        warn("[VOID HUB V367] Both V2 builds failed. Do not keep re-executing without a rejoin.")
+        return
+    end
+    -- One attempt only. Fallback is the older V355 snapshot, so newer
+    -- whitelist changes/features may be missing from this backup.
+    warn("[VOID HUB V367] Trying older V355 runtime fallback; it may not contain the newest V2 whitelist.")
+    local fallback=fetchCompiled(fallbackRequest,"V355 runtime fallback")
+    if not fallback then
+        warn("[VOID HUB V367] Runtime fallback could not compile.")
+        return
+    end
+    local fallbackOK,fallbackResult=pcall(fallback)
+    if not fallbackOK then
+        warn("[VOID HUB V367] Runtime fallback error: "..tostring(fallbackResult))
+        return
+    end
+    return fallbackResult
 end
 return result
