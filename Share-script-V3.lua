@@ -1,8 +1,8 @@
--- VoidHub V3 cross-executor boot R4 + R22 evidence-focused Script Watch.
+-- VoidHub V3 cross-executor boot R4 + FH2 rigid Follow / native Head UI + R22 Script Watch.
 -- This launcher uses supported HTTP APIs when available. It does not bypass
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
-print("[VOID HUB V3 BOOT] Launcher started")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_SCRIPTWATCH_R22_EVIDENCE_20261212"
+print("[VOID HUB V3 FH2] Loader started: rigid 4-stud Follow + Head UI ON/OFF")
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3_FH2_FOLLOW_HEAD_SETTINGS_20261212"
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
