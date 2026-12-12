@@ -1,7 +1,7 @@
--- VoidHubV2 V356: Auto Decline R6 fast recovery; Jemyynew0 granted access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V357: Auto Decline R6 fast recovery; CloudcTuT granted script access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V356] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V357] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -2011,13 +2011,13 @@ end
 -- it appears repeatedly inside historical installer strings.
 do
     local anchor="local SCRIPT_ACCESS_WHITELIST = {]======])"
-    local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n]======])"
+    local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n]======])"
     local at,last=string.find(_source,anchor,1,true)
     if not at or string.find(_source,anchor,last+1,true) then
         error("[VOID HUB V353] Unique script access injection point missing")
     end
     _source=string.sub(_source,1,at-1)..updated..string.sub(_source,last+1)
-    print("[VOID HUB V353] SCRIPT ACCESS: Jemyynew0 installed")
+    print("[VOID HUB V357] SCRIPT ACCESS: Jemyynew0, SUNAX111, CloudcTuT installed")
 end
 
 
