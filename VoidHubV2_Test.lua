@@ -3677,6 +3677,13 @@ local function _v358InstallHeadUISettings()
         if type(env)=="table" then
             env.__VOIDHUB_V358_HEAD_UI_CLEANUP=cleanup
         end
+        -- If the core replaces an old GUI during re-execution, reinstall
+        -- on the new Settings panel instead of leaving the toggle behind.
+        connect(gui.Destroying,function()
+            if not alive then return end
+            cleanup()
+            task.delay(0.45,_v358InstallHeadUISettings)
+        end)
         print("[VOID HUB V358] Head menu Settings ON/OFF installed; touch-friendly")
     end)
     if not success then
