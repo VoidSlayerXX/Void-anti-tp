@@ -887,7 +887,8 @@ local function motionDraw()
     lines.CanvasSize=UDim2.fromOffset(0,math.max(26,count*27+8))
 end
 local function monitorAddon(gui)
-    if env.__VOIDHUB_V3_WATCH_R9_ACTIVE then return end
+    -- Dedicated Script Watch is owned exclusively by the R10 core module.
+    if true then return end
     local page=findScroll(gui,"ScriptWatch") or findScroll(gui,"monitor")
     if not page then return end
     local old=page:FindFirstChild("V3UXMotionWatch")
@@ -1154,7 +1155,8 @@ end
 -- ECLIPSE R8: real seventh category, not a floating overlay or hidden Monitor card.
 -- V3 native navigation is kept and Script Watch uses the same Content viewport.
 local function scriptWatchSection(gui,main)
-    if env.__VOIDHUB_V3_WATCH_R9_ACTIVE then return nil end
+    -- Do not create the old R8 tab; R10 installs the real standalone section.
+    if true then return nil end
     local content=main:FindFirstChild("Content")
     local monitorPage=content and content:FindFirstChild("Monitor")
     if not (content and monitorPage and monitorPage:IsA("ScrollingFrame")) then
