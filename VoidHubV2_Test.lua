@@ -1,4 +1,4 @@
--- VoidHubV2 V362: align visible Head UI toggle in V2 Settings; keep Auto Decline and all existing features.
+-- VoidHubV2 V363: robust floating Head UI toggle aligned with V2 Settings; preserve all other features.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
 print("[VOID HUB V362] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
@@ -324,11 +324,18 @@ local function _v358InstallHeadUISettings()
         caption.ZIndex=999
         caption.Parent=panel
 
+        -- V363: independent visible overlay, avoiding clipping and UI layouts in Settings.
+        local overlay=Instance.new("ScreenGui")
+        overlay.Name="VoidHubV2HeadToggleOverlay"
+        overlay.ResetOnSpawn=false
+        overlay.DisplayOrder=9999
+        overlay.IgnoreGuiInset=gui.IgnoreGuiInset
+        overlay.Parent=pg
         local toggle=Instance.new("TextButton")
         toggle.Name="V358HeadMenuToggle"
         toggle.AnchorPoint=Vector2.new(0,0)
-        toggle.Position=UDim2.fromOffset(282,10)
-        toggle.Size=UDim2.fromOffset(166,29)
+        toggle.Position=UDim2.fromOffset(12,12)
+        toggle.Size=UDim2.fromOffset(166,32)
         toggle.BorderSizePixel=0
         toggle.Font=Enum.Font.GothamBold
         toggle.TextSize=11
@@ -336,7 +343,34 @@ local function _v358InstallHeadUISettings()
         toggle.AutoButtonColor=true
         toggle.Active=true
         toggle.ZIndex=1000
-        toggle.Parent=panel
+        toggle.Parent=overlay
+        local function placeToggle()
+            if not alive or not panel.Parent or not gui.Parent then
+                toggle.Visible=false
+                return
+            end
+            local visible=gui.Enabled
+            local cur=panel
+            while visible and cur and cur~=gui do
+                if cur:IsA("GuiObject") and not cur.Visible then visible=false end
+                cur=cur.Parent
+            end
+            local pos=panel.AbsolutePosition
+            local sz=panel.AbsoluteSize
+            toggle.Visible=visible and sz.X>90 and sz.Y>45
+            if toggle.Visible then
+                -- Place inside Settings relative to its real on-screen bounds.
+                local x=pos.X+math.max(8,math.min(sz.X-174,sz.X*0.5-83))
+                local y=pos.Y+8
+                toggle.Position=UDim2.fromOffset(math.floor(x),math.floor(y))
+            end
+        end
+        task.spawn(function()
+            while alive and overlay.Parent do
+                pcall(placeToggle)
+                task.wait(0.2)
+            end
+        end)
         local corner=Instance.new("UICorner")
         corner.CornerRadius=UDim.new(0,8)
         corner.Parent=toggle
@@ -393,7 +427,7 @@ local function _v358InstallHeadUISettings()
                 pcall(function() connection:Disconnect() end)
             end
             if caption.Parent then caption:Destroy() end
-            if toggle.Parent then toggle:Destroy() end
+            if overlay.Parent then overlay:Destroy() end
             if status and status.Parent and oldStatusPosition then
                 status.Position=oldStatusPosition
                 status.Size=oldStatusSize
@@ -411,7 +445,7 @@ local function _v358InstallHeadUISettings()
         end
         connect(gui.Destroying,reinstall)
         if panel~=gui then connect(panel.Destroying,reinstall) end
-        print("[VOID HUB V362] Head UI toggle installed in V2 Settings header")
+        print("[VOID HUB V363] Head UI overlay follows V2 Settings visibility")
     end)
     if not success then
         warn("[VOID HUB V358] Settings toggle failed: "..tostring(why))
