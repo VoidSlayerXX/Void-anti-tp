@@ -1,4 +1,4 @@
--- VoidHub V3 / ECLIPSE UX R3: event-driven carry controls for owned experiences
+-- VoidHub V3 / ECLIPSE UX R4 (Movement Watch): event-driven carry controls for owned experiences
 -- Visual upgrade plus opt-in, cooldown-limited carry handling for games you own.
 -- No continuous remote requests, mass targeting, or existing defense changes.
 -- Command Me is retired in the V3 startup; this also cleans up an older live instance.
@@ -27,7 +27,7 @@ local decorated=setmetatable({}, {__mode="k"})
 local introDone=setmetatable({}, {__mode="k"})
 local skinned=setmetatable({}, {__mode="k"})
 local appliedGui=nil
-local options={focus=false,contrast=false,cleanHead=true,carryAccept=false,carryDecline=false}
+local options={focus=false,contrast=false,cleanHead=true,carryAccept=false,carryDecline=false,motionWatch=false}
 local saved=env.__VOIDHUB_V3_UX_OPTIONS
 if type(saved)=="table" then
     for k in pairs(options) do options[k]=saved[k]==true end
@@ -548,6 +548,234 @@ local function findScroll(gui,name)
         end
     end
 end
+
+-- V3 passive movement watch: observations, not proof of scripts.
+-- Never reads executor state, fires remotes or interferes with player movement.
+local motion={records={},panel=nil,lines=nil,lastDraw=0}
+local function motionFlag(rec,key,points,now)
+    if now-(rec.cooldowns[key] or -math.huge)<6 then return end
+    rec.cooldowns[key]=now
+    rec.score=math.min(100,rec.score+points)
+    rec.reason=key
+    rec.lastSeen=now
+end
+local function motionSample()
+    if not options.motionWatch then return end
+    local now=os.clock()
+    local present={}
+    for _,p in ipairs(Players:GetPlayers()) do
+        if p~=me then
+            present[p]=true
+            local char=p.Character
+            local root=char and char:FindFirstChild("HumanoidRootPart")
+            local hum=char and char:FindFirstChildOfClass("Humanoid")
+            if root and hum and hum.Health>0 then
+                local rec=motion.records[p]
+                if not rec or rec.character~=char then
+                    rec={character=char,score=0,reason="None",lastSeen=0,
+                        cooldowns={},steps=0,fast=0,air=0,pos=nil,when=nil}
+                    motion.records[p]=rec
+                end
+                if rec.pos then
+                    local dt=now-(rec.when or now)
+                    if dt>=0.2 and dt<=0.9 then
+                        local delta=root.Position-rec.pos
+                        local horizontal=Vector3.new(delta.X,0,delta.Z).Magnitude
+                        local speed=horizontal/dt
+                        local v=root.AssemblyLinearVelocity
+                        local velocity=Vector3.new(v.X,0,v.Z).Magnitude
+                        local state=hum:GetState()
+                        local excluded=hum.Sit or state==Enum.HumanoidStateType.Seated
+                            or state==Enum.HumanoidStateType.Swimming
+                            or state==Enum.HumanoidStateType.Climbing
+                            or state==Enum.HumanoidStateType.Dead
+                        if not excluded then
+                            if horizontal>100 or math.abs(delta.Y)>85 then
+                                motionFlag(rec,"Large teleport-like jump",20,now)
+                            end
+                            if horizontal>12 and horizontal<90 and speed>42
+                                and speed>velocity*1.65+16 then
+                                rec.steps=rec.steps+1
+                            else
+                                rec.steps=math.max(0,rec.steps-1)
+                            end
+                            if rec.steps>=3 then
+                                motionFlag(rec,"TP Walk-like steps",24,now)
+                                rec.steps=0
+                            end
+                            if speed>72 and horizontal<100 then
+                                rec.fast=rec.fast+1
+                            else
+                                rec.fast=math.max(0,rec.fast-1)
+                            end
+                            if rec.fast>=3 then
+                                motionFlag(rec,"Repeated high speed",14,now)
+                                rec.fast=0
+                            end
+                            local params=RaycastParams.new()
+                            params.FilterType=Enum.RaycastFilterType.Exclude
+                            params.FilterDescendantsInstances={char}
+                            local floor=workspace:Raycast(root.Position,Vector3.new(0,-12,0),params)
+                            local floating=not floor and math.abs(delta.Y)/dt<8
+                                and horizontal>2
+                                and state~=Enum.HumanoidStateType.Jumping
+                            rec.air=floating and (rec.air+dt) or math.max(0,rec.air-dt*2)
+                            if rec.air>=3 then
+                                motionFlag(rec,"Flight-like movement",22,now)
+                                rec.air=0
+                            end
+                        else
+                            rec.steps=0;rec.fast=0;rec.air=0
+                        end
+                        rec.score=math.max(0,rec.score-dt*0.18)
+                    else
+                        rec.steps=0;rec.fast=0;rec.air=0
+                    end
+                end
+                rec.pos=root.Position
+                rec.when=now
+            else
+                motion.records[p]=nil
+            end
+        end
+    end
+    for p in pairs(motion.records) do
+        if not present[p] then motion.records[p]=nil end
+    end
+end
+local function motionDraw()
+    local panel=motion.panel
+    if not (panel and panel.Parent and motion.lines and motion.lines.Parent) then return end
+    local lines=motion.lines
+    for _,child in ipairs(lines:GetChildren()) do
+        if child:IsA("TextLabel") then child:Destroy() end
+    end
+    local results={}
+    if options.motionWatch then
+        for p,rec in pairs(motion.records) do
+            results[#results+1]={name=p.DisplayName,username=p.Name,score=rec.score,
+                reason=rec.reason,at=rec.lastSeen}
+        end
+        table.sort(results,function(a,b) return a.score>b.score end)
+    end
+    local count=math.min(#results,18)
+    if count==0 then
+        local msg=label(lines,"V3UXMotionEmpty",
+            options.motionWatch and "Scanning... no players sampled yet."
+                or "Scanner is off. Enable to observe player movement.",
+            8,4,540,24,12)
+        msg.TextColor3=Color3.fromRGB(174,195,217)
+    else
+        for i=1,count do
+            local r=results[i]
+            local recent=r.at>0 and os.clock()-r.at<90 and r.score>=15
+            local state=recent and (r.score>=55 and "HIGH" or "POSSIBLE") or "NO SIGNAL"
+            local reason=recent and r.reason or "No unusual movement observed"
+            local row=label(lines,"V3UXMotionRow"..i,
+                string.format("%s (@%s)   |   %s (%.0f/100)   |   %s",
+                    r.name:sub(1,16),r.username:sub(1,16),state,r.score,reason),
+                8,(i-1)*27+2,600,24,11)
+            row.TextColor3=recent and (r.score>=55
+                and Color3.fromRGB(255,156,150) or Color3.fromRGB(255,215,155))
+                or Color3.fromRGB(174,195,217)
+        end
+    end
+    lines.CanvasSize=UDim2.fromOffset(0,math.max(26,count*27+8))
+end
+local function monitorAddon(gui)
+    local page=findScroll(gui,"monitor")
+    if not page then return end
+    local old=page:FindFirstChild("V3UXMotionWatch")
+    if old and decorated[old] then
+        motion.panel=old
+        motion.lines=old:FindFirstChild("V3UXMotionLines")
+        return
+    end
+    if old then old:Destroy() end
+    local card=Instance.new("Frame")
+    card.Name="V3UXMotionWatch"
+    card.Size=UDim2.new(1,-24,0,310)
+    card.BackgroundColor3=Color3.fromRGB(18,27,40)
+    card.BorderSizePixel=0
+    card.Parent=page
+    card.LayoutOrder=100000
+    corner(card,12)
+    stroke(card,"V3UXMotionEdge",color(gui),1.4,0.25)
+    decorated[card]=true
+    local heading=label(card,"V3UXMotionTitle","MOVEMENT WATCH  //  V3",12,11,430,25,15)
+    heading.TextColor3=Color3.fromRGB(236,246,255)
+    local toggle=button(card,"V3UXMotionToggle","SCAN: OFF",12,42,135,34)
+    local note=label(card,"V3UXMotionNote",
+        "TP Walk / Fly / Teleport / Speed — suspicious patterns only.",
+        158,43,510,32,11)
+    note.TextColor3=Color3.fromRGB(174,199,228)
+    local scroller=Instance.new("ScrollingFrame")
+    scroller.Name="V3UXMotionLines"
+    scroller.Position=UDim2.fromOffset(12,88)
+    scroller.Size=UDim2.new(1,-24,0,168)
+    scroller.CanvasSize=UDim2.fromOffset(0,0)
+    scroller.ScrollBarThickness=4
+    scroller.BackgroundColor3=Color3.fromRGB(10,17,28)
+    scroller.BorderSizePixel=0
+    scroller.Parent=card;corner(scroller,8)
+    local foot=label(card,"V3UXMotionFoot",
+        "Client-side estimates. Lag and game abilities can cause false flags. No auto-actions.",
+        12,266,630,32,11)
+    foot.TextWrapped=true
+    foot.TextColor3=Color3.fromRGB(158,185,212)
+    local function paint()
+        local a=color(gui)
+        toggle.Text=options.motionWatch and "SCAN: ON" or "SCAN: OFF"
+        toggle.BackgroundColor3=options.motionWatch and a or Color3.fromRGB(42,55,73)
+        toggle.TextColor3=options.motionWatch and foreground(a) or Color3.fromRGB(238,246,255)
+        stroke(card,"V3UXMotionEdge",a,1.3,0.25)
+    end
+    bind(toggle.Activated,function()
+        options.motionWatch=not options.motionWatch
+        save()
+        if not options.motionWatch then table.clear(motion.records) end
+        paint();motionDraw()
+    end)
+    local function position()
+        if not page.Parent or not card.Parent then return end
+        local layout=page:FindFirstChildOfClass("UIListLayout")
+        if layout then
+            card.LayoutOrder=100000
+            page.CanvasSize=UDim2.fromOffset(0,
+                math.max(page.CanvasSize.Y.Offset,layout.AbsoluteContentSize.Y+25))
+        else
+            local bottom=30
+            for _,node in ipairs(page:GetChildren()) do
+                if node~=card and node:IsA("GuiObject") then
+                    bottom=math.max(bottom,node.Position.Y.Offset+
+                        math.max(node.AbsoluteSize.Y,node.Size.Y.Offset)+15)
+                end
+            end
+            card.Position=UDim2.fromOffset(9,math.ceil(bottom))
+            page.CanvasSize=UDim2.fromOffset(0,
+                math.max(page.CanvasSize.Y.Offset,bottom+345))
+        end
+    end
+    motion.panel=card
+    motion.lines=scroller
+    paint();position();motionDraw()
+    task.delay(2,position)
+    bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),paint)
+end
+task.spawn(function()
+    while alive do
+        if options.motionWatch then
+            local ok,err=pcall(motionSample)
+            if not ok then warn("[VOID HUB V3 MOTION] "..tostring(err)) end
+        end
+        if os.clock()-motion.lastDraw>1 then
+            motion.lastDraw=os.clock()
+            pcall(motionDraw)
+        end
+        task.wait(0.35)
+    end
+end)
+
 local function settingsAddon(gui,main)
     local settings=findScroll(gui,"settings")
     if not settings then return end
@@ -752,6 +980,7 @@ local function install(gui)
         end
     end
     settingsAddon(gui,main)
+    monitorAddon(gui)
     local dock=main:FindFirstChild("VoidHubV117_DockedPlayerProfile",true)
     if dock then styleDock(dock,gui) end
     for _,root in ipairs(collectRoots()) do
@@ -775,7 +1004,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R3")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R4")
 end
 local function sweep()
     if not alive then return end
@@ -810,4 +1039,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R3: improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R4: improved GUI, compact head, optional owned-game carry events")
