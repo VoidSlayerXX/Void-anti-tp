@@ -3729,15 +3729,17 @@ do
         {
             [==[            if Holder.Visible and Main.Visible then
                 return originalOpen()]==],
-            [==[            if Holder.Visible and Main.Visible
-                and Gui:GetAttribute("V3HeadUIEnabled")~=true then
+            [==[            if Gui:GetAttribute("V3HeadUIEnabled")==false
+                or (Holder.Visible and Main.Visible
+                    and Gui:GetAttribute("V3HeadUIEnabled")~=true) then
                 return originalOpen()]==],
             "overhead instead of dock"
         },
         {
             [==[                and not Main.Visible
                 and dockTarget]==],
-            [==[                and (not Main.Visible or Gui:GetAttribute("V3HeadUIEnabled")==true)
+            [==[                and Gui:GetAttribute("V3HeadUIEnabled")~=false
+                and (not Main.Visible or Gui:GetAttribute("V3HeadUIEnabled")==true)
                 and dockTarget]==],
             "overhead keyboard controls"
         },
@@ -3745,6 +3747,7 @@ do
             [==[                if not Gui.Parent or not Gui.Enabled
                     or Holder.Visible or Main.Visible or not other]==],
             [==[                if not Gui.Parent or not Gui.Enabled
+                    or Gui:GetAttribute("V3HeadUIEnabled")==false
                     or ((Holder.Visible or Main.Visible)
                         and Gui:GetAttribute("V3HeadUIEnabled")~=true) or not other]==],
             "E bridge"
