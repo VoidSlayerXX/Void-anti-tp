@@ -871,7 +871,7 @@ local function _voidHubScriptWatchR10()
         frame.ScrollBarImageColor3=accent(gui)
         frame.CanvasSize=UDim2.fromOffset(0,350)
         frame.ClipsDescendants=true
-        frame.ZIndex=monitor.ZIndex
+        frame.ZIndex=monitor.ZIndex+5
         frame.Visible=false
         frame.Parent=monitor.Parent
         mountedPage=frame
@@ -1028,9 +1028,9 @@ local function _voidHubScriptWatchR10()
         -- R21: native categories live under Main/Content and can be
         -- reopened by their own animations; hide all full-size page roots.
         local selected=false
-        local nativeContent=main:FindFirstChild("Content",true)
-            or monitor.Parent
+        local nativeContent=monitor.Parent -- confirmed real V3 page container
         local nativePages={}
+        local lastPageDiscovery=0
         local function isNativePage(node)
             if not node:IsA("GuiObject") or node==frame then return false end
             if node==monitor then return true end
@@ -1079,7 +1079,11 @@ local function _voidHubScriptWatchR10()
         end
         local function enforceExclusive()
             if not (alive and selected and frame.Parent) then return end
-            collectPages()
+            local now=os.clock()
+            if now-lastPageDiscovery>=0.7 then
+                lastPageDiscovery=now
+                collectPages()
+            end
             for page in pairs(nativePages) do
                 if page.Parent and page.Visible then page.Visible=false end
             end
@@ -1088,6 +1092,8 @@ local function _voidHubScriptWatchR10()
         local function showWatch()
             if not (alive and frame.Parent) then return end
             selected=true
+            collectPages()
+            lastPageDiscovery=os.clock()
             enforceExclusive()
             tab.BackgroundColor3=accent(gui)
             tab.BackgroundTransparency=0.08
