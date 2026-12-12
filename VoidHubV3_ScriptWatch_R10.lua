@@ -1,5 +1,5 @@
--- VoidHub V3 ScriptWatch R14 - bottom of Monitor, race-safe update, visible version, compatible R10 URL.
--- Uses the actual native GUI layout (Monitor is the Abuse page internally).
+-- VoidHub V3 ScriptWatch R15 - own full-size navigation section and page.
+-- Native Monitor rows remain untouched; no compacting or overlaying existing sections.
 local env=_G
 pcall(function()
     if type(getgenv)=="function" and type(getgenv())=="table" then env=getgenv() end
@@ -7,8 +7,8 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
-    if env.__VOIDHUB_V3_WATCH_R14_ACTIVE and env.__VOIDHUB_V3_WATCH_R10_ACTIVE then
-        print("[VOID HUB V3 WATCH R14] Already installed")
+    if env.__VOIDHUB_V3_WATCH_R15_ACTIVE then
+        print("[VOID HUB V3 WATCH R15] Already installed")
         return
     end
     local Players=game:GetService("Players")
@@ -20,15 +20,17 @@ local function _voidHubScriptWatchR10()
         pcall(scope.__VOIDHUB_V3_WATCH_R9_CLEANUP)
     end
     scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=true
-    scope.__VOIDHUB_V3_WATCH_R14_ACTIVE=true
-    -- Keep legacy R11 marker to block cached legacy installers until core R14 loads.
-    scope.__VOIDHUB_V3_WATCH_BUILD="R11"
+    scope.__VOIDHUB_V3_WATCH_R14_ACTIVE=true -- block older R14 core startup
+    scope.__VOIDHUB_V3_WATCH_R15_ACTIVE=true
+    scope.__VOIDHUB_V3_WATCH_BUILD="R15"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
     print("[VOID HUB V3 WATCH R10] Scanner initializing; locating native Abuse/Monitor page")
     local alive=true
     local mountedGui, mountedMain, mountedContent, mountedPage, mountedTab
     local nativeTabs={}
     local shifted,originalCanvas,nativeMonitor = {},nil,nil
+    local nativeLayout,originalSortOrder,nativeLayoutOrders=nil,nil,{}
+    local navScroll,navOldCanvas,navOldAuto=nil,nil,nil
     local connections={}
     local records={}
     local nativeHighlights={}
@@ -73,7 +75,7 @@ local function _voidHubScriptWatchR10()
         end
         if statusLabel then statusLabel.Text=message end
     end
-    showDiagnostic("SCRIPT WATCH R14 LOADED  |  Locating native V3 GUI")
+    showDiagnostic("SCRIPT WATCH R15  |  Finding native V3 tabs")
     local function bind(signal,fn)
         local ok,con=pcall(function() return signal:Connect(fn) end)
         if ok and con then connections[#connections+1]=con end
@@ -98,11 +100,16 @@ local function _voidHubScriptWatchR10()
         if nativeMonitor and nativeMonitor.Parent and originalCanvas then
             pcall(function() nativeMonitor.CanvasSize=originalCanvas end)
         end
+        if navScroll and navScroll.Parent then
+            pcall(function() if navOldCanvas then navScroll.CanvasSize=navOldCanvas end end)
+            pcall(function() if navOldAuto then navScroll.AutomaticCanvasSize=navOldAuto end end)
+        end
         if mountedTab and mountedTab.Parent then mountedTab:Destroy() end
         if mountedPage and mountedPage.Parent then mountedPage:Destroy() end
         scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R14_ACTIVE=nil
+        scope.__VOIDHUB_V3_WATCH_R15_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_BUILD=nil
         if statusGui and statusGui.Parent then statusGui:Destroy() end
     end
@@ -320,14 +327,12 @@ local function _voidHubScriptWatchR10()
             end
         end
     end
-    -- R11: embed a compact native section inside MONITOR. Do not add a top tab.
+    -- R15: own page and navigation entry; never resize native sections.
     local list,scanButton,combatButton,status,heading,subtitle,foot
     local trackedValue,reviewValue,modeValue,section,sectionStroke
     local rows={}
     local WATCH_HEIGHT=239
     local WATCH_GAP=16
-    local nativeLayout,originalSortOrder
-    local nativeLayoutOrders={}
     local function repositionWatch() end
     shifted={}
     originalCanvas=nil
@@ -555,142 +560,209 @@ local function _voidHubScriptWatchR10()
         if mountedGui==gui and mountedPage and mountedPage.Parent then return end
         mountedGui=gui;mountedMain=main;mountedContent=content
         nativeMonitor=monitor
-        -- Remove legacy floating pages/tabs left by older releases.
-        local legacy=content:FindFirstChild("ScriptWatch")
-        if legacy then legacy:Destroy() end
-        for _,obj in ipairs(main:GetDescendants()) do
-            if obj.Name=="V3R9ScriptWatchTab" then obj:Destroy() end
+
+        -- Clean up old R14 panel without changing player rows or native layout.
+        local oldPanel=monitor:FindFirstChild("VoidHubScriptWatchSection")
+        if oldPanel then oldPanel:Destroy() end
+        local oldPage=content:FindFirstChild("ScriptWatch",true)
+        if oldPage then oldPage:Destroy() end
+        for _,item in ipairs(main:GetDescendants()) do
+            if item.Name=="V3R9ScriptWatchTab" or item.Name=="V3R15ScriptWatchTab" then
+                item:Destroy()
+            end
         end
-        local frame=Instance.new("Frame")
-        frame.Name="VoidHubScriptWatchSection"
+
+        -- The Watch page uses the EXACT bounds of the real Monitor page, and
+        -- therefore cannot overlap or compress Monitor / Defense / Attack.
+        local frame=Instance.new("ScrollingFrame")
+        frame.Name="ScriptWatch"
+        frame.AnchorPoint=monitor.AnchorPoint
+        frame.Position=monitor.Position
+        frame.Size=monitor.Size
         frame.BackgroundColor3=Color3.fromRGB(15,24,39)
+        frame.BackgroundTransparency=0
         frame.BorderSizePixel=0
-        frame.Position=UDim2.fromOffset(6,5)
-        frame.Size=UDim2.new(1,-16,0,WATCH_HEIGHT)
-        frame.LayoutOrder=2147483647
-        frame.ZIndex=monitor.ZIndex+2
-        frame.Parent=monitor
-        rounded(frame,10)
-        section=frame
+        frame.ScrollBarThickness=3
+        frame.ScrollingDirection=Enum.ScrollingDirection.Y
+        frame.ScrollBarImageColor3=accent(gui)
+        frame.CanvasSize=UDim2.fromOffset(0,350)
+        frame.ClipsDescendants=true
+        frame.ZIndex=monitor.ZIndex
+        frame.Visible=false
+        frame.Parent=monitor.Parent
         mountedPage=frame
+        section=frame
+        rounded(frame,9)
         local edge=Instance.new("UIStroke")
-        edge.Thickness=1.1
-        edge.Transparency=0.35
+        edge.Thickness=1
+        edge.Transparency=0.45
         edge.Color=accent(gui)
         edge.Parent=frame
         sectionStroke=edge
 
-        -- R13: leave every original Monitor item in place. Put the watch panel
-        -- after the final native player row and extend the scrolling canvas.
-        originalCanvas=monitor.CanvasSize
-        nativeLayout=monitor:FindFirstChildOfClass("UIListLayout")
-        if nativeLayout then
-            originalSortOrder=nativeLayout.SortOrder
-            if nativeLayout.SortOrder~=Enum.SortOrder.LayoutOrder then
-                -- Retain native visual order when changing sorting to LayoutOrder.
-                local siblings={}
-                for _,child in ipairs(monitor:GetChildren()) do
-                    if child:IsA("GuiObject") and child~=frame then
-                        siblings[#siblings+1]=child
-                    end
-                end
-                table.sort(siblings,function(a,b)
-                    return a.AbsolutePosition.Y<b.AbsolutePosition.Y
-                end)
-                for i,node in ipairs(siblings) do
-                    nativeLayoutOrders[node]=node.LayoutOrder
-                    node.LayoutOrder=i
-                end
-                nativeLayout.SortOrder=Enum.SortOrder.LayoutOrder
+        -- Clone a real tab instead of squeezing the existing nav buttons.
+        -- A cloned Roblox button keeps its normal dimensions and visual style.
+        local parent=monitorTab.Parent
+        local tab=monitorTab:Clone()
+        tab.Name="V3R15ScriptWatchTab"
+        tab.Visible=true
+        tab.Size=monitorTab.Size
+        tab.AutomaticSize=Enum.AutomaticSize.None
+        tab.LayoutOrder=monitorTab.LayoutOrder+100
+        local changed=false
+        if norm(tab.Text)=="MONITOR" then tab.Text="SCRIPT WATCH";changed=true end
+        for _,child in ipairs(tab:GetDescendants()) do
+            if child:IsA("TextLabel") and norm(child.Text)=="MONITOR" then
+                child.Text="SCRIPT WATCH"; changed=true
             end
         end
-        local lastBottom=0
-        repositionWatch=function()
-            if not (alive and frame.Parent and monitor.Parent) then return end
-            local wantedY
-            if nativeLayout then
-                -- LayoutOrder handles placement, but CanvasSize still needs room.
-                wantedY=math.max(0,frame.AbsolutePosition.Y-monitor.AbsolutePosition.Y
-                    +monitor.CanvasPosition.Y)
-            else
-                local top=monitor.AbsolutePosition.Y-monitor.CanvasPosition.Y
-                local furthest=0
-                -- Native content can grow when players join. Measuring descendants
-                -- ensures the watch sits below every player row rather than covering it.
-                for _,node in ipairs(monitor:GetDescendants()) do
-                    if node:IsA("GuiObject") and node.Visible
-                        and node~=frame and not node:IsDescendantOf(frame)
-                        and node.AbsoluteSize.Y>0 then
-                        local y=node.AbsolutePosition.Y-top+node.AbsoluteSize.Y
-                        if y>0 and y<30000 then
-                            furthest=math.max(furthest,y)
-                        end
-                    end
-                end
-                -- Recompute instead of accumulating stale positions when player rows leave.
-                lastBottom=furthest
-                wantedY=math.ceil(math.max(0,lastBottom)+WATCH_GAP)
-                if math.abs(frame.Position.Y.Offset-wantedY)>1 then
-                    frame.Position=UDim2.fromOffset(6,wantedY)
-                end
-            end
-            local lower=math.ceil(wantedY+WATCH_HEIGHT+18)
-            if monitor.AutomaticCanvasSize==Enum.AutomaticSize.None then
-                local c=monitor.CanvasSize
-                local base=originalCanvas or c
-                local minOffset=lower-base.Y.Scale*monitor.AbsoluteSize.Y
-                local goal=math.max(base.Y.Offset,minOffset)
-                if c.Y.Offset<goal-1 or c.Y.Scale~=base.Y.Scale then
-                    monitor.CanvasSize=UDim2.new(
-                        base.X.Scale,base.X.Offset,base.Y.Scale,goal)
-                end
-            end
-        end
-        task.defer(repositionWatch)
+        if not changed then tab.Text="SCRIPT WATCH" end
+        tab.Parent=parent
+        mountedTab=tab
 
-        heading=makeCardLabel(frame,"SCRIPT WATCH  •  R14 / BOTTOM",13,true)
-        heading.Position=UDim2.fromOffset(12,7)
-        heading.Size=UDim2.new(1,-22,0,18)
-        subtitle=makeCardLabel(frame,"MOVEMENT + COMBAT  •  PATTERN INDICATORS ONLY",9,false)
-        subtitle.Position=UDim2.fromOffset(12,24)
-        subtitle.Size=UDim2.new(1,-22,0,13)
+        local tabLayout=parent:FindFirstChildOfClass("UIListLayout")
+        if tabLayout then
+            local maxOrder=tab.LayoutOrder
+            for _,other in ipairs(parent:GetChildren()) do
+                if other:IsA("GuiObject") and other~=tab then
+                    maxOrder=math.max(maxOrder,other.LayoutOrder)
+                end
+            end
+            tab.LayoutOrder=maxOrder+1
+        else
+            local bottom=0
+            for _,other in ipairs(parent:GetChildren()) do
+                if other:IsA("GuiObject") and other~=tab and other.Visible then
+                    local y=other.Position.Y.Offset+other.AbsoluteSize.Y
+                    bottom=math.max(bottom,y)
+                end
+            end
+            tab.Position=UDim2.fromOffset(monitorTab.Position.X.Offset,math.ceil(bottom+5))
+        end
+
+        -- Scroll the TAB NAVIGATION if it is scrollable; do not reduce the
+        -- size of any existing tab. The player list keeps its own scroller.
+        local node=parent
+        while node and node~=main do
+            if node:IsA("ScrollingFrame") then
+                navScroll=node
+                navOldCanvas=node.CanvasSize
+                navOldAuto=node.AutomaticCanvasSize
+                break
+            end
+            node=node.Parent
+        end
+        local function syncNavScroll()
+            if not (navScroll and navScroll.Parent and tab.Parent) then return end
+            local bottom=tab.AbsolutePosition.Y-navScroll.AbsolutePosition.Y
+                +navScroll.CanvasPosition.Y+tab.AbsoluteSize.Y+8
+            for _,other in ipairs(parent:GetChildren()) do
+                if other:IsA("GuiObject") and other.Visible then
+                    bottom=math.max(bottom,
+                        other.AbsolutePosition.Y-navScroll.AbsolutePosition.Y
+                        +navScroll.CanvasPosition.Y+other.AbsoluteSize.Y+8)
+                end
+            end
+            if navScroll.AutomaticCanvasSize==Enum.AutomaticSize.None then
+                local target=math.ceil(math.max(navOldCanvas.Y.Offset,
+                    bottom-navOldCanvas.Y.Scale*navScroll.AbsoluteSize.Y))
+                navScroll.CanvasSize=UDim2.new(navOldCanvas.X.Scale,
+                    navOldCanvas.X.Offset,navOldCanvas.Y.Scale,target)
+            end
+        end
+        bind(tab:GetPropertyChangedSignal("AbsolutePosition"),syncNavScroll)
+        bind(tab:GetPropertyChangedSignal("AbsoluteSize"),syncNavScroll)
+        task.defer(syncNavScroll)
+
+        heading=makeCardLabel(frame,"SCRIPT WATCH  /  V3",14,true)
+        heading.Position=UDim2.fromOffset(12,8)
+        heading.Size=UDim2.new(1,-22,0,21)
+        subtitle=makeCardLabel(frame,"MOVEMENT + COMBAT  |  PATTERN INDICATORS",10,false)
+        subtitle.Position=UDim2.fromOffset(12,31)
+        subtitle.Size=UDim2.new(1,-22,0,15)
         subtitle.TextColor3=Color3.fromRGB(149,176,207)
         local s1,box1=smallStat(frame,"TRACKED",0)
         local s2,box2=smallStat(frame,"REVIEW",1/3)
         local s3,box3=smallStat(frame,"STATUS",2/3)
-        box1.Position=UDim2.new(0,11,0,41)
-        box1.Size=UDim2.new(1/3,-14,0,34)
-        box2.Position=UDim2.new(1/3,5,0,41)
-        box2.Size=UDim2.new(1/3,-13,0,34)
-        box3.Position=UDim2.new(2/3,0,0,41)
-        box3.Size=UDim2.new(1/3,-11,0,34)
+        box1.Position=UDim2.new(0,11,0,54)
+        box1.Size=UDim2.new(1/3,-14,0,42)
+        box2.Position=UDim2.new(1/3,5,0,54)
+        box2.Size=UDim2.new(1/3,-13,0,42)
+        box3.Position=UDim2.new(2/3,0,0,54)
+        box3.Size=UDim2.new(1/3,-11,0,42)
         trackedValue,reviewValue,modeValue=s1,s2,s3
         scanButton=button(frame,"SCAN  ●  ON")
-        scanButton.Position=UDim2.fromOffset(11,81)
-        scanButton.Size=UDim2.new(0.5,-16,0,26)
+        scanButton.Position=UDim2.fromOffset(11,103)
+        scanButton.Size=UDim2.new(0.5,-16,0,31)
         combatButton=button(frame,"COMBAT  ●  ON")
-        combatButton.Position=UDim2.new(0.5,5,0,81)
-        combatButton.Size=UDim2.new(0.5,-16,0,26)
+        combatButton.Position=UDim2.new(0.5,5,0,103)
+        combatButton.Size=UDim2.new(0.5,-16,0,31)
         status=makeCardLabel(frame,"Initializing...",10,false)
-        status.Position=UDim2.fromOffset(12,109)
-        status.Size=UDim2.new(1,-22,0,15)
+        status.Position=UDim2.fromOffset(12,141)
+        status.Size=UDim2.new(1,-22,0,16)
         status.TextColor3=Color3.fromRGB(169,188,215)
         list=Instance.new("ScrollingFrame")
         list.Name="ScriptWatchPlayerList"
-        list.Position=UDim2.fromOffset(11,128)
-        list.Size=UDim2.new(1,-22,0,90)
+        list.Position=UDim2.fromOffset(11,166)
+        list.Size=UDim2.new(1,-22,0,185)
         list.BackgroundColor3=Color3.fromRGB(10,17,29)
         list.BorderSizePixel=0
-        list.ScrollBarThickness=3
+        list.ScrollBarThickness=4
         list.ScrollBarImageColor3=accent(gui)
         list.CanvasSize=UDim2.fromOffset(0,80)
         list.ClipsDescendants=true
         list.Parent=frame
         rounded(list,7)
-        foot=makeCardLabel(frame,"Indicators are not proof of scripts. Lag and game mechanics may trigger them.",9,false)
-        foot.Position=UDim2.fromOffset(12,221)
-        foot.Size=UDim2.new(1,-22,0,14)
+        foot=makeCardLabel(frame,"Indicators aren't proof of scripts. Lag / game mechanics can look similar.",9,false)
+        foot.Size=UDim2.new(1,-22,0,18)
         foot.TextColor3=Color3.fromRGB(139,157,182)
+        local function fitWatchPage()
+            if not (alive and frame.Parent) then return end
+            local viewportH=math.max(0,frame.AbsoluteSize.Y)
+            local listH=math.max(175,viewportH-209)
+            list.Size=UDim2.new(1,-22,0,listH)
+            foot.Position=UDim2.fromOffset(12,174+listH)
+            local fullHeight=math.ceil(174+listH+27)
+            frame.CanvasSize=UDim2.fromOffset(0,math.max(viewportH,fullHeight))
+            syncNavScroll()
+        end
+        bind(frame:GetPropertyChangedSignal("AbsoluteSize"),fitWatchPage)
+        task.defer(fitWatchPage)
+
+        local selected=false
+        local function showWatch()
+            if not (alive and frame.Parent) then return end
+            selected=true
+            -- Hide ONLY sibling pages, never tab navigation or monitor children.
+            for _,page in ipairs(monitor.Parent:GetChildren()) do
+                if page:IsA("GuiObject") and page~=frame
+                    and (page:IsA("ScrollingFrame") or page:IsA("Frame")) then
+                    page.Visible=false
+                end
+            end
+            frame.Visible=true
+            tab.BackgroundColor3=accent(gui)
+            tab.BackgroundTransparency=0.08
+            frame.CanvasPosition=Vector2.zero
+            fitWatchPage()
+            draw()
+        end
+        local function leaveWatch()
+            if not selected then return end
+            selected=false
+            frame.Visible=false
+            tab.BackgroundColor3=monitorTab.BackgroundColor3
+            tab.BackgroundTransparency=monitorTab.BackgroundTransparency
+        end
+        bind(tab.Activated,function() task.defer(showWatch) end)
+        local hooked={}
+        for _,other in ipairs(main:GetDescendants()) do
+            if other:IsA("TextButton") and other~=tab and knownTabs[tabText(other)]
+                and not hooked[other] then
+                hooked[other]=true
+                bind(other.Activated,function() leaveWatch() end)
+            end
+        end
         bind(scanButton.Activated,function()
             scannerOn=not scannerOn
             if scannerOn then lastSample=0 end
@@ -703,15 +775,17 @@ local function _voidHubScriptWatchR10()
         bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),function()
             if alive and frame.Parent then
                 list.ScrollBarImageColor3=accent(gui)
+                frame.ScrollBarImageColor3=accent(gui)
+                if selected then tab.BackgroundColor3=accent(gui) end
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R14")
-        showDiagnostic("SCRIPT WATCH R14 READY  |  MONITOR: scroll to the bottom")
+        gui:SetAttribute("V3ScriptWatchBuild","R15")
+        showDiagnostic("SCRIPT WATCH R15 READY  |  Open SCRIPT WATCH tab")
         task.delay(4,function()
             if statusGui and statusGui.Parent then statusGui:Destroy() end
         end)
-        print("[VOID HUB V3 WATCH R14] Script Watch LAST in native MONITOR, version label visible")
+        print("[VOID HUB V3 WATCH R15] Standalone full-size page; native Monitor untouched")
         draw()
     end
     task.spawn(function()
@@ -728,8 +802,8 @@ local function _voidHubScriptWatchR10()
                 else
                     attempts=attempts+1
                     if attempts==25 then
-                        warn("[VOID HUB V3 WATCH R10] Could not find native MONITOR tab + Abuse page; check GUI structure")
-                        showDiagnostic("SCRIPT WATCH R10  |  Monitor page not found - see F9")
+                        warn("[VOID HUB V3 WATCH R15] Native MONITOR tab or page not found")
+                        showDiagnostic("SCRIPT WATCH R15  |  Monitor tab not found - see F9")
                     end
                 end
             elseif os.clock()-lastSample>=0.40 then
