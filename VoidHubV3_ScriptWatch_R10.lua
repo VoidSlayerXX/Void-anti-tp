@@ -1,4 +1,4 @@
--- VoidHub V3 ScriptWatch R10 - standalone module also loaded from V3 core.
+-- VoidHub V3 ScriptWatch R11 - embedded MONITOR section, compatible R10 URL.
 -- Uses the actual native GUI layout (Monitor is the Abuse page internally).
 local env=_G
 pcall(function()
@@ -8,10 +8,18 @@ end)
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
     if env.__VOIDHUB_V3_WATCH_R10_ACTIVE then
-        print("[VOID HUB V3 WATCH R10] Already running, keeping active section")
-        return
+        if env.__VOIDHUB_V3_WATCH_BUILD=="R11" then
+            print("[VOID HUB V3 WATCH R11] Already installed")
+            return
+        end
+        pcall(function()
+            if type(env.__VOIDHUB_V3_WATCH_R9_CLEANUP)=="function" then
+                env.__VOIDHUB_V3_WATCH_R9_CLEANUP()
+            end
+        end)
     end
     env.__VOIDHUB_V3_WATCH_R10_ACTIVE=true
+    env.__VOIDHUB_V3_WATCH_BUILD="R11"
     local Players=game:GetService("Players")
     local RunService=game:GetService("RunService")
     local localPlayer=Players.LocalPlayer
@@ -67,7 +75,7 @@ local function _voidHubScriptWatchR10()
         end
         if statusLabel then statusLabel.Text=message end
     end
-    showDiagnostic("SCRIPT WATCH R10 LOADED  |  Locating native V3 GUI")
+    showDiagnostic("SCRIPT WATCH R11 LOADED  |  Locating native V3 GUI")
     local function bind(signal,fn)
         local ok,con=pcall(function() return signal:Connect(fn) end)
         if ok and con then connections[#connections+1]=con end
@@ -79,10 +87,17 @@ local function _voidHubScriptWatchR10()
         for _,rec in pairs(records) do
             if rec.animConnection then pcall(function() rec.animConnection:Disconnect() end) end
         end
+        for node,oldPos in pairs(shifted) do
+            if node and node.Parent then pcall(function() node.Position=oldPos end) end
+        end
+        if nativeMonitor and nativeMonitor.Parent and originalCanvas then
+            pcall(function() nativeMonitor.CanvasSize=originalCanvas end)
+        end
         if mountedTab and mountedTab.Parent then mountedTab:Destroy() end
         if mountedPage and mountedPage.Parent then mountedPage:Destroy() end
         scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=nil
+        scope.__VOIDHUB_V3_WATCH_BUILD=nil
         if statusGui and statusGui.Parent then statusGui:Destroy() end
     end
     scope.__VOIDHUB_V3_WATCH_R9_CLEANUP=cleanup
@@ -299,181 +314,215 @@ local function _voidHubScriptWatchR10()
             end
         end
     end
+    -- R11: embed a compact native section inside MONITOR. Do not add a top tab.
     local list,scanButton,combatButton,status,heading,subtitle,foot
+    local trackedValue,reviewValue,modeValue,section,sectionStroke
     local rows={}
+    local shifted={}
+    local originalCanvas
+    local nativeMonitor
+    local function makeCardLabel(parent,label,size,isBold)
+        local obj=text(parent,label,size,isBold)
+        obj.TextTruncate=Enum.TextTruncate.AtEnd
+        return obj
+    end
+    local function setAccent()
+        if not (section and section.Parent and mountedGui) then return end
+        local a=accent(mountedGui)
+        if sectionStroke then sectionStroke.Color=a end
+    end
+    local function newResultRow(i)
+        local holder=Instance.new("Frame")
+        holder.Name="WatchPlayer"..i
+        holder.BackgroundColor3=Color3.fromRGB(22,33,50)
+        holder.BorderSizePixel=0
+        holder.Size=UDim2.new(1,-9,0,45)
+        holder.Position=UDim2.fromOffset(4,4+(i-1)*49)
+        holder.Parent=list
+        rounded(holder,6)
+        local name=makeCardLabel(holder,"",11,true)
+        name.Position=UDim2.fromOffset(9,3)
+        name.Size=UDim2.new(1,-175,0,19)
+        local level=makeCardLabel(holder,"NO SIGNAL",9,true)
+        level.Position=UDim2.new(1,-146,0,4)
+        level.Size=UDim2.fromOffset(94,16)
+        level.TextXAlignment=Enum.TextXAlignment.Right
+        local score=makeCardLabel(holder,"0/100",9,true)
+        score.Position=UDim2.new(1,-49,0,4)
+        score.Size=UDim2.fromOffset(43,16)
+        score.TextXAlignment=Enum.TextXAlignment.Right
+        local detail=makeCardLabel(holder,"No unusual activity observed",10,false)
+        detail.Position=UDim2.fromOffset(9,23)
+        detail.Size=UDim2.new(1,-20,0,16)
+        detail.TextColor3=Color3.fromRGB(147,166,192)
+        return {holder=holder,name=name,level=level,score=score,detail=detail}
+    end
     local function draw()
         if not (list and list.Parent and mountedPage and mountedPage.Parent) then return end
         local a=accent(mountedGui)
-        scanButton.Text=scannerOn and "SCAN  ON" or "SCAN  OFF"
-        combatButton.Text=combatOn and "COMBAT  ON" or "COMBAT  OFF"
-        scanButton.BackgroundColor3=scannerOn and a or Color3.fromRGB(36,47,64)
-        combatButton.BackgroundColor3=combatOn and a or Color3.fromRGB(36,47,64)
-        scanButton.TextColor3=scannerOn and Color3.fromRGB(10,21,34) or Color3.new(1,1,1)
-        combatButton.TextColor3=combatOn and Color3.fromRGB(10,21,34) or Color3.new(1,1,1)
-        local entries={}
+        setAccent()
+        scanButton.Text=scannerOn and "SCAN  ●  ON" or "SCAN  ○  OFF"
+        combatButton.Text=combatOn and "COMBAT  ●  ON" or "COMBAT  ○  OFF"
+        scanButton.BackgroundColor3=scannerOn and a or Color3.fromRGB(40,53,73)
+        combatButton.BackgroundColor3=combatOn and a or Color3.fromRGB(40,53,73)
+        scanButton.TextColor3=scannerOn and Color3.fromRGB(10,22,34) or Color3.fromRGB(220,232,250)
+        combatButton.TextColor3=combatOn and Color3.fromRGB(10,22,34) or Color3.fromRGB(220,232,250)
+        local entries,reviewed={},0
+        local now=os.clock()
         for p,rec in pairs(records) do
             entries[#entries+1]={p=p,rec=rec}
+            if rec.score>=18 and now-rec.lastFlag<80 then reviewed=reviewed+1 end
         end
-        table.sort(entries,function(a1,b1)
-            return a1.rec.score>b1.rec.score
+        table.sort(entries,function(x,y)
+            if x.rec.score==y.rec.score then return x.p.Name<y.p.Name end
+            return x.rec.score>y.rec.score
         end)
-        status.Text=scannerOn and ("ACTIVE  /  "..tostring(#entries)..
-            " players observed  /  indications only")
-            or "PAUSED  /  enable SCAN to observe players"
+        trackedValue.Text=tostring(#entries)
+        reviewValue.Text=tostring(reviewed)
+        modeValue.Text=scannerOn and "LIVE" or "PAUSED"
+        modeValue.TextColor3=scannerOn and Color3.fromRGB(122,228,178) or Color3.fromRGB(255,198,119)
+        status.Text=scannerOn and "Monitoring movement + replicated combat animations"
+            or "Scanner paused. Enable SCAN to resume."
         local n=math.min(#entries,25)
         for i=1,n do
-            local record=entries[i]
-            local rec=record.rec
+            local item=entries[i]
+            local rec=item.rec
             local row=rows[i]
             if not row then
-                row=text(list,"",11,false)
-                row.Name="R9WatchResult"..i
-                row.TextWrapped=true
-                row.TextYAlignment=Enum.TextYAlignment.Center
-                row.Size=UDim2.new(1,-12,0,45)
-                row.Position=UDim2.fromOffset(6,(i-1)*49+4)
+                row=newResultRow(i)
                 rows[i]=row
             end
-            local suspicious=rec.score>=18 and os.clock()-rec.lastFlag<80
-            local tag=suspicious and (rec.score>=55 and "HIGH" or "POSSIBLE") or "NO SIGNAL"
-            row.Text=string.format("%s (@%s)  |  %s  •  %.0f/100\n%s",
-                record.p.DisplayName:sub(1,20),record.p.Name:sub(1,16),
-                tag,rec.score, suspicious and rec.reason or "No unusual pattern observed")
-            row.TextColor3=suspicious and Color3.fromRGB(255,211,148)
-                or Color3.fromRGB(199,222,243)
-            row.Visible=true
+            local marked=rec.score>=18 and now-rec.lastFlag<80
+            local high=marked and rec.score>=55
+            row.name.Text=item.p.DisplayName:sub(1,19).."  @"..item.p.Name:sub(1,13)
+            row.level.Text=high and "HIGH SIGNAL" or (marked and "REVIEW" or "NO SIGNAL")
+            row.level.TextColor3=high and Color3.fromRGB(255,157,155)
+                or (marked and Color3.fromRGB(255,210,138) or Color3.fromRGB(134,219,181))
+            row.score.Text=string.format("%.0f/100",rec.score)
+            row.score.TextColor3=Color3.fromRGB(199,218,241)
+            row.detail.Text=marked and rec.reason or "No unusual pattern observed"
+            row.holder.Visible=true
         end
-        for i=n+1,#rows do rows[i].Visible=false end
+        for i=n+1,#rows do rows[i].holder.Visible=false end
         if n==0 then
-            local empty=rows[1]
-            if not empty then
-                empty=text(list,"",11,false)
-                empty.Size=UDim2.new(1,-12,0,45)
-                rows[1]=empty
-            end
-            empty.Text=scannerOn and "No other players observed yet."
-                or "Scanner paused. Click SCAN to start."
-            empty.Position=UDim2.fromOffset(6,4)
-            empty.Visible=true
+            local row=rows[1]
+            if not row then row=newResultRow(1);rows[1]=row end
+            row.name.Text="NO PLAYERS TO DISPLAY"
+            row.level.Text=""
+            row.score.Text=""
+            row.detail.Text=scannerOn and "Waiting for other players..." or "Scanner is paused."
+            row.holder.Visible=true
         end
-        list.CanvasSize=UDim2.fromOffset(0,math.max(65,n*49+10))
+        list.CanvasSize=UDim2.fromOffset(0,math.max(52,n*49+8))
     end
-    local function fitTabs(parent,tabs,monitorTab)
-        table.sort(tabs,function(a,b)
-            if a==mountedTab then return false end
-            if b==mountedTab then return true end
-            return a.AbsolutePosition.X<b.AbsolutePosition.X
-        end)
-        local layout=parent:FindFirstChildOfClass("UIListLayout")
-        local grid=parent:FindFirstChildOfClass("UIGridLayout")
-        if layout then
-            layout.SortOrder=Enum.SortOrder.LayoutOrder
-            for i,b in ipairs(tabs) do b.LayoutOrder=i end
-        end
-        local width=parent.AbsoluteSize.X
-        local left=math.huge
-        local right=0
-        for _,b in ipairs(tabs) do
-            if b~=mountedTab then
-                local x=b.AbsolutePosition.X-parent.AbsolutePosition.X
-                left=math.min(left,x)
-                right=math.max(right,x+b.AbsoluteSize.X)
-            end
-        end
-        if left==math.huge or right<=left then
-            left=6;right=width-6
-        end
-        if width>0 then right=math.min(width-4,math.max(right,width-8)) end
-        local total=right-left
-        local gap=5
-        local w=math.floor((total-(#tabs-1)*gap)/#tabs)
-        if grid and w>=44 then
-            grid.CellSize=UDim2.new(0,w,0,math.max(27,monitorTab.AbsoluteSize.Y))
-            grid.CellPadding=UDim2.fromOffset(gap,0)
-        elseif w>=44 then
-            for i,b in ipairs(tabs) do
-                if not layout then
-                    b.Position=UDim2.new(0,math.floor(left+(i-1)*(w+gap)),
-                        monitorTab.Position.Y.Scale,monitorTab.Position.Y.Offset)
-                end
-                b.Size=UDim2.new(0,w,0,math.max(27,monitorTab.AbsoluteSize.Y))
-                b.TextSize=math.min(b.TextSize,10)
-                b.TextScaled=false
-            end
-        else
-            mountedTab.Position=UDim2.new(0,0,1,4)
-            mountedTab.Size=monitorTab.Size
-            parent.ClipsDescendants=false
-        end
+    local function smallStat(parent,title,x)
+        local item=Instance.new("Frame")
+        item.BackgroundColor3=Color3.fromRGB(25,38,57)
+        item.BorderSizePixel=0
+        item.Position=UDim2.new(x,0,0,50)
+        item.Size=UDim2.new(1/3,-5,0,36)
+        item.Parent=parent
+        rounded(item,6)
+        local name=makeCardLabel(item,title,9,false)
+        name.TextColor3=Color3.fromRGB(144,167,191)
+        name.Position=UDim2.fromOffset(9,3)
+        name.Size=UDim2.new(1,-15,0,13)
+        local val=makeCardLabel(item,"--",13,true)
+        val.Position=UDim2.fromOffset(9,15)
+        val.Size=UDim2.new(1,-15,0,17)
+        return val,item
     end
     local function install(gui,main,content,monitor,monitorTab)
         if mountedGui==gui and mountedPage and mountedPage.Parent then return end
         mountedGui=gui;mountedMain=main;mountedContent=content
-        local existing=content:FindFirstChild("ScriptWatch")
-        if existing then existing:Destroy() end
-        local navParent=monitorTab.Parent
-        local oldNav=navParent:FindFirstChild("V3R9ScriptWatchTab")
-        if oldNav then oldNav:Destroy() end
-        local page=Instance.new("ScrollingFrame")
-        page.Name="ScriptWatch"
-        page.Position=monitor.Position
-        page.Size=monitor.Size
-        page.ZIndex=monitor.ZIndex+1
-        page.BackgroundTransparency=1
-        page.BorderSizePixel=0
-        page.ScrollBarThickness=5
-        page.ScrollBarImageColor3=accent(gui)
-        page.CanvasSize=UDim2.fromOffset(0,420)
-        page.Visible=false
-        page.ClipsDescendants=true
-        page.Parent=content
-        mountedPage=page
-
-        local card=Instance.new("Frame")
-        card.Name="R9WatchSection"
-        card.Position=UDim2.fromOffset(8,8)
-        card.Size=UDim2.new(1,-20,0,380)
-        card.BackgroundColor3=Color3.fromRGB(18,28,43)
-        card.BorderSizePixel=0
-        card.Parent=page
-        rounded(card,11)
+        nativeMonitor=monitor
+        -- Remove legacy floating pages/tabs left by older releases.
+        local legacy=content:FindFirstChild("ScriptWatch")
+        if legacy then legacy:Destroy() end
+        for _,obj in ipairs(main:GetDescendants()) do
+            if obj.Name=="V3R9ScriptWatchTab" then obj:Destroy() end
+        end
+        local frame=Instance.new("Frame")
+        frame.Name="VoidHubScriptWatchSection"
+        frame.BackgroundColor3=Color3.fromRGB(15,24,39)
+        frame.BorderSizePixel=0
+        frame.Position=UDim2.fromOffset(6,5)
+        frame.Size=UDim2.new(1,-16,0,270)
+        frame.LayoutOrder=-20000
+        frame.ZIndex=monitor.ZIndex+2
+        frame.Parent=monitor
+        rounded(frame,10)
+        section=frame
+        mountedPage=frame
         local edge=Instance.new("UIStroke")
+        edge.Thickness=1.1
+        edge.Transparency=0.35
         edge.Color=accent(gui)
-        edge.Thickness=1.3
-        edge.Transparency=0.26
-        edge.Parent=card
+        edge.Parent=frame
+        sectionStroke=edge
 
-        heading=text(card,"SCRIPT WATCH  /  MOVEMENT + COMBAT",15,true)
-        heading.Position=UDim2.fromOffset(13,9)
-        heading.Size=UDim2.new(1,-26,0,26)
-        subtitle=text(card,
-            "Player movement and replicated animations; not proof of scripts.",11,false)
-        subtitle.TextWrapped=true
-        subtitle.Position=UDim2.fromOffset(13,37)
-        subtitle.Size=UDim2.new(1,-26,0,36)
-        scanButton=button(card,"SCAN  ON")
-        scanButton.Position=UDim2.fromOffset(13,80)
-        scanButton.Size=UDim2.new(0.5,-19,0,34)
-        combatButton=button(card,"COMBAT  ON")
-        combatButton.Position=UDim2.new(0.5,6,0,80)
-        combatButton.Size=UDim2.new(0.5,-19,0,34)
-        status=text(card,"Initializing scanner...",11,true)
-        status.Position=UDim2.fromOffset(13,122)
-        status.Size=UDim2.new(1,-26,0,26)
+        -- Preserve original MONITOR tools by moving them below the new section.
+        -- If MONITOR uses UIListLayout, LayoutOrder does this without repositioning.
+        local layout=monitor:FindFirstChildOfClass("UIListLayout")
+        if not layout then
+            for _,child in ipairs(monitor:GetChildren()) do
+                if child:IsA("GuiObject") and child~=frame then
+                    shifted[child]=child.Position
+                    local old=child.Position
+                    child.Position=UDim2.new(old.X.Scale,old.X.Offset,
+                        old.Y.Scale,old.Y.Offset+279)
+                end
+            end
+        end
+        originalCanvas=monitor.CanvasSize
+        if monitor.AutomaticCanvasSize==Enum.AutomaticSize.None then
+            local c=monitor.CanvasSize
+            monitor.CanvasSize=UDim2.new(c.X.Scale,c.X.Offset,c.Y.Scale,c.Y.Offset+284)
+        end
+
+        heading=makeCardLabel(frame,"SCRIPT WATCH",14,true)
+        heading.Position=UDim2.fromOffset(12,7)
+        heading.Size=UDim2.new(1,-22,0,21)
+        subtitle=makeCardLabel(frame,"MOVEMENT + COMBAT  •  PATTERN INDICATORS ONLY",9,false)
+        subtitle.Position=UDim2.fromOffset(12,28)
+        subtitle.Size=UDim2.new(1,-22,0,15)
+        subtitle.TextColor3=Color3.fromRGB(149,176,207)
+        local s1,box1=smallStat(frame,"TRACKED",0)
+        local s2,box2=smallStat(frame,"REVIEW",1/3)
+        local s3,box3=smallStat(frame,"STATUS",2/3)
+        box1.Position=UDim2.new(0,11,0,49)
+        box1.Size=UDim2.new(1/3,-14,0,36)
+        box2.Position=UDim2.new(1/3,5,0,49)
+        box2.Size=UDim2.new(1/3,-13,0,36)
+        box3.Position=UDim2.new(2/3,0,0,49)
+        box3.Size=UDim2.new(1/3,-11,0,36)
+        trackedValue,reviewValue,modeValue=s1,s2,s3
+        scanButton=button(frame,"SCAN  ●  ON")
+        scanButton.Position=UDim2.fromOffset(11,92)
+        scanButton.Size=UDim2.new(0.5,-16,0,28)
+        combatButton=button(frame,"COMBAT  ●  ON")
+        combatButton.Position=UDim2.new(0.5,5,0,92)
+        combatButton.Size=UDim2.new(0.5,-16,0,28)
+        status=makeCardLabel(frame,"Initializing...",10,false)
+        status.Position=UDim2.fromOffset(12,125)
+        status.Size=UDim2.new(1,-22,0,17)
+        status.TextColor3=Color3.fromRGB(169,188,215)
         list=Instance.new("ScrollingFrame")
-        list.Name="R9SuspicionList"
-        list.Position=UDim2.fromOffset(13,156)
-        list.Size=UDim2.new(1,-26,1,-206)
-        list.BackgroundColor3=Color3.fromRGB(10,18,30)
+        list.Name="ScriptWatchPlayerList"
+        list.Position=UDim2.fromOffset(11,146)
+        list.Size=UDim2.new(1,-22,0,99)
+        list.BackgroundColor3=Color3.fromRGB(10,17,29)
         list.BorderSizePixel=0
-        list.ScrollBarThickness=4
-        list.CanvasSize=UDim2.fromOffset(0,150)
-        list.Parent=card
-        rounded(list,8)
-        foot=text(card,"Signals may reflect lag, admin commands or legitimate mechanics.",10,false)
-        foot.Position=UDim2.new(0,13,1,-45)
-        foot.Size=UDim2.new(1,-26,0,34)
-        foot.TextWrapped=true
+        list.ScrollBarThickness=3
+        list.ScrollBarImageColor3=accent(gui)
+        list.CanvasSize=UDim2.fromOffset(0,80)
+        list.ClipsDescendants=true
+        list.Parent=frame
+        rounded(list,7)
+        foot=makeCardLabel(frame,"Indicators are not proof of scripts. Lag and game mechanics may trigger them.",9,false)
+        foot.Position=UDim2.fromOffset(12,247)
+        foot.Size=UDim2.new(1,-22,0,18)
+        foot.TextColor3=Color3.fromRGB(139,157,182)
         bind(scanButton.Activated,function()
             scannerOn=not scannerOn
             if scannerOn then lastSample=0 end
@@ -483,63 +532,18 @@ local function _voidHubScriptWatchR10()
             combatOn=not combatOn
             draw()
         end)
-
-        local nav=button(navParent,"SCRIPT WATCH")
-        nav.Name="V3R9ScriptWatchTab"
-        nav.Font=monitorTab.Font
-        nav.ZIndex=monitorTab.ZIndex+1
-        nav.Size=monitorTab.Size
-        nav.Position=monitorTab.Position
-        nav.BackgroundColor3=monitorTab.BackgroundColor3
-        nav.TextColor3=monitorTab.TextColor3
-        mountedTab=nav
-
-        local tabs={}
-        for _,child in ipairs(navParent:GetChildren()) do
-            if child:IsA("TextButton") and
-                (knownTabs[tabText(child)] or child==nav) then
-                tabs[#tabs+1]=child
-            end
-        end
-        fitTabs(navParent,tabs,monitorTab)
-
-        bind(nav.Activated,function()
-            if not alive or not page.Parent then return end
-            for _,child in ipairs(content:GetChildren()) do
-                if child:IsA("ScrollingFrame") and child~=page then
-                    child.Visible=false
-                end
-            end
-            page.Position=monitor.Position
-            page.Size=monitor.Size
-            page.Visible=true
-            page.CanvasPosition=Vector2.zero
-            nav.BackgroundColor3=accent(gui)
-            nav.TextColor3=Color3.fromRGB(11,23,36)
-            print("[VOID HUB V3 WATCH R9] SECTION OPEN")
-            draw()
-        end)
-        for _,native in ipairs(tabs) do
-            if native~=nav then
-                bind(native.Activated,function()
-                    page.Visible=false
-                    nav.BackgroundColor3=monitorTab.BackgroundColor3
-                    nav.TextColor3=monitorTab.TextColor3
-                end)
-            end
-        end
         bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),function()
-            if alive and card.Parent then
-                edge.Color=accent(gui)
+            if alive and frame.Parent then
+                list.ScrollBarImageColor3=accent(gui)
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R10")
-        showDiagnostic("SCRIPT WATCH R10 READY  |  New section installed")
-        task.delay(5,function()
+        gui:SetAttribute("V3ScriptWatchBuild","R11")
+        showDiagnostic("SCRIPT WATCH R11 READY  |  Open the MONITOR tab")
+        task.delay(4,function()
             if statusGui and statusGui.Parent then statusGui:Destroy() end
         end)
-        print("[VOID HUB V3 WATCH R10] DEDICATED TAB READY IN " .. gui.Name)
+        print("[VOID HUB V3 WATCH R11] Native MONITOR section installed; no extra top tab")
         draw()
     end
     task.spawn(function()
