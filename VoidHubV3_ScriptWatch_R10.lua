@@ -1,4 +1,4 @@
--- VoidHub V3 ScriptWatch R11 - embedded MONITOR section, compatible R10 URL.
+-- VoidHub V3 ScriptWatch R12 - compact MONITOR section + player highlights, compatible R10 URL.
 -- Uses the actual native GUI layout (Monitor is the Abuse page internally).
 local env=_G
 pcall(function()
@@ -7,8 +7,8 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
-    if env.__VOIDHUB_V3_WATCH_R10_ACTIVE and env.__VOIDHUB_V3_WATCH_BUILD=="R11" then
-        print("[VOID HUB V3 WATCH R11] Already installed")
+    if env.__VOIDHUB_V3_WATCH_R12_ACTIVE and env.__VOIDHUB_V3_WATCH_R10_ACTIVE then
+        print("[VOID HUB V3 WATCH R12] Already installed")
         return
     end
     local Players=game:GetService("Players")
@@ -20,6 +20,8 @@ local function _voidHubScriptWatchR10()
         pcall(scope.__VOIDHUB_V3_WATCH_R9_CLEANUP)
     end
     scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=true
+    scope.__VOIDHUB_V3_WATCH_R12_ACTIVE=true
+    -- Keep legacy R11 marker so cached V3-core installers do not overwrite R12.
     scope.__VOIDHUB_V3_WATCH_BUILD="R11"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
     print("[VOID HUB V3 WATCH R10] Scanner initializing; locating native Abuse/Monitor page")
@@ -29,6 +31,8 @@ local function _voidHubScriptWatchR10()
     local shifted,originalCanvas,nativeMonitor = {},nil,nil
     local connections={}
     local records={}
+    local nativeHighlights={}
+    local clearNativeHighlights=function() end
     local scannerOn=true
     local combatOn=true
     local lastSample=0
@@ -69,7 +73,7 @@ local function _voidHubScriptWatchR10()
         end
         if statusLabel then statusLabel.Text=message end
     end
-    showDiagnostic("SCRIPT WATCH R11 LOADED  |  Locating native V3 GUI")
+    showDiagnostic("SCRIPT WATCH R12 LOADED  |  Locating native V3 GUI")
     local function bind(signal,fn)
         local ok,con=pcall(function() return signal:Connect(fn) end)
         if ok and con then connections[#connections+1]=con end
@@ -81,6 +85,7 @@ local function _voidHubScriptWatchR10()
         for _,rec in pairs(records) do
             if rec.animConnection then pcall(function() rec.animConnection:Disconnect() end) end
         end
+        clearNativeHighlights()
         for node,oldPos in pairs(shifted) do
             if node and node.Parent then pcall(function() node.Position=oldPos end) end
         end
@@ -91,6 +96,7 @@ local function _voidHubScriptWatchR10()
         if mountedPage and mountedPage.Parent then mountedPage:Destroy() end
         scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=nil
+        scope.__VOIDHUB_V3_WATCH_R12_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_BUILD=nil
         if statusGui and statusGui.Parent then statusGui:Destroy() end
     end
@@ -312,6 +318,8 @@ local function _voidHubScriptWatchR10()
     local list,scanButton,combatButton,status,heading,subtitle,foot
     local trackedValue,reviewValue,modeValue,section,sectionStroke
     local rows={}
+    local WATCH_HEIGHT=194
+    local WATCH_GAP=12
     shifted={}
     originalCanvas=nil
     nativeMonitor=nil
@@ -351,6 +359,108 @@ local function _voidHubScriptWatchR10()
         detail.TextColor3=Color3.fromRGB(147,166,192)
         return {holder=holder,name=name,level=level,score=score,detail=detail}
     end
+
+    -- Only mark actual native player rows, not the scanner list or Monitor page.
+    local function findNativeRow(player)
+        if not (nativeMonitor and nativeMonitor.Parent and section) then return nil end
+        local u=norm(player.Name)
+        local d=norm(player.DisplayName)
+        local minWidth=math.max(120,nativeMonitor.AbsoluteSize.X*0.52)
+        for _,obj in ipairs(nativeMonitor:GetDescendants()) do
+            if (obj:IsA("TextLabel") or obj:IsA("TextButton"))
+                and not obj:IsDescendantOf(section) then
+                local raw=tostring(obj.Text or "")
+                local v=norm(raw)
+                if v~="" and (v==u or v==d or raw:find("@"..player.Name,1,true)) then
+                    local parent=obj.Parent
+                    for _=1,7 do
+                        if not parent or parent==nativeMonitor then break end
+                        if (parent:IsA("Frame") or parent:IsA("TextButton"))
+                            and parent.AbsoluteSize.X>=minWidth
+                            and parent.AbsoluteSize.Y>=24
+                            and parent.AbsoluteSize.Y<=76
+                            and not parent:IsDescendantOf(section) then
+                            return parent
+                        end
+                        parent=parent.Parent
+                    end
+                end
+            end
+        end
+        return nil
+    end
+    local function unmark(row)
+        local h=nativeHighlights[row]
+        if not h then return end
+        if row and row.Parent then
+            pcall(function()
+                row.BackgroundColor3=h.color
+                row.BackgroundTransparency=h.alpha
+            end)
+        end
+        if h.stroke then pcall(function() h.stroke:Destroy() end) end
+        if h.badge then pcall(function() h.badge:Destroy() end) end
+        nativeHighlights[row]=nil
+    end
+    clearNativeHighlights=function()
+        for row in pairs(nativeHighlights) do unmark(row) end
+    end
+    local function mark(row,isHigh)
+        if not row or not row.Parent then return end
+        local h=nativeHighlights[row]
+        if not h then
+            h={color=row.BackgroundColor3,alpha=row.BackgroundTransparency}
+            nativeHighlights[row]=h
+        end
+        local tint=isHigh and Color3.fromRGB(255,105,110)
+            or Color3.fromRGB(255,201,105)
+        row.BackgroundColor3=isHigh and Color3.fromRGB(58,30,38)
+            or Color3.fromRGB(55,46,32)
+        row.BackgroundTransparency=0.05
+        if not (h.stroke and h.stroke.Parent) then
+            h.stroke=Instance.new("UIStroke")
+            h.stroke.Name="V3ScriptWatchFlagStroke"
+            h.stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+            h.stroke.Thickness=1.8
+            h.stroke.Parent=row
+        end
+        h.stroke.Color=tint
+        h.stroke.Enabled=true
+        if not (h.badge and h.badge.Parent) then
+            h.badge=Instance.new("TextLabel")
+            h.badge.Name="V3ScriptWatchFlagLabel"
+            h.badge.BackgroundTransparency=1
+            h.badge.Font=Enum.Font.GothamBold
+            h.badge.TextSize=9
+            h.badge.TextXAlignment=Enum.TextXAlignment.Right
+            h.badge.Position=UDim2.new(1,-177,0,6)
+            h.badge.Size=UDim2.fromOffset(77,17)
+            h.badge.ZIndex=row.ZIndex+2
+            h.badge.Parent=row
+        end
+        h.badge.Text=isHigh and "HIGH SIGNAL" or "REVIEW"
+        h.badge.TextColor3=tint
+    end
+    local function syncNativeHighlights(entries,now)
+        local wanted={}
+        if scannerOn then
+            for _,item in ipairs(entries) do
+                local rec=item.rec
+                if rec.score>=18 and now-rec.lastFlag<80 then
+                    local row=findNativeRow(item.p)
+                    if row then
+                        wanted[row]=rec.score>=55 and "HIGH" or "REVIEW"
+                    end
+                end
+            end
+        end
+        for row in pairs(nativeHighlights) do
+            if not wanted[row] then unmark(row) end
+        end
+        for row,level in pairs(wanted) do
+            mark(row,level=="HIGH")
+        end
+    end
     local function draw()
         if not (list and list.Parent and mountedPage and mountedPage.Parent) then return end
         local a=accent(mountedGui)
@@ -386,7 +496,7 @@ local function _voidHubScriptWatchR10()
                 row=newResultRow(i)
                 rows[i]=row
             end
-            local marked=rec.score>=18 and now-rec.lastFlag<80
+            local marked=scannerOn and rec.score>=18 and now-rec.lastFlag<80
             local high=marked and rec.score>=55
             row.name.Text=item.p.DisplayName:sub(1,19).."  @"..item.p.Name:sub(1,13)
             row.level.Text=high and "HIGH SIGNAL" or (marked and "REVIEW" or "NO SIGNAL")
@@ -395,6 +505,10 @@ local function _voidHubScriptWatchR10()
             row.score.Text=string.format("%.0f/100",rec.score)
             row.score.TextColor3=Color3.fromRGB(199,218,241)
             row.detail.Text=marked and rec.reason or "No unusual pattern observed"
+            row.holder.BackgroundColor3=marked and
+                (high and Color3.fromRGB(54,30,40) or Color3.fromRGB(53,45,32))
+                or Color3.fromRGB(22,33,50)
+            row.holder.BackgroundTransparency=0
             row.holder.Visible=true
         end
         for i=n+1,#rows do rows[i].holder.Visible=false end
@@ -408,6 +522,7 @@ local function _voidHubScriptWatchR10()
             row.holder.Visible=true
         end
         list.CanvasSize=UDim2.fromOffset(0,math.max(52,n*49+8))
+        syncNativeHighlights(entries,now)
     end
     local function smallStat(parent,title,x)
         local item=Instance.new("Frame")
@@ -441,7 +556,7 @@ local function _voidHubScriptWatchR10()
         frame.BackgroundColor3=Color3.fromRGB(15,24,39)
         frame.BorderSizePixel=0
         frame.Position=UDim2.fromOffset(6,5)
-        frame.Size=UDim2.new(1,-16,0,270)
+        frame.Size=UDim2.new(1,-16,0,WATCH_HEIGHT)
         frame.LayoutOrder=-20000
         frame.ZIndex=monitor.ZIndex+2
         frame.Parent=monitor
@@ -464,47 +579,47 @@ local function _voidHubScriptWatchR10()
                     shifted[child]=child.Position
                     local old=child.Position
                     child.Position=UDim2.new(old.X.Scale,old.X.Offset,
-                        old.Y.Scale,old.Y.Offset+279)
+                        old.Y.Scale,old.Y.Offset+WATCH_HEIGHT+WATCH_GAP)
                 end
             end
         end
         originalCanvas=monitor.CanvasSize
         if monitor.AutomaticCanvasSize==Enum.AutomaticSize.None then
             local c=monitor.CanvasSize
-            monitor.CanvasSize=UDim2.new(c.X.Scale,c.X.Offset,c.Y.Scale,c.Y.Offset+284)
+            monitor.CanvasSize=UDim2.new(c.X.Scale,c.X.Offset,c.Y.Scale,c.Y.Offset+WATCH_HEIGHT+WATCH_GAP+8)
         end
 
-        heading=makeCardLabel(frame,"SCRIPT WATCH",14,true)
+        heading=makeCardLabel(frame,"SCRIPT WATCH  /  PLAYER SCANNER",13,true)
         heading.Position=UDim2.fromOffset(12,7)
-        heading.Size=UDim2.new(1,-22,0,21)
+        heading.Size=UDim2.new(1,-22,0,18)
         subtitle=makeCardLabel(frame,"MOVEMENT + COMBAT  •  PATTERN INDICATORS ONLY",9,false)
-        subtitle.Position=UDim2.fromOffset(12,28)
-        subtitle.Size=UDim2.new(1,-22,0,15)
+        subtitle.Position=UDim2.fromOffset(12,24)
+        subtitle.Size=UDim2.new(1,-22,0,13)
         subtitle.TextColor3=Color3.fromRGB(149,176,207)
         local s1,box1=smallStat(frame,"TRACKED",0)
         local s2,box2=smallStat(frame,"REVIEW",1/3)
         local s3,box3=smallStat(frame,"STATUS",2/3)
-        box1.Position=UDim2.new(0,11,0,49)
-        box1.Size=UDim2.new(1/3,-14,0,36)
-        box2.Position=UDim2.new(1/3,5,0,49)
-        box2.Size=UDim2.new(1/3,-13,0,36)
-        box3.Position=UDim2.new(2/3,0,0,49)
-        box3.Size=UDim2.new(1/3,-11,0,36)
+        box1.Position=UDim2.new(0,11,0,41)
+        box1.Size=UDim2.new(1/3,-14,0,34)
+        box2.Position=UDim2.new(1/3,5,0,41)
+        box2.Size=UDim2.new(1/3,-13,0,34)
+        box3.Position=UDim2.new(2/3,0,0,41)
+        box3.Size=UDim2.new(1/3,-11,0,34)
         trackedValue,reviewValue,modeValue=s1,s2,s3
         scanButton=button(frame,"SCAN  ●  ON")
-        scanButton.Position=UDim2.fromOffset(11,92)
-        scanButton.Size=UDim2.new(0.5,-16,0,28)
+        scanButton.Position=UDim2.fromOffset(11,81)
+        scanButton.Size=UDim2.new(0.5,-16,0,26)
         combatButton=button(frame,"COMBAT  ●  ON")
-        combatButton.Position=UDim2.new(0.5,5,0,92)
-        combatButton.Size=UDim2.new(0.5,-16,0,28)
+        combatButton.Position=UDim2.new(0.5,5,0,81)
+        combatButton.Size=UDim2.new(0.5,-16,0,26)
         status=makeCardLabel(frame,"Initializing...",10,false)
-        status.Position=UDim2.fromOffset(12,125)
-        status.Size=UDim2.new(1,-22,0,17)
+        status.Position=UDim2.fromOffset(12,109)
+        status.Size=UDim2.new(1,-22,0,15)
         status.TextColor3=Color3.fromRGB(169,188,215)
         list=Instance.new("ScrollingFrame")
         list.Name="ScriptWatchPlayerList"
-        list.Position=UDim2.fromOffset(11,146)
-        list.Size=UDim2.new(1,-22,0,99)
+        list.Position=UDim2.fromOffset(11,128)
+        list.Size=UDim2.new(1,-22,0,45)
         list.BackgroundColor3=Color3.fromRGB(10,17,29)
         list.BorderSizePixel=0
         list.ScrollBarThickness=3
@@ -514,8 +629,8 @@ local function _voidHubScriptWatchR10()
         list.Parent=frame
         rounded(list,7)
         foot=makeCardLabel(frame,"Indicators are not proof of scripts. Lag and game mechanics may trigger them.",9,false)
-        foot.Position=UDim2.fromOffset(12,247)
-        foot.Size=UDim2.new(1,-22,0,18)
+        foot.Position=UDim2.fromOffset(12,175)
+        foot.Size=UDim2.new(1,-22,0,14)
         foot.TextColor3=Color3.fromRGB(139,157,182)
         bind(scanButton.Activated,function()
             scannerOn=not scannerOn
@@ -532,12 +647,12 @@ local function _voidHubScriptWatchR10()
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R11")
-        showDiagnostic("SCRIPT WATCH R11 READY  |  Open the MONITOR tab")
+        gui:SetAttribute("V3ScriptWatchBuild","R12")
+        showDiagnostic("SCRIPT WATCH R12 READY  |  Open the MONITOR tab")
         task.delay(4,function()
             if statusGui and statusGui.Parent then statusGui:Destroy() end
         end)
-        print("[VOID HUB V3 WATCH R11] Native MONITOR section installed; no extra top tab")
+        print("[VOID HUB V3 WATCH R12] Compact MONITOR section with native highlight ready")
         draw()
     end
     task.spawn(function()
