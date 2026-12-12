@@ -1,4 +1,4 @@
--- VoidHub V3 ScriptWatch R17 - topbar placement and real Monitor discovery.
+-- VoidHub V3 ScriptWatch R18 - native Abuse page and no floating diagnostics.
 -- Native Monitor rows remain untouched; no compacting or overlaying existing sections.
 local env=_G
 pcall(function()
@@ -7,8 +7,8 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
-    if env.__VOIDHUB_V3_WATCH_R17_ACTIVE then
-        print("[VOID HUB V3 WATCH R17] Already installed")
+    if env.__VOIDHUB_V3_WATCH_R18_ACTIVE then
+        print("[VOID HUB V3 WATCH R18] Already installed")
         return
     end
     local Players=game:GetService("Players")
@@ -24,7 +24,8 @@ local function _voidHubScriptWatchR10()
     scope.__VOIDHUB_V3_WATCH_R15_ACTIVE=true
     scope.__VOIDHUB_V3_WATCH_R16_ACTIVE=true
     scope.__VOIDHUB_V3_WATCH_R17_ACTIVE=true
-    scope.__VOIDHUB_V3_WATCH_BUILD="R17"
+    scope.__VOIDHUB_V3_WATCH_R18_ACTIVE=true
+    scope.__VOIDHUB_V3_WATCH_BUILD="R18"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
     print("[VOID HUB V3 WATCH R17] Scanner initializing; locating native Monitor page")
     local alive=true
@@ -47,41 +48,19 @@ local function _voidHubScriptWatchR10()
     local lastDraw=0
     local statusGui
     local statusLabel
+    -- No floating error toast. Only F9 console diagnostics.
     local function showDiagnostic(message)
-        local pg=localPlayer:FindFirstChildOfClass("PlayerGui")
-        if not pg then return end
-        if not statusGui or not statusGui.Parent then
-            local old=pg:FindFirstChild("V3ScriptWatchR10Status")
-            if old then old:Destroy() end
-            statusGui=Instance.new("ScreenGui")
-            statusGui.Name="V3ScriptWatchR10Status"
-            statusGui.ResetOnSpawn=false
-            statusGui.IgnoreGuiInset=true
-            statusGui.DisplayOrder=1001
-            statusGui.Parent=pg
-            local panel=Instance.new("Frame")
-            panel.AnchorPoint=Vector2.new(1,1)
-            panel.Position=UDim2.new(1,-12,1,-14)
-            panel.Size=UDim2.fromOffset(365,36)
-            panel.BackgroundColor3=Color3.fromRGB(16,27,44)
-            panel.BorderSizePixel=0
-            panel.Parent=statusGui
-            local corner=Instance.new("UICorner")
-            corner.CornerRadius=UDim.new(0,8)
-            corner.Parent=panel
-            statusLabel=Instance.new("TextLabel")
-            statusLabel.BackgroundTransparency=1
-            statusLabel.Position=UDim2.fromOffset(8,0)
-            statusLabel.Size=UDim2.new(1,-14,1,0)
-            statusLabel.Font=Enum.Font.GothamBold
-            statusLabel.TextSize=11
-            statusLabel.TextColor3=Color3.fromRGB(210,231,255)
-            statusLabel.TextXAlignment=Enum.TextXAlignment.Left
-            statusLabel.Parent=panel
-        end
-        if statusLabel then statusLabel.Text=message end
+        print("[VOID HUB V3 WATCH] "..tostring(message))
     end
-    showDiagnostic("SCRIPT WATCH R17  |  Locating native player monitor")
+    do
+        local pg=localPlayer:FindFirstChildOfClass("PlayerGui")
+        if pg then
+            for _,name in ipairs({"V3ScriptWatchR10Status","V3ScriptWatchR9Status"}) do
+                local old=pg:FindFirstChild(name)
+                if old then old:Destroy() end
+            end
+        end
+    end
     local function bind(signal,fn)
         local ok,con=pcall(function() return signal:Connect(fn) end)
         if ok and con then connections[#connections+1]=con end
@@ -127,6 +106,7 @@ local function _voidHubScriptWatchR10()
         scope.__VOIDHUB_V3_WATCH_R15_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R16_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R17_ACTIVE=nil
+        scope.__VOIDHUB_V3_WATCH_R18_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_BUILD=nil
         if statusGui and statusGui.Parent then statusGui:Destroy() end
     end
@@ -169,142 +149,124 @@ local function _voidHubScriptWatchR10()
     end
     local knownTabs={DEFENSE=true,ATTACK=true,PVPTOOLS=true,MOVEMENT=true,
         VISUAL=true,VISUALS=true,MONITOR=true}
-    -- The V3 monitor may be named Abuse or have a theme-specific internal name.
-    -- Find its visible heading first, instead of requiring fixed node names.
-    local function findHeaderSlot(main)
-        local best,bestScore=nil,-1
-        for _,label in ipairs(main:GetDescendants()) do
-            if label:IsA("TextLabel") or label:IsA("TextButton") then
-                local caption=norm(label.Text)
-                local full=caption:find("PRIVATE",1,true)
-                    and caption:find("CONTROL",1,true)
-                local partial=caption=="PRIVATE" or caption=="CONTROL"
-                if full or partial then
-                    local candidate=label
-                    local p=label.Parent
-                    while p and p~=main do
-                        if p:IsA("GuiObject") then
-                            local w,h=p.AbsoluteSize.X,p.AbsoluteSize.Y
-                            local y=p.AbsolutePosition.Y-main.AbsolutePosition.Y
-                            if w>=65 and w<=240 and h>=12 and h<=44
-                                and y>=-5 and y<=70 then
-                                candidate=p
-                                break
-                            end
-                        end
-                        p=p.Parent
-                    end
-                    local y=candidate.AbsolutePosition.Y-main.AbsolutePosition.Y
-                    local w=candidate.AbsoluteSize.X
-                    if y>=-5 and y<=72 and w>=48 then
-                        local score=(full and 100 or 60)
-                            +(candidate:IsA("Frame") and 12 or 0)
-                            +(w>=85 and w<=180 and 10 or 0)
-                        if score>bestScore then
-                            best,bestScore=candidate,score
+    local function findHeaderSlot(gui,main)
+        local winner,best=nil,-1
+        for _,node in ipairs(gui:GetDescendants()) do
+            if node:IsA("TextLabel") or node:IsA("TextButton") then
+                local cap=norm(node.Text)
+                local priv=cap:find("PRIVATE",1,true)
+                local ctrl=cap:find("CONTROL",1,true)
+                if priv or ctrl then
+                    local x=node.AbsolutePosition.X-main.AbsolutePosition.X
+                    local y=node.AbsolutePosition.Y-main.AbsolutePosition.Y
+                    if x>=50 and x<=main.AbsoluteSize.X-50
+                        and y>=-12 and y<=66 then
+                        local score=(priv and ctrl and 100 or 30)
+                            +math.min(node.AbsoluteSize.X,130)/10
+                        if score>best then
+                            winner,best=node,score
                         end
                     end
                 end
             end
         end
-        return best
+        return winner
     end
     local function locateGui()
-        local bestGui,bestMain,bestContent,bestMonitor,bestTab,bestSlot,bestScore
-        bestScore=-1
+        local winner={score=-1}
         local roots={}
         local pg=localPlayer:FindFirstChildOfClass("PlayerGui")
         if pg then roots[#roots+1]=pg end
         pcall(function() roots[#roots+1]=game:GetService("CoreGui") end)
         pcall(function()
             if type(gethui)=="function" then
-                local hui=gethui()
-                if hui then roots[#roots+1]=hui end
+                local r=gethui()
+                if r then roots[#roots+1]=r end
             end
         end)
         local seen={}
         for _,root in ipairs(roots) do
-            local guis={}
-            if root:IsA("ScreenGui") then guis[#guis+1]=root end
-            for _,obj in ipairs(root:GetDescendants()) do
-                if obj:IsA("ScreenGui") then guis[#guis+1]=obj end
+            local screens={}
+            if root:IsA("ScreenGui") then screens[#screens+1]=root end
+            for _,node in ipairs(root:GetDescendants()) do
+                if node:IsA("ScreenGui") then screens[#screens+1]=node end
             end
-            for _,gui in ipairs(guis) do
+            for _,gui in ipairs(screens) do
                 if not seen[gui] then
                     seen[gui]=true
-                    local main=gui:FindFirstChild("Main",true)
-                    if not main then
-                        for _,node in ipairs(gui:GetDescendants()) do
-                            if node:IsA("TextLabel") and
-                                norm(node.Text):find("VOIDHONORED",1,true) then
-                                local p=node.Parent
+                    local monitor=gui:FindFirstChild("Abuse",true)
+                        or gui:FindFirstChild("Monitor",true)
+                    if monitor and not monitor:IsA("ScrollingFrame") then
+                        monitor=nil
+                    end
+                    local heading=gui:FindFirstChild("AbuseHeading",true)
+                        or gui:FindFirstChild("V175Intro",true)
+                    if heading then
+                        local p=heading.Parent
+                        while p and p~=gui do
+                            if p:IsA("ScrollingFrame") then
+                                monitor=p
+                                break
+                            end
+                            p=p.Parent
+                        end
+                    end
+                    if not monitor then
+                        for _,item in ipairs(gui:GetDescendants()) do
+                            if item:IsA("TextLabel") and
+                                (norm(item.Text)=="PLAYERMONITOR"
+                                    or norm(item.Text)=="LIVESERVERPLAYERS") then
+                                local p=item.Parent
                                 while p and p~=gui do
-                                    if p:IsA("Frame") and p.AbsoluteSize.X>=350 then
-                                        main=p
+                                    if p:IsA("ScrollingFrame") then
+                                        monitor=p
+                                        break
                                     end
                                     p=p.Parent
                                 end
-                                break
                             end
+                            if monitor then break end
                         end
                     end
-                    local content=main and main:FindFirstChild("Content",true)
-                    local monitor=content and
-                        (content:FindFirstChild("Abuse",true)
-                         or content:FindFirstChild("Monitor",true))
-                    local headingFound=false
-                    if main then
-                        for _,item in ipairs(main:GetDescendants()) do
-                            if item:IsA("TextLabel") or item:IsA("TextButton") then
-                                local title=norm(item.Text)
-                                if title=="PLAYERMONITOR" or
-                                    title=="LIVESERVERPLAYERS" then
-                                    headingFound=true
-                                    local node=item.Parent
-                                    while node and node~=main do
-                                        if node:IsA("ScrollingFrame") then
-                                            monitor=node
-                                            break
-                                        end
-                                        node=node.Parent
-                                    end
-                                    if monitor and monitor:IsA("ScrollingFrame") then
-                                        break
-                                    end
+                    if monitor and monitor:IsA("ScrollingFrame") then
+                        local main=gui:FindFirstChild("Main",true)
+                        if not (main and main:IsA("GuiObject")) then
+                            local p=monitor.Parent
+                            while p and p~=gui do
+                                if p:IsA("GuiObject") and
+                                    p.AbsoluteSize.X>=monitor.AbsoluteSize.X then
+                                    main=p
+                                end
+                                p=p.Parent
+                            end
+                        end
+                        if main then
+                            local tab
+                            for _,item in ipairs(main:GetDescendants()) do
+                                if item:IsA("TextButton") and
+                                    tabText(item)=="MONITOR" then
+                                    tab=item
+                                    break
                                 end
                             end
-                        end
-                    end
-                    if monitor and not monitor:IsA("ScrollingFrame") then
-                        monitor=monitor:FindFirstChildWhichIsA("ScrollingFrame",true)
-                    end
-                    local mtab
-                    if main then
-                        for _,item in ipairs(main:GetDescendants()) do
-                            if item:IsA("TextButton") and
-                                tabText(item)=="MONITOR" then
-                                mtab=item
-                                break
+                            local slot=findHeaderSlot(gui,main)
+                            local score=(gui.Enabled and 25 or 0)
+                                +(main.Visible and 15 or 0)
+                                +(heading and 65 or 0)
+                                +(tab and 15 or 0)
+                                +(slot and 30 or 0)
+                            if score>winner.score then
+                                winner={score=score,gui=gui,main=main,
+                                    content=monitor.Parent,monitor=monitor,
+                                    tab=tab,slot=slot}
                             end
-                        end
-                    end
-                    if main and monitor and monitor:IsA("ScrollingFrame") then
-                        local slot=findHeaderSlot(main)
-                        local score=(gui.Enabled and 20 or 0)
-                            +(main.Visible and 12 or 0)
-                            +(headingFound and 45 or 0)
-                            +(mtab and 12 or 0)
-                            +(slot and 10 or 0)
-                        if score>bestScore then
-                            bestScore=score
-                            bestGui,bestMain,bestContent,bestMonitor,bestTab,bestSlot=
-                                gui,main,content or monitor.Parent,monitor,mtab,slot
                         end
                     end
                 end
             end
         end
-        return bestGui,bestMain,bestContent,bestMonitor,bestTab,bestSlot
+        return winner.gui,winner.main,winner.content,winner.monitor,
+            winner.tab,winner.slot
     end
     local function button(parent,caption)
         local b=Instance.new("TextButton")
@@ -862,6 +824,7 @@ local function _voidHubScriptWatchR10()
                     or item.Name=="V3R15ScriptWatchTab"
                     or item.Name=="V3R16ScriptWatchTab"
                     or item.Name=="V3R17ScriptWatchHeader"
+                    or item.Name=="V3R18ScriptWatchHeader"
                     or (item:IsA("TextButton")
                         and tabText(item)=="SCRIPTWATCH")) then
                 item:Destroy()
@@ -900,7 +863,7 @@ local function _voidHubScriptWatchR10()
         -- This NEVER inserts a sixth tab into the five-column native row
         -- and NEVER alters player rows / whitelist layout dimensions.
         local tab=Instance.new("TextButton")
-        tab.Name="V3R17ScriptWatchHeader"
+        tab.Name="V3R18ScriptWatchHeader"
         tab.Text="SCRIPT WATCH"
         tab.Font=Enum.Font.GothamBold
         tab.TextSize=10
@@ -950,7 +913,7 @@ local function _voidHubScriptWatchR10()
         mountedTab=tab
         local function syncNavScroll() end
 
-        heading=makeCardLabel(frame,"SCRIPT WATCH  /  V3 R17",14,true)
+        heading=makeCardLabel(frame,"SCRIPT WATCH  /  V3 R18",14,true)
         heading.Position=UDim2.fromOffset(12,8)
         heading.Size=UDim2.new(1,-22,0,21)
         subtitle=makeCardLabel(frame,"MOVEMENT + COMBAT  |  PATTERN INDICATORS",10,false)
@@ -1062,7 +1025,7 @@ local function _voidHubScriptWatchR10()
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R17")
+        gui:SetAttribute("V3ScriptWatchBuild","R18")
         showDiagnostic("SCRIPT WATCH R17 READY  |  Click the top bar button")
         task.delay(4,function()
             if statusGui and statusGui.Parent then statusGui:Destroy() end
@@ -1085,7 +1048,7 @@ local function _voidHubScriptWatchR10()
                     attempts=attempts+1
                     if attempts==25 then
                         warn("[VOID HUB V3 WATCH R17] Native Monitor page not yet located")
-                        showDiagnostic("SCRIPT WATCH R17  |  Monitor not found - see F9")
+                        showDiagnostic("SCRIPT WATCH R18 | Waiting for native player monitor")
                     end
                 end
             elseif os.clock()-lastSample>=0.08 then
