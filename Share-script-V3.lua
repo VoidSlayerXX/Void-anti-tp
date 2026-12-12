@@ -1,8 +1,8 @@
--- VoidHub V3 cross-executor boot R4 + native R9 Script Watch section.
+-- VoidHub V3 cross-executor boot R4 + R10 Script Watch (Abuse monitor page).
 -- This launcher uses supported HTTP APIs when available. It does not bypass
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 print("[VOID HUB V3 BOOT] Launcher started")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_SCRIPTWATCH_R9_20261212"
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_SCRIPTWATCH_R10_20261212"
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
@@ -87,6 +87,7 @@ local function _voidHubScriptWatchR9()
         pcall(scope.__VOIDHUB_V3_WATCH_R9_CLEANUP)
     end
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
+    print("[VOID HUB V3 WATCH R10] Scanner initializing; locating native Abuse/Monitor page")
     local alive=true
     local mountedGui, mountedMain, mountedContent, mountedPage, mountedTab
     local nativeTabs={}
@@ -178,7 +179,9 @@ local function _voidHubScriptWatchR9()
                 -- Structural detection: the GUI can be renamed VoidHonored, etc.
                 local main=gui:FindFirstChild("Main",true)
                 local content=main and main:FindFirstChild("Content",true)
-                local monitor=content and content:FindFirstChild("Monitor",true)
+                -- The visible MONITOR tab owns the internal Abuse page in V3.
+                local monitor=content and (content:FindFirstChild("Abuse",true)
+                    or content:FindFirstChild("Monitor",true))
                 if main and content and monitor and monitor:IsA("ScrollingFrame") then
                     local mtab
                     for _,item in ipairs(main:GetDescendants()) do
@@ -558,8 +561,8 @@ local function _voidHubScriptWatchR9()
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R9")
-        print("[VOID HUB V3 WATCH R9] DEDICATED TAB READY IN " .. gui.Name)
+        gui:SetAttribute("V3ScriptWatchBuild","R10")
+        print("[VOID HUB V3 WATCH R10] DEDICATED TAB READY IN " .. gui.Name)
         draw()
     end
     task.spawn(function()
@@ -575,7 +578,7 @@ local function _voidHubScriptWatchR9()
                 else
                     attempts=attempts+1
                     if attempts==25 then
-                        warn("[VOID HUB V3 WATCH R9] Native Monitor tab not yet found")
+                        warn("[VOID HUB V3 WATCH R10] Could not find native MONITOR tab + Abuse page; check GUI structure")
                     end
                 end
             elseif os.clock()-lastSample>=0.40 then
