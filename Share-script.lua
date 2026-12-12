@@ -545,7 +545,14 @@ local function startV370GuiSize()
             local nextWarning=0
             while alive do
                 local success,why=pcall(function()
-                    local p,g,m=locate()
+                    local p,g,m
+                    if panel and panel.Parent and screen and screen.Parent
+                        and root and root.Parent and trigger and trigger.Parent
+                        and scale and scale.Parent then
+                        p,g,m=panel,screen,root
+                    else
+                        p,g,m=locate()
+                    end
                     if p and g and m and (panel~=p or root~=m
                         or not trigger or not trigger.Parent
                         or not scale or not scale.Parent) then
