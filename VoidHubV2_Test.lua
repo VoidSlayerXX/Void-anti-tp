@@ -1,7 +1,7 @@
--- VoidHubV2 V357: Auto Decline R6 fast recovery; CloudcTuT granted script access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
+-- VoidHubV2 V358: Auto Decline R6 fast recovery; CloudcTuT granted script access; Anti Farm 0.1 HP trigger; V344 smooth return and V26 Auto Block retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V357] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V358] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -3477,5 +3477,213 @@ task.defer(function()
     end)
     if not ok then warn("[VOID HUB V357] Head menu cleanup: "..tostring(why)) end
 end)
+
+-- V358 | V2 ONLY: responsive Head UI ON/OFF toggle within SETTINGS.
+-- A disabled overhead popup stays hidden even if a touch/E selection retries it.
+-- Mini GUI/player actions are untouched.
+local function _v358InstallHeadUISettings()
+    local success,why=pcall(function()
+        local Players=game:GetService("Players")
+        local me=Players.LocalPlayer
+        if not me then return end
+        local pg=me:WaitForChild("PlayerGui",15)
+        if not pg then return end
+        local env
+        pcall(function()
+            if type(getgenv)=="function" then env=getgenv() end
+        end)
+        if type(env)=="table"
+            and type(env.__VOIDHUB_V358_HEAD_UI_CLEANUP)=="function" then
+            pcall(env.__VOIDHUB_V358_HEAD_UI_CLEANUP)
+        end
+
+        local alive=true
+        local connections={}
+        local seenPopups=setmetatable({}, {__mode="k"})
+        local function connect(signal,callback)
+            local c=signal:Connect(callback)
+            connections[#connections+1]=c
+            return c
+        end
+        -- Save in the executor session; file persistence is optional on mobile.
+        local headEnabled
+        if type(env)=="table"
+            and type(env.__VOIDHUB_V358_HEAD_UI_ENABLED)=="boolean" then
+            headEnabled=env.__VOIDHUB_V358_HEAD_UI_ENABLED
+        end
+        if headEnabled==nil and type(readfile)=="function" then
+            local readOk,value=pcall(readfile,"VoidHubV2_HeadUI.txt")
+            if readOk and (value=="ON" or value=="OFF") then
+                headEnabled=value=="ON"
+            end
+        end
+        if headEnabled==nil then headEnabled=true end
+        local function hidePopup(popup)
+            if not popup or not popup.Parent then return end
+            if popup.Enabled then popup.Enabled=false end
+            if popup.Adornee~=nil then popup.Adornee=nil end
+        end
+        local function watchPopup(popup)
+            if not alive or not popup:IsA("BillboardGui")
+                or popup.Name~="VoidHubV255_HeadPlayerActions"
+                or seenPopups[popup] then return end
+            seenPopups[popup]=true
+            connect(popup:GetPropertyChangedSignal("Enabled"),function()
+                if alive and not headEnabled and popup.Enabled then
+                    hidePopup(popup)
+                end
+            end)
+            if not headEnabled then hidePopup(popup) end
+        end
+        connect(pg.DescendantAdded,watchPopup)
+        for _,node in ipairs(pg:GetDescendants()) do
+            if node:IsA("BillboardGui") then watchPopup(node) end
+        end
+
+        local roots={pg}
+        pcall(function() roots[#roots+1]=game:GetService("CoreGui") end)
+        pcall(function()
+            if type(gethui)=="function" then
+                local root=gethui()
+                if root then roots[#roots+1]=root end
+            end
+        end)
+        local function locateSettings()
+            for _,root in ipairs(roots) do
+                if root and root.Parent then
+                    for _,node in ipairs(root:GetDescendants()) do
+                        if node:IsA("Frame") and node.Name=="V188ThemePanel" then
+                            local screen=node:FindFirstAncestorOfClass("ScreenGui")
+                            if screen and screen.Name:lower():find("voidhub",1,true) then
+                                return screen,node
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        local gui,panel
+        local deadline=os.clock()+45
+        repeat
+            if not alive then return end
+            gui,panel=locateSettings()
+            if panel then break end
+            task.wait(0.35)
+        until os.clock()>deadline
+        if not panel then
+            warn("[VOID HUB V358] V2 Settings not found; Head UI toggle unavailable")
+            return
+        end
+
+        for _,name in ipairs({"V358HeadMenuLabel","V358HeadMenuToggle"}) do
+            local oldControl=panel:FindFirstChild(name)
+            if oldControl then oldControl:Destroy() end
+        end
+        local status=panel:FindFirstChild("Status")
+        local oldStatusPosition,oldStatusSize
+        if status and status:IsA("TextLabel") then
+            oldStatusPosition,oldStatusSize=status.Position,status.Size
+            status.Position=UDim2.fromOffset(18,524)
+            status.Size=UDim2.fromOffset(462,24)
+        end
+
+        local caption=Instance.new("TextLabel")
+        caption.Name="V358HeadMenuLabel"
+        caption.BackgroundTransparency=1
+        caption.Position=UDim2.fromOffset(18,488)
+        caption.Size=UDim2.fromOffset(290,31)
+        caption.Font=Enum.Font.GothamBold
+        caption.TextSize=11
+        caption.TextColor3=Color3.fromRGB(229,235,245)
+        caption.TextXAlignment=Enum.TextXAlignment.Left
+        caption.Text="HEAD MENU  /  MOBILE"
+        caption.ZIndex=79
+        caption.Parent=panel
+
+        local toggle=Instance.new("TextButton")
+        toggle.Name="V358HeadMenuToggle"
+        toggle.Position=UDim2.fromOffset(319,487)
+        toggle.Size=UDim2.fromOffset(163,34)
+        toggle.BorderSizePixel=0
+        toggle.Font=Enum.Font.GothamBold
+        toggle.TextSize=11
+        toggle.TextColor3=Color3.fromRGB(246,249,254)
+        toggle.AutoButtonColor=true
+        toggle.Active=true
+        toggle.ZIndex=80
+        toggle.Parent=panel
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,8)
+        corner.Parent=toggle
+        local outline=Instance.new("UIStroke")
+        outline.Thickness=1
+        outline.Transparency=0.25
+        outline.Parent=toggle
+
+        local function repaint()
+            if not alive or not toggle.Parent then return end
+            toggle.Text=headEnabled and "HEAD UI: ON" or "HEAD UI: OFF"
+            local theme=gui:GetAttribute("V188ThemeAccent")
+            local accent=typeof(theme)=="Color3"
+                and theme or Color3.fromRGB(110,160,215)
+            toggle.BackgroundColor3=headEnabled and accent
+                or Color3.fromRGB(50,58,73)
+            toggle.TextColor3=headEnabled
+                and Color3.fromRGB(17,21,29) or Color3.fromRGB(236,240,247)
+            outline.Color=accent
+            caption.TextColor3=headEnabled
+                and Color3.fromRGB(229,235,245)
+                or Color3.fromRGB(180,189,204)
+        end
+        local function setEnabled(on,persist)
+            headEnabled=on==true
+            gui:SetAttribute("V358HeadUIEnabled",headEnabled)
+            if type(env)=="table" then
+                env.__VOIDHUB_V358_HEAD_UI_ENABLED=headEnabled
+            end
+            if not headEnabled then
+                for popup in pairs(seenPopups) do hidePopup(popup) end
+            end
+            if persist and type(writefile)=="function" then
+                pcall(writefile,"VoidHubV2_HeadUI.txt",
+                    headEnabled and "ON" or "OFF")
+            end
+            repaint()
+            if persist and status and status.Parent then
+                status.Text=headEnabled
+                    and "Head menu ON: tap/select a player to show it."
+                    or "Head menu OFF: mini GUI and other controls stay active."
+            end
+        end
+        connect(toggle.Activated,function()
+            setEnabled(not headEnabled,true)
+        end)
+        connect(gui:GetAttributeChangedSignal("V188ThemeAccent"),repaint)
+        setEnabled(headEnabled,false)
+
+        local function cleanup()
+            if not alive then return end
+            alive=false
+            for _,connection in ipairs(connections) do
+                pcall(function() connection:Disconnect() end)
+            end
+            if caption.Parent then caption:Destroy() end
+            if toggle.Parent then toggle:Destroy() end
+            if status and status.Parent and oldStatusPosition then
+                status.Position=oldStatusPosition
+                status.Size=oldStatusSize
+            end
+        end
+        if type(env)=="table" then
+            env.__VOIDHUB_V358_HEAD_UI_CLEANUP=cleanup
+        end
+        print("[VOID HUB V358] Head menu Settings ON/OFF installed; touch-friendly")
+    end)
+    if not success then
+        warn("[VOID HUB V358] Settings toggle failed: "..tostring(why))
+    end
+end
+task.defer(_v358InstallHeadUISettings)
+
 local _v309Result=_fn()
 return _v309Result
