@@ -26,7 +26,7 @@ local function _voidHubScriptWatchR10()
     local alive=true
     local mountedGui, mountedMain, mountedContent, mountedPage, mountedTab
     local nativeTabs={}
-    local shifted={},originalCanvas,nativeMonitor
+    local shifted,originalCanvas,nativeMonitor = {},nil,nil
     local connections={}
     local records={}
     local scannerOn=true
