@@ -1,8 +1,8 @@
--- VoidHub V3 cross-executor boot R4 + R15 dedicated Script Watch tab (no native Monitor resize).
+-- VoidHub V3 cross-executor boot R4 + R16 enhanced Script Watch detection (own full-size page).
 -- This launcher uses supported HTTP APIs when available. It does not bypass
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 print("[VOID HUB V3 BOOT] Launcher started")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_SCRIPTWATCH_R15_TAB_20261212"
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R4_SCRIPTWATCH_R16_DETECT_20261212"
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
@@ -75,10 +75,10 @@ if type(run)~="function" then
 end
 print("[VOID HUB V3 BOOT R4] Compiled; starting V3 core")
 
--- Start the R15 full-size Script Watch page first, with a fresh URL to avoid stale GUI cache.
+-- Start the R16 full-size Script Watch page and faster detection first.
 -- The V3 core also loads the module, but its shared active flag prevents duplicates.
-local function preloadWatchR15()
-    local watchUrl="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ScriptWatch_R10.lua?ui=R15_SEPARATE_TAB_20261212B"
+local function preloadWatchR16()
+    local watchUrl="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ScriptWatch_R10.lua?ui=R16_TPWALK_AURA_20261212C"
     local body
     local candidates={}
     local function addCandidate(fn)
@@ -109,24 +109,24 @@ local function preloadWatchR15()
         if ok and type(r)=="string" and #r>10000 then body=r end
     end
     if not body then
-        warn("[VOID HUB V3 WATCH R15] Preload unavailable; core will retry")
+        warn("[VOID HUB V3 WATCH R16] Preload unavailable; core will retry")
         return
     end
     local ok,fn=pcall(loadstring,body)
     if ok and type(fn)=="function" then
         local started,err=pcall(fn)
-        if not started then warn("[VOID HUB V3 WATCH R15] Start error: "..tostring(err)) end
+        if not started then warn("[VOID HUB V3 WATCH R16] Start error: "..tostring(err)) end
     else
-        warn("[VOID HUB V3 WATCH R15] Module failed to compile")
+        warn("[VOID HUB V3 WATCH R16] Module failed to compile")
     end
 end
-pcall(preloadWatchR15)
+pcall(preloadWatchR16)
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
--- watcher which replaced R15 while the core was starting.
-if not env.__VOIDHUB_V3_WATCH_R15_ACTIVE then
-    warn("[VOID HUB V3 WATCH R15] Another module replaced the page; reinstalling R15")
-    pcall(preloadWatchR15)
+-- watcher which replaced R16 while the core was starting.
+if not env.__VOIDHUB_V3_WATCH_R16_ACTIVE then
+    warn("[VOID HUB V3 WATCH R16] Another module replaced the page; reinstalling R16")
+    pcall(preloadWatchR16)
 end
 if not success then
     warn("[VOID HUB V3 BOOT R4] Core runtime failed: "..tostring(result))
