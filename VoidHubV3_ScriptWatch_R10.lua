@@ -7,6 +7,11 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
+    if env.__VOIDHUB_V3_WATCH_R10_ACTIVE then
+        print("[VOID HUB V3 WATCH R10] Already running, keeping active section")
+        return
+    end
+    env.__VOIDHUB_V3_WATCH_R10_ACTIVE=true
     local Players=game:GetService("Players")
     local RunService=game:GetService("RunService")
     local localPlayer=Players.LocalPlayer
@@ -77,6 +82,7 @@ local function _voidHubScriptWatchR10()
         if mountedTab and mountedTab.Parent then mountedTab:Destroy() end
         if mountedPage and mountedPage.Parent then mountedPage:Destroy() end
         scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=nil
+        scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=nil
         if statusGui and statusGui.Parent then statusGui:Destroy() end
     end
     scope.__VOIDHUB_V3_WATCH_R9_CLEANUP=cleanup
