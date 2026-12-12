@@ -390,12 +390,12 @@ if type(_env)=="table" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
     end
-    if priorRevision~="V3G26" then
+    if priorRevision~="V3G29" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G26"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G29"
         and _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1==true
         and _env.__VOIDHUB_V3_COMMAND_AURA_V1==true
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
@@ -3569,11 +3569,122 @@ end
     end
 end
 
+
+-- V3G29: clean, movement-preserving return for normal Bring, Bring ALL,
+-- and manual INSTA aftercare. Anti Grab and target server teleports untouched.
+do
+    local anchor="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local at=string.find(_source,anchor,1,true)
+    if at and not string.find(_source,anchor,at+#anchor,true) then
+        local installer=[=========[
+do
+    local marker="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,marker,1,true)
+    if at and not string.find(_source,marker,at+#marker,true) then
+        local patch=[=======[
+-- V3G29: restore from verified server snaps without zeroing movement
+-- velocity or repeatedly tugging against ordinary WASD movement.
+do
+    local working=_body
+    local function scoped(label,first,last,replacements)
+        local a=string.find(working,first,1,true)
+        local b=a and string.find(working,last,a+#first,true)
+        if not a or not b or string.find(working,first,a+#first,true) then
+            warn("[VOID HUB V3G29] "..label.." boundary missing/ambiguous")
+            return false
+        end
+        local section=string.sub(working,a,b-1)
+        for _,pair in ipairs(replacements) do
+            local x,y=string.find(section,pair[1],1,true)
+            if not x or string.find(section,pair[1],(y or 0)+1,true) then
+                warn("[VOID HUB V3G29] "..label.." signature missing/ambiguous")
+                return false
+            end
+            section=string.sub(section,1,x-1)..pair[2]..string.sub(section,y+1)
+        end
+        working=string.sub(working,1,a-1)..section..string.sub(working,b)
+        return true
+    end
+    local ok=scoped("Bring aftercare",
+        "    local function startBringEndReturn(saved, character)",
+        "    -- V194 Bring All: keep one ORIGINAL location",
+        {
+            {
+                [==[r.CFrame = CFrame.new(saved.Position) * r.CFrame.Rotation
+                    r.AssemblyLinearVelocity = Vector3.zero
+                    r.AssemblyAngularVelocity = Vector3.zero]==],
+                [==[r.CFrame = CFrame.new(saved.Position) * r.CFrame.Rotation
+                    -- Preserve walking speed and facing; no forced velocity reset.]==]
+            },
+            {"now - lastCorrection >= 0.14", "now - lastCorrection >= 0.23"}
+        })
+    if ok then
+        ok=scoped("Bring ALL queue",
+            "    local function startBringAllGuard(anchor, character, revision)",
+            "    local function stopBringReturnHold()",
+            {
+                {
+                    [==[r.CFrame = CFrame.new(anchor.Position)
+                            * r.CFrame.Rotation
+                        r.AssemblyLinearVelocity = Vector3.zero
+                        r.AssemblyAngularVelocity = Vector3.zero]==],
+                    [==[r.CFrame = CFrame.new(anchor.Position)
+                            * r.CFrame.Rotation
+                        -- Keep current running momentum; do not freeze avatar.]==]
+                },
+                {"now - lastCorrection >= 0.16","now - lastCorrection >= 0.23"}
+            })
+    end
+    if ok then
+        ok=scoped("manual INSTA/Gymban aftercare",
+            "    local function startBringReturnHold(savedCFrame, ownCharacter, seconds, protectInstaVoid)",
+            "    -- V193: ONE persistent GYMBAN Heartbeat observer.",
+            {
+                {
+                    [==[root.CFrame = savedCFrame
+                    root.AssemblyLinearVelocity = Vector3.new(0, -1, 0)
+                    root.AssemblyAngularVelocity = Vector3.zero]==],
+                    [==[root.CFrame = CFrame.new(savedCFrame.Position)
+                        * root.CFrame.Rotation
+                    -- Keep natural velocity and user-controlled facing.]==]
+                },
+                {"now - lastCorrectionAt >= 0.10",
+                 "now - lastCorrectionAt >= 0.23"}
+            })
+    end
+    if ok then
+        local fn,why=loadstring(working)
+        if type(fn)=="function" then
+            _body=working
+            print("[VOID HUB V3G29] Smooth ALL TP / Bring returns installed")
+        else
+            warn("[VOID HUB V3G29] Validation failed; old returns retained: "
+                ..tostring(why))
+        end
+    else
+        warn("[VOID HUB V3G29] Signatures changed; original V3 remains intact")
+    end
+end
+]======]
+        _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
+        print("[VOID HUB V3G29] Smooth return patch staged")
+    else
+        warn("[VOID HUB V3G29] Final GUI compiler anchor not unique")
+    end
+end
+]=========]
+        _source=string.sub(_source,1,at-1)..installer.."\n"..string.sub(_source,at)
+    else
+        warn("[VOID HUB V3G29] Intermediate builder anchor not unique")
+    end
+end
+
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G26"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3G29"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
