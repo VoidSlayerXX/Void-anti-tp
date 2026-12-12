@@ -39,25 +39,24 @@ local function _v3Fetch(url)
     error("[VOID HUB V3 FETCH] "..table.concat(attempted," | "),0)
 end
 
--- V3 R10 Script Watch: run the dedicated native-section installer on ALL V3 entry points.
--- Including direct VoidHubV3_Test.lua execution (not only the Share loader).
--- This module uses the internal 'Abuse' page behind the visible MONITOR tab.
+-- V3 R14 Script Watch: use one fresh module URL in both V3 entry points.
+-- Do not launch the cached R10 module: it can overwrite the bottom-placed UI.
 task.spawn(function()
     local ok,reason=pcall(function()
         local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ScriptWatch_R10.lua"
-            .."?watch=20261212-R10"
+            .."?watch=20261212-R14-BOTTOM"
         local source=_v3Fetch(url)
         if type(source)~="string" or #source<10000 then
-            error("R10 Script Watch source unavailable",0)
+            error("R14 Script Watch source unavailable",0)
         end
         local init,why=loadstring(source)
         if type(init)~="function" then
-            error("R10 Script Watch compiler: "..tostring(why),0)
+            error("R14 Script Watch compiler: "..tostring(why),0)
         end
         init()
-        print("[VOID HUB V3 WATCH R10] Module started")
+        print("[VOID HUB V3 WATCH R14] Module started")
     end)
-    if not ok then warn("[VOID HUB V3 WATCH R10] Startup failed: "..tostring(reason)) end
+    if not ok then warn("[VOID HUB V3 WATCH R14] Startup failed: "..tostring(reason)) end
 end)
 
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
