@@ -151,6 +151,8 @@ local function _voidHubScriptWatchR9()
     local knownTabs={DEFENSE=true,ATTACK=true,PVPTOOLS=true,MOVEMENT=true,
         VISUAL=true,VISUALS=true,MONITOR=true}
     local function locateGui()
+        local bestGui,bestMain,bestContent,bestMonitor,bestTab,bestScore
+        bestScore=-1
         local roots={}
         local pg=localPlayer:FindFirstChildOfClass("PlayerGui")
         if pg then roots[#roots+1]=pg end
@@ -185,10 +187,20 @@ local function _voidHubScriptWatchR9()
                             break
                         end
                     end
-                    if mtab then return gui,main,content,monitor,mtab end
+                    if mtab then
+                        local score=(gui.Enabled and 30 or 0)
+                            +(main.Visible and 20 or 0)
+                        if mtab.Visible then score=score+5 end
+                        if score>bestScore then
+                            bestScore=score
+                            bestGui,bestMain,bestContent,bestMonitor,bestTab=
+                                gui,main,content,monitor,mtab
+                        end
+                    end
                 end
             end
         end
+        return bestGui,bestMain,bestContent,bestMonitor,bestTab
     end
     local function button(parent,caption)
         local b=Instance.new("TextButton")
@@ -372,6 +384,8 @@ local function _voidHubScriptWatchR9()
     end
     local function fitTabs(parent,tabs,monitorTab)
         table.sort(tabs,function(a,b)
+            if a==mountedTab then return false end
+            if b==mountedTab then return true end
             return a.AbsolutePosition.X<b.AbsolutePosition.X
         end)
         local layout=parent:FindFirstChildOfClass("UIListLayout")
