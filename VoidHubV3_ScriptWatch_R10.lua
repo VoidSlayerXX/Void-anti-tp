@@ -1,4 +1,4 @@
--- VoidHub V3 ScriptWatch R18 - native Abuse page and no floating diagnostics.
+-- VoidHub V3 ScriptWatch R19 - exclusive Script Watch page, native Monitor hidden.
 -- Native Monitor rows remain untouched; no compacting or overlaying existing sections.
 local env=_G
 pcall(function()
@@ -7,8 +7,8 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
-    if env.__VOIDHUB_V3_WATCH_R18_ACTIVE then
-        print("[VOID HUB V3 WATCH R18] Already installed")
+    if env.__VOIDHUB_V3_WATCH_R19_ACTIVE then
+        print("[VOID HUB V3 WATCH R19] Already installed")
         return
     end
     local Players=game:GetService("Players")
@@ -25,7 +25,8 @@ local function _voidHubScriptWatchR10()
     scope.__VOIDHUB_V3_WATCH_R16_ACTIVE=true
     scope.__VOIDHUB_V3_WATCH_R17_ACTIVE=true
     scope.__VOIDHUB_V3_WATCH_R18_ACTIVE=true
-    scope.__VOIDHUB_V3_WATCH_BUILD="R18"
+    scope.__VOIDHUB_V3_WATCH_R19_ACTIVE=true
+    scope.__VOIDHUB_V3_WATCH_BUILD="R19"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
     print("[VOID HUB V3 WATCH R17] Scanner initializing; locating native Monitor page")
     local alive=true
@@ -107,6 +108,7 @@ local function _voidHubScriptWatchR10()
         scope.__VOIDHUB_V3_WATCH_R16_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R17_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_R18_ACTIVE=nil
+        scope.__VOIDHUB_V3_WATCH_R19_ACTIVE=nil
         scope.__VOIDHUB_V3_WATCH_BUILD=nil
         if statusGui and statusGui.Parent then statusGui:Destroy() end
     end
@@ -953,7 +955,7 @@ local function _voidHubScriptWatchR10()
         mountedTab=tab
         local function syncNavScroll() end
 
-        heading=makeCardLabel(frame,"SCRIPT WATCH  /  V3 R18",14,true)
+        heading=makeCardLabel(frame,"SCRIPT WATCH  /  V3 R19",14,true)
         heading.Position=UDim2.fromOffset(12,8)
         heading.Size=UDim2.new(1,-22,0,21)
         subtitle=makeCardLabel(frame,"MOVEMENT + COMBAT  |  PATTERN INDICATORS",10,false)
@@ -1008,19 +1010,34 @@ local function _voidHubScriptWatchR10()
         bind(frame:GetPropertyChangedSignal("AbsoluteSize"),fitWatchPage)
         task.defer(fitWatchPage)
 
+        -- R19: Script Watch is an exclusive page, not a Monitor overlay.
+        -- Native V3 can re-show Abuse/Monitor when the top navigation updates,
+        -- so keep it suppressed for exactly as long as Watch is selected.
         local selected=false
-        local function showWatch()
-            if not (alive and frame.Parent) then return end
-            selected=true
-            for _,page in ipairs(monitor.Parent:GetChildren()) do
-                if page:IsA("GuiObject") and page~=frame
-                    and (page:IsA("ScrollingFrame")
+        local suppressed={}
+        local function isolateWatch()
+            if not (alive and selected and frame.Parent) then return end
+            if monitor.Parent and monitor.Visible then
+                monitor.Visible=false
+            end
+            -- Native pages share a parent with Monitor. Do not touch
+            -- unrelated controls or their sizes/positions.
+            for _,page in ipairs(frame.Parent:GetChildren()) do
+                if page:IsA("GuiObject") and page~=frame and page.Visible
+                    and (page==monitor or page:IsA("ScrollingFrame")
                         or knownTabs[norm(page.Name)]
                         or norm(page.Name)=="ABUSE") then
+                    suppressed[page]=true
                     page.Visible=false
                 end
             end
-            frame.Visible=true
+            if not frame.Visible then frame.Visible=true end
+        end
+        local function showWatch()
+            if not (alive and frame.Parent) then return end
+            selected=true
+            suppressed={}
+            isolateWatch()
             tab.BackgroundColor3=accent(gui)
             tab.BackgroundTransparency=0.08
             frame.CanvasPosition=Vector2.zero
@@ -1033,17 +1050,29 @@ local function _voidHubScriptWatchR10()
             frame.Visible=false
             tab.BackgroundColor3=Color3.fromRGB(28,41,62)
             tab.BackgroundTransparency=0
+            -- Let the native nav callback choose which page to display;
+            -- deliberately do not reopen Monitor when navigating to Defense.
+            suppressed={}
         end
-        bind(tab.Activated,function() task.defer(showWatch) end)
-        -- The original nav and top Settings controls remain the same size
-        -- and retain their own callbacks. They simply close the watch page.
+        bind(tab.Activated,function() showWatch() end)
+        bind(monitor:GetPropertyChangedSignal("Visible"),function()
+            if selected and monitor.Visible then
+                monitor.Visible=false
+            end
+        end)
+        -- Theme systems can update native tab visibility after the click,
+        -- so reconcile without replacing any of their handlers.
+        bind(RunService.Heartbeat,function()
+            if selected then isolateWatch() end
+        end)
+        -- The original nav and SETTINGS remain unchanged. A native button
+        -- closes Watch and lets its existing callback show its own page.
         local navNames={DEFENSE=true,ATTACK=true,PVPTOOLS=true,
             MOVEMENT=true,VISUAL=true,VISUALS=true,
             MONITOR=true,SETTINGS=true,HELP=true}
         for _,other in ipairs(main:GetDescendants()) do
             if other:IsA("TextButton") and other~=tab then
-                local name=tabText(other)
-                if navNames[name] then
+                if navNames[tabText(other)] then
                     bind(other.Activated,leaveWatch)
                 end
             end
@@ -1065,12 +1094,12 @@ local function _voidHubScriptWatchR10()
                 draw()
             end
         end)
-        gui:SetAttribute("V3ScriptWatchBuild","R18")
-        showDiagnostic("SCRIPT WATCH R17 READY  |  Click the top bar button")
+        gui:SetAttribute("V3ScriptWatchBuild","R19")
+        showDiagnostic("SCRIPT WATCH R19 READY  |  Exclusive Script Watch page")
         task.delay(4,function()
             if statusGui and statusGui.Parent then statusGui:Destroy() end
         end)
-        print("[VOID HUB V3 WATCH R17] Top button mounted; native player list unchanged")
+        print("[VOID HUB V3 WATCH R19] Exclusive page switch; Monitor hidden when watching")
         draw()
     end
     task.spawn(function()
