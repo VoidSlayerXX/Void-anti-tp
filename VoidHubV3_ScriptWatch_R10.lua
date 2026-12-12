@@ -7,19 +7,10 @@ end)
 -- R9: standalone Script Watch section, attached to the REAL native V3 Monitor tab.
 -- Runs independently of the optional ECLIPSE UX add-on and accepts renamed GUIs.
 local function _voidHubScriptWatchR10()
-    if env.__VOIDHUB_V3_WATCH_R10_ACTIVE then
-        if env.__VOIDHUB_V3_WATCH_BUILD=="R11" then
-            print("[VOID HUB V3 WATCH R11] Already installed")
-            return
-        end
-        pcall(function()
-            if type(env.__VOIDHUB_V3_WATCH_R9_CLEANUP)=="function" then
-                env.__VOIDHUB_V3_WATCH_R9_CLEANUP()
-            end
-        end)
+    if env.__VOIDHUB_V3_WATCH_R10_ACTIVE and env.__VOIDHUB_V3_WATCH_BUILD=="R11" then
+        print("[VOID HUB V3 WATCH R11] Already installed")
+        return
     end
-    env.__VOIDHUB_V3_WATCH_R10_ACTIVE=true
-    env.__VOIDHUB_V3_WATCH_BUILD="R11"
     local Players=game:GetService("Players")
     local RunService=game:GetService("RunService")
     local localPlayer=Players.LocalPlayer
@@ -28,6 +19,8 @@ local function _voidHubScriptWatchR10()
     if type(scope.__VOIDHUB_V3_WATCH_R9_CLEANUP)=="function" then
         pcall(scope.__VOIDHUB_V3_WATCH_R9_CLEANUP)
     end
+    scope.__VOIDHUB_V3_WATCH_R10_ACTIVE=true
+    scope.__VOIDHUB_V3_WATCH_BUILD="R11"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
     print("[VOID HUB V3 WATCH R10] Scanner initializing; locating native Abuse/Monitor page")
     local alive=true
@@ -579,5 +572,5 @@ local function _voidHubScriptWatchR10()
     end)
 end
 
-local okWatch,watchErr=pcall(function() task.spawn(_voidHubScriptWatchR10) end)
+local okWatch,watchErr=pcall(_voidHubScriptWatchR10)
 if not okWatch then warn("[VOID HUB V3 WATCH R9] Boot failed: "..tostring(watchErr)) end
