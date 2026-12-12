@@ -135,6 +135,7 @@ local function _voidHubScriptWatchR10()
         t.TextYAlignment=Enum.TextYAlignment.Center
         t.TextTruncate=Enum.TextTruncate.AtEnd
         t.Parent=parent
+        if parent:IsA("GuiObject") then t.ZIndex=parent.ZIndex+1 end
         return t
     end
     local function norm(s)
@@ -301,6 +302,7 @@ local function _voidHubScriptWatchR10()
         b.TextColor3=Color3.fromRGB(228,240,255)
         b.BorderSizePixel=0
         b.Parent=parent
+        if parent:IsA("GuiObject") then b.ZIndex=parent.ZIndex+1 end
         rounded(b,8)
         return b
     end
@@ -637,6 +639,7 @@ local function _voidHubScriptWatchR10()
         holder.Size=UDim2.new(1,-9,0,45)
         holder.Position=UDim2.fromOffset(4,4+(i-1)*49)
         holder.Parent=list
+        holder.ZIndex=list.ZIndex+1
         rounded(holder,6)
         local name=makeCardLabel(holder,"",11,true)
         name.Position=UDim2.fromOffset(9,3)
@@ -820,6 +823,7 @@ local function _voidHubScriptWatchR10()
         item.Position=UDim2.new(x,0,0,50)
         item.Size=UDim2.new(1/3,-5,0,36)
         item.Parent=parent
+        if parent:IsA("GuiObject") then item.ZIndex=parent.ZIndex+1 end
         rounded(item,6)
         local name=makeCardLabel(item,title,9,false)
         name.TextColor3=Color3.fromRGB(144,167,191)
@@ -871,7 +875,7 @@ local function _voidHubScriptWatchR10()
         frame.ScrollBarImageColor3=accent(gui)
         frame.CanvasSize=UDim2.fromOffset(0,350)
         frame.ClipsDescendants=true
-        frame.ZIndex=monitor.ZIndex+5
+        frame.ZIndex=math.max(55,monitor.ZIndex+10)
         frame.Visible=false
         frame.Parent=monitor.Parent
         mountedPage=frame
@@ -1008,6 +1012,7 @@ local function _voidHubScriptWatchR10()
         list.CanvasSize=UDim2.fromOffset(0,80)
         list.ClipsDescendants=true
         list.Parent=frame
+        list.ZIndex=frame.ZIndex+1
         rounded(list,7)
         foot=makeCardLabel(frame,"Indicators aren't proof of scripts. Lag / game mechanics can look similar.",9,false)
         foot.Size=UDim2.new(1,-22,0,18)
@@ -1101,12 +1106,27 @@ local function _voidHubScriptWatchR10()
             fitWatchPage()
             draw()
         end
-        local function leaveWatch()
+        local function leaveWatch(targetName)
             if not selected then return end
             selected=false
             frame.Visible=false
             tab.BackgroundColor3=Color3.fromRGB(28,41,62)
             tab.BackgroundTransparency=0
+            -- In a native page handler's first click, our suppression may
+            -- have hidden its selected page. Restore only the clicked page.
+            local name=({PVPTOOLS="Attack",VISUALS="Visual",
+                VISUAL="Visual",DEFENSE="Defense",
+                MOVEMENT="Movement",MONITOR="Abuse"})[targetName]
+            if name then
+                task.defer(function()
+                    if selected or not nativeContent.Parent then return end
+                    local page=nativeContent:FindFirstChild(name,true)
+                    if page and page:IsA("GuiObject") then page.Visible=true end
+                    if targetName=="MONITOR" and monitor.Parent then
+                        monitor.Visible=true
+                    end
+                end)
+            end
         end
         bind(tab.Activated,showWatch)
         bind(monitor:GetPropertyChangedSignal("Visible"),enforceExclusive)
@@ -1120,7 +1140,7 @@ local function _voidHubScriptWatchR10()
         for _,other in ipairs(main:GetDescendants()) do
             if other:IsA("TextButton") and other~=tab
                 and navNames[tabText(other)] then
-                bind(other.Activated,leaveWatch)
+                bind(other.Activated,function() leaveWatch(tabText(other)) end)
             end
         end
         frame:SetAttribute("ScriptWatchModule","R21-EXCLUSIVE")
