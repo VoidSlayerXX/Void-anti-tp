@@ -39,7 +39,7 @@ local function _v3Fetch(url)
     error("[VOID HUB V3 FETCH] "..table.concat(attempted," | "),0)
 end
 
--- V3 R21 Script Watch: match the share launcher to prevent competing watcher versions.
+-- V3 R22 Script Watch: evidence-based watcher, keeping R21_ACTIVE compatibility with existing core.
 -- Do not start the old R10 module: it replaces the new layout after execution.
 task.spawn(function()
     -- The share loader may have already installed this exact module.
@@ -51,24 +51,24 @@ task.spawn(function()
         end
     end)
     if watchEnv.__VOIDHUB_V3_WATCH_R21_ACTIVE then
-        print("[VOID HUB V3 WATCH R21] Share module already active; skip duplicate")
+        print("[VOID HUB V3 WATCH R22] Share module already active; skip duplicate")
         return
     end
     local ok,reason=pcall(function()
         local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ScriptWatch_R21.lua"
-            .."?watch=20261212-R21_UNIQUE_EXCLUSIVE"
+            .."?watch=20261212-R22_EVIDENCE_FALSE_POSITIVE_FIX"
         local source=_v3Fetch(url)
         if type(source)~="string" or #source<10000 then
-            error("R21 Script Watch source unavailable",0)
+            error("R22 Script Watch source unavailable",0)
         end
         local init,why=loadstring(source)
         if type(init)~="function" then
-            error("R21 Script Watch compiler: "..tostring(why),0)
+            error("R22 Script Watch compiler: "..tostring(why),0)
         end
         init()
-        print("[VOID HUB V3 WATCH R21] Module started")
+        print("[VOID HUB V3 WATCH R22] Module started")
     end)
-    if not ok then warn("[VOID HUB V3 WATCH R21] Startup failed: "..tostring(reason)) end
+    if not ok then warn("[VOID HUB V3 WATCH R22] Startup failed: "..tostring(reason)) end
 end)
 
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
