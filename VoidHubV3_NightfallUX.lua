@@ -1,4 +1,4 @@
--- VoidHub V3 / ECLIPSE UX R7 (Visible Script Watch shortcut + combat/movement monitor): event-driven carry controls for owned experiences
+-- VoidHub V3 / ECLIPSE UX R8 (Native Script Watch section + responsive scanner): event-driven carry controls for owned experiences
 -- Visual upgrade plus opt-in, cooldown-limited carry handling for games you own.
 -- No continuous remote requests, mass targeting, or existing defense changes.
 -- Command Me is retired in the V3 startup; this also cleans up an older live instance.
@@ -254,7 +254,7 @@ local function pageList(gui)
     local content=gui:FindFirstChild("Content",true)
     local pages={}
     if content then
-        for _,name in ipairs({"Defense","Attack","Movement","Visual","Monitor","Settings"}) do
+        for _,name in ipairs({"Defense","Attack","Movement","Visual","Monitor","ScriptWatch","Settings"}) do
             local p=content:FindFirstChild(name,true)
             if p and p:IsA("ScrollingFrame") then pages[#pages+1]=p end
         end
@@ -544,6 +544,16 @@ local function styleHead(popup,gui)
     popup:SetAttribute("V3UXCompact","ECLIPSE-R2")
 end
 local function findScroll(gui,name)
+    -- Find the real category page before searching nested child ScrollingFrames.
+    local main=gui:FindFirstChild("Main",true)
+    local content=main and main:FindFirstChild("Content")
+    if content then
+        for _,node in ipairs(content:GetChildren()) do
+            if node:IsA("ScrollingFrame") and node.Name:lower()==name:lower() then
+                return node
+            end
+        end
+    end
     for _,node in ipairs(gui:GetDescendants()) do
         if node:IsA("ScrollingFrame") and node.Name:lower():find(name:lower(),1,true) then
             return node
@@ -864,9 +874,11 @@ local function motionDraw()
             local state=recent and (r.score>=55 and "HIGH" or "POSSIBLE") or "NO SIGNAL"
             local reason=recent and r.reason or "No suspicious pattern observed"
             local row=label(lines,"V3UXMotionRow"..i,
-                string.format("%s (@%s)   |   %s (%.0f/100)   |   %s",
+                string.format("%s (@%s)  |  %s (%.0f/100)  |  %s",
                     r.name:sub(1,16),r.username:sub(1,16),state,r.score,reason),
-                8,(i-1)*27+2,600,24,11)
+                8,(i-1)*27+2,100,24,11)
+            row.Size=UDim2.new(1,-16,0,24)
+            row.TextTruncate=Enum.TextTruncate.AtEnd
             row.TextColor3=recent and (r.score>=55
                 and Color3.fromRGB(255,156,150) or Color3.fromRGB(255,215,155))
                 or Color3.fromRGB(174,195,217)
@@ -875,7 +887,7 @@ local function motionDraw()
     lines.CanvasSize=UDim2.fromOffset(0,math.max(26,count*27+8))
 end
 local function monitorAddon(gui)
-    local page=findScroll(gui,"monitor")
+    local page=findScroll(gui,"ScriptWatch") or findScroll(gui,"monitor")
     if not page then return end
     local old=page:FindFirstChild("V3UXMotionWatch")
     if old and decorated[old] then
@@ -890,17 +902,23 @@ local function monitorAddon(gui)
     card.BackgroundColor3=Color3.fromRGB(18,27,40)
     card.BorderSizePixel=0
     card.Parent=page
-    card.LayoutOrder=-100000 -- put Script Watch FIRST in the Monitor list
+    card.LayoutOrder=-100000 -- first and only full-width card on the dedicated page
     corner(card,12)
     stroke(card,"V3UXMotionEdge",color(gui),1.4,0.25)
     decorated[card]=true
-    local heading=label(card,"V3UXMotionTitle","SCRIPT WATCH  //  MOVEMENT + COMBAT",12,11,430,25,15)
+    local heading=label(card,"V3UXMotionTitle","SCRIPT WATCH  /  PLAYER DETECTOR",12,11,100,25,14)
+    heading.Size=UDim2.new(1,-24,0,25)
     heading.TextColor3=Color3.fromRGB(236,246,255)
-    local toggle=button(card,"V3UXMotionToggle","SCAN: OFF",12,42,135,34)
-    local combatToggle=button(card,"V3UXCombatToggle","COMBAT: ON",156,42,144,34)
+    local toggle=button(card,"V3UXMotionToggle","SCAN: OFF",12,42,100,34)
+    toggle.Size=UDim2.new(0.5,-18,0,34)
+    local combatToggle=button(card,"V3UXCombatToggle","COMBAT: ON",0,42,100,34)
+    combatToggle.Position=UDim2.new(0.5,6,0,42)
+    combatToggle.Size=UDim2.new(0.5,-18,0,34)
     local note=label(card,"V3UXMotionNote",
         "Movement and replicated combat patterns; no HP needed for combat.",
-        12,87,645,28,11)
+        12,87,100,32,11)
+    note.Size=UDim2.new(1,-24,0,32)
+    note.TextWrapped=true
     note.TextColor3=Color3.fromRGB(174,199,228)
     local scroller=Instance.new("ScrollingFrame")
     scroller.Name="V3UXMotionLines"
@@ -913,7 +931,8 @@ local function monitorAddon(gui)
     scroller.Parent=card;corner(scroller,8)
     local foot=label(card,"V3UXMotionFoot",
         "Suspicion only. Attack/block animations may not replicate; legitimate combos and lag can look similar. No automatic targeting.",
-        12,298,645,40,11)
+        12,298,100,42,10)
+    foot.Size=UDim2.new(1,-24,0,44)
     foot.TextWrapped=true
     foot.TextColor3=Color3.fromRGB(158,185,212)
     local function paint()
@@ -1131,57 +1150,175 @@ local function settingsAddon(gui,main)
     bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),paint)
     return card
 end
--- R7: Keep Script Watch easy to find even on long Monitor pages.
--- This shortcut only navigates the local V3 GUI; it never changes combat modules.
-local function scriptWatchShortcut(gui,main)
-    local shortcut=main:FindFirstChild("V3UXWatchJump")
-    if shortcut and decorated[shortcut] then
-        shortcut.BackgroundColor3=color(gui)
-        shortcut.TextColor3=foreground(color(gui))
-        return
+-- ECLIPSE R8: real seventh category, not a floating overlay or hidden Monitor card.
+-- V3 native navigation is kept and Script Watch uses the same Content viewport.
+local function scriptWatchSection(gui,main)
+    local content=main:FindFirstChild("Content")
+    local monitorPage=content and content:FindFirstChild("Monitor")
+    if not (content and monitorPage and monitorPage:IsA("ScrollingFrame")) then
+        warn("[VOID HUB V3 ECLIPSE R8] Native Monitor page not found")
+        return nil
     end
-    if shortcut then shortcut:Destroy() end
-    shortcut=button(main,"V3UXWatchJump","SCRIPT WATCH",0,0,122,27)
-    shortcut.AnchorPoint=Vector2.new(1,0)
-    shortcut.Position=UDim2.new(1,-15,0,45)
-    shortcut.ZIndex=30
-    shortcut.BackgroundColor3=color(gui)
-    shortcut.TextColor3=foreground(color(gui))
-    decorated[shortcut]=true
-    bind(shortcut.Activated,function()
-        if not alive then return end
-        local page=findScroll(gui,"monitor")
-        if not page then
-            warn("[VOID HUB V3 ECLIPSE R7] Monitor scrolling page missing")
-            shortcut.Text="NO MONITOR"
-            task.delay(2,function()
-                if shortcut.Parent then shortcut.Text="SCRIPT WATCH" end
-            end)
-            return
+    -- Move old R7 overlay out of the way on re-execution.
+    local oldJump=main:FindFirstChild("V3UXWatchJump")
+    if oldJump then oldJump:Destroy() end
+    local legacy=monitorPage:FindFirstChild("V3UXMotionWatch")
+    if legacy then legacy:Destroy() end
+
+    local page=content:FindFirstChild("ScriptWatch")
+    if not (page and page:IsA("ScrollingFrame")) then
+        if page then page:Destroy() end
+        page=Instance.new("ScrollingFrame")
+        page.Name="ScriptWatch"
+        page.BackgroundTransparency=1
+        page.BorderSizePixel=0
+        page.ScrollBarThickness=5
+        page.ScrollBarImageColor3=color(gui)
+        page.ScrollingDirection=Enum.ScrollingDirection.Y
+        page.CanvasSize=UDim2.fromOffset(0,410)
+        page.Visible=false
+        page.Parent=content
+    end
+    page.Position=monitorPage.Position
+    page.Size=monitorPage.Size
+    page.ZIndex=monitorPage.ZIndex
+    page.ClipsDescendants=true
+    page.ScrollBarImageColor3=color(gui)
+    page.CanvasSize=UDim2.fromOffset(0,410)
+
+    -- Match the real Monitor tab instead of guessing sidebar coordinates.
+    local monitorTab
+    for _,node in ipairs(main:GetDescendants()) do
+        if node:IsA("TextButton") and node.Name~="V3UXScriptWatchTab" then
+            local caption=(node.Text or ""):upper():gsub("[^%w]","")
+            if caption=="MONITOR" and node~=oldJump then
+                monitorTab=node
+                break
+            end
         end
-        local panel=page:FindFirstChild("V3UXMotionWatch")
-        if not panel then
-            monitorAddon(gui)
-            panel=page:FindFirstChild("V3UXMotionWatch")
+    end
+    if not monitorTab then
+        warn("[VOID HUB V3 ECLIPSE R8] Native Monitor tab missing; Script Watch is available inside Monitor")
+        page:Destroy()
+        return nil
+    end
+
+    local parent=monitorTab.Parent
+    local nav=parent:FindFirstChild("V3UXScriptWatchTab")
+    if not (nav and nav:IsA("TextButton") and decorated[nav]) then
+        if nav then nav:Destroy() end
+        nav=monitorTab:Clone()
+        nav.Name="V3UXScriptWatchTab"
+        nav.Text="SCRIPT WATCH"
+        nav.TextScaled=false
+        nav.TextSize=math.min(11,math.max(9,monitorTab.TextSize))
+        nav.ZIndex=math.max(monitorTab.ZIndex,15)
+        for _,child in ipairs(nav:GetDescendants()) do
+            if child:IsA("TextLabel") and child.Text:upper():find("MONITOR",1,true) then
+                child.Text="SCRIPT WATCH"
+                child.TextSize=math.min(child.TextSize,11)
+            end
         end
-        if not panel then
-            warn("[VOID HUB V3 ECLIPSE R7] Script Watch panel missing")
-            return
+        nav.Parent=parent
+        decorated[nav]=true
+        bind(nav.Activated,function()
+            if not alive or not page.Parent then return end
+            for _,native in ipairs(pageList(gui)) do native.Visible=(native==page) end
+            page.Visible=true
+            page.CanvasPosition=Vector2.zero
+            gui:SetAttribute("V3UXActiveSection","ScriptWatch")
+            nav.BackgroundColor3=color(gui)
+            nav.TextColor3=foreground(color(gui))
+            print("[VOID HUB V3 ECLIPSE R8] Script Watch SECTION open")
+        end)
+        -- When using an existing category tab, return to the original V3 page.
+        for _,node in ipairs(parent:GetChildren()) do
+            if node:IsA("TextButton") and node~=nav then
+                local caption=(node.Text or ""):upper():gsub("[^%w]","")
+                if caption=="DEFENSE" or caption=="ATTACK" or caption=="MOVEMENT"
+                    or caption=="VISUAL" or caption=="MONITOR" or caption=="SETTINGS" then
+                    bind(node.Activated,function()
+                        page.Visible=false
+                        gui:SetAttribute("V3UXActiveSection",caption)
+                    end)
+                end
+            end
         end
-        -- Use native page visibility, without synthesizing navigation clicks.
-        for _,other in ipairs(pageList(gui)) do
-            other.Visible=(other==page)
+    end
+    nav.Text="SCRIPT WATCH"
+    nav.BackgroundColor3=(page.Visible and color(gui)) or monitorTab.BackgroundColor3
+    nav.TextColor3=(page.Visible and foreground(color(gui))) or monitorTab.TextColor3
+    local navStroke=nav:FindFirstChild("V3UXNavStroke")
+    if navStroke and navStroke:IsA("UIStroke") then navStroke.Color=color(gui) end
+
+    local tabs={}
+    local valid={DEFENSE=true,ATTACK=true,MOVEMENT=true,VISUAL=true,MONITOR=true,SETTINGS=true,SCRIPTWATCH=true}
+    for _,node in ipairs(parent:GetChildren()) do
+        if node:IsA("TextButton") then
+            local caption=(node.Text or ""):upper():gsub("[^%w]","")
+            if valid[caption] then tabs[#tabs+1]=node end
         end
-        page.Visible=true
-        local function jump()
-            if not alive or not page.Parent or not panel.Parent then return end
-            local target=panel.AbsolutePosition.Y-page.AbsolutePosition.Y
-                +page.CanvasPosition.Y-10
-            page.CanvasPosition=Vector2.new(0,math.max(0,target))
-        end
-        task.defer(jump)
-        print("[VOID HUB V3 ECLIPSE R7] Opened Monitor -> Script Watch")
+    end
+    table.sort(tabs,function(a,b)
+        return a.LayoutOrder==b.LayoutOrder
+            and a.Position.X.Offset<b.Position.X.Offset
+            or a.LayoutOrder<b.LayoutOrder
     end)
+    local monitorIndex=table.find(tabs,monitorTab)
+    if monitorIndex then
+        local navIndex=table.find(tabs,nav)
+        if navIndex then table.remove(tabs,navIndex) end
+        monitorIndex=table.find(tabs,monitorTab)
+        table.insert(tabs,math.min(#tabs+1,monitorIndex+1),nav)
+    end
+    local layout=parent:FindFirstChildOfClass("UIListLayout")
+    local grid=parent:FindFirstChildOfClass("UIGridLayout")
+    if layout then
+        for i,tab in ipairs(tabs) do tab.LayoutOrder=i end
+        if layout.FillDirection==Enum.FillDirection.Horizontal then
+            local width=parent.AbsoluteSize.X
+            if width<=0 then width=parent.Size.X.Offset end
+            local usable=width-12-math.max(0,#tabs-1)*3
+            if usable>0 then
+                for _,tab in ipairs(tabs) do
+                    tab.Size=UDim2.new(0,math.floor(usable/#tabs),tab.Size.Y.Scale,tab.Size.Y.Offset)
+                end
+            end
+        elseif parent:IsA("ScrollingFrame") then
+            parent.CanvasSize=UDim2.new(0,0,0,layout.AbsoluteContentSize.Y+12)
+        end
+    elseif grid then
+        local width=parent.AbsoluteSize.X
+        if width>0 then grid.CellSize=UDim2.fromOffset(math.floor((width-18)/#tabs),
+            math.max(26,monitorTab.AbsoluteSize.Y)) end
+        nav.LayoutOrder=monitorTab.LayoutOrder+1
+    else
+        -- Native top tabs are absolute-positioned: shrink the row to seven
+        -- equal cells, so Settings and the new section do not overlap.
+        local width=parent.AbsoluteSize.X
+        if width<=0 then width=parent.Size.X.Offset end
+        local left=math.huge
+        for _,tab in ipairs(tabs) do
+            left=math.min(left,tab.Position.X.Offset)
+        end
+        if left==math.huge then left=6 end
+        local available=width-left-8
+        if available>100 and #tabs>=6 then
+            local cell=available/#tabs
+            for i,tab in ipairs(tabs) do
+                tab.Position=UDim2.new(0,math.floor(left+(i-1)*cell+2),
+                    monitorTab.Position.Y.Scale,monitorTab.Position.Y.Offset)
+                tab.Size=UDim2.new(0,math.max(45,math.floor(cell-4)),
+                    monitorTab.Size.Y.Scale,monitorTab.Size.Y.Offset)
+                tab.TextSize=math.min(tab.TextSize,11)
+            end
+        else
+            nav.Position=monitorTab.Position+UDim2.fromOffset(0,monitorTab.AbsoluteSize.Y+4)
+            nav.Size=monitorTab.Size
+        end
+    end
+    print("[VOID HUB V3 ECLIPSE R8] Native Script Watch tab installed")
+    return page
 end
 
 local function install(gui)
@@ -1241,8 +1378,14 @@ local function install(gui)
         end
     end
     settingsAddon(gui,main)
+    local scriptPage=scriptWatchSection(gui,main)
     monitorAddon(gui)
-    scriptWatchShortcut(gui,main)
+    if scriptPage and not decorated[scriptPage] then
+        decorated[scriptPage]=true
+        bind(scriptPage:GetPropertyChangedSignal("Size"),function()
+            if alive and scriptPage.Parent then scriptPage.CanvasSize=UDim2.fromOffset(0,410) end
+        end)
+    end
     local dock=main:FindFirstChild("VoidHubV117_DockedPlayerProfile",true)
     if dock then styleDock(dock,gui) end
     for _,root in ipairs(collectRoots()) do
@@ -1266,7 +1409,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R7")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R8")
 end
 local function sweep()
     if not alive then return end
@@ -1301,4 +1444,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R7: visible Script Watch shortcut, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R8: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
