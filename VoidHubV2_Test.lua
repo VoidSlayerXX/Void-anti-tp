@@ -1,7 +1,7 @@
--- VoidHubV2 V359: V3 M3.1 Auto Decline multi-freeze recovery ported to V2; all V358 GUI, whitelist, Anti Farm, Auto Block and Head UI features retained.
+-- VoidHubV2 V360: fix Head UI ON/OFF placement in V2 Settings; retain V359 Auto Decline M3.1 and existing features.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V359] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
+print("[VOID HUB V360] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
 for i=1,#_alphabet do _map[string.byte(_alphabet,i)]=i-1 end
@@ -3549,12 +3549,26 @@ local function _v358InstallHeadUISettings()
             end
         end)
         local function locateSettings()
+            -- The V2 ScreenGui name can differ between executors/builds.
+            -- Prefer the exact V188 Settings content, not a specific GUI name.
             for _,root in ipairs(roots) do
                 if root and root.Parent then
                     for _,node in ipairs(root:GetDescendants()) do
-                        if node:IsA("Frame") and node.Name=="V188ThemePanel" then
+                        if node:IsA("GuiObject") and node.Name=="V188ThemePanel" then
                             local screen=node:FindFirstAncestorOfClass("ScreenGui")
-                            if screen and screen.Name:lower():find("voidhub",1,true) then
+                            if screen then return screen,node end
+                        end
+                    end
+                end
+            end
+            -- Fallback for builds which renamed the Settings content frame.
+            for _,root in ipairs(roots) do
+                if root and root.Parent then
+                    for _,node in ipairs(root:GetDescendants()) do
+                        if node:IsA("GuiObject") and
+                            (node.Name=="SettingsPage" or node.Name=="SettingsContent") then
+                            local screen=node:FindFirstAncestorOfClass("ScreenGui")
+                            if screen and screen.Name:lower():find("void",1,true) then
                                 return screen,node
                             end
                         end
@@ -3581,36 +3595,34 @@ local function _v358InstallHeadUISettings()
         end
         local status=panel:FindFirstChild("Status")
         local oldStatusPosition,oldStatusSize
-        if status and status:IsA("TextLabel") then
-            oldStatusPosition,oldStatusSize=status.Position,status.Size
-            status.Position=UDim2.fromOffset(18,524)
-            status.Size=UDim2.fromOffset(462,24)
-        end
+        -- Do not reposition the original Settings status text.
+        -- The new switch floats inside the top row, rather than at y=487.
 
         local caption=Instance.new("TextLabel")
         caption.Name="V358HeadMenuLabel"
         caption.BackgroundTransparency=1
-        caption.Position=UDim2.fromOffset(18,488)
-        caption.Size=UDim2.fromOffset(290,31)
+        caption.Position=UDim2.new(0,12,0,7)
+        caption.Size=UDim2.new(1,-196,0,34)
         caption.Font=Enum.Font.GothamBold
         caption.TextSize=11
         caption.TextColor3=Color3.fromRGB(229,235,245)
         caption.TextXAlignment=Enum.TextXAlignment.Left
-        caption.Text="HEAD MENU  /  MOBILE"
-        caption.ZIndex=79
+        caption.Text="HEAD MENU"
+        caption.ZIndex=999
         caption.Parent=panel
 
         local toggle=Instance.new("TextButton")
         toggle.Name="V358HeadMenuToggle"
-        toggle.Position=UDim2.fromOffset(319,487)
-        toggle.Size=UDim2.fromOffset(163,34)
+        toggle.AnchorPoint=Vector2.new(1,0)
+        toggle.Position=UDim2.new(1,-12,0,6)
+        toggle.Size=UDim2.fromOffset(164,36)
         toggle.BorderSizePixel=0
         toggle.Font=Enum.Font.GothamBold
         toggle.TextSize=11
         toggle.TextColor3=Color3.fromRGB(246,249,254)
         toggle.AutoButtonColor=true
         toggle.Active=true
-        toggle.ZIndex=80
+        toggle.ZIndex=1000
         toggle.Parent=panel
         local corner=Instance.new("UICorner")
         corner.CornerRadius=UDim.new(0,8)
@@ -3679,12 +3691,14 @@ local function _v358InstallHeadUISettings()
         end
         -- If the core replaces an old GUI during re-execution, reinstall
         -- on the new Settings panel instead of leaving the toggle behind.
-        connect(gui.Destroying,function()
+        local function reinstall()
             if not alive then return end
             cleanup()
             task.delay(0.45,_v358InstallHeadUISettings)
-        end)
-        print("[VOID HUB V358] Head menu Settings ON/OFF installed; touch-friendly")
+        end
+        connect(gui.Destroying,reinstall)
+        if panel~=gui then connect(panel.Destroying,reinstall) end
+        print("[VOID HUB V360] Head UI ON/OFF installed at TOP of V2 Settings")
     end)
     if not success then
         warn("[VOID HUB V358] Settings toggle failed: "..tostring(why))
