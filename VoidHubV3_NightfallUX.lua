@@ -1,4 +1,4 @@
--- VoidHub V3 / ECLIPSE UX R8 (Native Script Watch section + responsive scanner): event-driven carry controls for owned experiences
+-- VoidHub V3 / ECLIPSE UX R9 (native Head UI toggle) (Native Script Watch section + responsive scanner): event-driven carry controls for owned experiences
 -- Visual upgrade plus opt-in, cooldown-limited carry handling for games you own.
 -- No continuous remote requests, mass targeting, or existing defense changes.
 -- Command Me is retired in the V3 startup; this also cleans up an older live instance.
@@ -27,7 +27,7 @@ local decorated=setmetatable({}, {__mode="k"})
 local introDone=setmetatable({}, {__mode="k"})
 local skinned=setmetatable({}, {__mode="k"})
 local appliedGui=nil
-local options={focus=false,contrast=false,cleanHead=true,carryAccept=false,carryDecline=false,motionWatch=false,combatWatch=true}
+local options={focus=false,contrast=false,cleanHead=true,headUI=true,carryAccept=false,carryDecline=false,motionWatch=false,combatWatch=true}
 local saved=env.__VOIDHUB_V3_UX_OPTIONS
 if type(saved)=="table" then
     for k in pairs(options) do
@@ -1016,7 +1016,7 @@ local function settingsAddon(gui,main)
     local card=Instance.new("Frame")
     card.Name="V3UXControlCenter"
     decorated[card]=true
-    card.Size=UDim2.new(1,-24,0,276)
+    card.Size=UDim2.new(1,-24,0,334)
     card.BackgroundColor3=Color3.fromRGB(19,27,39)
     card.BorderSizePixel=0
     card.Parent=settings
@@ -1043,7 +1043,15 @@ local function settingsAddon(gui,main)
         "Disabled until you opt in. No heartbeat spam.",15,234,630,30,11)
     carryNote.TextColor3=Color3.fromRGB(165,190,215)
     carryNote.TextWrapped=true
-    local controls={focus,contrast,head,perf,acceptButton,declineButton}
+    -- V3 FH1: real overhead Head UI control, not the cosmetic HEAD DETAILS option.
+    local headEnable=button(card,"V3UXHeadEnabled","HEAD UI: ON",15,278,206,36)
+    local headHint=label(card,"V3UXHeadUIHint",
+        "ON = selected player menu above their head. OFF = normal mini/docked UI.",236,275,425,38,11)
+    headHint.TextWrapped=true
+    headHint.Size=UDim2.fromOffset(430,42)
+    headHint.TextColor3=Color3.fromRGB(166,202,237)
+    local controls={focus,contrast,head,perf,acceptButton,declineButton,headEnable}
+    gui:SetAttribute("V3HeadUIEnabled",options.headUI)
     local function paint()
         local accent=color(gui)
         for _,b in ipairs(controls) do
@@ -1054,6 +1062,7 @@ local function settingsAddon(gui,main)
             {control=focus,enabled=options.focus},
             {control=contrast,enabled=options.contrast},
             {control=head,enabled=options.cleanHead},
+            {control=headEnable,enabled=options.headUI},
             {control=acceptButton,enabled=options.carryAccept},
             {control=declineButton,enabled=options.carryDecline}
         }) do
@@ -1066,6 +1075,7 @@ local function settingsAddon(gui,main)
         focus.Text=options.focus and "FOCUS: ON" or "FOCUS: OFF"
         contrast.Text=options.contrast and "CONTRAST: ON" or "CONTRAST: OFF"
         head.Text=options.cleanHead and "HEAD: CLEAN" or "HEAD: FULL"
+        headEnable.Text=options.headUI and "HEAD UI: ON" or "HEAD UI: OFF"
         acceptButton.Text=options.carryAccept and "AUTO ACCEPT: ON" or "AUTO ACCEPT: OFF"
         declineButton.Text=options.carryDecline and "AUTO DECLINE: ON" or "AUTO DECLINE: OFF"
         card.BackgroundColor3=main.BackgroundColor3:Lerp(accent,0.07)
@@ -1087,6 +1097,22 @@ local function settingsAddon(gui,main)
         info.Text=options.cleanHead and "Compact head menu: ALL buttons removed; individual actions still available."
             or "Compact head menu: extra labels restored, no ALL buttons."
         gui:SetAttribute("V3UXRefresh",os.clock())
+    end)
+    bind(headEnable.Activated,function()
+        options.headUI=not options.headUI
+        save()
+        gui:SetAttribute("V3HeadUIEnabled",options.headUI)
+        if not options.headUI then
+            local popup=me.PlayerGui:FindFirstChild("VoidHubV255_HeadPlayerActions")
+            if popup and popup:IsA("BillboardGui") then
+                popup.Enabled=false
+                popup.Adornee=nil
+            end
+        end
+        paint()
+        info.Text=options.headUI
+            and "Head UI ON: select a player to display their overhead menu."
+            or "Head UI OFF: use the dock / mini player controls."
     end)
     bind(perf.Activated,function()
         local ok,mb=pcall(function() return Stats:GetTotalMemoryUsageMb() end)
