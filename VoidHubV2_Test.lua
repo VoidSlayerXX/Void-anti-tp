@@ -464,12 +464,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V369" then
+    if priorRevision~="V373" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V369"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V373"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -2438,11 +2438,148 @@ do
     end
 end
 
+
+-- V373: Delta-native movement compatibility; Solara TP Walk unaffected.
+do
+    local mark='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local at=string.find(_source,mark,1,true)
+    if at and not string.find(_source,mark,at+#mark,true) then
+        local installer=[========[
+-- V373: inject executor-specific TP Walk compatibility into final decoded core.
+do
+    local mark="local _compiled, _compileErr = loadstring(_body)"
+    local at=string.find(_source,mark,1,true)
+    if at and not string.find(_source,mark,at+#mark,true) then
+        local patch=[======[
+-- V373 DELTA TP WALK PATCH: original Solara TP walk stays unchanged.
+-- Delta's repeated HumanoidRootPart.CFrame steps can cause correction / locked walking.
+-- Use native Humanoid walking only on Delta while TP Walk is ON.
+do
+    local startTag='    local page = pages["Movement"]\n    local card = makeFeatureCard(page, "TP Walk", 0)'
+    local endTag="-- MOVEMENT: NO SLOW (V68)"
+    local a=string.find(_body,startTag,1,true)
+    local b=a and string.find(_body,endTag,a+#startTag,true)
+    if a and b and not string.find(_body,startTag,a+#startTag,true) then
+        local original=string.sub(_body,a,b-1)
+        local part=original
+        local function replaceOnce(needle,value)
+            local i,j=string.find(part,needle,1,true)
+            if not i or string.find(part,needle,j+1,true) then
+                return false
+            end
+            part=string.sub(part,1,i-1)..value..string.sub(part,j+1)
+            return true
+        end
+        local state=[====[
+    -- V373: Delta uses native Humanoid movement to avoid CFrame rubberband.
+    local deltaExecutor=false
+    pcall(function()
+        local name=""
+        if type(identifyexecutor)=="function" then
+            name=tostring(identifyexecutor())
+        elseif type(getexecutorname)=="function" then
+            name=tostring(getexecutorname())
+        elseif type(get_executor_name)=="function" then
+            name=tostring(get_executor_name())
+        end
+        deltaExecutor=string.find(string.lower(name),"delta",1,true)~=nil
+    end)
+    local deltaHumanoid=nil
+    local deltaOriginalSpeed=nil
+    local deltaAppliedSpeed=nil
+    local function restoreDeltaSpeed()
+        if deltaHumanoid and deltaHumanoid.Parent and deltaOriginalSpeed then
+            pcall(function()
+                if deltaAppliedSpeed
+                    and math.abs(deltaHumanoid.WalkSpeed-deltaAppliedSpeed)<0.1 then
+                    deltaHumanoid.WalkSpeed=deltaOriginalSpeed
+                end
+            end)
+        end
+        deltaHumanoid,deltaOriginalSpeed,deltaAppliedSpeed=nil,nil,nil
+    end
+    if deltaExecutor then
+        print("[VOID HUB V373] Delta TP Walk: native movement compatibility active")
+    end
+
+]====]
+        local beforeCallback=[====[    bindGlobal(RunService.Heartbeat, function(dt)
+        if not alive or not enabled or not Gui.Parent or MovementOrbitActive then return end]====]
+        local afterCallback=[====[    bindGlobal(RunService.Heartbeat, function(dt)
+        if deltaExecutor then
+            local character=Player.Character
+            local hum=character and character:FindFirstChildOfClass("Humanoid")
+            if not alive or not enabled or not Gui.Parent
+                or MovementOrbitActive or not hum
+                or hum.Health<=0 or hum.Sit or hum.PlatformStand then
+                restoreDeltaSpeed()
+                return
+            end
+            if hum~=deltaHumanoid then
+                restoreDeltaSpeed()
+                deltaHumanoid=hum
+                deltaOriginalSpeed=hum.WalkSpeed
+            end
+            -- Avoid per-frame CFrame edits: native walking remains responsive.
+            -- Game speed limits still apply; cap local boost to avoid extreme corrections.
+            local target=math.clamp(deltaOriginalSpeed+extraSpeed*0.45,
+                deltaOriginalSpeed,88)
+            if math.abs(hum.WalkSpeed-target)>0.1 then
+                hum.WalkSpeed=target
+            end
+            deltaAppliedSpeed=target
+            return
+        end
+        if not alive or not enabled or not Gui.Parent or MovementOrbitActive then return end]====]
+        local beforeDestroy=[====[    Gui.Destroying:Connect(function()
+        alive = false
+        enabled = false
+    end)]====]
+        local afterDestroy=[====[    Gui.Destroying:Connect(function()
+        alive = false
+        enabled = false
+        restoreDeltaSpeed()
+    end)]====]
+        local ok=replaceOnce('    local alive = true\n\n    local toggle =',
+            '    local alive = true\n'..state..'    local toggle =')
+        ok=replaceOnce(beforeCallback,afterCallback) and ok
+        ok=replaceOnce(beforeDestroy,afterDestroy) and ok
+        if ok then
+            local candidate=string.sub(_body,1,a-1)..part..string.sub(_body,b)
+            local compiled,reason=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V373] Delta TP Walk movement fix compiled; Solara original preserved")
+            else
+                warn("[VOID HUB V373] Delta patch compile rejected: "..tostring(reason))
+            end
+        else
+            warn("[VOID HUB V373] TP Walk signature mismatch; original retained")
+        end
+    else
+        warn("[VOID HUB V373] Cannot locate unique final TP Walk module")
+    end
+end
+]======]
+        _source=string.sub(_source,1,at-1)..patch..string.sub(_source,at)
+        print("[VOID HUB V373] Delta TP Walk core patch staged")
+    else
+        warn("[VOID HUB V373] Final core compile marker unavailable")
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+        print("[VOID HUB V373] Delta compatibility installer staged")
+    else
+        warn("[VOID HUB V373] Builder compiler anchor unavailable")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V369"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V373"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
