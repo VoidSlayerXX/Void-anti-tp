@@ -363,6 +363,22 @@ local function fetchCompiled(url,label)
         return nil
     end
 
+
+    -- V374: The older V355 fallback predates several V2 script-access grants.
+    -- Bring that fallback's authorization list in line with the live V2 build.
+    -- This modifies only the fetched fallback text before compilation.
+    if string.find(label,"fallback",1,true) then
+        local old = [==[local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n]======])"]==]
+        local updated = [==[local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n    [\"rip_xettri\"] = true,\n    [\"suley596\"] = true,\n    [\"whost4y\"] = true,\n    [\"keylessdenim777\"] = true,\n]======])"]==]
+        local at,last=string.find(source,old,1,true)
+        if at and not string.find(source,old,last+1,true) then
+            source=string.sub(source,1,at-1)..updated..string.sub(source,last+1)
+            print("[VOID HUB V374] Fallback access synchronized: WhosT4y and current V2 whitelist")
+        else
+            warn("[VOID HUB V374] Fallback whitelist patch unavailable; access may be outdated")
+        end
+    end
+
     local bytes=#source
     if bytes>1500000 then
         print("[VOID HUB V367] "..label.." large V2 package: "..tostring(bytes).." bytes")
