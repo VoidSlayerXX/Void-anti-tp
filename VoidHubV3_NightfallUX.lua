@@ -1,4 +1,4 @@
--- VoidHub V3 / ECLIPSE UX R6 (Combat and movement watch): event-driven carry controls for owned experiences
+-- VoidHub V3 / ECLIPSE UX R7 (Visible Script Watch shortcut + combat/movement monitor): event-driven carry controls for owned experiences
 -- Visual upgrade plus opt-in, cooldown-limited carry handling for games you own.
 -- No continuous remote requests, mass targeting, or existing defense changes.
 -- Command Me is retired in the V3 startup; this also cleans up an older live instance.
@@ -890,7 +890,7 @@ local function monitorAddon(gui)
     card.BackgroundColor3=Color3.fromRGB(18,27,40)
     card.BorderSizePixel=0
     card.Parent=page
-    card.LayoutOrder=100000
+    card.LayoutOrder=-100000 -- put Script Watch FIRST in the Monitor list
     corner(card,12)
     stroke(card,"V3UXMotionEdge",color(gui),1.4,0.25)
     decorated[card]=true
@@ -948,7 +948,7 @@ local function monitorAddon(gui)
         if not page.Parent or not card.Parent then return end
         local layout=page:FindFirstChildOfClass("UIListLayout")
         if layout then
-            card.LayoutOrder=100000
+            card.LayoutOrder=-100000
             page.CanvasSize=UDim2.fromOffset(0,
                 math.max(page.CanvasSize.Y.Offset,layout.AbsoluteContentSize.Y+25))
         else
@@ -1131,6 +1131,59 @@ local function settingsAddon(gui,main)
     bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),paint)
     return card
 end
+-- R7: Keep Script Watch easy to find even on long Monitor pages.
+-- This shortcut only navigates the local V3 GUI; it never changes combat modules.
+local function scriptWatchShortcut(gui,main)
+    local shortcut=main:FindFirstChild("V3UXWatchJump")
+    if shortcut and decorated[shortcut] then
+        shortcut.BackgroundColor3=color(gui)
+        shortcut.TextColor3=foreground(color(gui))
+        return
+    end
+    if shortcut then shortcut:Destroy() end
+    shortcut=button(main,"V3UXWatchJump","SCRIPT WATCH",0,0,122,27)
+    shortcut.AnchorPoint=Vector2.new(1,0)
+    shortcut.Position=UDim2.new(1,-15,0,45)
+    shortcut.ZIndex=30
+    shortcut.BackgroundColor3=color(gui)
+    shortcut.TextColor3=foreground(color(gui))
+    decorated[shortcut]=true
+    bind(shortcut.Activated,function()
+        if not alive then return end
+        local page=findScroll(gui,"monitor")
+        if not page then
+            warn("[VOID HUB V3 ECLIPSE R7] Monitor scrolling page missing")
+            shortcut.Text="NO MONITOR"
+            task.delay(2,function()
+                if shortcut.Parent then shortcut.Text="SCRIPT WATCH" end
+            end)
+            return
+        end
+        local panel=page:FindFirstChild("V3UXMotionWatch")
+        if not panel then
+            monitorAddon(gui)
+            panel=page:FindFirstChild("V3UXMotionWatch")
+        end
+        if not panel then
+            warn("[VOID HUB V3 ECLIPSE R7] Script Watch panel missing")
+            return
+        end
+        -- Use native page visibility, without synthesizing navigation clicks.
+        for _,other in ipairs(pageList(gui)) do
+            other.Visible=(other==page)
+        end
+        page.Visible=true
+        local function jump()
+            if not alive or not page.Parent or not panel.Parent then return end
+            local target=panel.AbsolutePosition.Y-page.AbsolutePosition.Y
+                +page.CanvasPosition.Y-10
+            page.CanvasPosition=Vector2.new(0,math.max(0,target))
+        end
+        task.defer(jump)
+        print("[VOID HUB V3 ECLIPSE R7] Opened Monitor -> Script Watch")
+    end)
+end
+
 local function install(gui)
     if not alive or not gui or not gui.Parent then return end
     local main=gui:FindFirstChild("Main",true)
@@ -1189,6 +1242,7 @@ local function install(gui)
     end
     settingsAddon(gui,main)
     monitorAddon(gui)
+    scriptWatchShortcut(gui,main)
     local dock=main:FindFirstChild("VoidHubV117_DockedPlayerProfile",true)
     if dock then styleDock(dock,gui) end
     for _,root in ipairs(collectRoots()) do
@@ -1212,7 +1266,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R6")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R7")
 end
 local function sweep()
     if not alive then return end
@@ -1247,4 +1301,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R6: improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R7: visible Script Watch shortcut, improved GUI, compact head, optional owned-game carry events")
