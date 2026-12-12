@@ -26,7 +26,7 @@ local function _voidHubScriptWatchR10()
     scope.__VOIDHUB_V3_WATCH_R17_ACTIVE=true
     scope.__VOIDHUB_V3_WATCH_BUILD="R17"
     scope.__VOIDHUB_V3_WATCH_R9_ACTIVE=true
-    print("[VOID HUB V3 WATCH R10] Scanner initializing; locating native Abuse/Monitor page")
+    print("[VOID HUB V3 WATCH R17] Scanner initializing; locating native Monitor page")
     local alive=true
     local mountedGui, mountedMain, mountedContent, mountedPage, mountedTab
     local nativeTabs={}
@@ -1078,14 +1078,14 @@ local function _voidHubScriptWatchR10()
                 if ok and gui then
                     local installed,reason=pcall(install,gui,main,content,monitor,monitorTab,headerSlot)
                     if not installed then
-                        warn("[VOID HUB V3 WATCH R16] Install error: "..tostring(reason))
-                        showDiagnostic("SCRIPT WATCH R16  |  Install error - see F9")
+                        warn("[VOID HUB V3 WATCH R17] Install error: "..tostring(reason))
+                        showDiagnostic("SCRIPT WATCH R17  |  Install error - see F9")
                     end
                 else
                     attempts=attempts+1
                     if attempts==25 then
-                        warn("[VOID HUB V3 WATCH R15] Native MONITOR tab or page not found")
-                        showDiagnostic("SCRIPT WATCH R15  |  Monitor tab not found - see F9")
+                        warn("[VOID HUB V3 WATCH R17] Native Monitor page not yet located")
+                        showDiagnostic("SCRIPT WATCH R17  |  Monitor not found - see F9")
                     end
                 end
             elseif os.clock()-lastSample>=0.08 then
