@@ -765,7 +765,7 @@ local function _voidHubScriptWatchR10()
         local oldPage=content:FindFirstChild("ScriptWatch",true)
         if oldPage then oldPage:Destroy() end
         for _,item in ipairs(main:GetDescendants()) do
-            if item.Name=="V3R9ScriptWatchTab" or item.Name=="V3R15ScriptWatchTab" then
+            if item.Name=="V3R9ScriptWatchTab" or item.Name=="V3R15ScriptWatchTab" or item.Name=="V3R16ScriptWatchTab" then
                 item:Destroy()
             end
         end
@@ -802,7 +802,7 @@ local function _voidHubScriptWatchR10()
         -- A cloned Roblox button keeps its normal dimensions and visual style.
         local parent=monitorTab.Parent
         local tab=monitorTab:Clone()
-        tab.Name="V3R15ScriptWatchTab"
+        tab.Name="V3R16ScriptWatchTab"
         tab.Visible=true
         tab.Size=monitorTab.Size
         tab.AutomaticSize=Enum.AutomaticSize.None
@@ -996,8 +996,8 @@ local function _voidHubScriptWatchR10()
                 if ok and gui then
                     local installed,reason=pcall(install,gui,main,content,monitor,monitorTab)
                     if not installed then
-                        warn("[VOID HUB V3 WATCH R10] Install error: "..tostring(reason))
-                        showDiagnostic("SCRIPT WATCH R14  |  Install error - see F9")
+                        warn("[VOID HUB V3 WATCH R16] Install error: "..tostring(reason))
+                        showDiagnostic("SCRIPT WATCH R16  |  Install error - see F9")
                     end
                 else
                     attempts=attempts+1
@@ -1021,4 +1021,4 @@ local function _voidHubScriptWatchR10()
 end
 
 local okWatch,watchErr=pcall(_voidHubScriptWatchR10)
-if not okWatch then warn("[VOID HUB V3 WATCH R9] Boot failed: "..tostring(watchErr)) end
+if not okWatch then warn("[VOID HUB V3 WATCH R16] Boot failed: "..tostring(watchErr)) end
