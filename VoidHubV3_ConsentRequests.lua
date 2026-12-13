@@ -1,11 +1,10 @@
--- VoidHub V3 | Consent Request card for the native PVP/Tools (Attack) page.
--- No unsolicited requests, repeated prompts, opt-out bypass, or forced acceptance.
--- Only 1 request per explicit opt-in chat message; OFF stops immediately.
--- V3 only. Designed as an external module so the packed core remains unchanged.
+-- VoidHub V3 | Notify card for native PVP/Tools (Attack) page.
+-- One normal carry request per other player when enabled. No request flooding,
+-- no acceptance override, and the other player can respond normally.
+-- V3 only. The packed combat core is unchanged.
 
 local Players=game:GetService("Players")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
-local TextChatService=game:GetService("TextChatService")
 local localPlayer=Players.LocalPlayer
 if not localPlayer then return end
 local scope=_G
@@ -21,9 +20,11 @@ end
 local alive=true
 local active=false
 local connections={}
-local consents={}
+local sentPlayers={}
 local selectedId=nil
 local lastSend=-math.huge
+local runId=0
+local sweepRunning=false
 local card=nil
 local page=nil
 local gui=nil
@@ -55,7 +56,8 @@ local function destroy()
         pcall(function() connection:Disconnect() end)
     end
     table.clear(connections)
-    table.clear(consents)
+    runId=runId+1
+    table.clear(sentPlayers)
     -- Restore every native card if this module is unloaded/re-executed.
     for item,original in pairs(shiftedNative) do
         if item and item.Parent then pcall(function() item.Position=original end) end
@@ -195,98 +197,78 @@ local function status(s)
 end
 
 local function eligible(plr)
-    if not plr or plr==localPlayer or not plr.Parent then return false end
-    local item=consents[plr.UserId]
-    return item and item.allowed==true and item.used~=true
-        and os.clock()<item.expiresAt
+    return plr and plr~=localPlayer and plr.Parent==Players
+        and not sentPlayers[plr.UserId]
 end
 
-local function getPromptRemote()
-    local r=ReplicatedStorage:FindFirstChild("RequestPrompt")
+-- From the uploaded Auto Send & Accept snippet: CarryRequest is the
+-- outbound RemoteEvent, while SendRequestGui is for incoming notifications.
+-- Remote schema is game-specific and still needs an in-game test.
+local function getCarryRemote()
+    local r=ReplicatedStorage:FindFirstChild("CarryRequest")
     if r and r:IsA("RemoteEvent") then return r end
     return nil
 end
 
 local function sendOnce(plr)
-    if not active then status("Request mode OFF. Turn ON to enable."); return end
-    if not eligible(plr) then status("No fresh opt-in. Player must type !vhreq on."); return end
-    local now=os.clock()
-    if now-lastSend<5 then
-        status("Cooldown active. One request at most every 5 seconds.")
-        return
-    end
-    local remote=getPromptRemote()
+    if not alive or not active then return false end
+    if not eligible(plr) then return false end
+    local remote=getCarryRemote()
     if not remote then
-        status("RequestPrompt RemoteEvent not found. Cannot safely send.")
-        return
+        status("CarryRequest RemoteEvent not found. Nothing sent.")
+        return false
     end
-    -- Consume consent BEFORE touching the remote; no retries or prompt flooding.
-    consents[plr.UserId].used=true
-    lastSend=now
+    -- Mark before calling the remote so no response or error causes retry spam.
+    sentPlayers[plr.UserId]=true
+    lastSend=os.clock()
     local ok,err=pcall(function()
-        remote:FireServer(plr)
+        remote:FireServer(plr,1,0,1,0,180,0)
     end)
     if ok then
-        status("One request attempted for @"..plr.Name..
-            ". Server handling is unverified; ask them before retrying.")
+        status("Sent one normal request to @"..plr.Name..
+            " (game/server delivery not verified).")
     else
-        status("Send failed: "..string.sub(tostring(err),1,125))
+        status("Request attempt failed for @"..plr.Name..": "
+            ..string.sub(tostring(err),1,90))
     end
     if renderList then renderList() end
+    return ok
 end
 
-local function receiveConsent(sender,message)
-    if not alive or not sender or sender==localPlayer then return end
-    if type(message)~="string" then return end
-    local command=string.lower(message):gsub("^%s+",""):gsub("%s+$","")
-    if command~="!vhreq on" and command~="!vhreq off" then return end
-    local userId=sender.UserId
-    local record=consents[userId]
-    if record and record.lastMessage==command and
-        os.clock()-(record.lastAt or 0)<1.5 then
-        return -- Player.Chatted and MessageReceived may report the same message.
-    end
-    if command=="!vhreq off" then
-        consents[userId]={
-            allowed=false,used=true,expiresAt=0,
-            lastMessage=command,lastAt=os.clock()
-        }
-        status("@"..sender.Name.." opted OUT. No requests to them.")
-    else
-        consents[userId]={
-            allowed=true,used=false,expiresAt=os.clock()+120,
-            lastMessage=command,lastAt=os.clock()
-        }
-        selectedId=userId
-        status("@"..sender.Name.." opted in for ONE request (2-minute expiry).")
-        if active then sendOnce(sender) end
-    end
-    if renderList then renderList() end
-end
-
-local observed={}
-local function watchPlayer(plr)
-    if plr==localPlayer or observed[plr] then return end
-    observed[plr]=true
-    bind(plr.Chatted,function(message)
-        receiveConsent(plr,message)
+local function sendToAllOnce()
+    if sweepRunning or not alive or not active then return end
+    sweepRunning=true
+    local token=runId
+    task.spawn(function()
+        local users={}
+        for _,plr in ipairs(Players:GetPlayers()) do
+            if eligible(plr) then users[#users+1]=plr end
+        end
+        table.sort(users,function(x,y) return x.Name:lower()<y.Name:lower() end)
+        for _,plr in ipairs(users) do
+            if not alive or not active or token~=runId then break end
+            if eligible(plr) then
+                sendOnce(plr)
+                -- Gentle interval between recipients, not a Heartbeat flood.
+                task.wait(2)
+            end
+        end
+        sweepRunning=false
+        if alive and active then
+            status("Notify finished. No repeats to previously notified players.")
+        end
     end)
 end
-for _,plr in ipairs(Players:GetPlayers()) do watchPlayer(plr) end
-bind(Players.PlayerAdded,watchPlayer)
+
+bind(Players.PlayerAdded,function()
+    if renderList then renderList() end
+end)
 bind(Players.PlayerRemoving,function(plr)
-    consents[plr.UserId]=nil
-    observed[plr]=nil
+    -- Session-wide deduplication persists if the same player rejoins.
     if selectedId==plr.UserId then selectedId=nil end
     if renderList then renderList() end
 end)
-pcall(function()
-    bind(TextChatService.MessageReceived,function(message)
-        local source=message.TextSource
-        local plr=source and Players:GetPlayerByUserId(source.UserId)
-        if plr then receiveConsent(plr,message.Text) end
-    end)
-end)
+
 
 local function makeLabel(parent,name,caption,x,y,width,height,size,strong)
     local label=Instance.new("TextLabel")
@@ -339,6 +321,7 @@ local function scheduleRemount()
         listFrame=nil
         listLayout=nil
         active=false
+        runId=runId+1
         -- Restore native positions before re-adding the card; never stack offsets.
         for item,original in pairs(shiftedNative) do
             if item and item.Parent then pcall(function() item.Position=original end) end
@@ -383,22 +366,22 @@ mount=function()
     outline.Thickness=1
     outline.Parent=card
 
-    local title=makeLabel(card,"Title","CONSENT REQUESTS  |  V3",14,6,-28,31,15,true)
+    local title=makeLabel(card,"Title","NOTIFY  |  V3",14,6,-28,31,15,true)
     local instructions=makeLabel(card,"Instructions",
-        "Players type  !vhreq on  in chat to opt in;  !vhreq off  to opt out.",
+        "ON: one normal carry request per player, spaced 2 seconds apart.",
         14,35,-28,32,11,false)
     instructions.TextColor3=Color3.fromRGB(91,104,122)
-    toggleButton=makeButton(card,"ConsentToggle","REQUEST MODE: OFF")
+    toggleButton=makeButton(card,"ConsentToggle","NOTIFY: OFF")
     toggleButton.Position=UDim2.new(0,14,0,73)
     toggleButton.Size=UDim2.new(0.5,-22,0,33)
     sendButton=makeButton(card,"ConsentSend","SEND ONCE TO SELECTED")
     sendButton.Position=UDim2.new(0.5,7,0,73)
     sendButton.Size=UDim2.new(0.5,-21,0,33)
-    statusLabel=makeLabel(card,"Status","Ready. Request mode starts OFF.",
+    statusLabel=makeLabel(card,"Status","Ready. Notify starts OFF.",
         14,113,-28,35,11,false)
     statusLabel.TextColor3=Color3.fromRGB(89,92,113)
     listFrame=Instance.new("ScrollingFrame")
-    listFrame.Name="OptedInPlayers"
+    listFrame.Name="NotifyPlayers"
     listFrame.Position=UDim2.fromOffset(14,156)
     listFrame.Size=UDim2.new(1,-28,0,74)
     listFrame.BackgroundColor3=Color3.fromRGB(231,234,241)
@@ -413,7 +396,7 @@ mount=function()
     listLayout.Parent=listFrame
 
     local foot=makeLabel(card,"Footnote",
-        "One request per fresh consent. No forced acceptance or repeat spam.",
+        "No repeating prompts. Players can accept or decline normally.",
         14,231,-28,18,10,false)
     foot.TextColor3=Color3.fromRGB(104,118,137)
 
@@ -425,26 +408,23 @@ mount=function()
             end
         end
         local users={}
-        for userId,record in pairs(consents) do
-            if record.allowed and os.clock()<record.expiresAt then
-                local plr=Players:GetPlayerByUserId(userId)
-                if plr then users[#users+1]=plr end
-            end
+        for _,plr in ipairs(Players:GetPlayers()) do
+            if plr~=localPlayer then users[#users+1]=plr end
         end
-        table.sort(users,function(a,b) return a.Name:lower()<b.Name:lower() end)
+        table.sort(users,function(x,y) return x.Name:lower()<y.Name:lower() end)
         if #users==0 then
             local label=makeLabel(listFrame,"Empty",
-                "No opted-in players. Waiting for  !vhreq on",8,0,-16,30,11,false)
+                "No other players in this server.",8,0,-16,30,11,false)
             label.LayoutOrder=1
         else
             for i,plr in ipairs(users) do
-                local row=makeButton(listFrame,"ConsentPlayer"..tostring(plr.UserId),"")
+                local row=makeButton(listFrame,"NotifyPlayer"..tostring(plr.UserId),"")
                 row.Size=UDim2.new(1,-4,0,30)
                 row.LayoutOrder=i
-                local allowed=eligible(plr)
+                local ready=eligible(plr)
                 local selected=selectedId==plr.UserId
                 row.Text=(selected and "● " or "").."@"..plr.Name
-                    ..(allowed and "  /  READY" or "  /  USED")
+                    ..(ready and "  /  READY" or "  /  SENT")
                 row.BackgroundColor3=selected
                     and Color3.fromRGB(51,118,106)
                     or Color3.fromRGB(78,94,120)
@@ -460,17 +440,36 @@ mount=function()
 
     bind(toggleButton.Activated,function()
         active=not active
-        toggleButton.Text=active and "REQUEST MODE: ON" or "REQUEST MODE: OFF"
+        if not active then runId=runId+1 end
+        toggleButton.Text=active and "NOTIFY: ON" or "NOTIFY: OFF"
         toggleButton.BackgroundColor3=active
             and Color3.fromRGB(45,140,112)
             or Color3.fromRGB(82,93,111)
-        status(active and "ON. Waiting for opt-in. One request per opt-in."
-            or "OFF. No requests will be sent.")
+        if active then
+            status("ON. Sending one request per player, 2s apart.")
+            sendToAllOnce()
+        else
+            status("OFF. Pending requests cancelled.")
+        end
     end)
     bind(sendButton.Activated,function()
         local target=selectedId and Players:GetPlayerByUserId(selectedId)
-        if target then sendOnce(target)
-        else status("Select an opted-in player first.") end
+        if target then
+            if not active then
+                status("Turn NOTIFY ON before sending.")
+            elseif not eligible(target) then
+                status("Already notified @"..target.Name.." this session.")
+            else
+                -- Never double-send while an automatic sweep is running.
+                if sweepRunning then
+                    status("Automatic notify is still running.")
+                else
+                    sendOnce(target)
+                end
+            end
+        else
+            status("Select a player first.")
+        end
     end)
     bind(gui.Destroying,scheduleRemount)
     bind(page.Destroying,scheduleRemount)
@@ -488,18 +487,10 @@ mount=function()
         while alive and card and card.Parent do
             task.wait(2)
             if not alive then break end
-            local expired=false
-            for id,record in pairs(consents) do
-                if record.allowed and os.clock()>=record.expiresAt then
-                    record.allowed=false
-                    expired=true
-                end
-            end
-            if expired and renderList then renderList() end
             reflow()
         end
     end)
-    print("[VOID HUB V3 CONSENT CR2] Card visible at TOP of native PVP/Tools; native cards shifted down; OFF by default")
+    print("[VOID HUB V3 NOTIFY R1] Native PVP/Tools notify card attached; OFF by default")
 end
 
 task.spawn(function()
