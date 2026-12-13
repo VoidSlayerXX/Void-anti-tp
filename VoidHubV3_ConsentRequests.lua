@@ -143,52 +143,58 @@ local function findAttack()
 end
 
 
+-- V3 NOTIFY R2: use a native-style card at the END of PVP/Tools.
+-- The real V3 page uses its own section organizer (Counter TP > Forcefield
+-- > Bring > other tools). Never shift its child cards: the previous top-card
+-- offset competed with that organizer and could overlap Forcefield.
 local CARD_HEIGHT=254
-local CARD_GAP=16
+local CARD_GAP=18
 local function reflow()
-    if not alive or not page or not page.Parent or not card or not card.Parent then return end
-    local layout=page:FindFirstChildOfClass("UIListLayout")
-    local needed
-    if layout then
-        if not layoutSortOriginal then layoutSortOriginal=layout.SortOrder end
-        if layout.SortOrder~=Enum.SortOrder.LayoutOrder then
-            layout.SortOrder=Enum.SortOrder.LayoutOrder
-        end
-        local minimum=0
-        for _,item in ipairs(page:GetChildren()) do
-            if item~=card and item:IsA("GuiObject") then
-                minimum=math.min(minimum,item.LayoutOrder)
-            end
-        end
-        card.LayoutOrder=minimum-100
-        needed=math.ceil(layout.AbsoluteContentSize.Y+24)
-    else
-        -- The native Attack page uses fixed card positions. Shift native
-        -- direct children ONCE; the new card remains at the top.
-        local bottom=CARD_HEIGHT+CARD_GAP+20
-        for _,item in ipairs(page:GetChildren()) do
-            if item~=card and item:IsA("GuiObject") then
-                if shiftedNative[item]==nil then
-                    shiftedNative[item]=item.Position
-                    item.Position=item.Position+UDim2.fromOffset(0,CARD_HEIGHT+CARD_GAP)
-                end
-                local height=math.max(item.Size.Y.Offset,item.AbsoluteSize.Y)
-                local top=item.Position.Y.Offset
-                    +item.Position.Y.Scale*page.AbsoluteSize.Y
-                    -item.AnchorPoint.Y*height
-                if top>=0 and top<20000 then
-                    bottom=math.max(bottom,top+height+20)
-                end
-            end
-        end
-        if card.Position~=UDim2.fromOffset(10,8) then
-            card.Position=UDim2.fromOffset(10,8)
-        end
-        needed=math.ceil(bottom)
+    if not alive or not page or not page.Parent or not card or not card.Parent then
+        return
     end
-    if page:IsA("ScrollingFrame") and page.CanvasSize.Y.Offset<needed then
-        page.CanvasSize=UDim2.new(
-            page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,0,needed)
+    local layout=page:FindFirstChildOfClass("UIListLayout")
+    if layout then
+        -- Preserve the native list's sort policy and every existing LayoutOrder.
+        -- LayoutOrder is used by V3 when this page has a UIListLayout.
+        local highest=-100000
+        for _,item in ipairs(page:GetChildren()) do
+            if item~=card and item:IsA("GuiObject") then
+                highest=math.max(highest,item.LayoutOrder)
+            end
+        end
+        if layout.SortOrder==Enum.SortOrder.LayoutOrder then
+            card.LayoutOrder=highest+10
+        end
+        local total=math.ceil(layout.AbsoluteContentSize.Y+CARD_GAP+25)
+        if page.CanvasSize.Y.Scale==0 and page.CanvasSize.Y.Offset<total then
+            page.CanvasSize=UDim2.fromOffset(page.CanvasSize.X.Offset,total)
+        end
+        return
+    end
+
+    -- No native UIListLayout: read the original fixed Y positions exactly
+    -- as authored, WITHOUT rewriting or shifting any other card.
+    local bottom=0
+    for _,item in ipairs(page:GetChildren()) do
+        if item~=card and item:IsA("GuiObject")
+            and item.Visible and item.Size.Y.Scale<2 then
+            local height=math.max(item.Size.Y.Offset,
+                item.AbsoluteSize.Y)
+            local top=item.Position.Y.Offset
+                +item.Position.Y.Scale*page.AbsoluteSize.Y
+                -item.AnchorPoint.Y*height
+            if top>=-15 and top<20000 and height>1 and height<2000 then
+                bottom=math.max(bottom,top+height)
+            end
+        end
+    end
+    local y=math.ceil(bottom+CARD_GAP)
+    local desired=UDim2.fromOffset(10,y)
+    if card.Position~=desired then card.Position=desired end
+    local total=y+CARD_HEIGHT+26
+    if page.CanvasSize.Y.Scale==0 and page.CanvasSize.Y.Offset<total then
+        page.CanvasSize=UDim2.fromOffset(page.CanvasSize.X.Offset,total)
     end
 end
 
@@ -360,7 +366,7 @@ mount=function()
     card=Instance.new("Frame")
     card.Name="V3ConsentRequestsCard"
     card.Size=UDim2.new(1,-20,0,CARD_HEIGHT)
-    card.Position=UDim2.fromOffset(10,8)
+    card.Position=UDim2.fromOffset(10,0)
     card.BackgroundColor3=Color3.fromRGB(244,246,250)
     card.BorderSizePixel=0
     card.Parent=page
@@ -495,7 +501,7 @@ mount=function()
             reflow()
         end
     end)
-    print("[VOID HUB V3 NOTIFY R1] Native PVP/Tools notify card attached; OFF by default")
+    print("[VOID HUB V3 NOTIFY R2] Notify is AFTER Forcefield and native PVP/Tools; OFF by default")
 end
 
 task.spawn(function()
