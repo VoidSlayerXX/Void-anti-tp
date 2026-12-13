@@ -1,11 +1,12 @@
 -- VoidHub V3 | Native PVP/Tools Notify - NORMAL Yes/No requests.
-local __VOIDHUB_V3_NOTIFY_BUILD="R8_HIDE_NATIVE_REACT"
+local __VOIDHUB_V3_NOTIFY_BUILD="R9_OPT_IN_BATCH15"
 -- RequestPrompt call is grounded in the game's CarryUI.Controller:
 -- RequestPrompt:FireServer(receiverAnim, requesterName, target,
 --    offsetX, offsetY, offsetZ, rotationX, rotationY, rotationZ).
--- One attempt per other player in the current server, regardless of distance.
--- The game server may still enforce native 10-stud interaction rules.
--- No CarryRequest / no forced acceptance / no retry flooding. V3 only.
+-- Opt-in only: recipient explicitly types "!voidnotify yes" in chat.
+-- Attempts at most once per opted-in player, in groups of up to 15.
+-- A player can withdraw with "!voidnotify no"; original Yes/No still works.
+-- The game server may enforce proximity/rate constraints. V3 only.
 
 local Players=game:GetService("Players")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
@@ -27,15 +28,19 @@ local notifyHealth={
     mounted=false,
     currentPlayers=math.max(0,#Players:GetPlayers()-1),
     attempts=0,
+    optedInCount=0,
+    batchSize=15,
     lastStatus="",
 }
 scope.__VOIDHUB_V3_NOTIFY_STATUS=notifyHealth
-print("[VOID HUB V3 NOTIFY R8] module started; GUI mount pending; hide native React prompt")
+print("[VOID HUB V3 NOTIFY R9] module started; GUI mount pending; hide native React prompt")
 
 local alive=true
 local active=false
 local connections={}
 local hiddenReactPrompts={}
+local optedIn={}
+local withdrawn={}
 local sentPlayers={}
 local selectedId=nil
 local lastSend=-math.huge
@@ -53,6 +58,7 @@ local shiftedNative={}
 local layoutSortOriginal=nil
 local renderList
 local refreshStatus
+local sendOptInBatches
 
 local function bind(signal,callback)
     local ok,connection=pcall(function()
@@ -120,6 +126,8 @@ local function destroy()
     table.clear(hiddenReactPrompts)
     runId=runId+1
     table.clear(sentPlayers)
+    table.clear(optedIn)
+    table.clear(withdrawn)
     -- Restore every native card if this module is unloaded/re-executed.
     for item,original in pairs(shiftedNative) do
         if item and item.Parent then pcall(function() item.Position=original end) end
@@ -267,18 +275,78 @@ local function status(s)
         statusLabel.Text=tostring(s)
     end
     notifyHealth.lastStatus=tostring(s)
-    print("[VOID HUB V3 NOTIFY R8] "..tostring(s))
+    print("[VOID HUB V3 NOTIFY R9] "..tostring(s))
 end
 
--- V3 NOTIFY R6: target all other players in the current server.
--- No client-side distance filter. Native server limits remain authoritative.
-local SEND_GAP_SECONDS=2
+-- R9: recipient opt-in is received from their own player chat messages.
+-- This is only client-observed consent; no one is marked opted-in by the sender.
+local BATCH_SIZE=15
+local PAUSE_BETWEEN_BATCHES=0.75
+
+local function updateOptInCount()
+    local count=0
+    for userId,allowed in pairs(optedIn) do
+        if allowed and Players:GetPlayerByUserId(userId) then count+=1 end
+    end
+    notifyHealth.optedInCount=count
+end
+
+local function handleChatCommand(plr,message)
+    if not alive or not plr or plr==localPlayer or plr.Parent~=Players
+        or type(message)~="string" then return end
+    local cmd=string.lower(message):gsub("^%s+",""):gsub("%s+$","")
+    if cmd=="!voidnotify yes" then
+        if withdrawn[plr.UserId] then
+            -- A previously withdrawn player may freely opt in again.
+            withdrawn[plr.UserId]=nil
+        end
+        if not optedIn[plr.UserId] then
+            optedIn[plr.UserId]=true
+            updateOptInCount()
+            status("@"..plr.Name.." opted in to Notify. "
+                ..tostring(notifyHealth.optedInCount).." opted in.")
+            if renderList then renderList() end
+            if active and sendOptInBatches and not sweepRunning then
+                task.defer(sendOptInBatches)
+            end
+        end
+    elseif cmd=="!voidnotify no" then
+        optedIn[plr.UserId]=nil
+        withdrawn[plr.UserId]=true
+        updateOptInCount()
+        status("@"..plr.Name.." opted out. No more requests queued for them.")
+        if renderList then renderList() end
+    end
+end
+
+local function listenPlayerChat(plr)
+    if not plr or plr==localPlayer then return end
+    bind(plr.Chatted,function(message)
+        handleChatCommand(plr,message)
+    end)
+end
+
+-- Both the modern TextChatService and legacy Player.Chatted are supported.
+-- Double events are harmless because consent state is idempotent.
+local gotTCS,TextChatService=pcall(function()
+    return game:GetService("TextChatService")
+end)
+if gotTCS and TextChatService then
+    bind(TextChatService.MessageReceived,function(message)
+        local src=message.TextSource
+        if not src then return end
+        local sender=Players:GetPlayerByUserId(src.UserId)
+        if sender then handleChatCommand(sender,message.Text) end
+    end)
+end
+
+for _,plr in ipairs(Players:GetPlayers()) do listenPlayerChat(plr) end
 
 local function eligible(plr)
     return alive and plr and plr~=localPlayer and plr.Parent==Players
+        and optedIn[plr.UserId]==true and not withdrawn[plr.UserId]
         and not sentPlayers[plr.UserId]
 end
-
 
 -- Read real receiver animation and offset/rotation Value objects from the
 -- live CarryUI emote buttons. Never invent these protocol arguments.
@@ -323,14 +391,14 @@ local function getPromptRemote()
     if remote and remote:IsA("RemoteEvent") then return remote end
 end
 
-local function sendOnce(plr)
+local function sendOnce(plr,quiet)
     if not active or not alive then return false end
     if sentPlayers[plr.UserId] then
         status("@"..plr.Name.." already got a request this session.")
         return false
     end
     if not eligible(plr) then
-        status("@"..plr.Name.." is unavailable or already notified.")
+        status("@"..plr.Name.." has not opted in, withdrew, or was already notified.")
         return false
     end
     local remote=getPromptRemote()
@@ -352,61 +420,110 @@ local function sendOnce(plr)
         remote:FireServer(p[1],localPlayer.Name,plr,
             p[2],p[3],p[4],p[5],p[6],p[7])
     end)
-    if ok then
-        status("Yes/No request attempted for @"..plr.Name..
-            " using "..emote.name..". Server delivery not confirmed.")
-    else
-        status("Failed to send to @"..plr.Name..": "
-            ..string.sub(tostring(err),1,110))
+    if not quiet then
+        if ok then
+            status("Yes/No request attempted for @"..plr.Name..
+                " using "..emote.name..". Server delivery not confirmed.")
+        else
+            status("Failed to send to @"..plr.Name..": "
+                ..string.sub(tostring(err),1,110))
+        end
+        if renderList then renderList() end
     end
-    if renderList then renderList() end
     return ok
 end
 
-local function sendServerOnce()
+-- Dispatch a bounded batch of consenting players in the SAME frame.
+-- Never target all server users by default, and never repeat a recipient.
+sendOptInBatches=function()
     if sweepRunning or not alive or not active then return end
     if not getPromptRemote() then
-        status("RequestPrompt RemoteEvent missing.")
+        status("RequestPrompt RemoteEvent missing. Nothing sent.")
         return
     end
     local emote,reason=findEmoteSettings()
     if not emote then
-        status(reason or "No emote settings available.")
+        status(reason or "No available emote settings; nothing sent.")
         return
     end
     local token=runId
-    local players={}
+    local queue={}
     for _,plr in ipairs(Players:GetPlayers()) do
-        if eligible(plr) then players[#players+1]=plr end
+        if eligible(plr) then queue[#queue+1]=plr end
     end
-    table.sort(players,function(a,b) return a.Name:lower()<b.Name:lower() end)
-    if #players==0 then
-        status("All other current players have already been notified.")
+    table.sort(queue,function(a,b) return a.Name:lower()<b.Name:lower() end)
+    if #queue==0 then
+        status("No opted-in players waiting. Players type !voidnotify yes in chat.")
         return
     end
     sweepRunning=true
     task.spawn(function()
-        for _,plr in ipairs(players) do
+        local total=#queue
+        local dispatched=0
+        local batchNumber=0
+        for first=1,total,BATCH_SIZE do
             if not alive or not active or token~=runId then break end
-            if eligible(plr) then sendOnce(plr) end
-            task.wait(SEND_GAP_SECONDS)
+            batchNumber+=1
+            local batchAttempts=0
+            for index=first,math.min(first+BATCH_SIZE-1,total) do
+                if not alive or not active or token~=runId then break end
+                local plr=queue[index]
+                -- There is no task.wait here: up to 15 targets per batch.
+                if eligible(plr) then
+                    if sendOnce(plr,true) then
+                        dispatched+=1
+                        batchAttempts+=1
+                    end
+                end
+            end
+            if renderList then renderList() end
+            status("Opt-in batch "..batchNumber..": attempted "
+                ..batchAttempts.." requests; "..dispatched.."/"..total
+                ..". Server delivery not guaranteed.")
+            if first+BATCH_SIZE<=total then
+                task.wait(PAUSE_BETWEEN_BATCHES)
+            end
         end
         sweepRunning=false
         if alive and active and token==runId then
-            status("Finished: "..tostring(notifyHealth.attempts)..
-                " request attempts this session. Delivery depends on game server.")
+            status("Opt-in batch run finished: "..dispatched.." request attempts.")
+            -- Include players who opted in after the initial queue snapshot.
+            for _,plr in ipairs(Players:GetPlayers()) do
+                if eligible(plr) then
+                    task.defer(sendOptInBatches)
+                    break
+                end
+            end
+        end
+    end)
+end
+
+-- When a player declines, withdraw consent for this session.
+local DeclineRequest=ReplicatedStorage:FindFirstChild("DeclineRequest")
+if DeclineRequest and DeclineRequest:IsA("RemoteEvent") then
+    bind(DeclineRequest.OnClientEvent,function(name)
+        if type(name)~="string" then return end
+        local plr=Players:FindFirstChild(name)
+        if plr and plr~=localPlayer then
+            optedIn[plr.UserId]=nil
+            withdrawn[plr.UserId]=true
+            updateOptInCount()
+            if renderList then renderList() end
         end
     end)
 end
 
 
-bind(Players.PlayerAdded,function()
+bind(Players.PlayerAdded,function(plr)
+    listenPlayerChat(plr)
     notifyHealth.currentPlayers=math.max(0,#Players:GetPlayers()-1)
     if renderList then renderList() end
 end)
 bind(Players.PlayerRemoving,function(plr)
     notifyHealth.currentPlayers=math.max(0,#Players:GetPlayers()-2)
-    -- Session-wide deduplication persists if the same player rejoins.
+    optedIn[plr.UserId]=nil
+    withdrawn[plr.UserId]=nil
+    updateOptInCount()
     if selectedId==plr.UserId then selectedId=nil end
     if renderList then renderList() end
 end)
@@ -491,7 +608,7 @@ mount=function()
     if not attack then
         notifyHealth.state="error_gui_not_found"
         notifyHealth.lastStatus="V3 Attack page missing; cannot mount Notify."
-        warn("[VOID HUB V3 NOTIFY R8] Native Attack ScrollingFrame not found. No card was mounted.")
+        warn("[VOID HUB V3 NOTIFY R9] Native Attack ScrollingFrame not found. No card was mounted.")
         return
     end
     if not alive then return end
@@ -516,18 +633,18 @@ mount=function()
     outline.Thickness=1
     outline.Parent=card
 
-    local title=makeLabel(card,"Title","NOTIFY  |  ALL SERVER  |  R8",14,6,-28,31,15,true)
+    local title=makeLabel(card,"Title","NOTIFY  |  OPT-IN BATCH 15  |  R9",14,6,-28,31,15,true)
     local instructions=makeLabel(card,"Instructions",
-        "Targets all other server players (up to 50); no range filter.",
+        "Opt in: !voidnotify yes  |  Opt out: !voidnotify no",
         14,35,-28,32,11,false)
     instructions.TextColor3=Color3.fromRGB(91,104,122)
     toggleButton=makeButton(card,"ConsentToggle","NOTIFY: OFF")
     toggleButton.Position=UDim2.new(0,14,0,73)
     toggleButton.Size=UDim2.new(0.5,-22,0,33)
-    sendButton=makeButton(card,"ConsentSend","SEND TO SELECTED ONCE")
+    sendButton=makeButton(card,"ConsentSend","SEND OPT-INS IN BATCHES")
     sendButton.Position=UDim2.new(0.5,7,0,73)
     sendButton.Size=UDim2.new(0.5,-21,0,33)
-    statusLabel=makeLabel(card,"Status","R8 loaded. Native React button hidden; Notify ready.",
+    statusLabel=makeLabel(card,"Status","R9 loaded. Only opted-in players receive a request attempt.",
         14,113,-28,35,11,false)
     statusLabel.TextColor3=Color3.fromRGB(89,92,113)
     listFrame=Instance.new("ScrollingFrame")
@@ -546,7 +663,7 @@ mount=function()
     listLayout.Parent=listFrame
 
     local foot=makeLabel(card,"Footnote",
-        "No spam: one request each. The server may restrict delivery.",
+        "Batches of 15; once per consenting player; server may restrict.",
         14,231,-28,18,10,false)
     foot.TextColor3=Color3.fromRGB(104,118,137)
 
@@ -637,10 +754,12 @@ mount=function()
                 row.LayoutOrder=i
                 local selected=selectedId==plr.UserId
                 local info=sentPlayers[plr.UserId] and "  /  ATTEMPTED"
-                    or "  /  READY"
+                    or (withdrawn[plr.UserId] and "  /  OPTED OUT"
+                    or (optedIn[plr.UserId] and "  /  OPTED IN"
+                    or "  /  WAITING OPT-IN"))
                 row.Text=(selected and "● " or "").."@"..plr.Name..info
                 row.BackgroundColor3=selected and skinAccent or skinButtonColor
-                bind(row.Activated,function()
+                row.Activated:Connect(function()
                     if not alive then return end
                     selectedId=plr.UserId
                     renderList()
@@ -657,8 +776,8 @@ mount=function()
         toggleButton.Text=active and "NOTIFY: ON" or "NOTIFY: OFF"
         applyTheme()
         if active then
-            status("ON: sending one request to each other player in this server.")
-            sendServerOnce()
+            status("ON: sending to opted-in players, 15 per batch.")
+            sendOptInBatches()
         else
             status("OFF. Pending requests stopped; already delivered prompts remain.")
         end
@@ -670,15 +789,10 @@ mount=function()
             return
         end
         if sweepRunning then
-            status("Server-wide request delivery is still running.")
+            status("Opt-in batch is still running.")
             return
         end
-        local target=selectedId and Players:GetPlayerByUserId(selectedId)
-        if not target then
-            status("Choose a player from the list.")
-        else
-            sendOnce(target)
-        end
+        sendOptInBatches()
     end)
     bind(gui.Destroying,scheduleRemount)
     bind(page.Destroying,scheduleRemount)
@@ -704,7 +818,7 @@ mount=function()
     notifyHealth.state="mounted"
     notifyHealth.mounted=true
     notifyHealth.lastStatus=statusLabel.Text
-    print("[VOID HUB V3 NOTIFY R8] Visible ALL SERVER card mounted; native React hidden in "..page:GetFullName())
+    print("[VOID HUB V3 NOTIFY R9] Opt-in batches of 15 ready; native React hidden in "..page:GetFullName())
 end
 
 task.spawn(function()
@@ -712,6 +826,6 @@ task.spawn(function()
     if not ok then
         notifyHealth.state="error_mount"
         notifyHealth.lastStatus=tostring(err)
-        warn("[VOID HUB V3 NOTIFY R8] UI install failed: "..tostring(err))
+        warn("[VOID HUB V3 NOTIFY R9] UI install failed: "..tostring(err))
     end
 end)
