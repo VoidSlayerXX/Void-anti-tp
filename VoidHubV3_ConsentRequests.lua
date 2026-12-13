@@ -77,9 +77,10 @@ local function round(target,r)
     corner.Parent=target
 end
 
--- V3 CR2: identify the actual V3 PVP/Tools page, regardless of GUI filename.
--- Wait for core-only V3 markers so V2 cannot accidentally receive the card.
+-- V3 CR3: locate the actual native Attack ScrollingFrame across executor GUIs.
 local function findAttack()
+    -- V3 CR3: Do not assume the GUI name contains "V3".
+    -- The native V3 hub may use its older VoidHubV1/V2 screen name.
     local roots={}
     local pg=localPlayer:FindFirstChildOfClass("PlayerGui")
     if pg then roots[#roots+1]=pg end
@@ -90,35 +91,50 @@ local function findAttack()
             if root then roots[#roots+1]=root end
         end
     end)
-    local visited={}
+    local seen={}
+    local bestGui,bestPage,bestScore
+    bestScore=-math.huge
     for _,root in ipairs(roots) do
         if root then
             local screens={}
             if root:IsA("ScreenGui") then screens[#screens+1]=root end
-            for _,candidate in ipairs(root:GetDescendants()) do
-                if candidate:IsA("ScreenGui") then
-                    screens[#screens+1]=candidate
-                end
+            for _,item in ipairs(root:GetDescendants()) do
+                if item:IsA("ScreenGui") then screens[#screens+1]=item end
             end
             for _,screen in ipairs(screens) do
-                if not visited[screen] then
-                    visited[screen]=true
-                    local attack=screen:FindFirstChild("Attack",true)
-                    local defense=screen:FindFirstChild("Defense",true)
-                    local movement=screen:FindFirstChild("Movement",true)
-                    local marker=screen:FindFirstChild("DefenseGodMode",true)
-                        or screen:FindFirstChild("V3R21ScriptWatchHeader",true)
-                        or screen:FindFirstChild("ScriptWatch",true)
-                    local namedV3=string.find(string.lower(screen.Name),"v3",1,true)
-                    if attack and attack:IsA("ScrollingFrame")
-                        and defense and movement and (marker or namedV3) then
-                        return screen,attack
+                if not seen[screen] then
+                    seen[screen]=true
+                    -- Search by CLASS, not just FindFirstChild("Attack"): the
+                    -- navigation tab can also be named Attack.
+                    local attacks={}
+                    for _,node in ipairs(screen:GetDescendants()) do
+                        if node.Name=="Attack"
+                            and node:IsA("ScrollingFrame") then
+                            attacks[#attacks+1]=node
+                        end
+                    end
+                    for _,attack in ipairs(attacks) do
+                        local score=0
+                        if screen.Enabled then score+=10 end
+                        if screen:FindFirstChild("Defense",true) then score+=10 end
+                        if screen:FindFirstChild("Movement",true) then score+=10 end
+                        if screen:FindFirstChild("DefenseGodMode",true) then score+=100 end
+                        if screen:FindFirstChild("AttackNoHitAnims",true) then score+=60 end
+                        if screen:FindFirstChild("AttackCarryControl",true) then score+=30 end
+                        if screen:FindFirstChild("ScriptWatch",true) then score+=30 end
+                        if screen:FindFirstChild("V3ConsentRequestsCard",true) then score+=60 end
+                        if string.find(string.lower(screen.Name),"void",1,true) then score+=15 end
+                        if score>bestScore then
+                            bestGui,bestPage,bestScore=screen,attack,score
+                        end
                     end
                 end
             end
         end
     end
+    if bestPage then return bestGui,bestPage end
 end
+
 
 local CARD_HEIGHT=254
 local CARD_GAP=16
@@ -311,7 +327,10 @@ local function mount()
         if parentGui and attack then break end
         task.wait(0.60)
     end
-    if not attack then warn("[VOID HUB V3 CONSENT] PVP/Tools page not found"); return end
+    if not attack then
+        warn("[VOID HUB V3 CONSENT CR3] Native Attack ScrollingFrame not found. No card was mounted.")
+        return
+    end
     if not alive then return end
     gui,page=parentGui,attack
 
