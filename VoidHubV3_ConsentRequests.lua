@@ -273,8 +273,7 @@ local function status(s)
     print("[VOID HUB V3 NOTIFY R12] "..tostring(s))
 end
 
--- Only recipient-originated consent is trusted: other clients cannot opt
--- somebody in through this script's sender-side player list.
+-- Normal one-time requests; no chat-based enrollment.
 local BATCH_SIZE=6
 local GAP_BETWEEN_BATCHES=0.10
 -- No chat coordination is required to send a one-time normal request.
@@ -450,7 +449,6 @@ end
 
 
 bind(Players.PlayerAdded,function(plr)
-    subscribeChat(plr)
     notifyHealth.currentPlayers=math.max(0,#Players:GetPlayers()-1)
     if renderList then renderList() end
 end)
