@@ -319,7 +319,37 @@ local function makeButton(parent,name,caption)
     return b
 end
 
-local function mount()
+-- V3 CR4: the packed V3 core may replace its ScreenGui during re-execute.
+-- Remount the consent card if the old GUI/page is removed.
+local mount
+local remountScheduled=false
+local function scheduleRemount()
+    if not alive or remountScheduled then return end
+    remountScheduled=true
+    task.delay(0.9,function()
+        remountScheduled=false
+        if not alive then return end
+        if card and card.Parent and gui and gui.Parent then return end
+        card=nil
+        page=nil
+        gui=nil
+        statusLabel=nil
+        toggleButton=nil
+        sendButton=nil
+        listFrame=nil
+        listLayout=nil
+        active=false
+        -- Prior shift offsets apply only to the old native page.
+        table.clear(shiftedNative)
+        layoutSortOriginal=nil
+        if mount then
+            local ok,err=pcall(mount)
+            if not ok then warn("[VOID HUB V3 CONSENT CR4] Remount error: "..tostring(err)) end
+        end
+    end)
+end
+
+mount=function()
     local parentGui,attack
     for attempt=1,180 do
         if not alive then return end
@@ -439,13 +469,14 @@ local function mount()
         if target then sendOnce(target)
         else status("Select an opted-in player first.") end
     end)
-    bind(gui.Destroying,destroy)
-    bind(page.Destroying,destroy)
+    bind(gui.Destroying,scheduleRemount)
+    bind(page.Destroying,scheduleRemount)
+    bind(card.Destroying,scheduleRemount)
     bind(page.ChildAdded,function(child)
         if child~=card then task.defer(reflow) end
     end)
     bind(page.ChildRemoved,function(child)
-        if child~=card then task.defer(reflow) end
+        if child==card then scheduleRemount() else task.defer(reflow) end
     end)
     bind(page:GetPropertyChangedSignal("AbsoluteSize"),reflow)
     renderList()
