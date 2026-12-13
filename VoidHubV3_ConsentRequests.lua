@@ -32,6 +32,8 @@ local toggleButton=nil
 local sendButton=nil
 local listFrame=nil
 local listLayout=nil
+local shiftedNative={}
+local layoutSortOriginal=nil
 local renderList
 local refreshStatus
 
@@ -54,6 +56,15 @@ local function destroy()
     end
     table.clear(connections)
     table.clear(consents)
+    -- Restore every native card if this module is unloaded/re-executed.
+    for item,original in pairs(shiftedNative) do
+        if item and item.Parent then pcall(function() item.Position=original end) end
+    end
+    table.clear(shiftedNative)
+    if page and page.Parent and layoutSortOriginal then
+        local layout=page:FindFirstChildOfClass("UIListLayout")
+        if layout then pcall(function() layout.SortOrder=layoutSortOriginal end) end
+    end
     if card and card.Parent then card:Destroy() end
     card=nil
     scope.__VOIDHUB_V3_CONSENT_CLEANUP=nil
@@ -66,6 +77,8 @@ local function round(target,r)
     corner.Parent=target
 end
 
+-- V3 CR2: identify the actual V3 PVP/Tools page, regardless of GUI filename.
+-- Wait for core-only V3 markers so V2 cannot accidentally receive the card.
 local function findAttack()
     local roots={}
     local pg=localPlayer:FindFirstChildOfClass("PlayerGui")
@@ -77,7 +90,7 @@ local function findAttack()
             if root then roots[#roots+1]=root end
         end
     end)
-    local seen={}
+    local visited={}
     for _,root in ipairs(roots) do
         if root then
             local screens={}
@@ -88,10 +101,17 @@ local function findAttack()
                 end
             end
             for _,screen in ipairs(screens) do
-                if not seen[screen] and string.find(string.lower(screen.Name),"voidhub",1,true) then
-                    seen[screen]=true
+                if not visited[screen] then
+                    visited[screen]=true
                     local attack=screen:FindFirstChild("Attack",true)
-                    if attack and attack:IsA("ScrollingFrame") then
+                    local defense=screen:FindFirstChild("Defense",true)
+                    local movement=screen:FindFirstChild("Movement",true)
+                    local marker=screen:FindFirstChild("DefenseGodMode",true)
+                        or screen:FindFirstChild("V3R21ScriptWatchHeader",true)
+                        or screen:FindFirstChild("ScriptWatch",true)
+                    local namedV3=string.find(string.lower(screen.Name),"v3",1,true)
+                    if attack and attack:IsA("ScrollingFrame")
+                        and defense and movement and (marker or namedV3) then
                         return screen,attack
                     end
                 end
@@ -101,52 +121,54 @@ local function findAttack()
 end
 
 local CARD_HEIGHT=254
+local CARD_GAP=16
 local function reflow()
     if not alive or not page or not page.Parent or not card or not card.Parent then return end
     local layout=page:FindFirstChildOfClass("UIListLayout")
     local needed
     if layout then
-        local highest=0
+        if not layoutSortOriginal then layoutSortOriginal=layout.SortOrder end
+        if layout.SortOrder~=Enum.SortOrder.LayoutOrder then
+            layout.SortOrder=Enum.SortOrder.LayoutOrder
+        end
+        local minimum=0
         for _,item in ipairs(page:GetChildren()) do
             if item~=card and item:IsA("GuiObject") then
-                highest=math.max(highest,item.LayoutOrder)
+                minimum=math.min(minimum,item.LayoutOrder)
             end
         end
-        card.LayoutOrder=highest+100
+        card.LayoutOrder=minimum-100
         needed=math.ceil(layout.AbsoluteContentSize.Y+24)
     else
-        local bottom=0
+        -- The native Attack page uses fixed card positions. Shift native
+        -- direct children ONCE; the new card remains at the top.
+        local bottom=CARD_HEIGHT+CARD_GAP+20
         for _,item in ipairs(page:GetChildren()) do
-            if item~=card and item:IsA("GuiObject")
-                and item.Visible and item.AbsoluteSize.Y<1000 then
-                local h=math.max(item.AbsoluteSize.Y,item.Size.Y.Offset)
-                local top=item.Position.Y.Offset
-                    + item.Position.Y.Scale*page.AbsoluteSize.Y
-                    - item.AnchorPoint.Y*h
-                if item.AbsoluteSize.Y>0 then
-                    local measured=item.AbsolutePosition.Y
-                        -page.AbsolutePosition.Y+page.CanvasPosition.Y
-                    if measured>=-50 and measured<20000 then
-                        top=measured
-                    end
+            if item~=card and item:IsA("GuiObject") then
+                if shiftedNative[item]==nil then
+                    shiftedNative[item]=item.Position
+                    item.Position=item.Position+UDim2.fromOffset(0,CARD_HEIGHT+CARD_GAP)
                 end
-                if top>=-50 and top<20000 then
-                    bottom=math.max(bottom,top+h)
+                local height=math.max(item.Size.Y.Offset,item.AbsoluteSize.Y)
+                local top=item.Position.Y.Offset
+                    +item.Position.Y.Scale*page.AbsoluteSize.Y
+                    -item.AnchorPoint.Y*height
+                if top>=0 and top<20000 then
+                    bottom=math.max(bottom,top+height+20)
                 end
             end
         end
-        local nextY=math.ceil(bottom+18)
-        if card.Position.Y.Offset~=nextY then
-            card.Position=UDim2.fromOffset(10,nextY)
+        if card.Position~=UDim2.fromOffset(10,8) then
+            card.Position=UDim2.fromOffset(10,8)
         end
-        needed=nextY+CARD_HEIGHT+20
+        needed=math.ceil(bottom)
     end
-    if page.CanvasSize.Y.Offset<needed then
+    if page:IsA("ScrollingFrame") and page.CanvasSize.Y.Offset<needed then
         page.CanvasSize=UDim2.new(
-            page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,
-            0,needed)
+            page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,0,needed)
     end
 end
+
 
 local function status(s)
     if not alive then return end
@@ -283,11 +305,11 @@ end
 
 local function mount()
     local parentGui,attack
-    for attempt=1,100 do
+    for attempt=1,180 do
         if not alive then return end
         parentGui,attack=findAttack()
         if parentGui and attack then break end
-        task.wait(0.35)
+        task.wait(0.60)
     end
     if not attack then warn("[VOID HUB V3 CONSENT] PVP/Tools page not found"); return end
     if not alive then return end
@@ -298,7 +320,7 @@ local function mount()
     card=Instance.new("Frame")
     card.Name="V3ConsentRequestsCard"
     card.Size=UDim2.new(1,-20,0,CARD_HEIGHT)
-    card.Position=UDim2.fromOffset(10,0)
+    card.Position=UDim2.fromOffset(10,8)
     card.BackgroundColor3=Color3.fromRGB(244,246,250)
     card.BorderSizePixel=0
     card.Parent=page
@@ -424,7 +446,7 @@ local function mount()
             reflow()
         end
     end)
-    print("[VOID HUB V3 CONSENT] Mounted below native PVP/Tools cards; OFF by default")
+    print("[VOID HUB V3 CONSENT CR2] Card visible at TOP of native PVP/Tools; native cards shifted down; OFF by default")
 end
 
 task.spawn(function()
