@@ -189,10 +189,10 @@ local function preloadWatchR22()
         warn("[VOID HUB V3 WATCH R22] Module failed to compile")
     end
 end
--- V3 CR1: load the consent-only PVP/Tools card without changing packed combat code.
--- Startup is independent of ScriptWatch, and the card appends below existing cards.
+-- V3 Notify R2: load native-style PVP/Tools card without changing packed combat code.
+-- Starts independently and attaches after the native Forcefield layout.
 local function preloadConsentRequests()
-    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_NOTIFY_R1_20261213"
+    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_NOTIFY_LAYOUT_THEME_R2_20261213"
     local body
     local candidates={}
     local seen={}
