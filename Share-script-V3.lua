@@ -192,7 +192,7 @@ end
 -- V3 Notify R2: load native-style PVP/Tools card without changing packed combat code.
 -- Starts independently and attaches after the native Forcefield layout.
 local function preloadConsentRequests()
-    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_SAFE_REQUEST_REMOTE_INSPECT_R3_20261213"
+    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_NOTIFY_REQUESTPROMPT_R4_20261213"
     local body
     local candidates={}
     local seen={}
@@ -240,7 +240,7 @@ local function preloadConsentRequests()
     if not started then
         warn("[VOID HUB V3 CR1] Consent module startup error: "..tostring(err))
     else
-        print("[VOID HUB V3 NOTIFY SAFE R3] PVP/Tools request diagnostics scheduled")
+        print("[VOID HUB V3 NOTIFY R4] PVP/Tools native Yes/No requests module scheduled")
     end
 end
 
