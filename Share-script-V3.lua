@@ -189,7 +189,63 @@ local function preloadWatchR22()
         warn("[VOID HUB V3 WATCH R22] Module failed to compile")
     end
 end
+-- V3 CR1: load the consent-only PVP/Tools card without changing packed combat code.
+-- Startup is independent of ScriptWatch, and the card appends below existing cards.
+local function preloadConsentRequests()
+    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_CR1_20261213"
+    local body
+    local candidates={}
+    local seen={}
+    local function addCandidate(fn)
+        if type(fn)=="function" and not seen[fn] then
+            seen[fn]=true
+            candidates[#candidates+1]=fn
+        end
+    end
+    addCandidate(env.request)
+    addCandidate(env.http_request)
+    if type(env.syn)=="table" then addCandidate(env.syn.request) end
+    if type(env.http)=="table" then addCandidate(env.http.request) end
+    addCandidate(request)
+    addCandidate(http_request)
+    for _,fn in ipairs(candidates) do
+        local ok,response=pcall(fn,{Url=uiURL,Method="GET"})
+        if ok and type(response)=="table" then
+            local code=tonumber(response.StatusCode or response.Status)
+            local source=response.Body or response.body
+            if (not code or (code>=200 and code<300))
+                and type(source)=="string" and #source>1000 then
+                body=source
+                break
+            end
+        end
+    end
+    if not body then
+        local ok,source=pcall(function() return game:HttpGet(uiURL) end)
+        if ok and type(source)=="string" and #source>1000 then
+            body=source
+        end
+    end
+    if not body then
+        warn("[VOID HUB V3 CR1] Consent PVP/Tools module download unavailable")
+        return
+    end
+    local compiled,fn,reason=pcall(loadstring,body)
+    if not compiled or type(fn)~="function" then
+        warn("[VOID HUB V3 CR1] Consent module compile error: "
+            ..tostring(reason or fn))
+        return
+    end
+    local started,err=pcall(fn)
+    if not started then
+        warn("[VOID HUB V3 CR1] Consent module startup error: "..tostring(err))
+    else
+        print("[VOID HUB V3 CR1] PVP/Tools consent controls scheduled")
+    end
+end
+
 pcall(preloadWatchR22)
+task.spawn(preloadConsentRequests)
 resetSavedFreezeForThisLaunch()
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
