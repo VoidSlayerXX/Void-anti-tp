@@ -1,4 +1,5 @@
 -- VoidHub V3 | Native PVP/Tools Notify - NORMAL Yes/No requests.
+local __VOIDHUB_V3_NOTIFY_BUILD="R7_ALL_SERVER_UI"
 -- RequestPrompt call is grounded in the game's CarryUI.Controller:
 -- RequestPrompt:FireServer(receiverAnim, requesterName, target,
 --    offsetX, offsetY, offsetZ, rotationX, rotationY, rotationZ).
@@ -19,6 +20,17 @@ end)
 if type(scope.__VOIDHUB_V3_CONSENT_CLEANUP)=="function" then
     pcall(scope.__VOIDHUB_V3_CONSENT_CLEANUP)
 end
+
+local notifyHealth={
+    version=__VOIDHUB_V3_NOTIFY_BUILD,
+    state="loading",
+    mounted=false,
+    currentPlayers=math.max(0,#Players:GetPlayers()-1),
+    attempts=0,
+    lastStatus="",
+}
+scope.__VOIDHUB_V3_NOTIFY_STATUS=notifyHealth
+print("[VOID HUB V3 NOTIFY R7] module started; GUI mount pending")
 
 local alive=true
 local active=false
@@ -55,6 +67,8 @@ local function destroy()
     if not alive then return end
     alive=false
     active=false
+    notifyHealth.state="unloaded"
+    notifyHealth.mounted=false
     for _,connection in ipairs(connections) do
         pcall(function() connection:Disconnect() end)
     end
@@ -207,7 +221,8 @@ local function status(s)
     if statusLabel and statusLabel.Parent then
         statusLabel.Text=tostring(s)
     end
-    print("[VOID HUB V3 CONSENT] "..tostring(s))
+    notifyHealth.lastStatus=tostring(s)
+    print("[VOID HUB V3 NOTIFY R7] "..tostring(s))
 end
 
 -- V3 NOTIFY R6: target all other players in the current server.
@@ -286,6 +301,7 @@ local function sendOnce(plr)
     local p=emote.values
     -- Mark before FireServer to prevent duplicate bursts, even on failure.
     sentPlayers[plr.UserId]=true
+    notifyHealth.attempts=notifyHealth.attempts+1
     lastSend=os.clock()
     local ok,err=pcall(function()
         remote:FireServer(p[1],localPlayer.Name,plr,
@@ -332,16 +348,19 @@ local function sendServerOnce()
         end
         sweepRunning=false
         if alive and active and token==runId then
-            status("Finished. Each nearby player received at most one request attempt.")
+            status("Finished: "..tostring(notifyHealth.attempts)..
+                " request attempts this session. Delivery depends on game server.")
         end
     end)
 end
 
 
 bind(Players.PlayerAdded,function()
+    notifyHealth.currentPlayers=math.max(0,#Players:GetPlayers()-1)
     if renderList then renderList() end
 end)
 bind(Players.PlayerRemoving,function(plr)
+    notifyHealth.currentPlayers=math.max(0,#Players:GetPlayers()-2)
     -- Session-wide deduplication persists if the same player rejoins.
     if selectedId==plr.UserId then selectedId=nil end
     if renderList then renderList() end
@@ -390,6 +409,8 @@ local function scheduleRemount()
         remountScheduled=false
         if not alive then return end
         if card and card.Parent and gui and gui.Parent then return end
+        notifyHealth.state="remounting"
+        notifyHealth.mounted=false
         card=nil
         page=nil
         gui=nil
@@ -414,6 +435,7 @@ local function scheduleRemount()
 end
 
 mount=function()
+    notifyHealth.state="waiting_for_v3_gui"
     local parentGui,attack
     for attempt=1,180 do
         if not alive then return end
@@ -422,11 +444,16 @@ mount=function()
         task.wait(0.60)
     end
     if not attack then
-        warn("[VOID HUB V3 CONSENT CR3] Native Attack ScrollingFrame not found. No card was mounted.")
+        notifyHealth.state="error_gui_not_found"
+        notifyHealth.lastStatus="V3 Attack page missing; cannot mount Notify."
+        warn("[VOID HUB V3 NOTIFY R7] Native Attack ScrollingFrame not found. No card was mounted.")
         return
     end
     if not alive then return end
     gui,page=parentGui,attack
+    notifyHealth.state="mounting"
+    notifyHealth.guiName=gui:GetFullName()
+    notifyHealth.pageName=page:GetFullName()
 
     local old=page:FindFirstChild("V3ConsentRequestsCard")
     if old then old:Destroy() end
@@ -444,9 +471,9 @@ mount=function()
     outline.Thickness=1
     outline.Parent=card
 
-    local title=makeLabel(card,"Title","NOTIFY  |  V3",14,6,-28,31,15,true)
+    local title=makeLabel(card,"Title","NOTIFY  |  ALL SERVER  |  R7",14,6,-28,31,15,true)
     local instructions=makeLabel(card,"Instructions",
-        "One Yes / No request per other player in the server, any distance.",
+        "Targets all other server players (up to 50); no range filter.",
         14,35,-28,32,11,false)
     instructions.TextColor3=Color3.fromRGB(91,104,122)
     toggleButton=makeButton(card,"ConsentToggle","NOTIFY: OFF")
@@ -455,7 +482,7 @@ mount=function()
     sendButton=makeButton(card,"ConsentSend","SEND TO SELECTED ONCE")
     sendButton.Position=UDim2.new(0.5,7,0,73)
     sendButton.Size=UDim2.new(0.5,-21,0,33)
-    statusLabel=makeLabel(card,"Status","OFF. Ready to notify other players in the current server.",
+    statusLabel=makeLabel(card,"Status","R7 loaded. Ready for one Yes/No request per player.",
         14,113,-28,35,11,false)
     statusLabel.TextColor3=Color3.fromRGB(89,92,113)
     listFrame=Instance.new("ScrollingFrame")
@@ -474,7 +501,7 @@ mount=function()
     listLayout.Parent=listFrame
 
     local foot=makeLabel(card,"Footnote",
-        "Server-wide targets, one request each; Yes and No remain functional.",
+        "No spam: one request each. The server may restrict delivery.",
         14,231,-28,18,10,false)
     foot.TextColor3=Color3.fromRGB(104,118,137)
 
@@ -553,6 +580,7 @@ mount=function()
             if plr~=localPlayer then users[#users+1]=plr end
         end
         table.sort(users,function(x,y) return x.Name:lower()<y.Name:lower() end)
+        notifyHealth.currentPlayers=#users
         if #users==0 then
             local label=makeLabel(listFrame,"Empty",
                 "No other players in this server.",8,0,-16,30,11,false)
@@ -563,8 +591,8 @@ mount=function()
                 row.Size=UDim2.new(1,-4,0,30)
                 row.LayoutOrder=i
                 local selected=selectedId==plr.UserId
-                local info=sentPlayers[plr.UserId] and "  /  SENT"
-                    or (eligible(plr) and "  /  IN RANGE" or "  /  FAR")
+                local info=sentPlayers[plr.UserId] and "  /  ATTEMPTED"
+                    or "  /  READY"
                 row.Text=(selected and "● " or "").."@"..plr.Name..info
                 row.BackgroundColor3=selected and skinAccent or skinButtonColor
                 bind(row.Activated,function()
@@ -628,10 +656,17 @@ mount=function()
             applyTheme()
         end
     end)
-    print("[VOID HUB V3 NOTIFY R6] All current server players targeted once; no distance restriction in client; GUI layout unchanged")
+    notifyHealth.state="mounted"
+    notifyHealth.mounted=true
+    notifyHealth.lastStatus=statusLabel.Text
+    print("[VOID HUB V3 NOTIFY R7] Visible ALL SERVER card mounted in "..page:GetFullName())
 end
 
 task.spawn(function()
     local ok,err=pcall(mount)
-    if not ok then warn("[VOID HUB V3 CONSENT] UI install failed: "..tostring(err)) end
+    if not ok then
+        notifyHealth.state="error_mount"
+        notifyHealth.lastStatus=tostring(err)
+        warn("[VOID HUB V3 NOTIFY R7] UI install failed: "..tostring(err))
+    end
 end)
