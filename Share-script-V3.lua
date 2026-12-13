@@ -192,9 +192,9 @@ end
 -- V3 Notify R2: load native-style PVP/Tools card without changing packed combat code.
 -- Starts independently and attaches after the native Forcefield layout.
 local function preloadConsentRequests()
-    -- Pin to the verified R8 module commit: branch/CDN caching cannot serve R6 here.
-    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/b84eca38753a3e19be96876930f85b35b118fc42/VoidHubV3_ConsentRequests.lua?rev=V3_NOTIFY_R8_HIDE_REACT_20261213"
-    local expected='local __VOIDHUB_V3_NOTIFY_BUILD="R8_HIDE_NATIVE_REACT"'
+    -- Pin to the verified R9 module commit: branch/CDN caching cannot serve R6 here.
+    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/25a91483af648607038a92edee832a987294b85d/VoidHubV3_ConsentRequests.lua?rev=V3_NOTIFY_R9_OPTIN_BATCH15_20261213"
+    local expected='local __VOIDHUB_V3_NOTIFY_BUILD="R9_OPT_IN_BATCH15"'
     local function rightBuild(src)
         return type(src)=="string" and #src>1000
             and src:find(expected,1,true)~=nil
@@ -236,10 +236,10 @@ local function preloadConsentRequests()
         if ok and rightBuild(source) then body=source end
     end
     if not body then
-        warn("[VOID HUB V3 NOTIFY R8] PVP/Tools module R7 unavailable or wrong cached version; not loading obsolete module")
+        warn("[VOID HUB V3 NOTIFY R9] PVP/Tools module R9 unavailable or wrong cached version; not loading obsolete module")
         return
     end
-    print("[VOID HUB V3 NOTIFY R8] Verified module build downloaded ("..#body.." bytes)")
+    print("[VOID HUB V3 NOTIFY R9] Verified module build downloaded ("..#body.." bytes)")
     local compiled,fn,reason=pcall(loadstring,body)
     if not compiled or type(fn)~="function" then
         warn("[VOID HUB V3 CR1] Notify module compile error: "
@@ -250,7 +250,7 @@ local function preloadConsentRequests()
     if not started then
         warn("[VOID HUB V3 CR1] Consent module startup error: "..tostring(err))
     else
-        print("[VOID HUB V3 NOTIFY R8] PVP/Tools ALL SERVER module scheduled; look for R8 UI heading")
+        print("[VOID HUB V3 NOTIFY R9] PVP/Tools ALL SERVER module scheduled; look for R9 UI heading")
     end
 end
 
