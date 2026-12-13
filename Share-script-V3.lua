@@ -192,7 +192,7 @@ end
 -- V3 CR1: load the consent-only PVP/Tools card without changing packed combat code.
 -- Startup is independent of ScriptWatch, and the card appends below existing cards.
 local function preloadConsentRequests()
-    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_CR3_EARLY_MOUNT_20261213"
+    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_CR4_EARLY_MOUNT_REBUILD_20261213"
     local body
     local candidates={}
     local seen={}
