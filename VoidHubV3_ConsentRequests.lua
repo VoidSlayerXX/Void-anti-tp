@@ -339,7 +339,10 @@ local function scheduleRemount()
         listFrame=nil
         listLayout=nil
         active=false
-        -- Prior shift offsets apply only to the old native page.
+        -- Restore native positions before re-adding the card; never stack offsets.
+        for item,original in pairs(shiftedNative) do
+            if item and item.Parent then pcall(function() item.Position=original end) end
+        end
         table.clear(shiftedNative)
         layoutSortOriginal=nil
         if mount then
