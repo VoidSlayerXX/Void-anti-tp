@@ -108,6 +108,10 @@ local function findAttack()
                     seen[screen]=true
                     -- Search by CLASS, not just FindFirstChild("Attack"): the
                     -- navigation tab can also be named Attack.
+                    local v3Marker=screen:FindFirstChild("DefenseGodMode",true)
+                        or screen:FindFirstChild("AttackNoHitAnims",true)
+                        or screen:FindFirstChild("V3R21ScriptWatchHeader",true)
+                        or screen:FindFirstChild("ScriptWatch",true)
                     local attacks={}
                     for _,node in ipairs(screen:GetDescendants()) do
                         if node.Name=="Attack"
@@ -126,7 +130,8 @@ local function findAttack()
                         if screen:FindFirstChild("ScriptWatch",true) then score+=30 end
                         if screen:FindFirstChild("V3ConsentRequestsCard",true) then score+=60 end
                         if string.find(string.lower(screen.Name),"void",1,true) then score+=15 end
-                        if score>bestScore then
+                        -- This is the V3 loader: never mount inside an old V2 GUI.
+                        if v3Marker and score>bestScore then
                             bestGui,bestPage,bestScore=screen,attack,score
                         end
                     end
