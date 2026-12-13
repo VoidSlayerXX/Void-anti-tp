@@ -1,7 +1,8 @@
--- VoidHub V3 | Notify card for native PVP/Tools (Attack) page.
--- One normal carry request per other player when enabled. No request flooding,
--- no acceptance override, and the other player can respond normally.
--- V3 only. The packed combat core is unchanged.
+-- VoidHub V3 | Native PVP/Tools Notify/Request Diagnostics.
+-- The previous Notify remote fired CarryRequest with carry/teleport parameters.
+-- Do not send any game-changing remote while the actual Yes/No prompt endpoint
+-- and its server handler are unknown. Remote names alone are not an API contract.
+-- No other modules, including the underlying combat core, are changed.
 
 local Players=game:GetService("Players")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
@@ -209,67 +210,27 @@ end
 
 local function eligible(plr)
     return plr and plr~=localPlayer and plr.Parent==Players
-        and not sentPlayers[plr.UserId]
 end
 
--- From the uploaded Auto Send & Accept snippet: CarryRequest is the
--- outbound RemoteEvent, while SendRequestGui is for incoming notifications.
--- Remote schema is game-specific and still needs an in-game test.
-local function getCarryRemote()
-    local r=ReplicatedStorage:FindFirstChild("CarryRequest")
-    if r and r:IsA("RemoteEvent") then return r end
-    return nil
-end
-
-local function sendOnce(plr)
-    if not alive or not active then return false end
-    if not eligible(plr) then return false end
-    local remote=getCarryRemote()
-    if not remote then
-        status("CarryRequest RemoteEvent not found. Nothing sent.")
-        return false
+-- Inspect only. SendRequestGui and RemoveRequestGuis are usually server
+-- -> client notifications; the client cannot call FireClient/FireAllClients.
+-- The exact RequestPrompt server protocol is not available in V3 sources.
+local function inspectPromptRemotes()
+    local pieces={}
+    for _,name in ipairs({"RequestPrompt","SendRequestGui","RemoveRequestGuis"}) do
+        local instance=ReplicatedStorage:FindFirstChild(name)
+        pieces[#pieces+1]=name.."="..
+            (instance and instance.ClassName or "missing")
     end
-    -- Mark before calling the remote so no response or error causes retry spam.
-    sentPlayers[plr.UserId]=true
-    lastSend=os.clock()
-    local ok,err=pcall(function()
-        remote:FireServer(plr,1,0,1,0,180,0)
-    end)
-    if ok then
-        status("Sent one normal request to @"..plr.Name..
-            " (game/server delivery not verified).")
-    else
-        status("Request attempt failed for @"..plr.Name..": "
-            ..string.sub(tostring(err),1,90))
-    end
-    if renderList then renderList() end
-    return ok
+    local message=table.concat(pieces," | ")
+    warn("[VOID HUB V3 NOTIFY SAFE] Remote inspection: "..message)
+    warn("[VOID HUB V3 NOTIFY SAFE] No remote fired: the native Yes/No request "
+        .."handler and argument contract are not established. "
+        .."CarryRequest sending has been removed to prevent unwanted teleport.")
+    status("Remote types logged in F9. No requests sent; handler not confirmed.")
+    return message
 end
 
-local function sendToAllOnce()
-    if sweepRunning or not alive or not active then return end
-    sweepRunning=true
-    local token=runId
-    task.spawn(function()
-        local users={}
-        for _,plr in ipairs(Players:GetPlayers()) do
-            if eligible(plr) then users[#users+1]=plr end
-        end
-        table.sort(users,function(x,y) return x.Name:lower()<y.Name:lower() end)
-        for _,plr in ipairs(users) do
-            if not alive or not active or token~=runId then break end
-            if eligible(plr) then
-                sendOnce(plr)
-                -- Gentle interval between recipients, not a Heartbeat flood.
-                task.wait(2)
-            end
-        end
-        sweepRunning=false
-        if alive and active then
-            status("Notify finished. No repeats to previously notified players.")
-        end
-    end)
-end
 
 bind(Players.PlayerAdded,function()
     if renderList then renderList() end
@@ -379,16 +340,16 @@ mount=function()
 
     local title=makeLabel(card,"Title","NOTIFY  |  V3",14,6,-28,31,15,true)
     local instructions=makeLabel(card,"Instructions",
-        "ON: one normal carry request per player, spaced 2 seconds apart.",
+        "Yes/No requests need a verified server endpoint. Carry action disabled.",
         14,35,-28,32,11,false)
     instructions.TextColor3=Color3.fromRGB(91,104,122)
-    toggleButton=makeButton(card,"ConsentToggle","NOTIFY: OFF")
+    toggleButton=makeButton(card,"ConsentToggle","NOTIFY: NOT READY")
     toggleButton.Position=UDim2.new(0,14,0,73)
     toggleButton.Size=UDim2.new(0.5,-22,0,33)
-    sendButton=makeButton(card,"ConsentSend","SEND ONCE TO SELECTED")
+    sendButton=makeButton(card,"ConsentSend","CHECK PROMPT REMOTES")
     sendButton.Position=UDim2.new(0.5,7,0,73)
     sendButton.Size=UDim2.new(0.5,-21,0,33)
-    statusLabel=makeLabel(card,"Status","Ready. Notify starts OFF.",
+    statusLabel=makeLabel(card,"Status","No requests sent. Tap CHECK PROMPT REMOTES for diagnostics.",
         14,113,-28,35,11,false)
     statusLabel.TextColor3=Color3.fromRGB(89,92,113)
     listFrame=Instance.new("ScrollingFrame")
@@ -407,7 +368,7 @@ mount=function()
     listLayout.Parent=listFrame
 
     local foot=makeLabel(card,"Footnote",
-        "No repeating prompts. Players can accept or decline normally.",
+        "Teleport-producing CarryRequest calls removed. Inspect types in F9.",
         14,231,-28,18,10,false)
     foot.TextColor3=Color3.fromRGB(104,118,137)
 
@@ -495,10 +456,9 @@ mount=function()
                 local row=makeButton(listFrame,"NotifyPlayer"..tostring(plr.UserId),"")
                 row.Size=UDim2.new(1,-4,0,30)
                 row.LayoutOrder=i
-                local ready=eligible(plr)
                 local selected=selectedId==plr.UserId
                 row.Text=(selected and "● " or "").."@"..plr.Name
-                    ..(ready and "  /  READY" or "  /  SENT")
+                    .."  /  NO REQUEST SENT"
                 row.BackgroundColor3=selected and skinAccent or skinButtonColor
                 bind(row.Activated,function()
                     if not alive then return end
@@ -512,35 +472,15 @@ mount=function()
     end
 
     bind(toggleButton.Activated,function()
-        active=not active
-        if not active then runId=runId+1 end
-        toggleButton.Text=active and "NOTIFY: ON" or "NOTIFY: OFF"
+        -- Never silently activate a remote whose server protocol is unknown.
+        active=false
+        runId=runId+1
+        toggleButton.Text="NOTIFY: NOT READY"
         applyTheme()
-        if active then
-            status("ON. Sending one request per player, 2s apart.")
-            sendToAllOnce()
-        else
-            status("OFF. Pending requests cancelled.")
-        end
+        inspectPromptRemotes()
     end)
     bind(sendButton.Activated,function()
-        local target=selectedId and Players:GetPlayerByUserId(selectedId)
-        if target then
-            if not active then
-                status("Turn NOTIFY ON before sending.")
-            elseif not eligible(target) then
-                status("Already notified @"..target.Name.." this session.")
-            else
-                -- Never double-send while an automatic sweep is running.
-                if sweepRunning then
-                    status("Automatic notify is still running.")
-                else
-                    sendOnce(target)
-                end
-            end
-        else
-            status("Select a player first.")
-        end
+        inspectPromptRemotes()
     end)
     bind(gui.Destroying,scheduleRemount)
     bind(page.Destroying,scheduleRemount)
@@ -563,7 +503,7 @@ mount=function()
             applyTheme()
         end
     end)
-    print("[VOID HUB V3 NOTIFY R2] Notify is AFTER Forcefield and native PVP/Tools; OFF by default")
+    print("[VOID HUB V3 NOTIFY SAFE R3] Added remote inspector after PVP/Tools; CarryRequest dispatch removed")
 end
 
 task.spawn(function()
