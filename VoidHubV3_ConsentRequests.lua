@@ -1,8 +1,9 @@
--- VoidHub V3 | Native PVP/Tools Notify/Request Diagnostics.
--- The previous Notify remote fired CarryRequest with carry/teleport parameters.
--- Do not send any game-changing remote while the actual Yes/No prompt endpoint
--- and its server handler are unknown. Remote names alone are not an API contract.
--- No other modules, including the underlying combat core, are changed.
+-- VoidHub V3 | Native PVP/Tools Notify - NORMAL Yes/No requests.
+-- RequestPrompt call is grounded in the game's CarryUI.Controller:
+-- RequestPrompt:FireServer(receiverAnim, requesterName, target,
+--    offsetX, offsetY, offsetZ, rotationX, rotationY, rotationZ).
+-- One request per nearby player (10 studs, same as native ProximityPrompt).
+-- No CarryRequest / no forced acceptance / no retry flooding. V3 only.
 
 local Players=game:GetService("Players")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
@@ -208,27 +209,142 @@ local function status(s)
     print("[VOID HUB V3 CONSENT] "..tostring(s))
 end
 
-local function eligible(plr)
-    return plr and plr~=localPlayer and plr.Parent==Players
+-- The native CarryUI Controller puts ProximityPrompts on HumanoidRootParts
+-- with MaxActivationDistance=10. Stay within that native interaction radius.
+local RANGE_STUDS=10
+local SEND_GAP_SECONDS=2
+
+local function distanceTo(plr)
+    local source=localPlayer.Character
+    local target=plr and plr.Character
+    local ownRoot=source and source:FindFirstChild("HumanoidRootPart")
+    local targetRoot=target and target:FindFirstChild("HumanoidRootPart")
+    if not ownRoot or not targetRoot then return nil end
+    return (ownRoot.Position-targetRoot.Position).Magnitude
 end
 
--- Inspect only. SendRequestGui and RemoveRequestGuis are usually server
--- -> client notifications; the client cannot call FireClient/FireAllClients.
--- The exact RequestPrompt server protocol is not available in V3 sources.
-local function inspectPromptRemotes()
-    local pieces={}
-    for _,name in ipairs({"RequestPrompt","SendRequestGui","RemoveRequestGuis"}) do
-        local instance=ReplicatedStorage:FindFirstChild(name)
-        pieces[#pieces+1]=name.."="..
-            (instance and instance.ClassName or "missing")
+local function eligible(plr)
+    if not alive or not plr or plr==localPlayer or plr.Parent~=Players
+        or sentPlayers[plr.UserId] then return false end
+    local distance=distanceTo(plr)
+    return distance~=nil and distance<=RANGE_STUDS
+end
+
+-- Read real receiver animation and offset/rotation Value objects from the
+-- live CarryUI emote buttons. Never invent these protocol arguments.
+local function findEmoteSettings()
+    local pg=localPlayer:FindFirstChildOfClass("PlayerGui")
+    local carry=pg and pg:FindFirstChild("CarryUI")
+    local frame=carry and carry:FindFirstChild("EmoteFrame")
+    if not frame then return nil,"CarryUI.EmoteFrame not available" end
+    local buttons={}
+    for _,node in ipairs(frame:GetChildren()) do
+        if node:IsA("TextButton") and
+            node.Name:match("^EmoteButton") then
+            buttons[#buttons+1]=node
+        end
     end
-    local message=table.concat(pieces," | ")
-    warn("[VOID HUB V3 NOTIFY SAFE] Remote inspection: "..message)
-    warn("[VOID HUB V3 NOTIFY SAFE] No remote fired: the native Yes/No request "
-        .."handler and argument contract are not established. "
-        .."CarryRequest sending has been removed to prevent unwanted teleport.")
-    status("Remote types logged in F9. No requests sent; handler not confirmed.")
-    return message
+    table.sort(buttons,function(a,b)
+        return a.Name<b.Name
+    end)
+    for _,btn in ipairs(buttons) do
+        local names={"ReceiverAnim","OffsetX","OffsetY","OffsetZ",
+            "RotationX","RotationY","RotationZ"}
+        local values={}
+        local valid=true
+        for _,name in ipairs(names) do
+            local obj=btn:FindFirstChild(name)
+            if not obj or not obj:IsA("ValueBase")
+                or type(obj.Value)~="number" then
+                valid=false
+                break
+            end
+            values[#values+1]=obj.Value
+        end
+        if valid and values[1]>0 then
+            return {name=btn.Name,values=values},nil
+        end
+    end
+    return nil,"No configured carry emote with ReceiverAnim and offsets found"
+end
+
+local function getPromptRemote()
+    local remote=ReplicatedStorage:FindFirstChild("RequestPrompt")
+    if remote and remote:IsA("RemoteEvent") then return remote end
+end
+
+local function sendOnce(plr)
+    if not active or not alive then return false end
+    if sentPlayers[plr.UserId] then
+        status("@"..plr.Name.." already got a request this session.")
+        return false
+    end
+    if not eligible(plr) then
+        status("@"..plr.Name.." must be within 10 studs.")
+        return false
+    end
+    local remote=getPromptRemote()
+    if not remote then
+        status("RequestPrompt RemoteEvent not found. Nothing sent.")
+        return false
+    end
+    local emote,reason=findEmoteSettings()
+    if not emote then
+        status(reason or "Configured emote not found.")
+        return false
+    end
+    local p=emote.values
+    -- Mark before FireServer to prevent duplicate bursts, even on failure.
+    sentPlayers[plr.UserId]=true
+    lastSend=os.clock()
+    local ok,err=pcall(function()
+        remote:FireServer(p[1],localPlayer.Name,plr,
+            p[2],p[3],p[4],p[5],p[6],p[7])
+    end)
+    if ok then
+        status("Yes/No request attempted for @"..plr.Name..
+            " using "..emote.name..". Server delivery not confirmed.")
+    else
+        status("Failed to send to @"..plr.Name..": "
+            ..string.sub(tostring(err),1,110))
+    end
+    if renderList then renderList() end
+    return ok
+end
+
+local function sendNearbyOnce()
+    if sweepRunning or not alive or not active then return end
+    if not getPromptRemote() then
+        status("RequestPrompt RemoteEvent missing.")
+        return
+    end
+    local emote,reason=findEmoteSettings()
+    if not emote then
+        status(reason or "No emote settings available.")
+        return
+    end
+    local token=runId
+    local players={}
+    for _,plr in ipairs(Players:GetPlayers()) do
+        if eligible(plr) then players[#players+1]=plr end
+    end
+    table.sort(players,function(a,b) return a.Name:lower()<b.Name:lower() end)
+    if #players==0 then
+        status("No unnotified players within 10 studs.")
+        return
+    end
+    sweepRunning=true
+    task.spawn(function()
+        for _,plr in ipairs(players) do
+            if not alive or not active or token~=runId then break end
+            if eligible(plr) then sendOnce(plr) end
+            task.wait(SEND_GAP_SECONDS)
+        end
+        sweepRunning=false
+        if alive and active and token==runId then
+            status("Finished. Each nearby player received at most one request attempt.")
+        end
+    end)
 end
 
 
@@ -340,16 +456,16 @@ mount=function()
 
     local title=makeLabel(card,"Title","NOTIFY  |  V3",14,6,-28,31,15,true)
     local instructions=makeLabel(card,"Instructions",
-        "Yes/No requests need a verified server endpoint. Carry action disabled.",
+        "Sends one Yes / No carry request to players within 10 studs.",
         14,35,-28,32,11,false)
     instructions.TextColor3=Color3.fromRGB(91,104,122)
-    toggleButton=makeButton(card,"ConsentToggle","NOTIFY: NOT READY")
+    toggleButton=makeButton(card,"ConsentToggle","NOTIFY: OFF")
     toggleButton.Position=UDim2.new(0,14,0,73)
     toggleButton.Size=UDim2.new(0.5,-22,0,33)
-    sendButton=makeButton(card,"ConsentSend","CHECK PROMPT REMOTES")
+    sendButton=makeButton(card,"ConsentSend","SEND TO SELECTED ONCE")
     sendButton.Position=UDim2.new(0.5,7,0,73)
     sendButton.Size=UDim2.new(0.5,-21,0,33)
-    statusLabel=makeLabel(card,"Status","No requests sent. Tap CHECK PROMPT REMOTES for diagnostics.",
+    statusLabel=makeLabel(card,"Status","OFF. Ready for normal Yes/No requests to nearby players.",
         14,113,-28,35,11,false)
     statusLabel.TextColor3=Color3.fromRGB(89,92,113)
     listFrame=Instance.new("ScrollingFrame")
@@ -368,7 +484,7 @@ mount=function()
     listLayout.Parent=listFrame
 
     local foot=makeLabel(card,"Footnote",
-        "Teleport-producing CarryRequest calls removed. Inspect types in F9.",
+        "10-stud range, one request per player; Yes and No remain functional.",
         14,231,-28,18,10,false)
     foot.TextColor3=Color3.fromRGB(104,118,137)
 
@@ -457,8 +573,9 @@ mount=function()
                 row.Size=UDim2.new(1,-4,0,30)
                 row.LayoutOrder=i
                 local selected=selectedId==plr.UserId
-                row.Text=(selected and "● " or "").."@"..plr.Name
-                    .."  /  NO REQUEST SENT"
+                local info=sentPlayers[plr.UserId] and "  /  SENT"
+                    or (eligible(plr) and "  /  IN RANGE" or "  /  FAR")
+                row.Text=(selected and "● " or "").."@"..plr.Name..info
                 row.BackgroundColor3=selected and skinAccent or skinButtonColor
                 bind(row.Activated,function()
                     if not alive then return end
@@ -472,15 +589,33 @@ mount=function()
     end
 
     bind(toggleButton.Activated,function()
-        -- Never silently activate a remote whose server protocol is unknown.
-        active=false
-        runId=runId+1
-        toggleButton.Text="NOTIFY: NOT READY"
+        active=not active
+        if not active then runId=runId+1 end
+        toggleButton.Text=active and "NOTIFY: ON" or "NOTIFY: OFF"
         applyTheme()
-        inspectPromptRemotes()
+        if active then
+            status("ON: checking for players within 10 studs.")
+            sendNearbyOnce()
+        else
+            status("OFF. Pending requests stopped; already delivered prompts remain.")
+        end
+        if renderList then renderList() end
     end)
     bind(sendButton.Activated,function()
-        inspectPromptRemotes()
+        if not active then
+            status("Turn NOTIFY ON first.")
+            return
+        end
+        if sweepRunning then
+            status("Nearby-player requests are still being sent.")
+            return
+        end
+        local target=selectedId and Players:GetPlayerByUserId(selectedId)
+        if not target then
+            status("Choose a player from the list.")
+        else
+            sendOnce(target)
+        end
     end)
     bind(gui.Destroying,scheduleRemount)
     bind(page.Destroying,scheduleRemount)
@@ -503,7 +638,7 @@ mount=function()
             applyTheme()
         end
     end)
-    print("[VOID HUB V3 NOTIFY SAFE R3] Added remote inspector after PVP/Tools; CarryRequest dispatch removed")
+    print("[VOID HUB V3 NOTIFY R4] Native Yes/No RequestPrompt, 10-stud proximity, one per target; PVP/Tools native layout unchanged")
 end
 
 task.spawn(function()
