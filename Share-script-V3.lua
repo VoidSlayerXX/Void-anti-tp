@@ -189,74 +189,38 @@ local function preloadWatchR22()
         warn("[VOID HUB V3 WATCH R22] Module failed to compile")
     end
 end
--- V3 Notify R12: one-time normal carry invitations; packed combat code untouched.
--- Starts independently and attaches after the native Forcefield layout.
-local function preloadConsentRequests()
-    -- Pin to the confirmed R12 module commit to avoid stale executor/CDN caches.
-    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/7c11be5282fef41c0754f71423d6e8f3134e07b0/VoidHubV3_ConsentRequests.lua?rev=V3_NOTIFY_R12_ONCE_ALL_BATCH6_20261213"
-    local expected='local __VOIDHUB_V3_NOTIFY_BUILD="R12_ONCE_ALL_BATCH6"'
-    local function rightBuild(src)
-        return type(src)=="string" and #src>1000
-            and src:find(expected,1,true)~=nil
+-- V3: fully remove the retired Notify add-on. This also shuts down an
+-- already-loaded copy on re-execute and restores its native prompt states.
+-- The original packed V3 GUI, Freeze, whitelist and all other modules stay intact.
+local function removeRetiredNotify()
+    local cleanup=env.__VOIDHUB_V3_CONSENT_CLEANUP
+    if type(cleanup)=="function" then
+        local ok,err=pcall(cleanup)
+        if not ok then warn("[VOID HUB V3] Old Notify cleanup failed: "..tostring(err)) end
     end
-    local body
-    local candidates={}
-    local seen={}
-    local function addCandidate(fn)
-        if type(fn)=="function" and not seen[fn] then
-            seen[fn]=true
-            candidates[#candidates+1]=fn
-        end
+    local user=game:GetService("Players").LocalPlayer
+    local roots={}
+    if user then
+        local pg=user:FindFirstChildOfClass("PlayerGui")
+        if pg then roots[#roots+1]=pg end
     end
-    addCandidate(env.request)
-    addCandidate(env.http_request)
-    if type(env.syn)=="table" then addCandidate(env.syn.request) end
-    if type(env.http)=="table" then addCandidate(env.http.request) end
-    addCandidate(request)
-    addCandidate(http_request)
-    for _,fn in ipairs(candidates) do
-        local ok,response=pcall(fn,{Url=uiURL,Method="GET"})
-        if ok and type(response)=="table" then
-            local code=tonumber(response.StatusCode or response.Status)
-            local source=response.Body or response.body
-            if (not code or (code>=200 and code<300))
-                and rightBuild(source) then
-                body=source
-                break
+    pcall(function() roots[#roots+1]=game:GetService("CoreGui") end)
+    if type(gethui)=="function" then
+        pcall(function()
+            local root=gethui()
+            if root then roots[#roots+1]=root end
+        end)
+    end
+    for _,root in ipairs(roots) do
+        for _,obj in ipairs(root:GetDescendants()) do
+            if obj.Name=="V3ConsentRequestsCard" and obj:IsA("Frame") then
+                obj:Destroy()
             end
         end
     end
-    if not body then
-        -- Second arg skips normal HttpGet caching where supported.
-        local ok,source=pcall(function() return game:HttpGet(uiURL,true) end)
-        if ok and rightBuild(source) then body=source end
-    end
-    if not body then
-        local ok,source=pcall(function() return game:HttpGet(uiURL) end)
-        if ok and rightBuild(source) then body=source end
-    end
-    if not body then
-        warn("[VOID HUB V3 NOTIFY R12] PVP/Tools module unavailable or wrong cached version; not loading obsolete module")
-        return
-    end
-    print("[VOID HUB V3 NOTIFY R12] Verified module build downloaded ("..#body.." bytes)")
-    local compiled,fn,reason=pcall(loadstring,body)
-    if not compiled or type(fn)~="function" then
-        warn("[VOID HUB V3 CR1] Notify module compile error: "
-            ..tostring(reason or fn))
-        return
-    end
-    local started,err=pcall(fn)
-    if not started then
-        warn("[VOID HUB V3 CR1] Consent module startup error: "..tostring(err))
-    else
-        print("[VOID HUB V3 NOTIFY R12] PVP/Tools one-time server invite module scheduled; look for R12 UI heading")
-    end
+    print("[VOID HUB V3] Retired Notify card removed; no Notify module loading")
 end
-
--- Start consent module in its own task BEFORE the packed core executes.
--- A core that never returns must not prevent the PVP/Tools controls loading.
-task.spawn(preloadConsentRequests)
+pcall(removeRetiredNotify)
 pcall(preloadWatchR22)
 resetSavedFreezeForThisLaunch()
 local success,result=pcall(run)
