@@ -1,11 +1,13 @@
 -- VoidHub V3 | Native PVP/Tools Notify - NORMAL Yes/No requests.
-local __VOIDHUB_V3_NOTIFY_BUILD="R10_NO_CHAT_MANUAL"
+local __VOIDHUB_V3_NOTIFY_BUILD="R11_CONSENT_BATCH6"
 -- RequestPrompt call is grounded in the game's CarryUI.Controller:
 -- RequestPrompt:FireServer(receiverAnim, requesterName, target,
 --    offsetX, offsetY, offsetZ, rotationX, rotationY, rotationZ).
--- No chat-command feature. List all current players, no range filter.
--- A normal Yes/No request can be sent manually to one selected player.
--- Never broadcast mass popups or retry repeatedly. V3 only.
+-- Opt-in through each recipient's own "ALLOW REQUESTS" toggle, not typed commands.
+-- The toggle announces permission through a visible normal Roblox chat message,
+-- so both clients must have chat enabled and V3 loaded. Sender dispatches up to
+-- six opted-in recipients per fast batch, once each; never broadcasts to all
+-- unconsenting players or repeats after decline. V3 only.
 
 local Players=game:GetService("Players")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
@@ -27,16 +29,21 @@ local notifyHealth={
     mounted=false,
     currentPlayers=math.max(0,#Players:GetPlayers()-1),
     attempts=0,
+    batchSize=6,
+    optedInCount=0,
     lastStatus="",
 }
 scope.__VOIDHUB_V3_NOTIFY_STATUS=notifyHealth
-print("[VOID HUB V3 NOTIFY R10] module started; GUI mount pending; hide native React prompt")
+print("[VOID HUB V3 NOTIFY R11] module started; GUI mount pending; hide native React prompt")
 
 local alive=true
 local active=false
 local connections={}
 local hiddenReactPrompts={}
 local sentPlayers={}
+local optedIn={}
+local optedOut={}
+local allowSelf=false
 local selectedId=nil
 local lastSend=-math.huge
 local runId=0
@@ -47,12 +54,14 @@ local gui=nil
 local statusLabel=nil
 local toggleButton=nil
 local sendButton=nil
+local allowButton=nil
 local listFrame=nil
 local listLayout=nil
 local shiftedNative={}
 local layoutSortOriginal=nil
 local renderList
 local refreshStatus
+local sendSixBatches
 
 local function bind(signal,callback)
     local ok,connection=pcall(function()
@@ -120,6 +129,8 @@ local function destroy()
     table.clear(hiddenReactPrompts)
     runId=runId+1
     table.clear(sentPlayers)
+    table.clear(optedIn)
+    table.clear(optedOut)
     -- Restore every native card if this module is unloaded/re-executed.
     for item,original in pairs(shiftedNative) do
         if item and item.Parent then pcall(function() item.Position=original end) end
@@ -267,12 +278,89 @@ local function status(s)
         statusLabel.Text=tostring(s)
     end
     notifyHealth.lastStatus=tostring(s)
-    print("[VOID HUB V3 NOTIFY R10] "..tostring(s))
+    print("[VOID HUB V3 NOTIFY R11] "..tostring(s))
 end
 
--- R10: automatically list all players, without any chat command.
+-- Only recipient-originated consent is trusted: other clients cannot opt
+-- somebody in through this script's sender-side player list.
+local BATCH_SIZE=6
+local GAP_BETWEEN_BATCHES=0.10
+local CONSENT_YES="VoidHub: I allow requests"
+local CONSENT_NO="VoidHub: I stop requests"
+
+local function updateOptInCount()
+    local n=0
+    for userId in pairs(optedIn) do
+        if Players:GetPlayerByUserId(userId) then n+=1 end
+    end
+    notifyHealth.optedInCount=n
+end
+
+local function readConsent(sender,message)
+    if not alive or not sender or sender==localPlayer or sender.Parent~=Players then return end
+    if type(message)~="string" then return end
+    if message==CONSENT_YES then
+        if not optedIn[sender.UserId] then
+            optedIn[sender.UserId]=true
+            optedOut[sender.UserId]=nil
+            updateOptInCount()
+            status("@"..sender.Name.." allowed requests.")
+            if renderList then renderList() end
+            if active and sendSixBatches and not sweepRunning then
+                task.defer(sendSixBatches)
+            end
+        end
+    elseif message==CONSENT_NO then
+        optedIn[sender.UserId]=nil
+        optedOut[sender.UserId]=true
+        updateOptInCount()
+        status("@"..sender.Name.." disabled requests.")
+        if renderList then renderList() end
+    end
+end
+
+local okTextChat,textChat=pcall(function()
+    return game:GetService("TextChatService")
+end)
+if okTextChat and textChat then
+    bind(textChat.MessageReceived,function(message)
+        local source=message.TextSource
+        if not source then return end
+        local sender=Players:GetPlayerByUserId(source.UserId)
+        if sender then readConsent(sender,message.Text) end
+    end)
+end
+-- Legacy chat fallback for receiving opt-in messages.
+local function subscribeChat(plr)
+    if plr~=localPlayer then
+        bind(plr.Chatted,function(message) readConsent(plr,message) end)
+    end
+end
+for _,plr in ipairs(Players:GetPlayers()) do subscribeChat(plr) end
+
+local function announceSelfConsent(enabled)
+    if not okTextChat or not textChat then
+        status("Cannot announce permission: TextChatService unavailable.")
+        return false
+    end
+    local channels=textChat:FindFirstChild("TextChannels")
+    local channel=channels and channels:FindFirstChild("RBXGeneral")
+    if not channel then
+        status("Cannot announce permission: RBXGeneral chat unavailable.")
+        return false
+    end
+    local ok,err=pcall(function()
+        channel:SendAsync(enabled and CONSENT_YES or CONSENT_NO)
+    end)
+    if not ok then
+        status("Permission message failed: "..tostring(err))
+    end
+    return ok
+end
+
 local function eligible(plr)
     return alive and plr and plr~=localPlayer and plr.Parent==Players
+        and optedIn[plr.UserId]==true and not optedOut[plr.UserId]
         and not sentPlayers[plr.UserId]
 end
 
@@ -319,14 +407,14 @@ local function getPromptRemote()
     if remote and remote:IsA("RemoteEvent") then return remote end
 end
 
-local function sendOnce(plr)
+local function sendOnce(plr,quiet)
     if not active or not alive or not plr then return false end
     if sentPlayers[plr.UserId] then
         status("@"..plr.Name.." already got a request this session.")
         return false
     end
     if not eligible(plr) then
-        status("@"..plr.Name.." is unavailable or already requested.")
+        status("@"..plr.Name.." did not opt in, opted out, or was already requested.")
         return false
     end
     local remote=getPromptRemote()
@@ -348,24 +436,100 @@ local function sendOnce(plr)
         remote:FireServer(p[1],localPlayer.Name,plr,
             p[2],p[3],p[4],p[5],p[6],p[7])
     end)
-    if ok then
-        status("Yes/No request attempted for @"..plr.Name..
-            " using "..emote.name..". Server delivery not confirmed.")
-    else
-        status("Failed to send to @"..plr.Name..": "
-            ..string.sub(tostring(err),1,110))
+    if not quiet then
+        if ok then
+            status("Yes/No request attempted for @"..plr.Name..
+                " using "..emote.name..". Server delivery not confirmed.")
+        else
+            status("Failed to send to @"..plr.Name..": "
+                ..string.sub(tostring(err),1,110))
+        end
+        if renderList then renderList() end
     end
-    if renderList then renderList() end
     return ok
 end
 
 
-bind(Players.PlayerAdded,function()
+-- Up to 6 consenting recipients in the same batch, with just 0.10s
+-- between batches. No requeue after a send attempt or a decline.
+sendSixBatches=function()
+    if sweepRunning or not alive or not active then return end
+    if not getPromptRemote() then
+        status("RequestPrompt is unavailable; no requests sent.")
+        return
+    end
+    local emote,reason=findEmoteSettings()
+    if not emote then
+        status(reason or "No configured emote available.")
+        return
+    end
+    local queue={}
+    for _,plr in ipairs(Players:GetPlayers()) do
+        if eligible(plr) then queue[#queue+1]=plr end
+    end
+    table.sort(queue,function(a,b) return a.Name:lower()<b.Name:lower() end)
+    if #queue==0 then
+        status("No new opted-in recipients. They can tap ALLOW REQUESTS in their V3.")
+        return
+    end
+    local token=runId
+    sweepRunning=true
+    task.spawn(function()
+        local done=0
+        for first=1,#queue,BATCH_SIZE do
+            if not alive or not active or token~=runId then break end
+            local batchCount=0
+            for index=first,math.min(first+BATCH_SIZE-1,#queue) do
+                if not alive or not active or token~=runId then break end
+                local plr=queue[index]
+                if eligible(plr) and sendOnce(plr,true) then
+                    done+=1
+                    batchCount+=1
+                end
+            end
+            if renderList then renderList() end
+            status("Fast batch: "..batchCount.." attempted this batch; "
+                ..done.."/"..#queue.." total. Delivery depends on server.")
+            if first+BATCH_SIZE<=#queue then
+                task.wait(GAP_BETWEEN_BATCHES)
+            end
+        end
+        sweepRunning=false
+        if alive and active and token==runId then
+            for _,plr in ipairs(Players:GetPlayers()) do
+                if eligible(plr) then task.defer(sendSixBatches) break end
+            end
+        end
+    end)
+end
+
+-- The game's controller sends a decline event to the requester.
+-- Stop targeting a player once they decline.
+local decline=ReplicatedStorage:FindFirstChild("DeclineRequest")
+if decline and decline:IsA("RemoteEvent") then
+    bind(decline.OnClientEvent,function(name)
+        if type(name)~="string" then return end
+        local target=Players:FindFirstChild(name)
+        if target and target~=localPlayer then
+            optedIn[target.UserId]=nil
+            optedOut[target.UserId]=true
+            updateOptInCount()
+            if renderList then renderList() end
+        end
+    end)
+end
+
+
+bind(Players.PlayerAdded,function(plr)
+    subscribeChat(plr)
     notifyHealth.currentPlayers=math.max(0,#Players:GetPlayers()-1)
     if renderList then renderList() end
 end)
 bind(Players.PlayerRemoving,function(plr)
     notifyHealth.currentPlayers=math.max(0,#Players:GetPlayers()-2)
+    optedIn[plr.UserId]=nil
+    optedOut[plr.UserId]=nil
+    updateOptInCount()
     if selectedId==plr.UserId then selectedId=nil end
     if renderList then renderList() end
 end)
@@ -421,6 +585,7 @@ local function scheduleRemount()
         statusLabel=nil
         toggleButton=nil
         sendButton=nil
+        allowButton=nil
         listFrame=nil
         listLayout=nil
         active=false
@@ -450,7 +615,7 @@ mount=function()
     if not attack then
         notifyHealth.state="error_gui_not_found"
         notifyHealth.lastStatus="V3 Attack page missing; cannot mount Notify."
-        warn("[VOID HUB V3 NOTIFY R10] Native Attack ScrollingFrame not found. No card was mounted.")
+        warn("[VOID HUB V3 NOTIFY R11] Native Attack ScrollingFrame not found. No card was mounted.")
         return
     end
     if not alive then return end
@@ -475,24 +640,27 @@ mount=function()
     outline.Thickness=1
     outline.Parent=card
 
-    local title=makeLabel(card,"Title","NOTIFY  |  ALL PLAYERS  |  R10",14,6,-28,31,15,true)
+    local title=makeLabel(card,"Title","NOTIFY  |  FAST 6  |  R11",14,6,-28,31,15,true)
     local instructions=makeLabel(card,"Instructions",
-        "Automatic player list. Select someone to send one request.",
+        "All players listed. Only recipients allowing requests get Yes / No.",
         14,35,-28,32,11,false)
     instructions.TextColor3=Color3.fromRGB(91,104,122)
     toggleButton=makeButton(card,"ConsentToggle","NOTIFY: OFF")
     toggleButton.Position=UDim2.new(0,14,0,73)
     toggleButton.Size=UDim2.new(0.5,-22,0,33)
-    sendButton=makeButton(card,"ConsentSend","REQUEST SELECTED ONCE")
+    sendButton=makeButton(card,"ConsentSend","SEND FAST BATCHES")
     sendButton.Position=UDim2.new(0.5,7,0,73)
     sendButton.Size=UDim2.new(0.5,-21,0,33)
-    statusLabel=makeLabel(card,"Status","R10 loaded. All players listed automatically. No chat commands.",
-        14,113,-28,35,11,false)
+    allowButton=makeButton(card,"AllowRequests","ALLOW RECEIVING: OFF")
+    allowButton.Position=UDim2.fromOffset(14,110)
+    allowButton.Size=UDim2.new(1,-28,0,30)
+    statusLabel=makeLabel(card,"Status","R11: Consent toggle replaces typed commands. Six per batch.",
+        14,144,-28,21,11,false)
     statusLabel.TextColor3=Color3.fromRGB(89,92,113)
     listFrame=Instance.new("ScrollingFrame")
     listFrame.Name="NotifyPlayers"
-    listFrame.Position=UDim2.fromOffset(14,156)
-    listFrame.Size=UDim2.new(1,-28,0,74)
+    listFrame.Position=UDim2.fromOffset(14,168)
+    listFrame.Size=UDim2.new(1,-28,0,61)
     listFrame.BackgroundColor3=Color3.fromRGB(231,234,241)
     listFrame.BorderSizePixel=0
     listFrame.ScrollBarThickness=3
@@ -505,7 +673,7 @@ mount=function()
     listLayout.Parent=listFrame
 
     local foot=makeLabel(card,"Footnote",
-        "Single request only; Yes / No stays functional; React hidden.",
+        "6 opted-in requests per batch; no repeats; React hidden.",
         14,231,-28,18,10,false)
     foot.TextColor3=Color3.fromRGB(104,118,137)
 
@@ -538,8 +706,10 @@ mount=function()
                 skinButtonColor=nativeButton.BackgroundColor3
                 toggleButton.Font=nativeButton.Font
                 sendButton.Font=nativeButton.Font
+                allowButton.Font=nativeButton.Font
                 toggleButton.TextColor3=nativeButton.TextColor3
                 sendButton.TextColor3=nativeButton.TextColor3
+                allowButton.TextColor3=nativeButton.TextColor3
             end
         end
         card.BackgroundColor3=bg
@@ -557,6 +727,7 @@ mount=function()
             and bg:Lerp(Color3.new(1,1,1),0.07)
             or bg:Lerp(Color3.new(0,0,0),0.035)
         toggleButton.BackgroundColor3=active and skinAccent or skinButtonColor
+        allowButton.BackgroundColor3=allowSelf and skinAccent or skinButtonColor
         sendButton.BackgroundColor3=skinButtonColor
         if listFrame.Parent then
             for _,node in ipairs(listFrame:GetChildren()) do
@@ -596,7 +767,9 @@ mount=function()
                 row.LayoutOrder=i
                 local selected=selectedId==plr.UserId
                 local info=sentPlayers[plr.UserId] and "  /  ATTEMPTED"
-                    or "  /  READY"
+                    or (optedOut[plr.UserId] and "  /  OPTED OUT"
+                    or (optedIn[plr.UserId] and "  /  ALLOWED"
+                    or "  /  NOT ALLOWED"))
                 row.Text=(selected and "● " or "").."@"..plr.Name..info
                 row.BackgroundColor3=selected and skinAccent or skinButtonColor
                 row.Activated:Connect(function()
@@ -616,23 +789,26 @@ mount=function()
         toggleButton.Text=active and "NOTIFY: ON" or "NOTIFY: OFF"
         applyTheme()
         if active then
-            status("ON: all players visible. Select a player and tap REQUEST SELECTED ONCE.")
+            status("ON: fast batches of 6 for opted-in recipients.")
+            sendSixBatches()
         else
             status("OFF. Pending requests stopped; already delivered prompts remain.")
         end
         if renderList then renderList() end
     end)
     bind(sendButton.Activated,function()
-        if not active then
-            status("Turn NOTIFY ON first.")
-            return
+        if not active then status("Turn NOTIFY ON first.") return end
+        sendSixBatches()
+    end)
+    bind(allowButton.Activated,function()
+        local intended=not allowSelf
+        if announceSelfConsent(intended) then
+            allowSelf=intended
+            allowButton.Text=allowSelf and "ALLOW RECEIVING: ON" or "ALLOW RECEIVING: OFF"
+            applyTheme()
+            status(allowSelf and "You permitted one normal request from other V3 users."
+                or "You withdrew permission for new requests.")
         end
-        local target=selectedId and Players:GetPlayerByUserId(selectedId)
-        if not target then
-            status("Select one player from the list first.")
-            return
-        end
-        sendOnce(target)
     end)
     bind(gui.Destroying,scheduleRemount)
     bind(page.Destroying,scheduleRemount)
@@ -658,7 +834,7 @@ mount=function()
     notifyHealth.state="mounted"
     notifyHealth.mounted=true
     notifyHealth.lastStatus=statusLabel.Text
-    print("[VOID HUB V3 NOTIFY R10] No chat command; full player list and manual one-shot request; React hidden in "..page:GetFullName())
+    print("[VOID HUB V3 NOTIFY R11] Fast opt-in batch 6 with player-side permission toggle; React hidden in "..page:GetFullName())
 end
 
 task.spawn(function()
@@ -666,6 +842,6 @@ task.spawn(function()
     if not ok then
         notifyHealth.state="error_mount"
         notifyHealth.lastStatus=tostring(err)
-        warn("[VOID HUB V3 NOTIFY R10] UI install failed: "..tostring(err))
+        warn("[VOID HUB V3 NOTIFY R11] UI install failed: "..tostring(err))
     end
 end)
