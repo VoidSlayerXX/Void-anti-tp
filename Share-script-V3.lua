@@ -75,6 +75,75 @@ if type(run)~="function" then
 end
 print("[VOID HUB V3 BOOT R4] Compiled; starting V3 core")
 
+
+-- V377/V3-FR1: Freeze must ALWAYS boot OFF, regardless of saved ON state.
+-- Only the legacy Freeze/AutoAcceptRequests toggle is reset; other settings
+-- and other saved controls retain their existing persistence behavior.
+local function resetSavedFreezeForThisLaunch()
+    local players=game:GetService("Players")
+    local user=players.LocalPlayer
+    if not user then
+        warn("[VOID HUB FREEZE RESET] LocalPlayer unavailable")
+        return
+    end
+
+    local needle="/OriginalAccept/AutoAcceptRequestsToggle"
+    local function disableFreezeToggle(saved)
+        if type(saved)~="table" or type(saved.toggles)~="table" then return false end
+        local changed=false
+        for id,value in pairs(saved.toggles) do
+            if type(id)=="string" and string.find(id,needle,1,true) then
+                if value~=false then changed=true end
+                saved.toggles[id]=false
+            end
+        end
+        return changed
+    end
+
+    -- Cached settings are sometimes retained across unload/re-execute.
+    local environments={_G}
+    if type(getgenv)=="function" then
+        local ok,env=pcall(getgenv)
+        if ok and type(env)=="table" and env~=_G then
+            environments[#environments+1]=env
+        end
+    end
+    for _,env in ipairs(environments) do
+        if type(env)=="table" then
+            disableFreezeToggle(env.__VOIDHUB_SAVE_V2_TEST)
+            disableFreezeToggle(env.__VOIDHUB_SAVE_V3_TEST)
+        end
+    end
+
+    -- Disk persistence may survive Roblox leaving or executor restarts.
+    if type(readfile)=="function" and type(writefile)=="function" then
+        local http=game:GetService("HttpService")
+        local names={
+            "VoidHubV2_Test_Settings_"..tostring(user.UserId)..".json",
+            "VoidHubV3_Test_Settings_"..tostring(user.UserId)..".json"
+        }
+        for _,path in ipairs(names) do
+            local ok,raw=pcall(readfile,path)
+            if ok and type(raw)=="string" and #raw<100000 then
+                local decoded,saved=pcall(function() return http:JSONDecode(raw) end)
+                if decoded and disableFreezeToggle(saved) then
+                    local serialized,encoded=pcall(function()
+                        return http:JSONEncode(saved)
+                    end)
+                    if serialized then
+                        local written,err=pcall(writefile,path,encoded)
+                        if not written then
+                            warn("[VOID HUB FREEZE RESET] Could not update Freeze save: "..tostring(err))
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    print("[VOID HUB FREEZE RESET] Freeze OFF for this launch; other toggles unchanged")
+end
+
 -- Start the R22 Script Watch; native tab placement remains unchanged.
 -- The V3 core also loads the module, but its shared active flag prevents duplicates.
 local function preloadWatchR22()
@@ -121,6 +190,7 @@ local function preloadWatchR22()
     end
 end
 pcall(preloadWatchR22)
+resetSavedFreezeForThisLaunch()
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
 -- watcher which replaced the new detector while the core was starting.
