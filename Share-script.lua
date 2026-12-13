@@ -9,6 +9,25 @@ if type(loadstring) ~= "function" then
     return
 end
 
+-- V375: Visible account-name diagnostic for WhosT4y V2 loading reports.
+-- This does not bypass or replace the existing access whitelist.
+do
+    local player = game:GetService("Players").LocalPlayer
+    if player then
+        local username = string.lower(player.Name or "")
+        local displayName = string.lower(player.DisplayName or "")
+        print("[VOID HUB V375] Roblox account @"..tostring(player.Name)
+            .." (display: "..tostring(player.DisplayName)..")")
+        if username == "whost4y" then
+            print("[VOID HUB V375] WhosT4y username confirmed; debugging V2 startup")
+        elseif displayName == "whost4y" then
+            warn("[VOID HUB V375] WhosT4y is only the DISPLAY NAME. Use actual Roblox @username for access.")
+        end
+    else
+        warn("[VOID HUB V375] LocalPlayer unavailable at startup")
+    end
+end
+
 -- V365: Native control inside the REAL V2 Settings panel, not a floating overlay.
 -- This is injected through the shared loader so it also works on fallback builds.
 local function startNativeHeadSwitch()
