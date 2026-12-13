@@ -193,7 +193,7 @@ end
 -- Starts independently and attaches after the native Forcefield layout.
 local function preloadConsentRequests()
     -- Pin to the confirmed R12 module commit to avoid stale executor/CDN caches.
-    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/eefcbff0643977ab6b043db708ba235e45d0b02e/VoidHubV3_ConsentRequests.lua?rev=V3_NOTIFY_R12_ONCE_ALL_BATCH6_20261213"
+    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/7c11be5282fef41c0754f71423d6e8f3134e07b0/VoidHubV3_ConsentRequests.lua?rev=V3_NOTIFY_R12_ONCE_ALL_BATCH6_20261213"
     local expected='local __VOIDHUB_V3_NOTIFY_BUILD="R12_ONCE_ALL_BATCH6"'
     local function rightBuild(src)
         return type(src)=="string" and #src>1000
