@@ -4,8 +4,125 @@ local base = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/"
 local mainURL = base .. "main/VoidHubV2_Test.lua"
 local fixedURL = base .. "ced6e44b47e47dc294c9fe2ad3495e314a8a74a5/VoidHubV2_Test.lua"
 
+-- V376: Main Share-script.lua shows Delta/mobile startup failures in the game.
+-- No extra loader, no second V2 launch, and no changes to V3 or whitelist.
+local _v376Issues={}
+local function _v376Record(stage,reason)
+    local entry=tostring(stage)..": "..string.sub(tostring(reason),1,220)
+    _v376Issues[#_v376Issues+1]=entry
+    if #_v376Issues>5 then table.remove(_v376Issues,1) end
+end
+local function _v376ShowFailure(stage,reason)
+    _v376Record(stage,reason)
+    warn("[VOID HUB V376] "..tostring(stage).." - "..tostring(reason))
+    local ok,why=pcall(function()
+        local players=game:GetService("Players")
+        local user=players.LocalPlayer
+        if not user then return end
+        local pg=user:FindFirstChildOfClass("PlayerGui")
+            or user:WaitForChild("PlayerGui",8)
+        if not pg then return end
+        local existing=pg:FindFirstChild("VoidHubV2LoadError")
+        if existing then existing:Destroy() end
+        local screen=Instance.new("ScreenGui")
+        screen.Name="VoidHubV2LoadError"
+        screen.ResetOnSpawn=false
+        screen.DisplayOrder=999
+        screen.Parent=pg
+        local panel=Instance.new("Frame")
+        panel.AnchorPoint=Vector2.new(0.5,0)
+        panel.Position=UDim2.new(0.5,0,0,12)
+        panel.Size=UDim2.new(0.92,0,0,252)
+        panel.BackgroundColor3=Color3.fromRGB(22,23,29)
+        panel.BorderSizePixel=0
+        panel.Parent=screen
+        local limit=Instance.new("UISizeConstraint")
+        limit.MaxSize=Vector2.new(440,260)
+        limit.Parent=panel
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,10)
+        corner.Parent=panel
+        local title=Instance.new("TextLabel")
+        title.BackgroundTransparency=1
+        title.Size=UDim2.new(1,-54,0,37)
+        title.Position=UDim2.fromOffset(12,2)
+        title.Font=Enum.Font.GothamBold
+        title.TextSize=15
+        title.TextColor3=Color3.new(1,1,1)
+        title.TextXAlignment=Enum.TextXAlignment.Left
+        title.Text="VOID HUB V2  /  LOADING ERROR"
+        title.Parent=panel
+        local close=Instance.new("TextButton")
+        close.Position=UDim2.new(1,-40,0,5)
+        close.Size=UDim2.fromOffset(30,29)
+        close.Text="X"
+        close.Font=Enum.Font.GothamBold
+        close.TextColor3=Color3.new(1,1,1)
+        close.TextSize=16
+        close.BackgroundColor3=Color3.fromRGB(65,65,76)
+        close.Parent=panel
+        close.Activated:Connect(function() screen:Destroy() end)
+        local text=Instance.new("TextBox")
+        text.Position=UDim2.fromOffset(12,43)
+        text.Size=UDim2.new(1,-24,1,-89)
+        text.TextWrapped=true
+        text.TextXAlignment=Enum.TextXAlignment.Left
+        text.TextYAlignment=Enum.TextYAlignment.Top
+        text.TextEditable=false
+        text.ClearTextOnFocus=false
+        text.MultiLine=true
+        text.Font=Enum.Font.Code
+        text.TextSize=13
+        text.TextColor3=Color3.fromRGB(245,245,245)
+        text.BackgroundColor3=Color3.fromRGB(33,34,40)
+        text.Text="Roblox @"..tostring(user.Name).." (display: "
+            ..tostring(user.DisplayName)..")\n\n"
+            ..table.concat(_v376Issues,"\n")
+            .."\n\nSend screenshot to the V2 owner."
+        text.Parent=panel
+        local copy=Instance.new("TextButton")
+        copy.Position=UDim2.new(0,12,1,-37)
+        copy.Size=UDim2.new(1,-24,0,28)
+        copy.Text="COPY ERROR / SEND SCREENSHOT"
+        copy.Font=Enum.Font.GothamBold
+        copy.TextSize=12
+        copy.TextColor3=Color3.new(1,1,1)
+        copy.BackgroundColor3=Color3.fromRGB(66,68,83)
+        copy.Parent=panel
+        copy.Activated:Connect(function()
+            if type(setclipboard)=="function" then
+                local copied=pcall(setclipboard,text.Text)
+                copy.Text=copied and "COPIED" or "SEND SCREENSHOT"
+            else
+                copy.Text="SEND SCREENSHOT"
+            end
+        end)
+    end)
+    if not ok then
+        warn("[VOID HUB V376] Error display unavailable: "..tostring(why))
+    end
+end
+local function _v376GuiExists()
+    local players=game:GetService("Players")
+    local user=players.LocalPlayer
+    local pg=user and user:FindFirstChildOfClass("PlayerGui")
+    local function find(root)
+        if not root then return false end
+        return root:FindFirstChild("VoidHubV2",true)~=nil
+            or root:FindFirstChild("VoidHubV1",true)~=nil
+    end
+    if find(pg) then return true end
+    local ok,core=pcall(function() return game:GetService("CoreGui") end)
+    if ok and find(core) then return true end
+    if type(gethui)=="function" then
+        local safe,ui=pcall(gethui)
+        if safe and find(ui) then return true end
+    end
+    return false
+end
+
 if type(loadstring) ~= "function" then
-    warn("[VOID HUB V2] This executor does not provide loadstring.")
+    _v376ShowFailure("EXECUTOR","Delta does not provide loadstring")
     return
 end
 
@@ -436,7 +553,7 @@ if not run then
     usingFallback=true
 end
 if not run then
-    warn("[VOID HUB V367] V2 did not load: BOTH builds failed download/compile. Copy this console error to the script owner.")
+    _v376ShowFailure("DOWNLOAD/COMPILE","Main V2 and fallback both failed. Check executor console.")
     return
 end
 
@@ -445,11 +562,23 @@ end
 startNativeHeadSwitch()
 restoreOriginalV2GuiSize()
 
+-- A silent whitelist kick or empty GUI leaves no visible explanation on mobile.
+task.delay(24,function()
+    local ok,gui=pcall(_v376GuiExists)
+    if ok and not gui then
+        local player=game:GetService("Players").LocalPlayer
+        local username=player and player.Name or "unknown"
+        _v376ShowFailure("GUI NOT DETECTED",
+            "No V2 GUI was found. Roblox username: @"..tostring(username)
+            ..". Check your executor console or screenshot this message.")
+    end
+end)
 local success,result=pcall(run)
 if not success then
+    _v376Record("RUNTIME "..(usingFallback and "fallback" or "main"),result)
     warn("[VOID HUB V367] "..(usingFallback and "V355 fallback" or "Main V2").." runtime error: "..tostring(result))
     if usingFallback then
-        warn("[VOID HUB V367] Both V2 builds failed. Do not keep re-executing without a rejoin.")
+        _v376ShowFailure("RUNTIME","V2 fallback failed. See error above.")
         return
     end
     -- One attempt only. Fallback is the older V355 snapshot, so newer
@@ -457,12 +586,12 @@ if not success then
     warn("[VOID HUB V367] Trying older V355 runtime fallback; it may not contain the newest V2 whitelist.")
     local fallback=fetchCompiled(fallbackRequest,"V355 runtime fallback")
     if not fallback then
-        warn("[VOID HUB V367] Runtime fallback could not compile.")
+        _v376ShowFailure("RUNTIME FALLBACK","Fallback could not compile.")
         return
     end
     local fallbackOK,fallbackResult=pcall(fallback)
     if not fallbackOK then
-        warn("[VOID HUB V367] Runtime fallback error: "..tostring(fallbackResult))
+        _v376ShowFailure("RUNTIME FALLBACK",fallbackResult)
         return
     end
     return fallbackResult
