@@ -364,7 +364,7 @@ local function sendOnce(plr,quiet)
         remote:FireServer(p[1],localPlayer.Name,plr,
             p[2],p[3],p[4],p[5],p[6],p[7])
     end)
-    if not ok then sentPlayers[plr.UserId]=nil end
+    -- Keep marked as attempted even on transport failure; never retry-loop.
     if not quiet then
         if ok then
             status("Yes/No request attempted for @"..plr.Name..
