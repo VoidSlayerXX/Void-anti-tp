@@ -411,6 +411,69 @@ mount=function()
         14,231,-28,18,10,false)
     foot.TextColor3=Color3.fromRGB(104,118,137)
 
+    -- Copy the actual Forcefield card's style, not hardcoded Notify colors.
+    -- The user's Settings accent is applied to selected and ON states.
+    local skinButtonColor=Color3.fromRGB(78,94,120)
+    local skinAccent=Color3.fromRGB(95,152,218)
+    local function applyTheme()
+        if not alive or not card or not card.Parent or not gui then return end
+        local reference=page:FindFirstChild("AttackPushForcefield")
+            or page:FindFirstChild("AttackCounterTP")
+            or page:FindFirstChild("AttackCarryControl")
+        local bg=Color3.fromRGB(255,255,255)
+        local textColor=Color3.fromRGB(34,38,49)
+        if reference and reference:IsA("GuiObject") then
+            bg=reference.BackgroundColor3
+            local originalTitle=reference:FindFirstChildOfClass("TextLabel")
+            if originalTitle then
+                textColor=originalTitle.TextColor3
+                title.Font=originalTitle.Font
+            end
+            local refBorder=reference:FindFirstChildOfClass("UIStroke")
+            if refBorder then
+                outline.Color=refBorder.Color
+                outline.Thickness=refBorder.Thickness
+                outline.Transparency=refBorder.Transparency
+            end
+            local nativeButton=reference:FindFirstChildWhichIsA("TextButton",true)
+            if nativeButton then
+                skinButtonColor=nativeButton.BackgroundColor3
+                toggleButton.Font=nativeButton.Font
+                sendButton.Font=nativeButton.Font
+                toggleButton.TextColor3=nativeButton.TextColor3
+                sendButton.TextColor3=nativeButton.TextColor3
+            end
+        end
+        card.BackgroundColor3=bg
+        local brightness=(bg.R+bg.G+bg.B)/3
+        local subdued=(brightness<0.5)
+            and Color3.fromRGB(177,185,204)
+            or Color3.fromRGB(93,100,118)
+        local accent=gui:GetAttribute("V188ThemeAccent")
+        if typeof(accent)=="Color3" then skinAccent=accent end
+        title.TextColor3=textColor
+        instructions.TextColor3=subdued
+        statusLabel.TextColor3=subdued
+        foot.TextColor3=subdued
+        listFrame.BackgroundColor3=(brightness<0.5)
+            and bg:Lerp(Color3.new(1,1,1),0.07)
+            or bg:Lerp(Color3.new(0,0,0),0.035)
+        toggleButton.BackgroundColor3=active and skinAccent or skinButtonColor
+        sendButton.BackgroundColor3=skinButtonColor
+        if listFrame.Parent then
+            for _,node in ipairs(listFrame:GetChildren()) do
+                if node:IsA("TextButton") then
+                    local userId=tonumber(string.match(node.Name,"^NotifyPlayer(%d+)$"))
+                    node.BackgroundColor3=(userId and selectedId==userId)
+                        and skinAccent or skinButtonColor
+                    node.TextColor3=toggleButton.TextColor3
+                elseif node:IsA("TextLabel") then
+                    node.TextColor3=subdued
+                end
+            end
+        end
+    end
+
     renderList=function()
         if not alive or not listFrame or not listFrame.Parent then return end
         for _,child in ipairs(listFrame:GetChildren()) do
@@ -436,9 +499,7 @@ mount=function()
                 local selected=selectedId==plr.UserId
                 row.Text=(selected and "● " or "").."@"..plr.Name
                     ..(ready and "  /  READY" or "  /  SENT")
-                row.BackgroundColor3=selected
-                    and Color3.fromRGB(51,118,106)
-                    or Color3.fromRGB(78,94,120)
+                row.BackgroundColor3=selected and skinAccent or skinButtonColor
                 bind(row.Activated,function()
                     if not alive then return end
                     selectedId=plr.UserId
@@ -447,15 +508,14 @@ mount=function()
             end
         end
         listFrame.CanvasSize=UDim2.fromOffset(0,math.max(32,#users*33))
+        applyTheme()
     end
 
     bind(toggleButton.Activated,function()
         active=not active
         if not active then runId=runId+1 end
         toggleButton.Text=active and "NOTIFY: ON" or "NOTIFY: OFF"
-        toggleButton.BackgroundColor3=active
-            and Color3.fromRGB(45,140,112)
-            or Color3.fromRGB(82,93,111)
+        applyTheme()
         if active then
             status("ON. Sending one request per player, 2s apart.")
             sendToAllOnce()
@@ -492,6 +552,7 @@ mount=function()
         if child==card then scheduleRemount() else task.defer(reflow) end
     end)
     bind(page:GetPropertyChangedSignal("AbsoluteSize"),reflow)
+    bind(gui:GetAttributeChangedSignal("V188ThemeAccent"),applyTheme)
     renderList()
     reflow()
     task.spawn(function()
@@ -499,6 +560,7 @@ mount=function()
             task.wait(2)
             if not alive then break end
             reflow()
+            applyTheme()
         end
     end)
     print("[VOID HUB V3 NOTIFY R2] Notify is AFTER Forcefield and native PVP/Tools; OFF by default")
