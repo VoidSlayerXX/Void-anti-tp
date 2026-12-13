@@ -1,5 +1,5 @@
 -- VoidHub V3 | Native PVP/Tools Notify - NORMAL Yes/No requests.
-local __VOIDHUB_V3_NOTIFY_BUILD="R7_ALL_SERVER_UI"
+local __VOIDHUB_V3_NOTIFY_BUILD="R8_HIDE_NATIVE_REACT"
 -- RequestPrompt call is grounded in the game's CarryUI.Controller:
 -- RequestPrompt:FireServer(receiverAnim, requesterName, target,
 --    offsetX, offsetY, offsetZ, rotationX, rotationY, rotationZ).
@@ -30,11 +30,12 @@ local notifyHealth={
     lastStatus="",
 }
 scope.__VOIDHUB_V3_NOTIFY_STATUS=notifyHealth
-print("[VOID HUB V3 NOTIFY R7] module started; GUI mount pending")
+print("[VOID HUB V3 NOTIFY R8] module started; GUI mount pending; hide native React prompt")
 
 local alive=true
 local active=false
 local connections={}
+local hiddenReactPrompts={}
 local sentPlayers={}
 local selectedId=nil
 local lastSend=-math.huge
@@ -63,6 +64,43 @@ local function bind(signal,callback)
     return ok and connection or nil
 end
 
+-- Hide ONLY the native CarryUI controller's "React" interaction prompt.
+-- The game's code creates this under another player's HumanoidRootPart.
+-- Notify RequestPrompt + Yes/No request dialogs are separate and unchanged.
+local function hideNativeReact(prompt)
+    if not alive or not prompt or not prompt:IsA("ProximityPrompt") then return end
+    if prompt.Name~="InteractionPrompt" or prompt.ActionText~="React" then return end
+    local root=prompt.Parent
+    if not root or root.Name~="HumanoidRootPart" then return end
+    local target=Players:GetPlayerFromCharacter(root.Parent)
+    if not target or target==localPlayer then return end
+    if hiddenReactPrompts[prompt]==nil then
+        hiddenReactPrompts[prompt]=prompt.Enabled
+        notifyHealth.reactHidden=(notifyHealth.reactHidden or 0)+1
+    end
+    if prompt.Enabled then prompt.Enabled=false end
+end
+
+local function scanNativeReactPrompts()
+    for _,plr in ipairs(Players:GetPlayers()) do
+        if plr~=localPlayer and plr.Character then
+            local root=plr.Character:FindFirstChild("HumanoidRootPart")
+            if root then
+                for _,child in ipairs(root:GetChildren()) do
+                    hideNativeReact(child)
+                end
+            end
+        end
+    end
+end
+
+-- The original CarryUI can create its native prompts after V3 loads.
+-- Watch only new ProximityPrompts and apply the same exact-name filter.
+bind(workspace.DescendantAdded,function(node)
+    if node:IsA("ProximityPrompt") then hideNativeReact(node) end
+end)
+scanNativeReactPrompts()
+
 local function destroy()
     if not alive then return end
     alive=false
@@ -73,6 +111,13 @@ local function destroy()
         pcall(function() connection:Disconnect() end)
     end
     table.clear(connections)
+    -- Restore the original prompt states when unloading/re-executing.
+    for prompt,previousEnabled in pairs(hiddenReactPrompts) do
+        if prompt and prompt.Parent then
+            pcall(function() prompt.Enabled=previousEnabled end)
+        end
+    end
+    table.clear(hiddenReactPrompts)
     runId=runId+1
     table.clear(sentPlayers)
     -- Restore every native card if this module is unloaded/re-executed.
@@ -222,7 +267,7 @@ local function status(s)
         statusLabel.Text=tostring(s)
     end
     notifyHealth.lastStatus=tostring(s)
-    print("[VOID HUB V3 NOTIFY R7] "..tostring(s))
+    print("[VOID HUB V3 NOTIFY R8] "..tostring(s))
 end
 
 -- V3 NOTIFY R6: target all other players in the current server.
@@ -446,7 +491,7 @@ mount=function()
     if not attack then
         notifyHealth.state="error_gui_not_found"
         notifyHealth.lastStatus="V3 Attack page missing; cannot mount Notify."
-        warn("[VOID HUB V3 NOTIFY R7] Native Attack ScrollingFrame not found. No card was mounted.")
+        warn("[VOID HUB V3 NOTIFY R8] Native Attack ScrollingFrame not found. No card was mounted.")
         return
     end
     if not alive then return end
@@ -471,7 +516,7 @@ mount=function()
     outline.Thickness=1
     outline.Parent=card
 
-    local title=makeLabel(card,"Title","NOTIFY  |  ALL SERVER  |  R7",14,6,-28,31,15,true)
+    local title=makeLabel(card,"Title","NOTIFY  |  ALL SERVER  |  R8",14,6,-28,31,15,true)
     local instructions=makeLabel(card,"Instructions",
         "Targets all other server players (up to 50); no range filter.",
         14,35,-28,32,11,false)
@@ -482,7 +527,7 @@ mount=function()
     sendButton=makeButton(card,"ConsentSend","SEND TO SELECTED ONCE")
     sendButton.Position=UDim2.new(0.5,7,0,73)
     sendButton.Size=UDim2.new(0.5,-21,0,33)
-    statusLabel=makeLabel(card,"Status","R7 loaded. Ready for one Yes/No request per player.",
+    statusLabel=makeLabel(card,"Status","R8 loaded. Native React button hidden; Notify ready.",
         14,113,-28,35,11,false)
     statusLabel.TextColor3=Color3.fromRGB(89,92,113)
     listFrame=Instance.new("ScrollingFrame")
@@ -659,7 +704,7 @@ mount=function()
     notifyHealth.state="mounted"
     notifyHealth.mounted=true
     notifyHealth.lastStatus=statusLabel.Text
-    print("[VOID HUB V3 NOTIFY R7] Visible ALL SERVER card mounted in "..page:GetFullName())
+    print("[VOID HUB V3 NOTIFY R8] Visible ALL SERVER card mounted; native React hidden in "..page:GetFullName())
 end
 
 task.spawn(function()
@@ -667,6 +712,6 @@ task.spawn(function()
     if not ok then
         notifyHealth.state="error_mount"
         notifyHealth.lastStatus=tostring(err)
-        warn("[VOID HUB V3 NOTIFY R7] UI install failed: "..tostring(err))
+        warn("[VOID HUB V3 NOTIFY R8] UI install failed: "..tostring(err))
     end
 end)
