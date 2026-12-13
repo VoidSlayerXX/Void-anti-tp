@@ -2,7 +2,8 @@
 -- RequestPrompt call is grounded in the game's CarryUI.Controller:
 -- RequestPrompt:FireServer(receiverAnim, requesterName, target,
 --    offsetX, offsetY, offsetZ, rotationX, rotationY, rotationZ).
--- One request per nearby player (10 studs, same as native ProximityPrompt).
+-- One request per nearby player within 30 studs. The original game's native
+-- ProximityPrompt is only 10 studs; its server may enforce further limits.
 -- No CarryRequest / no forced acceptance / no retry flooding. V3 only.
 
 local Players=game:GetService("Players")
@@ -209,9 +210,9 @@ local function status(s)
     print("[VOID HUB V3 CONSENT] "..tostring(s))
 end
 
--- The native CarryUI Controller puts ProximityPrompts on HumanoidRootParts
--- with MaxActivationDistance=10. Stay within that native interaction radius.
-local RANGE_STUDS=10
+-- The native CarryUI Controller uses MaxActivationDistance=10.
+-- Notify's targeting filter uses 30 studs; server range rules may still apply.
+local RANGE_STUDS=30
 local SEND_GAP_SECONDS=2
 
 local function distanceTo(plr)
@@ -280,7 +281,7 @@ local function sendOnce(plr)
         return false
     end
     if not eligible(plr) then
-        status("@"..plr.Name.." must be within 10 studs.")
+        status("@"..plr.Name.." must be within 30 studs.")
         return false
     end
     local remote=getPromptRemote()
@@ -330,7 +331,7 @@ local function sendNearbyOnce()
     end
     table.sort(players,function(a,b) return a.Name:lower()<b.Name:lower() end)
     if #players==0 then
-        status("No unnotified players within 10 studs.")
+        status("No unnotified players within 30 studs.")
         return
     end
     sweepRunning=true
@@ -456,7 +457,7 @@ mount=function()
 
     local title=makeLabel(card,"Title","NOTIFY  |  V3",14,6,-28,31,15,true)
     local instructions=makeLabel(card,"Instructions",
-        "Sends one Yes / No carry request to players within 10 studs.",
+        "Sends one Yes / No carry request to players within 30 studs.",
         14,35,-28,32,11,false)
     instructions.TextColor3=Color3.fromRGB(91,104,122)
     toggleButton=makeButton(card,"ConsentToggle","NOTIFY: OFF")
@@ -484,7 +485,7 @@ mount=function()
     listLayout.Parent=listFrame
 
     local foot=makeLabel(card,"Footnote",
-        "10-stud range, one request per player; Yes and No remain functional.",
+        "30-stud range, one request per player; Yes and No remain functional.",
         14,231,-28,18,10,false)
     foot.TextColor3=Color3.fromRGB(104,118,137)
 
@@ -594,7 +595,7 @@ mount=function()
         toggleButton.Text=active and "NOTIFY: ON" or "NOTIFY: OFF"
         applyTheme()
         if active then
-            status("ON: checking for players within 10 studs.")
+            status("ON: checking for players within 30 studs.")
             sendNearbyOnce()
         else
             status("OFF. Pending requests stopped; already delivered prompts remain.")
@@ -638,7 +639,7 @@ mount=function()
             applyTheme()
         end
     end)
-    print("[VOID HUB V3 NOTIFY R4] Native Yes/No RequestPrompt, 10-stud proximity, one per target; PVP/Tools native layout unchanged")
+    print("[VOID HUB V3 NOTIFY R4] Native Yes/No RequestPrompt, 30-stud targeting, one per target; PVP/Tools native layout unchanged")
 end
 
 task.spawn(function()
