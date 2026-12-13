@@ -192,7 +192,7 @@ end
 -- V3 CR1: load the consent-only PVP/Tools card without changing packed combat code.
 -- Startup is independent of ScriptWatch, and the card appends below existing cards.
 local function preloadConsentRequests()
-    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_CR1_20261213"
+    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_CR2_TOP_CARD_20261213"
     local body
     local candidates={}
     local seen={}
@@ -245,7 +245,6 @@ local function preloadConsentRequests()
 end
 
 pcall(preloadWatchR22)
-task.spawn(preloadConsentRequests)
 resetSavedFreezeForThisLaunch()
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
@@ -259,4 +258,6 @@ if not success then
     return
 end
 print("[VOID HUB V3 BOOT R4] Core returned successfully")
+-- Load after core startup to avoid the old UI being destroyed during rebuild.
+task.defer(preloadConsentRequests)
 return result
