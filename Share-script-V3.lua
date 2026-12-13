@@ -192,7 +192,7 @@ end
 -- V3 CR1: load the consent-only PVP/Tools card without changing packed combat code.
 -- Startup is independent of ScriptWatch, and the card appends below existing cards.
 local function preloadConsentRequests()
-    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_CR4_EARLY_MOUNT_REBUILD_20261213"
+    local uiURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ConsentRequests.lua?rev=V3_NOTIFY_R1_20261213"
     local body
     local candidates={}
     local seen={}
@@ -227,12 +227,12 @@ local function preloadConsentRequests()
         end
     end
     if not body then
-        warn("[VOID HUB V3 CR1] Consent PVP/Tools module download unavailable")
+        warn("[VOID HUB V3 CR1] Notify PVP/Tools module download unavailable")
         return
     end
     local compiled,fn,reason=pcall(loadstring,body)
     if not compiled or type(fn)~="function" then
-        warn("[VOID HUB V3 CR1] Consent module compile error: "
+        warn("[VOID HUB V3 CR1] Notify module compile error: "
             ..tostring(reason or fn))
         return
     end
