@@ -2,8 +2,8 @@
 -- RequestPrompt call is grounded in the game's CarryUI.Controller:
 -- RequestPrompt:FireServer(receiverAnim, requesterName, target,
 --    offsetX, offsetY, offsetZ, rotationX, rotationY, rotationZ).
--- One request per nearby player within 30 studs. The original game's native
--- ProximityPrompt is only 10 studs; its server may enforce further limits.
+-- One attempt per other player in the current server, regardless of distance.
+-- The game server may still enforce native 10-stud interaction rules.
 -- No CarryRequest / no forced acceptance / no retry flooding. V3 only.
 
 local Players=game:GetService("Players")
@@ -210,26 +210,15 @@ local function status(s)
     print("[VOID HUB V3 CONSENT] "..tostring(s))
 end
 
--- The native CarryUI Controller uses MaxActivationDistance=10.
--- Notify's targeting filter uses 30 studs; server range rules may still apply.
-local RANGE_STUDS=30
+-- V3 NOTIFY R6: target all other players in the current server.
+-- No client-side distance filter. Native server limits remain authoritative.
 local SEND_GAP_SECONDS=2
 
-local function distanceTo(plr)
-    local source=localPlayer.Character
-    local target=plr and plr.Character
-    local ownRoot=source and source:FindFirstChild("HumanoidRootPart")
-    local targetRoot=target and target:FindFirstChild("HumanoidRootPart")
-    if not ownRoot or not targetRoot then return nil end
-    return (ownRoot.Position-targetRoot.Position).Magnitude
+local function eligible(plr)
+    return alive and plr and plr~=localPlayer and plr.Parent==Players
+        and not sentPlayers[plr.UserId]
 end
 
-local function eligible(plr)
-    if not alive or not plr or plr==localPlayer or plr.Parent~=Players
-        or sentPlayers[plr.UserId] then return false end
-    local distance=distanceTo(plr)
-    return distance~=nil and distance<=RANGE_STUDS
-end
 
 -- Read real receiver animation and offset/rotation Value objects from the
 -- live CarryUI emote buttons. Never invent these protocol arguments.
@@ -281,7 +270,7 @@ local function sendOnce(plr)
         return false
     end
     if not eligible(plr) then
-        status("@"..plr.Name.." must be within 30 studs.")
+        status("@"..plr.Name.." is unavailable or already notified.")
         return false
     end
     local remote=getPromptRemote()
@@ -313,7 +302,7 @@ local function sendOnce(plr)
     return ok
 end
 
-local function sendNearbyOnce()
+local function sendServerOnce()
     if sweepRunning or not alive or not active then return end
     if not getPromptRemote() then
         status("RequestPrompt RemoteEvent missing.")
@@ -331,7 +320,7 @@ local function sendNearbyOnce()
     end
     table.sort(players,function(a,b) return a.Name:lower()<b.Name:lower() end)
     if #players==0 then
-        status("No unnotified players within 30 studs.")
+        status("All other current players have already been notified.")
         return
     end
     sweepRunning=true
@@ -457,7 +446,7 @@ mount=function()
 
     local title=makeLabel(card,"Title","NOTIFY  |  V3",14,6,-28,31,15,true)
     local instructions=makeLabel(card,"Instructions",
-        "Sends one Yes / No carry request to players within 30 studs.",
+        "One Yes / No request per other player in the server, any distance.",
         14,35,-28,32,11,false)
     instructions.TextColor3=Color3.fromRGB(91,104,122)
     toggleButton=makeButton(card,"ConsentToggle","NOTIFY: OFF")
@@ -466,7 +455,7 @@ mount=function()
     sendButton=makeButton(card,"ConsentSend","SEND TO SELECTED ONCE")
     sendButton.Position=UDim2.new(0.5,7,0,73)
     sendButton.Size=UDim2.new(0.5,-21,0,33)
-    statusLabel=makeLabel(card,"Status","OFF. Ready for normal Yes/No requests to nearby players.",
+    statusLabel=makeLabel(card,"Status","OFF. Ready to notify other players in the current server.",
         14,113,-28,35,11,false)
     statusLabel.TextColor3=Color3.fromRGB(89,92,113)
     listFrame=Instance.new("ScrollingFrame")
@@ -485,7 +474,7 @@ mount=function()
     listLayout.Parent=listFrame
 
     local foot=makeLabel(card,"Footnote",
-        "30-stud range, one request per player; Yes and No remain functional.",
+        "Server-wide targets, one request each; Yes and No remain functional.",
         14,231,-28,18,10,false)
     foot.TextColor3=Color3.fromRGB(104,118,137)
 
@@ -595,8 +584,8 @@ mount=function()
         toggleButton.Text=active and "NOTIFY: ON" or "NOTIFY: OFF"
         applyTheme()
         if active then
-            status("ON: checking for players within 30 studs.")
-            sendNearbyOnce()
+            status("ON: sending one request to each other player in this server.")
+            sendServerOnce()
         else
             status("OFF. Pending requests stopped; already delivered prompts remain.")
         end
@@ -608,7 +597,7 @@ mount=function()
             return
         end
         if sweepRunning then
-            status("Nearby-player requests are still being sent.")
+            status("Server-wide request delivery is still running.")
             return
         end
         local target=selectedId and Players:GetPlayerByUserId(selectedId)
@@ -639,7 +628,7 @@ mount=function()
             applyTheme()
         end
     end)
-    print("[VOID HUB V3 NOTIFY R4] Native Yes/No RequestPrompt, 30-stud targeting, one per target; PVP/Tools native layout unchanged")
+    print("[VOID HUB V3 NOTIFY R6] All current server players targeted once; no distance restriction in client; GUI layout unchanged")
 end
 
 task.spawn(function()
