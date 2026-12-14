@@ -1,3 +1,4 @@
+-- V3 N10: dual request formats; existing native Notify UI preserved.
 -- VoidHub V3 / ECLIPSE UX R9 FH2 (native Settings and Head UI toggle) (Native Script Watch section + responsive scanner): event-driven carry controls for owned experiences
 -- Visual upgrade plus opt-in, cooldown-limited carry handling for games you own.
 -- No continuous remote requests, mass targeting, or existing defense changes.
@@ -1512,6 +1513,8 @@ local function installMovementDock(gui,main)
     local enabled=true
     local invisible=false
     local notifyArmed=false
+    -- V3 N10: two opt-in request formats, one recipient at a time.
+    local requestMode="standard"
     local lastAttempt=-math.huge
     local perRecipient={}
     local originals=setmetatable({}, {__mode="k"})
@@ -1579,7 +1582,7 @@ local function installMovementDock(gui,main)
     paint(notify,false)
     local popup=Instance.new("Frame")
     popup.Name="NotifyRecipientPanel"
-    popup.Size=UDim2.fromOffset(302,49)
+    popup.Size=UDim2.fromOffset(302,80)
     popup.Position=UDim2.fromOffset(0,76)
     popup.BorderSizePixel=0
     popup.BackgroundColor3=Color3.fromRGB(18,24,36)
@@ -1622,6 +1625,24 @@ local function installMovementDock(gui,main)
     local sendCorner=Instance.new("UICorner")
     sendCorner.CornerRadius=UDim.new(0,6)
     sendCorner.Parent=send
+    -- V3 N10: dual request formats in the SAME Notify panel.
+    -- The recovered payload is experimental, not verified in game.
+    local mode=Instance.new("TextButton")
+    mode.Name="NotifyRequestMode"
+    mode.Position=UDim2.fromOffset(7,44)
+    mode.Size=UDim2.fromOffset(288,27)
+    mode.Text="MODE: STANDARD"
+    mode.Font=Enum.Font.GothamSemibold
+    mode.TextSize=11
+    mode.TextColor3=Color3.fromRGB(225,233,244)
+    mode.BackgroundColor3=Color3.fromRGB(42,52,70)
+    mode.BorderSizePixel=0
+    mode.AutoButtonColor=true
+    mode.ZIndex=61
+    mode.Parent=popup
+    local modeCorner=Instance.new("UICorner")
+    modeCorner.CornerRadius=UDim.new(0,6)
+    modeCorner.Parent=mode
     -- The native Movement organizer may finish adding Lock Emote AFTER
     -- Nightfall initializes. Re-measure native direct children and keep
     -- this utility card LAST, without moving any existing Movement item.
@@ -1644,7 +1665,7 @@ local function installMovementDock(gui,main)
         adjusting=true
         local ok,reason=pcall(function()
             local w=math.floor(math.max(190,pageWidth-24))
-            local h=notifyArmed and 130 or 78
+            local h=notifyArmed and 170 or 78
             dock.Size=UDim2.fromOffset(w,h)
             hide.Position=UDim2.fromOffset(9,37)
             notify.Position=UDim2.fromOffset(math.floor(w/2)+3,37)
@@ -1652,7 +1673,8 @@ local function installMovementDock(gui,main)
             notify.Size=UDim2.fromOffset(math.floor(w/2)-14,29)
             popup.Visible=notifyArmed
             popup.Position=UDim2.fromOffset(0,76)
-            popup.Size=UDim2.fromOffset(w,49)
+            popup.Size=UDim2.fromOffset(w,80)
+            mode.Size=UDim2.fromOffset(math.max(100,w-14),27)
             username.Size=UDim2.fromOffset(math.max(100,w-117),29)
             send.Position=UDim2.fromOffset(w-106,10)
             if layout then
@@ -1777,6 +1799,14 @@ local function installMovementDock(gui,main)
         popup.Visible=notifyArmed
         queueReflow()
     end)
+    connect(mode.Activated,function()
+        if not enabled or not notifyArmed then return end
+        requestMode=requestMode=="standard" and "recovered" or "standard"
+        mode.Text=requestMode=="standard"
+            and "MODE: STANDARD" or "MODE: RECOVERED (TEST)"
+        print("[VOID HUB V3 NOTIFY N10] "..requestMode
+            .." request selected; shared cooldowns")
+    end)
     connect(send.Activated,function()
         if not enabled or not notifyArmed then return end
         local value=username.Text:lower():gsub("^%s+",""):gsub("%s+$","")
@@ -1804,15 +1834,32 @@ local function installMovementDock(gui,main)
             warn("[VOID HUB V3 MOVEMENT N7] RequestPrompt remote unavailable.")
             return
         end
+        -- Both request formats are manual, single-target and rate limited.
+        local selectedMode=requestMode
         local ok,reason=pcall(function()
-            remote:FireServer(70932517024004,"default",target,0,3,0,0,0,0)
+            if selectedMode=="recovered" then
+                -- Reconstructed offsets from uploaded obfuscated sample.
+                -- Dynamic carryName unknown: keep V3's default identifier.
+                remote:FireServer(70932517024004,"default",target,
+                    0,0.75,-1.5,0,0,0)
+            else
+                remote:FireServer(70932517024004,"default",target,
+                    0,3,0,0,0,0)
+            end
         end)
         if ok then
             lastAttempt=now
             perRecipient[target.UserId]=now
-            print("[VOID HUB V3 MOVEMENT N7] One request attempted to @"..target.Name.."; delivery not confirmed.")
+            print("[VOID HUB V3 NOTIFY N10] "..selectedMode
+                .." request attempted to @"..target.Name
+                .."; recipient delivery unconfirmed.")
+            send.Text="ATTEMPTED"
+            task.delay(2,function()
+                if enabled and send.Parent then send.Text="SEND ONCE" end
+            end)
         else
-            warn("[VOID HUB V3 MOVEMENT N7] Request failed: "..tostring(reason))
+            warn("[VOID HUB V3 NOTIFY N10] "
+                ..selectedMode.." request failed: "..tostring(reason))
         end
     end)
     connect(me.CharacterAdded,function(character)
