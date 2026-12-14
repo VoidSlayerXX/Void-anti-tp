@@ -346,6 +346,126 @@ local function settleSectionOverlaps(page)
     end
     if moves>0 then print("[VOID HUB V3 NIGHTFALL] Repaired "..moves.." section gaps in "..page.Name) end
 end
+-- ECLIPSE R10: real section reflow for the V3 PvP/Tools (Attack) and
+-- Defense pages. Native cards are positioned at fixed Y offsets and the
+-- old overlap fixer would refuse shifts over 300px or more than 8 gaps.
+-- Move the original controls in groups; NEVER clone buttons/rebind callbacks.
+local pvpBaseY=setmetatable({}, {__mode="k"})
+local function organizePvPTools(page)
+    if not alive or not page or not page.Parent
+        or (page.Name~="Attack" and page.Name~="Defense") then return end
+    if page:IsA("ScrollingFrame") then page.ClipsDescendants=true end
+
+    local listLayout=page:FindFirstChildOfClass("UIListLayout")
+    if listLayout then
+        listLayout.SortOrder=Enum.SortOrder.LayoutOrder
+        if page:IsA("ScrollingFrame") then
+            local need=listLayout.AbsoluteContentSize.Y+30
+            if need>page.CanvasSize.Y.Offset then
+                page.CanvasSize=UDim2.new(page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,
+                    page.CanvasSize.Y.Scale,need)
+            end
+        end
+        return
+    end
+
+    local heads={}
+    local elements={}
+    local function allow(node)
+        return node:IsA("GuiObject")
+            and node.Position.Y.Scale==0
+            and node.Visible
+            and node.Name:sub(1,4)~="V3UX"
+            and not node.Name:find("QuickNavigation",1,true)
+            and not node.Name:find("InactiveNav",1,true)
+            -- Full-height overlays/backgrounds are not content sections.
+            and not (node.Size.Y.Scale>=0.70 and node.Name~="V1SectionTitle")
+    end
+    for _,node in ipairs(page:GetChildren()) do
+        if allow(node) then
+            if pvpBaseY[node]==nil then
+                pvpBaseY[node]=node.Position.Y.Offset
+            end
+            elements[#elements+1]=node
+            if node.Name=="V1SectionTitle" and node:IsA("TextLabel") then
+                heads[#heads+1]=node
+            end
+        end
+    end
+    table.sort(heads,function(a,b)
+        return pvpBaseY[a]<pvpBaseY[b]
+    end)
+    -- Only reflow real native sections, never a page without headings.
+    if #heads<2 then return end
+
+    local groups={}
+    for i,head in ipairs(heads) do
+        groups[i]={start=pvpBaseY[head],nodes={head},bottom=pvpBaseY[head]+32}
+    end
+    local function effectiveHeight(node)
+        local absolute=node.AbsoluteSize.Y
+        local base=node.Size.Y.Offset
+        local measured=math.max(absolute,base)
+        if measured<10 then measured=28 end
+        -- guard against a size-scale background being mistaken for a card
+        return math.min(measured,1200)
+    end
+    local firstStart=groups[1].start
+    local leadingBottom=0
+    local maxCurrent=0
+    for _,node in ipairs(elements) do
+        if node.Name~="V1SectionTitle" then
+            local base=pvpBaseY[node]
+            local section=0
+            for i=1,#groups do
+                if base>=groups[i].start then section=i else break end
+            end
+            if section==0 then
+                leadingBottom=math.max(leadingBottom,base+effectiveHeight(node))
+            else
+                local group=groups[section]
+                group.nodes[#group.nodes+1]=node
+                group.bottom=math.max(group.bottom,base+effectiveHeight(node))
+            end
+        end
+    end
+    -- Keep original order, but always start the next section below the
+    -- previous section's lowest card, with 16px padding.
+    local nextTop=math.max(firstStart,leadingBottom+14)
+    for _,group in ipairs(groups) do
+        local shift=math.max(0,nextTop-group.start)
+        for _,node in ipairs(group.nodes) do
+            local old=node.Position
+            local newY=pvpBaseY[node]+shift
+            if old.Y.Offset~=newY then
+                node.Position=UDim2.new(old.X.Scale,old.X.Offset,0,newY)
+            end
+        end
+        nextTop=group.bottom+shift+16
+        maxCurrent=math.max(maxCurrent,group.bottom+shift)
+    end
+    if page:IsA("ScrollingFrame") then
+        local required=math.ceil(maxCurrent+40)
+        if required>page.CanvasSize.Y.Offset then
+            page.CanvasSize=UDim2.new(page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,
+                page.CanvasSize.Y.Scale,required)
+        end
+    end
+    page:SetAttribute("V3PvPToolsReflow","R10")
+end
+
+-- Prevent inactive Defense/Attack/Movement pages from covering the selected
+-- category. Only native top-level pages are affected, never mini GUI overlays.
+local function activateNativePage(gui,active)
+    local pages=pageList(gui)
+    if not active or not active.Parent then return end
+    for _,p in ipairs(pages) do
+        if p~=active and p.Parent==active.Parent and p.Visible then
+            p.Visible=false
+        end
+    end
+end
+
 -- Give every native category consistent rounded panels without touching callbacks,
 -- canvas positions, toggle states, or original Settings colour preferences.
 local function polishNativeCards(page,gui)
@@ -1490,12 +1610,13 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   R8"
+    chip.Text="ECLIPSE   •   R10"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
         nativeSectionOrder(page)
         polishNativeCards(page,gui)
+        organizePvPTools(page)
         if not decorated[page] then
             decorated[page]=true
             bind(page.ChildAdded,function(node)
@@ -1503,15 +1624,29 @@ local function install(gui)
                 task.delay(1,function()
                     if alive and page.Parent then
                         nativeSectionOrder(page)
+                        organizePvPTools(page)
                     end
                 end)
             end)
             task.delay(3.0,function()
                 if alive and page.Parent then
                     nativeSectionOrder(page)
-                    settleSectionOverlaps(page)
+                    if page.Name=="Attack" or page.Name=="Defense" then
+                        organizePvPTools(page)
+                    else
+                        settleSectionOverlaps(page)
+                    end
                 end
             end)
+            -- The active category owns touch/keyboard input. Other pages
+            -- should not remain visible behind the selected PvP controls.
+            if page.Parent and page:IsA("ScrollingFrame") then
+                bind(page:GetPropertyChangedSignal("Visible"),function()
+                    if alive and page.Parent and page.Visible then
+                        activateNativePage(gui,page)
+                    end
+                end)
+            end
         end
     end
     settingsAddon(gui,main)
@@ -1547,7 +1682,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R8")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R10")
 end
 local function sweep()
     if not alive then return end
@@ -1582,4 +1717,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R8: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R10: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
