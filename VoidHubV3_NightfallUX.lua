@@ -261,7 +261,24 @@ local function pageList(gui)
     end
     return pages
 end
+-- R19: the packed V3 GUI reuses V2's original Attack and Defense
+-- controls. ECLIPSE's post-load heading reordering, card styling and
+-- offset repair were fighting those native positions and causing broken UI.
+-- Preserve the native V2 geometry and styling for both combat pages.
+local function isNativeCombatPage(page)
+    return page and (page.Name=="Attack" or page.Name=="Defense")
+        and page:IsA("ScrollingFrame")
+end
+local function isInsideNativeCombatPage(node)
+    local p=node
+    while p do
+        if isNativeCombatPage(p) then return true end
+        p=p.Parent
+    end
+    return false
+end
 local function nativeSectionOrder(page)
+    if isNativeCombatPage(page) then return end
     if not alive or not page or not page.Parent then return end
     local headings={}
     for _,node in ipairs(page:GetChildren()) do
@@ -298,6 +315,7 @@ local function nativeSectionOrder(page)
     end
 end
 local function settleSectionOverlaps(page)
+    if isNativeCombatPage(page) then return end
     if not alive or not page or not page.Parent or page:FindFirstChildOfClass("UIListLayout") then return end
     if page.Name=="Movement" then return end -- Native V3 Movement organizer owns these offsets.
     local headings={}
@@ -349,6 +367,7 @@ end
 -- Give every native category consistent rounded panels without touching callbacks,
 -- canvas positions, toggle states, or original Settings colour preferences.
 local function polishNativeCards(page,gui)
+    if isNativeCombatPage(page) then return end
     local a=color(gui)
     local changed=0
     for _,node in ipairs(page:GetChildren()) do
@@ -412,7 +431,8 @@ local function styleV3Scene(gui,main)
     end
     -- Only revisit existing nodes on a theme or new GUI install: no per-frame UI work.
     for _,node in ipairs(main:GetDescendants()) do
-        if node.Name:sub(1,4)~="V3UX" then
+        if node.Name:sub(1,4)~="V3UX"
+            and not isInsideNativeCombatPage(node) then
             if node:IsA("ScrollingFrame") then
                 node.ScrollBarImageColor3=accent
                 if node.BackgroundTransparency<0.95 then
@@ -1490,7 +1510,7 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   R8"
+    chip.Text="ECLIPSE   •   V2 LAYOUT"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
@@ -1547,7 +1567,8 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R8")
+    gui:SetAttribute("V3UXBuild","NATIVE-COMBAT-R19")
+    gui:SetAttribute("V3NativeCombatLayout",true)
 end
 local function sweep()
     if not alive then return end
@@ -1582,4 +1603,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R8: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R19 (native V2 combat): native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
