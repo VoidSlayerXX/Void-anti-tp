@@ -238,6 +238,9 @@ local function installControlledNotifyV3()
     for _,ui in ipairs(uiParent:GetChildren()) do
         if ui.Name=="VoidHubV3NotifyControlled" then pcall(function() ui:Destroy() end) end
     end
+    -- Movement N4: the GUI can be renamed and Content may be a sibling
+    -- rather than a descendant of Main. Search by the real native page
+    -- hierarchy, same approach used by the working Mobile Aura installer.
     local function findNativeMovement()
         local roots={uiParent}
         pcall(function() roots[#roots+1]=game:GetService("CoreGui") end)
@@ -248,43 +251,58 @@ local function installControlledNotifyV3()
             end)
         end
         local best,bestScore=nil,-math.huge
-        local function inspect(screen)
-            if not screen:IsA("ScreenGui") then return end
-            if screen.Name:lower():find("intro",1,true) then return end
+        local inspected={}
+        local function inspect(page)
+            if not page or not page:IsA("ScrollingFrame")
+                or page.Name~="Movement" or not page.Parent then return end
+            local screen=page:FindFirstAncestorOfClass("ScreenGui")
+            if not screen or screen.Name:lower():find("intro",1,true) then
+                return
+            end
             local main=screen:FindFirstChild("Main",true)
-            local content=main and main:FindFirstChild("Content",true)
-            local page=content and content:FindFirstChild("Movement",true)
-            local defense=content and content:FindFirstChild("Defense",true)
-            local attack=content and content:FindFirstChild("Attack",true)
-            -- Match the real V3 GUI structure, not its user-editable name.
-            if main and main:IsA("GuiObject") and page
-                and page:IsA("ScrollingFrame") and defense and attack then
-                local score=(screen.Enabled and 10 or 0)
-                    +(main.Visible and 10 or 0)
-                    +(page.Visible and 5 or 0)
-                if score>bestScore then best=page;bestScore=score end
+            -- Do not require Content to live inside Main or require exact
+            -- parent folder names. These assumptions prevented installation.
+            local content=screen:FindFirstChild("Content",true)
+            local attack=screen:FindFirstChild("Attack",true)
+            local defense=screen:FindFirstChild("Defense",true)
+            if not (main and main:IsA("GuiObject") and
+                attack and attack:IsA("ScrollingFrame") and
+                defense and defense:IsA("ScrollingFrame")) then return end
+            local score=(screen.Enabled and 20 or 0)
+                +(main.Visible and 20 or 0)
+                +(page.Visible and 6 or 0)
+                +(content and page:IsDescendantOf(content) and 12 or 0)
+            if score>bestScore then
+                best=page
+                bestScore=score
             end
         end
         for _,root in ipairs(roots) do
-            for _,child in ipairs(root:GetChildren()) do
-                inspect(child)
-                if not child:IsA("ScreenGui") then
-                    for _,nested in ipairs(child:GetChildren()) do inspect(nested) end
+            if root and not inspected[root] then
+                inspected[root]=true
+                local direct=root:FindFirstChild("Movement",true)
+                inspect(direct)
+                -- Some executors mount multiple ScreenGuis under wrappers;
+                -- select the actual active V3 page, not the first name hit.
+                for _,node in ipairs(root:GetDescendants()) do
+                    if node.Name=="Movement" and
+                        node:IsA("ScrollingFrame") then inspect(node) end
                 end
             end
         end
         return best
     end
     local movement=nil
-    for attempt=1,120 do
+    for attempt=1,180 do
         movement=findNativeMovement()
         if movement then break end
-        task.wait(0.25)
+        task.wait(0.5)
     end
     if not movement then
-        warn("[VOID HUB V3 NOTIFY N2] Movement page missing; nothing added.")
+        warn("[VOID HUB V3 MOVEMENT N4] Could not find native Movement page in PlayerGui/CoreGui/gethui; no UI modified.")
         return
     end
+    print("[VOID HUB V3 MOVEMENT N4] Found native page: "..movement:GetFullName())
     local connections={}
     local alive=true
     local armed=false
