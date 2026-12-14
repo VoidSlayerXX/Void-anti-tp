@@ -250,12 +250,15 @@ local function installControlledNotifyV3()
         local best,bestScore=nil,-math.huge
         local function inspect(screen)
             if not screen:IsA("ScreenGui") then return end
-            if not screen.Name:lower():find("voidhub",1,true) then return end
             if screen.Name:lower():find("intro",1,true) then return end
             local main=screen:FindFirstChild("Main",true)
             local content=main and main:FindFirstChild("Content",true)
             local page=content and content:FindFirstChild("Movement",true)
-            if page and page:IsA("ScrollingFrame") then
+            local defense=content and content:FindFirstChild("Defense",true)
+            local attack=content and content:FindFirstChild("Attack",true)
+            -- Match the real V3 GUI structure, not its user-editable name.
+            if main and main:IsA("GuiObject") and page
+                and page:IsA("ScrollingFrame") and defense and attack then
                 local score=(screen.Enabled and 10 or 0)
                     +(main.Visible and 10 or 0)
                     +(page.Visible and 5 or 0)
@@ -294,6 +297,14 @@ local function installControlledNotifyV3()
         connections[#connections+1]=c
         return c
     end
+    local invisibleCard=Instance.new("Frame")
+    invisibleCard.Name="V3InvisibleMovementCard"
+    invisibleCard.Size=UDim2.new(1,-20,0,112)
+    invisibleCard.Position=UDim2.fromOffset(10,0)
+    invisibleCard.BackgroundColor3=Color3.fromRGB(20,23,29)
+    invisibleCard.BorderSizePixel=0
+    invisibleCard.ClipsDescendants=true
+    invisibleCard.Parent=movement
     local gui=Instance.new("Frame")
     gui.Name="V3NotifyMovementCard"
     gui.Size=UDim2.new(1,-20,0,237)
@@ -305,12 +316,13 @@ local function installControlledNotifyV3()
     -- Fixed-position Movement pages require an explicit last-row position;
     -- list-layout pages instead use LayoutOrder. No detached floating popup.
     local function placeNotifyAtBottom()
-        if not alive or not gui.Parent or not movement.Parent then return end
+        if not alive or not gui.Parent or not invisibleCard.Parent
+            or not movement.Parent then return end
         local layout=movement:FindFirstChildOfClass("UIListLayout")
         local highestOrder=0
         local bottom=0
         for _,child in ipairs(movement:GetChildren()) do
-            if child~=gui and child:IsA("GuiObject") then
+            if child~=gui and child~=invisibleCard and child:IsA("GuiObject") then
                 highestOrder=math.max(highestOrder,child.LayoutOrder)
                 if child.Visible and child.Position.Y.Scale==0
                     and child.Size.Y.Scale<0.6
@@ -320,23 +332,29 @@ local function installControlledNotifyV3()
                 end
             end
         end
-        gui.LayoutOrder=highestOrder+20
-        gui.Position=UDim2.fromOffset(10,math.ceil(bottom+18))
-        local height=layout and math.max(layout.AbsoluteContentSize.Y+275,
-            bottom+gui.Size.Y.Offset+24)
-            or bottom+gui.Size.Y.Offset+24
+        invisibleCard.LayoutOrder=highestOrder+20
+        gui.LayoutOrder=highestOrder+30
+        invisibleCard.Position=UDim2.fromOffset(10,math.ceil(bottom+18))
+        gui.Position=UDim2.fromOffset(10,
+            math.ceil(bottom+18+invisibleCard.Size.Y.Offset+14))
+        local last=bottom+18+invisibleCard.Size.Y.Offset+
+            14+gui.Size.Y.Offset+24
+        local height=layout and math.max(layout.AbsoluteContentSize.Y+40,last)
+            or last
         if height>movement.CanvasSize.Y.Offset then
             movement.CanvasSize=UDim2.new(movement.CanvasSize.X.Scale,
-                movement.CanvasSize.X.Offset,0,math.ceil(height))
+                movement.CanvasSize.X.Offset,movement.CanvasSize.Y.Scale,
+                math.ceil(height))
         end
     end
     task.defer(placeNotifyAtBottom)
     connect(movement.ChildAdded,function(child)
-        if child~=gui and child:IsA("GuiObject") then
+        if child~=gui and child~=invisibleCard and child:IsA("GuiObject") then
             task.delay(0.35,placeNotifyAtBottom)
         end
     end)
     task.delay(2,placeNotifyAtBottom)
+    task.delay(5,placeNotifyAtBottom)
     local function round(parent,px)
         local c=Instance.new("UICorner")
         c.CornerRadius=UDim.new(0,px)
@@ -374,6 +392,92 @@ local function installControlledNotifyV3()
         b.Parent=parent
         return b
     end
+    -- V3 I1: reversible LOCAL invisibility. The recovered VM clone swap
+    -- is incomplete and could break movement/camera or cause server desync.
+    -- LocalTransparencyModifier affects the local rendering only, not the
+    -- appearance other players see. No CFrame, camera or remote changes.
+    round(invisibleCard,10)
+    local invisibleBorder=Instance.new("UIStroke")
+    invisibleBorder.Color=Color3.fromRGB(83,96,118)
+    invisibleBorder.Thickness=1
+    invisibleBorder.Parent=invisibleCard
+    makeLabel(invisibleCard,"InvisibleTitle",
+        "MOVEMENT  /  INVISIBLE (LOCAL)",UDim2.fromOffset(12,7),
+        UDim2.new(1,-24,0,26),Color3.fromRGB(245,246,250))
+    local invisButton=makeButton(invisibleCard,"InvisibleToggle",
+        "INVISIBLE: OFF",UDim2.fromOffset(12,38),
+        UDim2.fromOffset(154,30),Color3.fromRGB(58,64,75))
+    makeLabel(invisibleCard,"InvisibleNote",
+        "Local visual only; other players may still see you.",
+        UDim2.fromOffset(12,75),UDim2.new(1,-24,0,26),
+        Color3.fromRGB(150,165,181))
+    local invisibleEnabled=false
+    local concealed=setmetatable({}, {__mode="k"})
+    local characterDescConn=nil
+    local function concealOne(obj)
+        if not invisibleEnabled or not obj.Parent then return end
+        if obj:IsA("BasePart") then
+            if not concealed[obj] then
+                concealed[obj]={type="part",value=obj.LocalTransparencyModifier}
+            end
+            obj.LocalTransparencyModifier=1
+        elseif obj:IsA("Decal") or obj:IsA("Texture") then
+            if not concealed[obj] then
+                concealed[obj]={type="decal",value=obj.Transparency}
+            end
+            obj.Transparency=1
+        end
+    end
+    local function restoreVisibility()
+        if characterDescConn then
+            pcall(function() characterDescConn:Disconnect() end)
+            characterDescConn=nil
+        end
+        for obj,previous in pairs(concealed) do
+            if obj.Parent then
+                pcall(function()
+                    if previous.type=="part" then
+                        obj.LocalTransparencyModifier=previous.value
+                    else
+                        obj.Transparency=previous.value
+                    end
+                end)
+            end
+        end
+        table.clear(concealed)
+    end
+    local function applyInvisible(character)
+        if not invisibleEnabled or not character then return end
+        if characterDescConn then
+            pcall(function() characterDescConn:Disconnect() end)
+            characterDescConn=nil
+        end
+        for _,obj in ipairs(character:GetDescendants()) do
+            pcall(concealOne,obj)
+        end
+        characterDescConn=character.DescendantAdded:Connect(function(obj)
+            if invisibleEnabled then pcall(concealOne,obj) end
+        end)
+    end
+    local function setInvisible(on)
+        invisibleEnabled=on==true
+        if not invisibleEnabled then restoreVisibility()
+        else applyInvisible(me.Character) end
+        invisButton.Text=invisibleEnabled and "INVISIBLE: ON" or "INVISIBLE: OFF"
+        invisButton.BackgroundColor3=invisibleEnabled
+            and Color3.fromRGB(34,105,90) or Color3.fromRGB(58,64,75)
+    end
+    connect(invisButton.Activated,function()
+        if alive then setInvisible(not invisibleEnabled) end
+    end)
+    connect(me.CharacterAdded,function(character)
+        if invisibleEnabled then
+            task.defer(function()
+                if alive and invisibleEnabled then applyInvisible(character) end
+            end)
+        end
+    end)
+
     round(gui,10)
     local stroke=Instance.new("UIStroke")
     stroke.Color=Color3.fromRGB(83,96,118)
@@ -483,10 +587,12 @@ local function installControlledNotifyV3()
     env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP=function()
         alive=false
         armed=false
+        setInvisible(false)
         for _,c in ipairs(connections) do pcall(function() c:Disconnect() end) end
+        if invisibleCard then pcall(function() invisibleCard:Destroy() end) end
         if gui then pcall(function() gui:Destroy() end) end
     end
-    print("[VOID HUB V3 NOTIFY N2] Notify added inside Movement section.")
+    print("[VOID HUB V3 MOVEMENT N3] Invisible and controlled Notify installed inside Movement.")
 end
 pcall(removeRetiredNotify)
 task.spawn(function()
