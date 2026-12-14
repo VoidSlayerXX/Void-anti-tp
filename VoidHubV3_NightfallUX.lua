@@ -1515,6 +1515,9 @@ local function installMovementDock(gui,main)
     local notifyArmed=false
     -- V3 N10: two opt-in request formats, one recipient at a time.
     local requestMode="standard"
+    local allRunning=false
+    local allTicket=0
+    local lastAll=-math.huge
     local lastAttempt=-math.huge
     local perRecipient={}
     local originals=setmetatable({}, {__mode="k"})
@@ -1582,7 +1585,7 @@ local function installMovementDock(gui,main)
     paint(notify,false)
     local popup=Instance.new("Frame")
     popup.Name="NotifyRecipientPanel"
-    popup.Size=UDim2.fromOffset(302,80)
+    popup.Size=UDim2.fromOffset(302,114)
     popup.Position=UDim2.fromOffset(0,76)
     popup.BorderSizePixel=0
     popup.BackgroundColor3=Color3.fromRGB(18,24,36)
@@ -1643,6 +1646,23 @@ local function installMovementDock(gui,main)
     local modeCorner=Instance.new("UICorner")
     modeCorner.CornerRadius=UDim.new(0,6)
     modeCorner.Parent=mode
+    -- V3 N11: notify all rate-limited, no repeated notification flooding.
+    local sendAll=Instance.new("TextButton")
+    sendAll.Name="NotifySendAllOnce"
+    sendAll.Position=UDim2.fromOffset(7,78)
+    sendAll.Size=UDim2.fromOffset(288,27)
+    sendAll.Text="SEND ALL ONCE (RATE LIMITED)"
+    sendAll.Font=Enum.Font.GothamSemibold
+    sendAll.TextSize=11
+    sendAll.TextColor3=Color3.fromRGB(243,246,251)
+    sendAll.BackgroundColor3=Color3.fromRGB(55,72,92)
+    sendAll.BorderSizePixel=0
+    sendAll.AutoButtonColor=true
+    sendAll.ZIndex=61
+    sendAll.Parent=popup
+    local sendAllCorner=Instance.new("UICorner")
+    sendAllCorner.CornerRadius=UDim.new(0,6)
+    sendAllCorner.Parent=sendAll
     -- The native Movement organizer may finish adding Lock Emote AFTER
     -- Nightfall initializes. Re-measure native direct children and keep
     -- this utility card LAST, without moving any existing Movement item.
@@ -1665,7 +1685,7 @@ local function installMovementDock(gui,main)
         adjusting=true
         local ok,reason=pcall(function()
             local w=math.floor(math.max(190,pageWidth-24))
-            local h=notifyArmed and 170 or 78
+            local h=notifyArmed and 205 or 78
             dock.Size=UDim2.fromOffset(w,h)
             hide.Position=UDim2.fromOffset(9,37)
             notify.Position=UDim2.fromOffset(math.floor(w/2)+3,37)
@@ -1673,8 +1693,9 @@ local function installMovementDock(gui,main)
             notify.Size=UDim2.fromOffset(math.floor(w/2)-14,29)
             popup.Visible=notifyArmed
             popup.Position=UDim2.fromOffset(0,76)
-            popup.Size=UDim2.fromOffset(w,80)
+            popup.Size=UDim2.fromOffset(w,114)
             mode.Size=UDim2.fromOffset(math.max(100,w-14),27)
+            sendAll.Size=UDim2.fromOffset(math.max(100,w-14),27)
             username.Size=UDim2.fromOffset(math.max(100,w-117),29)
             send.Position=UDim2.fromOffset(w-106,10)
             if layout then
@@ -1794,6 +1815,11 @@ local function installMovementDock(gui,main)
     connect(notify.Activated,function()
         if not enabled then return end
         notifyArmed=not notifyArmed
+        if not notifyArmed then
+            allTicket+=1
+            allRunning=false
+            sendAll.Text="SEND ALL ONCE (RATE LIMITED)"
+        end
         notify.Text=notifyArmed and "NOTIFY: ON" or "NOTIFY: OFF"
         paint(notify,notifyArmed)
         popup.Visible=notifyArmed
@@ -1808,7 +1834,7 @@ local function installMovementDock(gui,main)
             .." request selected; shared cooldowns")
     end)
     connect(send.Activated,function()
-        if not enabled or not notifyArmed then return end
+        if not enabled or not notifyArmed or allRunning then return end
         local value=username.Text:lower():gsub("^%s+",""):gsub("%s+$","")
         local target=nil
         for _,other in ipairs(Players:GetPlayers()) do
@@ -1862,6 +1888,79 @@ local function installMovementDock(gui,main)
                 ..selectedMode.." request failed: "..tostring(reason))
         end
     end)
+    -- One request per other player, spaced out, never an automatic loop.
+    -- Each recipient retains the existing 60s cooldown and the entire
+    -- all-player batch has a separate 180s cooldown.
+    connect(sendAll.Activated,function()
+        if not enabled or not notifyArmed or allRunning then return end
+        local now=os.clock()
+        if now-lastAttempt<30 then
+            warn("[VOID HUB V3 NOTIFY N11] Wait for global cooldown.")
+            return
+        end
+        if now-lastAll<180 then
+            warn("[VOID HUB V3 NOTIFY N11] All-player batch cooldown active.")
+            return
+        end
+        local remote=ReplicatedStorage:FindFirstChild("RequestPrompt",true)
+        if not remote or not remote:IsA("RemoteEvent") then
+            warn("[VOID HUB V3 NOTIFY N11] RequestPrompt remote unavailable.")
+            return
+        end
+        local recipients={}
+        for _,other in ipairs(Players:GetPlayers()) do
+            if other~=me and other.Parent==Players
+                and now-(perRecipient[other.UserId] or -math.huge)>=60 then
+                recipients[#recipients+1]=other
+            end
+        end
+        if #recipients==0 then
+            warn("[VOID HUB V3 NOTIFY N11] No eligible recipients.")
+            return
+        end
+        allRunning=true
+        allTicket+=1
+        local ticket=allTicket
+        local chosenMode=requestMode
+        lastAll=now
+        lastAttempt=now
+        sendAll.Text="SENDING 0/"..#recipients
+        task.spawn(function()
+            local attempted=0
+            for _,target in ipairs(recipients) do
+                if not enabled or not notifyArmed
+                    or not allRunning or ticket~=allTicket then break end
+                if target.Parent==Players then
+                    local ok,why=pcall(function()
+                        if chosenMode=="recovered" then
+                            remote:FireServer(70932517024004,"default",
+                                target,0,0.75,-1.5,0,0,0)
+                        else
+                            remote:FireServer(70932517024004,"default",
+                                target,0,3,0,0,0,0)
+                        end
+                    end)
+                    if ok then
+                        perRecipient[target.UserId]=os.clock()
+                        attempted+=1
+                    else
+                        warn("[VOID HUB V3 NOTIFY N11] Request error @"
+                            ..target.Name..": "..tostring(why))
+                    end
+                end
+                if enabled and sendAll.Parent and ticket==allTicket then
+                    sendAll.Text="ATTEMPTED "..attempted.."/"..#recipients
+                end
+                task.wait(3)
+            end
+            if enabled and ticket==allTicket then
+                allRunning=false
+                if sendAll.Parent then sendAll.Text="SEND ALL ONCE (RATE LIMITED)" end
+                print("[VOID HUB V3 NOTIFY N11] "
+                    ..attempted.." requests attempted; delivery unconfirmed.")
+            end
+        end)
+    end)
     connect(me.CharacterAdded,function(character)
         if enabled and invisible then
             task.defer(function()
@@ -1890,6 +1989,8 @@ local function installMovementDock(gui,main)
     movementDockFrame=dock
     movementDockCleanup=function()
         enabled=false
+        allTicket+=1
+        allRunning=false
         setInvisible(false)
         for _,c in ipairs(links) do pcall(function() c:Disconnect() end) end
         if dock and dock.Parent then pcall(function() dock:Destroy() end) end
