@@ -1832,6 +1832,9 @@ local function installMovementDock(gui,main)
     end)
     connect(movement:GetPropertyChangedSignal("AbsoluteSize"),queueReflow)
     connect(movement:GetPropertyChangedSignal("CanvasSize"),queueReflow)
+    -- If the packed native Movement organizer shifts a section after we
+    -- mount, put only our card back below the final native item.
+    connect(dock:GetPropertyChangedSignal("Position"),queueReflow)
     if layout then
         connect(layout:GetPropertyChangedSignal("AbsoluteContentSize"),queueReflow)
     end
