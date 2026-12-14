@@ -409,8 +409,10 @@ local function stabilizeCombatPages(page)
                 if desc:IsA("GuiObject") and desc.Visible
                     and (desc:IsA("TextLabel") or desc:IsA("TextButton")
                         or desc:IsA("TextBox")) then
-                    local title=(desc:IsA("TextBox") and
-                        (desc.PlaceholderText or "") or desc.Text or "")
+                    local title=tostring(desc.Text or "")
+                    if desc:IsA("TextBox") then
+                        title=title.." "..tostring(desc.PlaceholderText or "")
+                    end
                     if title:match("%S") then meaningful=true;break end
                 end
             end
@@ -505,17 +507,38 @@ local function stabilizeCombatPages(page)
             previousTextBottom=y+textH
             height=math.max(height,previousTextBottom+10)
         end
+        local overflow={}
         for _,child in ipairs(card:GetChildren()) do
             if child:IsA("GuiObject") and child.Visible
                 and child.Position.Y.Scale==0
                 and child.Size.Y.Scale==0 then
-                local bottom=child.Position.Y.Offset+child.Size.Y.Offset
-                if bottom>=0 and bottom<1100 then
-                    height=math.max(height,bottom+10)
+                local initial=combatSnapshot(child)
+                local isControl=(child:IsA("GuiButton") or child:IsA("TextBox"))
+                local childWidth=initial.widthScale*width+initial.width
+                local x=initial.xScale*width+initial.x
+                    -child.AnchorPoint.X*childWidth
+                local outOfBounds=isControl and (x<6 or
+                    x+childWidth>width-10)
+                if outOfBounds and initial.yScale==0 then
+                    overflow[#overflow+1]={node=child,width=childWidth,
+                        height=math.max(20,initial.height)}
+                else
+                    local bottom=child.Position.Y.Offset+child.Size.Y.Offset
+                    if bottom>=0 and bottom<1100 then
+                        height=math.max(height,bottom+10)
+                    end
                 end
             end
         end
-        return math.ceil(math.min(1200,height))
+        -- Keep all existing click handlers, fonts and sizes. Only buttons
+        -- still outside a full-width card are placed on additional rows.
+        for _,item in ipairs(overflow) do
+            local child=item.node
+            child.AnchorPoint=Vector2.new(0,0)
+            child.Position=UDim2.fromOffset(10,math.ceil(height))
+            height=height+item.height+10
+        end
+        return math.ceil(math.min(1800,height))
     end
 
     local listLayout=page:FindFirstChildOfClass("UIListLayout")
