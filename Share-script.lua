@@ -627,7 +627,7 @@ if not run then
     return
 end
 
--- V380: touch-only Mobile Kill Aura with 16 CPS / 15 range / 25 hitbox
+-- V381: real 16 CPS touch autoclicker (NO MOUSE) with 15 range / 25 hitbox
 -- V377: separate Mobile Kill Aura directly at the BOTTOM of V2's existing
 -- Kill Aura card. The original desktop Kill Aura is never changed.
 -- Install at loader level so cached V2 builds also receive the visible control.
@@ -644,6 +644,7 @@ local function startV2MobileAuraV377()
     end
     local live=true
     local connections={}
+    local cleanupActions={}
     local installed=setmetatable({}, {__mode="k"})
     local mobile=UIS.TouchEnabled
     local function bind(signal,callback)
@@ -651,19 +652,21 @@ local function startV2MobileAuraV377()
         connections[#connections+1]=conn
         return conn
     end
-    -- V380: Touchscreen-only input. Never synthesize a mouse cursor on mobile.
-    -- A pcall success means that input was attempted, not that damage landed.
+    -- V381: a REAL repeating 16-CPS touch autoclicker (no mouse).
+    -- Numeric UserInputState values are mandatory for SendTouchEvent.
     local vim
     pcall(function() vim=game:GetService("VirtualInputManager") end)
-    local lastScan,foundButton,cycle=0,nil,0
+    local lastScan,foundButton=0,nil
     local function punchButton()
         if foundButton and foundButton.Parent and foundButton.Visible
-            and os.clock()-lastScan<1 then return foundButton end
+            and foundButton.Active and os.clock()-lastScan<1 then
+            return foundButton
+        end
         lastScan=os.clock()
         foundButton=nil
         local pg=player:FindFirstChildOfClass("PlayerGui")
-        local cam=workspace.CurrentCamera
-        if not pg or not cam then return nil end
+        local camera=workspace.CurrentCamera
+        if not pg or not camera then return nil end
         local bestScore=0
         for _,item in ipairs(pg:GetDescendants()) do
             if item:IsA("GuiButton") and item.Visible and item.Active
@@ -672,9 +675,8 @@ local function startV2MobileAuraV377()
                 local valid=screen and screen.Enabled
                     and not screen.Name:lower():find("voidhub",1,true)
                 if valid then
-                    local name=item.Name:lower()
-                    local label=item:IsA("TextButton") and item.Text:lower() or ""
-                    local s=name.." "..label
+                    local s=item.Name:lower().." "
+                        ..(item:IsA("TextButton") and item.Text:lower() or "")
                     for _,child in ipairs(item:GetDescendants()) do
                         if child:IsA("TextLabel") and child.Visible then
                             s=s.." "..child.Text:lower()
@@ -682,19 +684,19 @@ local function startV2MobileAuraV377()
                     end
                     local score=0
                     if s:find("punch",1,true) or s:find("fist",1,true) then
-                        score=8
+                        score=9
                     elseif s:find("lightattack",1,true)
                         or s:find("basicattack",1,true)
-                        or s:find("m1",1,true) then score=7
+                        or s:find("m1",1,true) then score=8
                     elseif s:find("attack",1,true)
                         or s:find("👊",1,true)
-                        or s:find("🥊",1,true) then score=5 end
-                    if item.AbsolutePosition.X>cam.ViewportSize.X*0.55 then
+                        or s:find("🥊",1,true) then score=6 end
+                    if item.AbsolutePosition.X>camera.ViewportSize.X*0.55 then
                         score+=1
                     end
                     if s:find("kill aura",1,true)
                         or s:find("settings",1,true) then score=0 end
-                    if score>bestScore and score>=5 then
+                    if score>bestScore and score>=6 then
                         bestScore=score
                         foundButton=item
                     end
@@ -703,77 +705,47 @@ local function startV2MobileAuraV377()
         end
         return foundButton
     end
-    local function sendTouch(x,y)
-        if not vim then return false end
-        return pcall(function()
-            vim:SendTouchEvent(0,Enum.UserInputState.Begin,math.floor(x),math.floor(y))
-            vim:SendTouchEvent(0,Enum.UserInputState.End,math.floor(x),math.floor(y))
+    local beginValue=Enum.UserInputState.Begin.Value
+    local endValue=Enum.UserInputState.End.Value
+    local touchId=67
+    local function tap(x,y)
+        if not vim then return false,"TOUCH API UNAVAILABLE" end
+        x,y=math.floor(x),math.floor(y)
+        local began,err=pcall(function()
+            vim:SendTouchEvent(touchId,beginValue,x,y)
         end)
+        if not began then return false,"TOUCH BEGIN: "..tostring(err) end
+        -- A tiny, real press interval lets mobile InputBegan/Ended handlers run.
+        task.wait(0.012)
+        local ended,why=pcall(function()
+            vim:SendTouchEvent(touchId,endValue,x,y)
+        end)
+        if not ended then return false,"TOUCH END: "..tostring(why) end
+        return true,"TOUCH TAP"
     end
-    local function fireButton(b)
-        if type(firesignal)=="function" then
-            if pcall(function() firesignal(b.Activated) end) then return true end
-            if pcall(function() firesignal(b.MouseButton1Click) end) then return true end
-        end
-        if type(getconnections)=="function" then
-            for _,sig in ipairs({b.Activated,b.MouseButton1Click}) do
-                local ok,conns=pcall(getconnections,sig)
-                if ok and type(conns)=="table" then
-                    for _,conn in ipairs(conns) do
-                        if type(conn.Fire)=="function"
-                            and pcall(function() conn:Fire() end) then
-                            return true
-                        end
-                    end
-                end
-            end
-        end
-        return false
-    end
-    local function clickTarget(targetRoot)
-        local char=player.Character
-        if not char or not targetRoot or not targetRoot.Parent then
+    local function autoClickOnce(targetRoot)
+        if not targetRoot or not targetRoot.Parent then
             return false,"NO TARGET"
         end
         local camera=workspace.CurrentCamera
         if not camera then return false,"NO CAMERA" end
-        cycle+=1
-        -- Prioritize the real mobile combat button. Touch its center or
-        -- fire its native Activated signal, never a mouse-click event.
         local punch=punchButton()
         if punch then
-            local p=punch.AbsolutePosition+punch.AbsoluteSize/2
-            if cycle%2==1 and sendTouch(p.X,p.Y) then
-                return true,"NATIVE PUNCH TOUCH"
+            local center=punch.AbsolutePosition+punch.AbsoluteSize/2
+            local ok,reason=tap(center.X,center.Y)
+            if ok then return true,"PUNCH BUTTON AUTO TAP" end
+            -- Some executors forbid synthetic touch, but permit activation.
+            if type(firesignal)=="function"
+                and pcall(function() firesignal(punch.Activated) end) then
+                return true,"PUNCH ACTIVATED SIGNAL"
             end
-            if fireButton(punch) then
-                return true,"NATIVE PUNCH SIGNAL"
-            end
-            if sendTouch(p.X,p.Y) then
-                return true,"NATIVE PUNCH TOUCH"
-            end
+            return false,reason
         end
-        -- For games using Tool-based combat, let the Tool activate.
-        local tool=char:FindFirstChildOfClass("Tool")
-        if tool and tool.Enabled and pcall(function() tool:Activate() end) then
-            return true,"EQUIPPED TOOL"
-        end
-        local size=camera.ViewportSize
-        -- Retain original PC Aura's center-viewport targeting logic,
-        -- but replace the mouse click with a touchscreen tap only.
-        if cycle%2==1 and sendTouch(size.X*0.5,size.Y*0.5) then
-            return true,"CENTER TOUCH + HITBOX"
-        end
-        -- Optional last fallback: touch the target onscreen.
-        local point,visible=camera:WorldToViewportPoint(
-            targetRoot.Position+Vector3.new(0,0.8,0))
-        if visible and point.Z>0 then
-            local x=math.clamp(point.X,size.X*0.2,size.X*0.84)
-            local y=math.clamp(point.Y,size.Y*0.16,size.Y*0.78)
-            if sendTouch(x,y) then return true,"TARGET TOUCH" end
-        end
-        return false,punch and "MOBILE TOUCH BLOCKED"
-            or "NO AVAILABLE TOUCH INPUT"
+        -- PC Aura hitbox/viewport-center strategy, adapted to touch.
+        local viewport=camera.ViewportSize
+        local ok,reason=tap(viewport.X*0.5,viewport.Y*0.5)
+        if ok then return true,"CENTER TOUCH AUTOCLICK" end
+        return false,reason
     end
     local function addToCard(pcToggle)
         if not live or not pcToggle or not pcToggle.Parent
@@ -788,7 +760,11 @@ local function startV2MobileAuraV377()
             older.Visible=false
             older.Active=false
         end
-        pcToggle.Visible=true
+        -- On a phone, hide the original desktop switch: accidentally
+        -- enabling PC Aura can still create an on-screen mouse cursor.
+        -- Desktop users keep the original PC aura fully intact.
+        pcToggle.Visible=not mobile
+        if mobile then pcToggle.Active=false end
         local button=pcToggle:Clone()
         button.Name="VoidHubV2MobileKillAuraV377"
         button.Visible=true
@@ -838,6 +814,8 @@ local function startV2MobileAuraV377()
         local active=true
         local last=0
         local mobileCps=16
+        local combatTarget=nil
+        local clickThread=nil
         local mobileRange=15
         local mobileHitboxSize=25
         local originals={}
@@ -918,28 +896,80 @@ local function startV2MobileAuraV377()
             end
         end
         render()
-        bind(button.MouseButton1Click,function()
-            if not active or not mobile then return end
-            enabled=not enabled
-            if not enabled then restoreAll() end
+        -- Independent mobile autoclicker. The Heartbeat below ONLY tracks
+        -- targets/hitboxes. This thread sends one real touch every 1/16 s.
+        local function stopAutoClicker()
+            enabled=false
+            combatTarget=nil
+            restoreAll()
             render()
-            print("[VOID HUB V379] Source-based Mobile Aura "..(enabled and "ON" or "OFF")
-                .." | 16 CPS | 15-stud range | 25-stud hitbox")
+        end
+        local function startAutoClicker()
+            if clickThread then return end
+            clickThread=task.spawn(function()
+                while live and active and enabled and mobile and button.Parent do
+                    local tickAt=os.clock()
+                    local char=player.Character
+                    local root=char and char:FindFirstChild("HumanoidRootPart")
+                    local hum=char and char:FindFirstChildOfClass("Humanoid")
+                    local target=combatTarget
+                    local enemyRoot=target and target.Character
+                        and target.Character:FindFirstChild("HumanoidRootPart")
+                    local enemyHum=target and target.Character
+                        and target.Character:FindFirstChildOfClass("Humanoid")
+                    local valid=not UIS:GetFocusedTextBox()
+                        and root and hum and hum.Health>0
+                        and enemyRoot and enemyHum and enemyHum.Health>0
+                        and (root.Position-enemyRoot.Position).Magnitude<=mobileRange
+                    if valid then
+                        local ok,method=autoClickOnce(enemyRoot)
+                        if not ok then
+                            if os.clock()-(button:GetAttribute("V381LastWarn") or 0)>6 then
+                                button:SetAttribute("V381LastWarn",os.clock())
+                                warn("[VOID HUB V381 MOBILE AUTOCLICKER] "..tostring(method))
+                            end
+                        elseif button:GetAttribute("V381Method")~=method then
+                            button:SetAttribute("V381Method",method)
+                            print("[VOID HUB V381] 16 CPS touch autoclicker: "
+                                ..tostring(method).." (damage not confirmed)")
+                        end
+                    end
+                    task.wait(math.max(0.006,1/mobileCps-(os.clock()-tickAt)))
+                end
+                clickThread=nil
+            end)
+        end
+        bind(button.MouseButton1Click,function()
+            if not live or not active or not mobile then return end
+            if enabled then
+                stopAutoClicker()
+                print("[VOID HUB V381] Mobile touch autoclicker OFF")
+            else
+                enabled=true
+                render()
+                startAutoClicker()
+                print("[VOID HUB V381] Mobile touch autoclicker ON (16 CPS, 15 range, 25 hitbox)")
+            end
         end)
         bind(RunService.Heartbeat,function()
             if not live or not active or not button.Parent or not card.Parent then
-                restoreAll()
+                stopAutoClicker()
                 return
             end
             if not enabled or not mobile then return end
             local now=os.clock()
-            if now-last<(1/mobileCps) then return end
+            if now-last<0.05 then return end
             last=now
-            if UIS:GetFocusedTextBox() then return end
+            if UIS:GetFocusedTextBox() then
+                combatTarget=nil
+                restoreAll()
+                return
+            end
             local character=player.Character
             local root=character and character:FindFirstChild("HumanoidRootPart")
             local hum=character and character:FindFirstChildOfClass("Humanoid")
             if not root or not hum or hum.Health<=0 then
+                combatTarget=nil
                 restoreAll()
                 return
             end
@@ -957,41 +987,27 @@ local function startV2MobileAuraV377()
                 end
             end
             if not nearest then
+                combatTarget=nil
                 if trackedTarget then restoreAll() end
-                return -- Hard range gate: no clicks outside 15 studs.
+                return
             end
             local targetRoot=enlarge(nearest)
-            if not targetRoot then return end
+            combatTarget=targetRoot and nearest or nil
             if now-lastAnimScan>0.15 then
                 lastAnimScan=now
                 hidePunchAnimations(character)
-            end
-            local attempted,method=clickTarget(targetRoot)
-            if not attempted then
-                if button:IsA("TextButton") then
-                    button.Text="MOBILE AURA: "..tostring(method)
-                end
-                if now-(button:GetAttribute("V379LastWarn") or 0)>8 then
-                    button:SetAttribute("V379LastWarn",now)
-                    warn("[VOID HUB V379] Mobile input unavailable: "..tostring(method))
-                end
-            elseif button:GetAttribute("V379LastMethod")~=method then
-                button:SetAttribute("V379LastMethod",method)
-                print("[VOID HUB V379] Input attempted via "..tostring(method)
-                    .." (hits depend on game and executor)")
-                render()
             end
         end)
         bind(card.AncestryChanged,function(_,parent)
             if not parent then
                 active=false
-                enabled=false
-                restoreAll()
+                stopAutoClicker()
             end
         end)
+        cleanupActions[#cleanupActions+1]=stopAutoClicker
         bind(player.CharacterRemoving,function() restoreAll() end)
         bind(Players.PlayerRemoving,function(other) restoreOne(other) end)
-        print("[VOID HUB V377] Separate Mobile Kill Aura added at bottom of V2 Kill Aura card; PC aura unchanged")
+        print("[VOID HUB V381] Independent touch autoclicker at bottom of V2 Kill Aura card; PC aura unchanged")
     end
     local function scan(root)
         if not live or not root then return end
@@ -1040,6 +1056,7 @@ local function startV2MobileAuraV377()
     if type(env)=="table" then
         env.__VOIDHUB_V377_MOBILE_CLEANUP=function()
             live=false
+            for _,fn in ipairs(cleanupActions) do pcall(fn) end
             for _,conn in ipairs(connections) do
                 pcall(function() conn:Disconnect() end)
             end
