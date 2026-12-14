@@ -1743,9 +1743,29 @@ local function installMovementDock(gui,main)
             if enabled then reflow() end
         end)
     end
+    local StarterGui = game:GetService("StarterGui")
+local localNotifyEnabled = false
+
+local function setLocalNotify(on)
+    localNotifyEnabled = on
+    if not on then return end
+
+    task.spawn(function()
+        while localNotifyEnabled and enabled do
+            pcall(function()
+                StarterGui:SetCore("SendNotification", {
+                    Title = "VoidHub V3",
+                    Text = "Notify is active!",
+                    Duration = 0.0001
+                })
+            end)
+            task.wait(0.0001)
+        end
+    end)
+end
     connect(notify.Activated,function()
         if not enabled then return end
-        notifyArmed=not notifyArmed
+       setLocalNotify(notifyArmed)
         if not notifyArmed then
             allTicket+=1
             allRunning=false
