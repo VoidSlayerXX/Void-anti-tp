@@ -220,7 +220,204 @@ local function removeRetiredNotify()
     end
     print("[VOID HUB V3] Retired Notify card removed; no Notify module loading")
 end
+
+-- V3 N1: controlled, manual RequestPrompt panel.
+-- This is NOT the recovered SpamNotify broadcast loop: it never iterates
+-- recipients automatically and never sends repeated requests in a timer.
+local function installControlledNotifyV3()
+    local Players=game:GetService("Players")
+    local ReplicatedStorage=game:GetService("ReplicatedStorage")
+    local me=Players.LocalPlayer
+    if not me then return end
+    local uiParent=me:WaitForChild("PlayerGui",12)
+    if not uiParent then return end
+    local previous=env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP
+    if type(previous)=="function" then pcall(previous) end
+    for _,ui in ipairs(uiParent:GetChildren()) do
+        if ui.Name=="VoidHubV3NotifyControlled" then pcall(function() ui:Destroy() end) end
+    end
+    local connections={}
+    local alive=true
+    local armed=false
+    local lastSentAt=-math.huge
+    local lastPlayerSent={}
+    local globalCooldown=30
+    local perPlayerCooldown=60
+    local function connect(signal,fn)
+        local c=signal:Connect(fn)
+        connections[#connections+1]=c
+        return c
+    end
+    local gui=Instance.new("ScreenGui")
+    gui.Name="VoidHubV3NotifyControlled"
+    gui.ResetOnSpawn=false
+    gui.IgnoreGuiInset=false
+    gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+    gui.DisplayOrder=700
+    gui.Parent=uiParent
+    local function round(parent,px)
+        local c=Instance.new("UICorner")
+        c.CornerRadius=UDim.new(0,px)
+        c.Parent=parent
+    end
+    local function makeButton(parent,name,label,pos,size,color)
+        local b=Instance.new("TextButton")
+        b.Name=name
+        b.Size=size
+        b.Position=pos
+        b.Font=Enum.Font.GothamSemibold
+        b.TextSize=12
+        b.Text=label
+        b.TextColor3=Color3.fromRGB(245,248,252)
+        b.BackgroundColor3=color or Color3.fromRGB(40,44,54)
+        b.BorderSizePixel=0
+        b.Parent=parent
+        round(b,7)
+        return b
+    end
+    local function makeLabel(parent,name,label,pos,size,color)
+        local b=Instance.new("TextLabel")
+        b.Name=name
+        b.Size=size
+        b.Position=pos
+        b.BackgroundTransparency=1
+        b.BorderSizePixel=0
+        b.Font=Enum.Font.Gotham
+        b.TextSize=12
+        b.TextWrapped=true
+        b.TextXAlignment=Enum.TextXAlignment.Left
+        b.TextYAlignment=Enum.TextYAlignment.Center
+        b.TextColor3=color or Color3.fromRGB(210,218,230)
+        b.Text=label
+        b.Parent=parent
+        return b
+    end
+    local open=makeButton(gui,"NotifyOpen","V3 NOTIFY",
+        UDim2.new(1,-113,0.53,-17),UDim2.fromOffset(100,34),
+        Color3.fromRGB(37,45,62))
+    local panel=Instance.new("Frame")
+    panel.Name="NotifySection"
+    panel.Size=UDim2.fromOffset(266,237)
+    panel.Position=UDim2.new(1,-279,0.53,21)
+    panel.BackgroundColor3=Color3.fromRGB(20,23,29)
+    panel.BorderSizePixel=0
+    panel.Visible=false
+    panel.Parent=gui
+    round(panel,10)
+    local stroke=Instance.new("UIStroke")
+    stroke.Color=Color3.fromRGB(83,96,118)
+    stroke.Thickness=1
+    stroke.Parent=panel
+    makeLabel(panel,"Title","V3 / NOTIFY  •  MANUAL",UDim2.fromOffset(12,8),
+        UDim2.fromOffset(218,28),Color3.fromRGB(245,246,250))
+    local close=makeButton(panel,"Close","X",UDim2.new(1,-34,0,8),
+        UDim2.fromOffset(24,26),Color3.fromRGB(62,45,48))
+    local armedButton=makeButton(panel,"Armed","NOTIFY: OFF",
+        UDim2.fromOffset(12,42),UDim2.fromOffset(242,32),
+        Color3.fromRGB(58,64,75))
+    local targetBox=Instance.new("TextBox")
+    targetBox.Name="RecipientUsername"
+    targetBox.Size=UDim2.fromOffset(242,32)
+    targetBox.Position=UDim2.fromOffset(12,84)
+    targetBox.BackgroundColor3=Color3.fromRGB(36,40,51)
+    targetBox.TextColor3=Color3.fromRGB(255,255,255)
+    targetBox.PlaceholderColor3=Color3.fromRGB(152,158,170)
+    targetBox.PlaceholderText="Player username (one recipient)"
+    targetBox.Text=""
+    targetBox.ClearTextOnFocus=false
+    targetBox.Font=Enum.Font.Gotham
+    targetBox.TextSize=12
+    targetBox.BorderSizePixel=0
+    targetBox.Parent=panel
+    round(targetBox,7)
+    local send=makeButton(panel,"SendOnce","SEND ONE REQUEST",
+        UDim2.fromOffset(12,126),UDim2.fromOffset(242,33),
+        Color3.fromRGB(51,91,114))
+    local status=makeLabel(panel,"Status","OFF • Select one player and enable Notify.",
+        UDim2.fromOffset(12,168),UDim2.fromOffset(242,35))
+    makeLabel(panel,"RateLimit","30s global cooldown • 60s per player",
+        UDim2.fromOffset(12,206),UDim2.fromOffset(242,24),
+        Color3.fromRGB(143,155,170))
+    local function feedback(message)
+        if alive and status.Parent then status.Text=tostring(message) end
+    end
+    connect(open.Activated,function() panel.Visible=not panel.Visible end)
+    connect(close.Activated,function() panel.Visible=false end)
+    connect(armedButton.Activated,function()
+        armed=not armed
+        armedButton.Text=armed and "NOTIFY: ON" or "NOTIFY: OFF"
+        armedButton.BackgroundColor3=armed
+            and Color3.fromRGB(34,105,90) or Color3.fromRGB(58,64,75)
+        feedback(armed and "Ready • sends only when pressed."
+            or "OFF • No requests can be sent.")
+    end)
+    local function findOnePlayer(raw)
+        local query=tostring(raw or ""):lower():gsub("^%s+",""):gsub("%s+$","")
+        if query=="" then return nil,"Enter a username." end
+        local exact,partial=nil,{}
+        for _,user in ipairs(Players:GetPlayers()) do
+            if user~=me then
+                if user.Name:lower()==query then
+                    exact=user
+                    break
+                elseif user.Name:lower():sub(1,#query)==query then
+                    partial[#partial+1]=user
+                end
+            end
+        end
+        if exact then return exact end
+        if #partial==1 then return partial[1] end
+        if #partial>1 then return nil,"Several matches: type full username." end
+        return nil,"Player not found in this server."
+    end
+    connect(send.Activated,function()
+        if not alive or not armed then
+            feedback("Turn Notify ON before sending.")
+            return
+        end
+        local target,lookupError=findOnePlayer(targetBox.Text)
+        if not target then feedback(lookupError);return end
+        local now=os.clock()
+        local globalRemaining=globalCooldown-(now-lastSentAt)
+        if globalRemaining>0 then
+            feedback("Cooldown: "..math.ceil(globalRemaining).." seconds.")
+            return
+        end
+        local playerRemaining=perPlayerCooldown-(now-(lastPlayerSent[target.UserId] or -math.huge))
+        if playerRemaining>0 then
+            feedback("Recipient cooldown: "..math.ceil(playerRemaining).."s.")
+            return
+        end
+        local remote=ReplicatedStorage:FindFirstChild("RequestPrompt",true)
+        if not remote or not remote:IsA("RemoteEvent") then
+            feedback("RequestPrompt RemoteEvent not found.")
+            return
+        end
+        local ok,why=pcall(function()
+            remote:FireServer(70932517024004,"default",target,0,3,0,0,0,0)
+        end)
+        if not ok then
+            feedback("Could not send: "..tostring(why):sub(1,80))
+            return
+        end
+        lastSentAt=now
+        lastPlayerSent[target.UserId]=now
+        feedback("Attempted 1 request to @"..target.Name.."; delivery unconfirmed.")
+        print("[VOID HUB V3 NOTIFY N1] One manual request attempt sent to @"..target.Name)
+    end)
+    env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP=function()
+        alive=false
+        armed=false
+        for _,c in ipairs(connections) do pcall(function() c:Disconnect() end) end
+        if gui then pcall(function() gui:Destroy() end) end
+    end
+    print("[VOID HUB V3 NOTIFY N1] Controlled single-player Notify panel installed.")
+end
 pcall(removeRetiredNotify)
+task.spawn(function()
+    local ok,reason=pcall(installControlledNotifyV3)
+    if not ok then warn("[VOID HUB V3 NOTIFY N1] "..tostring(reason)) end
+end)
 pcall(preloadWatchR22)
 resetSavedFreezeForThisLaunch()
 -- V3 V384: mobile-only NewAura dual-touch autoclicker in the native Kill Aura card.
