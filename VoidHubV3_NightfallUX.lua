@@ -1514,6 +1514,25 @@ local function install(gui)
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
+        -- N6: Nightfall has already identified the live, correctly parented
+        -- Movement tab. Give the loader that exact instance. No extra
+        -- buttons are inserted into PvP/Defense and no offsets are changed.
+        if page.Name=="Movement" then
+            env.__VOIDHUB_V3_NATIVE_MOVEMENT_PAGE=page
+            local addon=env.__VOIDHUB_V3_MOVEMENT_EXTRAS_INSTALLER
+            if type(addon)=="function" and
+                (not page:FindFirstChild("V3InvisibleMovementCard") or
+                 not page:FindFirstChild("V3NotifyMovementCard")) then
+                task.defer(function()
+                    if alive and page.Parent then
+                        local ok,reason=pcall(addon,page)
+                        if not ok then
+                            warn("[VOID HUB V3 MOVEMENT N6] Direct mount failed: "..tostring(reason))
+                        end
+                    end
+                end)
+            end
+        end
         nativeSectionOrder(page)
         polishNativeCards(page,gui)
         if not decorated[page] then
