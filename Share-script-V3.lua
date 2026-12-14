@@ -648,65 +648,125 @@ local function startV3MobileAuraV384()
             or installed[pcToggle] then return end
         installed[pcToggle]=true
         local card=pcToggle.Parent
-        -- V386 desktop-layout fix: do not create a disabled "MOBILE ONLY"
-        -- button or enlarge the native Kill Aura card on PC. That extra
-        -- card height obscured the Hitboxes heading in desktop screenshots.
-        if not mobile then return end
-        if card:FindFirstChild("VoidHubV3MobileKillAuraV384") then return end
-        -- The earlier V374 experiment replaced the visible PC toggle on
-        -- touch screens. Restore PC's control and hide that old duplicate.
-        local older=card:FindFirstChild("MobileKillAuraToggle")
-        if older and older:IsA("GuiObject") then
-            older.Visible=false
-            older.Active=false
+        local attack=card:FindFirstAncestorOfClass("ScrollingFrame")
+        if not attack or attack.Name~="Attack" then
+            warn("[VOID HUB V3] Mobile Aura: native PvP tab not found; no GUI changed")
+            return
         end
-        -- On a phone, hide the original desktop switch: accidentally
-        -- enabling PC Aura can still create an on-screen mouse cursor.
-        -- Desktop users keep the original PC aura fully intact.
-        pcToggle.Visible=not mobile
-        if mobile then pcToggle.Active=false end
+        -- V3 M4: NEVER resize or insert controls into the native Kill Aura
+        -- card. The layout was restored after several overlapping patches.
+        -- The separate card below all native sections is safe on PC/mobile.
+        if attack:FindFirstChild("V3MobileAuraSection") then return end
+        if mobile then
+            local older=card:FindFirstChild("MobileKillAuraToggle")
+            if older and older:IsA("GuiObject") then
+                older.Visible=false
+                older.Active=false
+            end
+            pcToggle.Visible=false
+            pcToggle.Active=false
+        end
+        local mobileCard=Instance.new("Frame")
+        mobileCard.Name="V3MobileAuraSection"
+        mobileCard.Size=UDim2.new(1,-20,0,108)
+        mobileCard.Position=UDim2.fromOffset(10,0)
+        mobileCard.BackgroundColor3=Color3.fromRGB(19,26,38)
+        mobileCard.BorderSizePixel=0
+        mobileCard.ClipsDescendants=true
+        mobileCard.Parent=attack
+        local border=Instance.new("UIStroke")
+        border.Color=Color3.fromRGB(98,141,173)
+        border.Transparency=0.48
+        border.Thickness=1
+        border.Parent=mobileCard
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,9)
+        corner.Parent=mobileCard
+        local title=Instance.new("TextLabel")
+        title.Name="MobileAuraTitle"
+        title.BackgroundTransparency=1
+        title.Size=UDim2.new(1,-20,0,25)
+        title.Position=UDim2.fromOffset(10,8)
+        title.Font=Enum.Font.GothamBold
+        title.TextSize=12
+        title.TextXAlignment=Enum.TextXAlignment.Left
+        title.TextColor3=Color3.fromRGB(176,210,243)
+        title.Text="MOBILE KILL AURA  /  TOUCH"
+        title.Parent=mobileCard
         local button=pcToggle:Clone()
         button.Name="VoidHubV3MobileKillAuraV384"
         button.Visible=true
-        button.Active=true
-        button.AutoButtonColor=true
-        button.ZIndex=pcToggle.ZIndex
+        button.Active=mobile
+        button.AutoButtonColor=mobile
+        button.AnchorPoint=Vector2.new(0,0)
+        button.Position=UDim2.fromOffset(10,37)
+        button.Size=UDim2.fromOffset(168,30)
+        button.LayoutOrder=5
+        button.ZIndex=pcToggle.ZIndex+1
         if button:IsA("TextButton") then
             button.Text=mobile and "MOBILE KILL AURA: OFF"
-                or "MOBILE KILL AURA: MOBILE ONLY"
+                or "MOBILE ONLY"
+            button.TextSize=11
+            button.TextTruncate=Enum.TextTruncate.AtEnd
         end
-        -- Clone only visuals, not original click connections. This new
-        -- button has an independent OFF/ON state from PC Kill Aura.
-        local layout=card:FindFirstChildOfClass("UIListLayout")
-        local gap=8
-        if layout then
-            local highest=0
-            for _,child in ipairs(card:GetChildren()) do
-                if child:IsA("GuiObject") then
-                    highest=math.max(highest,child.LayoutOrder)
-                end
-            end
-            button.LayoutOrder=highest+100
-        else
-            local bottom=0
-            for _,child in ipairs(card:GetChildren()) do
-                if child:IsA("GuiObject") and child.Visible and child~=button then
-                    local relative=child.AbsolutePosition.Y-card.AbsolutePosition.Y
-                    if relative>=0 then
-                        bottom=math.max(bottom,relative+child.AbsoluteSize.Y)
+        button.Parent=mobileCard
+        local info=Instance.new("TextLabel")
+        info.Name="MobileAuraInfo"
+        info.BackgroundTransparency=1
+        info.Position=UDim2.fromOffset(10,73)
+        info.Size=UDim2.new(1,-20,0,25)
+        info.Font=Enum.Font.Gotham
+        info.TextColor3=Color3.fromRGB(154,166,186)
+        info.TextXAlignment=Enum.TextXAlignment.Left
+        info.TextSize=11
+        info.TextWrapped=true
+        info.Text=mobile and "Dual-touch auto click • mobile devices only"
+            or "Available on touchscreen devices • PC Aura unchanged"
+        info.Parent=mobileCard
+
+        local function placeMobileAura()
+            if not live or not mobileCard.Parent or not attack.Parent then return end
+            local layout=attack:FindFirstChildOfClass("UIListLayout")
+            local maximumOrder,lowest=0,0
+            for _,other in ipairs(attack:GetChildren()) do
+                if other~=mobileCard and other:IsA("GuiObject") then
+                    maximumOrder=math.max(maximumOrder,other.LayoutOrder)
+                    if other.Visible and other.Position.Y.Scale==0
+                        and other.Size.Y.Scale==0 and other.Size.Y.Offset>0
+                        and other.Size.Y.Offset<950 then
+                        local label=other.Name:lower()
+                        local decoration=label:find("background",1,true)
+                            or label:find("overlay",1,true)
+                            or label:find("divider",1,true)
+                        if not decoration then
+                            lowest=math.max(lowest,
+                                other.Position.Y.Offset+other.Size.Y.Offset)
+                        end
                     end
                 end
             end
-            local newY=math.ceil(bottom+gap)
-            button.AnchorPoint=Vector2.new(0,0)
-            button.Position=UDim2.new(pcToggle.Position.X.Scale,
-                pcToggle.Position.X.Offset,0,newY)
+            mobileCard.LayoutOrder=maximumOrder+100
+            mobileCard.Position=UDim2.fromOffset(10,math.ceil(lowest+20))
+            local bottom=lowest+mobileCard.Size.Y.Offset+46
+            if layout then
+                bottom=math.max(bottom,layout.AbsoluteContentSize.Y+32)
+            end
+            if bottom>attack.CanvasSize.Y.Offset then
+                attack.CanvasSize=UDim2.new(attack.CanvasSize.X.Scale,
+                    attack.CanvasSize.X.Offset,attack.CanvasSize.Y.Scale,
+                    math.ceil(bottom))
+            end
         end
-        button.Parent=card
-        if card.AutomaticSize==Enum.AutomaticSize.None then
-            local addedHeight=math.max(button.AbsoluteSize.Y,32)+gap
-            card.Size=UDim2.new(card.Size.X.Scale,card.Size.X.Offset,
-                card.Size.Y.Scale,card.Size.Y.Offset+addedHeight)
+        task.defer(placeMobileAura)
+        task.delay(2,placeMobileAura)
+        task.delay(5,placeMobileAura)
+        bind(attack.ChildAdded,function(obj)
+            if obj~=mobileCard and obj:IsA("GuiObject") then
+                task.delay(0.35,placeMobileAura)
+            end
+        end)
+        cleanupActions[#cleanupActions+1]=function()
+            if mobileCard and mobileCard.Parent then mobileCard:Destroy() end
         end
         -- V379: use the uploaded PC Aura design: 16 CPS, 15-stud gate,
         -- 25-stud locally expanded HRP, then normal game input (no damage remote).
