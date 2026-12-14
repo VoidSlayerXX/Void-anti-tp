@@ -365,14 +365,32 @@ local function installControlledNotifyV3()
                 math.ceil(height))
         end
     end
-    task.defer(placeNotifyAtBottom)
+    -- N5: native Movement and Lock Emote loaders can rebuild CanvasSize
+    -- after our cards are added. Reapply only the end-of-list positions
+    -- and scroll extent; NEVER move native Movement controls.
+    local placementPending=false
+    local function queuePlacement()
+        if not alive or placementPending or not movement.Parent then return end
+        placementPending=true
+        task.defer(function()
+            placementPending=false
+            if alive and movement.Parent and gui.Parent
+                and invisibleCard.Parent then
+                pcall(placeNotifyAtBottom)
+            end
+        end)
+    end
+    task.defer(queuePlacement)
     connect(movement.ChildAdded,function(child)
         if child~=gui and child~=invisibleCard and child:IsA("GuiObject") then
-            task.delay(0.35,placeNotifyAtBottom)
+            task.delay(0.35,queuePlacement)
         end
     end)
-    task.delay(2,placeNotifyAtBottom)
-    task.delay(5,placeNotifyAtBottom)
+    connect(movement:GetPropertyChangedSignal("CanvasSize"),queuePlacement)
+    connect(movement:GetPropertyChangedSignal("AbsoluteSize"),queuePlacement)
+    task.delay(2,queuePlacement)
+    task.delay(5,queuePlacement)
+    task.delay(12,queuePlacement)
     local function round(parent,px)
         local c=Instance.new("UICorner")
         c.CornerRadius=UDim.new(0,px)
@@ -610,7 +628,8 @@ local function installControlledNotifyV3()
         if invisibleCard then pcall(function() invisibleCard:Destroy() end) end
         if gui then pcall(function() gui:Destroy() end) end
     end
-    print("[VOID HUB V3 MOVEMENT N3] Invisible and controlled Notify installed inside Movement.")
+    movement:SetAttribute("V3MovementExtras","N5-READY")
+    print("[VOID HUB V3 MOVEMENT N5] Invisible and Notify cards installed in "..movement:GetFullName())
 end
 pcall(removeRetiredNotify)
 task.spawn(function()
