@@ -702,12 +702,23 @@ local function startV3MobileAuraV384()
         local boundAnimator=nil
         local preservedTracks=setmetatable({}, {__mode="k"})
         local noAnimationEnabled=true
+        -- V384/V385: protect normal animation layers and smooth away only
+        -- identified attack tracks. The old generic Action-priority fallback
+        -- suppressed unrelated emotes/blocks and caused rigid avatar poses.
         local function isPunchAnimation(track)
             if not track or not track.Animation then return false end
+            -- Never interfere with tracks already active when Aura was enabled.
+            if preservedTracks[track] then return false end
             local animation=track.Animation
-            local id=animation.AnimationId
-            if blockedPunchAnimations[id] then return true end
             local name=(tostring(animation.Name).." "..tostring(track.Name)):lower()
+            -- Movement, blocking, emotes and explicit poses always win.
+            for _,label in ipairs({"emote","dance","pose","block","parry",
+                "guard","idle","walk","run","jump","fall","swim",
+                "sit","climb","toolhold","equip","stun","ragdoll"}) do
+                if name:find(label,1,true) then return false end
+            end
+            local id=tostring(animation.AnimationId or ""):lower():gsub("%s+","")
+            if blockedPunchAnimations[id] then return true end
             if name:find("punch",1,true) or name:find("attack",1,true)
                 or name:find("combat",1,true) or name:find("strike",1,true)
                 or name:find("jab",1,true) or name:find("uppercut",1,true)
@@ -716,29 +727,16 @@ local function startV3MobileAuraV384()
                 or name=="m1" or name:find(" m1",1,true) then
                 return true
             end
-            -- Roblox punch animations frequently have opaque IDs/names.
-            -- Action-priority tracks started *during* the autoclicker are
-            -- treated as attack candidates; keep pre-existing emotes alive.
-            if preservedTracks[track] then return false end
-            if name:find("emote",1,true) or name:find("dance",1,true)
-                or name:find("pose",1,true) or name:find("block",1,true)
-                or name:find("parry",1,true) or name:find("guard",1,true)
-                or name:find("idle",1,true) or name:find("walk",1,true)
-                or name:find("run",1,true) or name:find("jump",1,true)
-                or name:find("fall",1,true) or name:find("swim",1,true) then
-                return false
-            end
-            local ok,priority=pcall(function() return track.Priority end)
-            return ok and priority.Value>=Enum.AnimationPriority.Action.Value
+            -- Unknown Action-priority tracks must NOT be suppressed.
+            return false
         end
         local function suppressAttack(track)
             if not live or not active or not enabled
                 or not mobile or not noAnimationEnabled then return end
             if not isPunchAnimation(track) then return end
-            pcall(function()
-                track:AdjustWeight(0,0)
-                track:Stop(0)
-            end)
+            -- Weight blend instead of instantaneous Stop(0): lets the game's
+            -- idle/walk animation continue and prevents the stiff hit pose.
+            pcall(function() track:AdjustWeight(0,0.08) end)
         end
         local function unbindAttackAnimations()
             if attackAnimConn then
