@@ -4263,7 +4263,11 @@ local function _v314AntiFarmLockEmote()
         end
         local layout=movement:FindFirstChildOfClass("UIListLayout")
         local excluded={
-            V314LockEmote=true,V316EmoteHeading=true,V316EmoteDivider=true
+            V314LockEmote=true,V316EmoteHeading=true,V316EmoteDivider=true,
+            -- N8 add-on belongs AFTER Lock Emote. Do not let the native
+            -- organizer include it in nativeBottom() or section shifts:
+            -- otherwise the dock and Emote can push each other downward.
+            V3MovementUtilityDockN7=true,V3MovementUtilityDockN8=true
         }
         local function organizeNativeMovement()
             if not alive or not movement.Parent then return end
@@ -4369,7 +4373,7 @@ local function _v314AntiFarmLockEmote()
         -- GO TO PLAYER and ORBIT), including while V2 is rebuilding.
         local order=1000000
         for _,node in ipairs(movement:GetChildren()) do
-            if node:IsA("GuiObject") then
+            if node:IsA("GuiObject") and not excluded[node.Name] then
                 order=math.max(order,node.LayoutOrder+10)
             end
         end
