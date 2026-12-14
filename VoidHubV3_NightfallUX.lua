@@ -517,6 +517,22 @@ local function stabilizeCombatPages(page)
         return
     end
 
+    -- Account for buttons positioned near the right edge of older
+    -- half-width cards. Prefer a new row to clipping a V2-style control.
+    local function requiredCardWidth(card,nativeWidth)
+        local needed=nativeWidth
+        for _,child in ipairs(card:GetChildren()) do
+            if child:IsA("GuiButton") or child:IsA("TextBox") then
+                if child.Visible and child.Position.X.Scale==0
+                    and child.Size.X.Scale==0 then
+                    needed=math.max(needed,
+                        child.Position.X.Offset+child.Size.X.Offset+14)
+                end
+            end
+        end
+        return math.min(usable,math.max(165,needed))
+    end
+
     local cursorY=10
     local row={}
     local rowNativeY=nil
@@ -552,11 +568,12 @@ local function stabilizeCombatPages(page)
         if node:IsA("Frame") then
             local w=native.widthScale*pageWidth+native.width
             if w<110 then w=node.AbsoluteSize.X end
-            w=math.min(usable,math.max(165,w))
+            w=requiredCardWidth(node,math.min(usable,math.max(165,w)))
             local full=w>=usable*0.70
             if #row>0 and (full or #row>=2
                 or math.abs(native.y-rowNativeY)>36
-                or row[1].width>=usable*0.70) then
+                or row[1].width>=usable*0.70
+                or row[1].width+w+12>usable) then
                 flushRow()
             end
             row[#row+1]={node=node,width=w}
