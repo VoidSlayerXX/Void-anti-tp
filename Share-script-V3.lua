@@ -573,6 +573,10 @@ local function startV3MobileAuraV384()
             or installed[pcToggle] then return end
         installed[pcToggle]=true
         local card=pcToggle.Parent
+        -- V386 desktop-layout fix: do not create a disabled "MOBILE ONLY"
+        -- button or enlarge the native Kill Aura card on PC. That extra
+        -- card height obscured the Hitboxes heading in desktop screenshots.
+        if not mobile then return end
         if card:FindFirstChild("VoidHubV3MobileKillAuraV384") then return end
         -- The earlier V374 experiment replaced the visible PC toggle on
         -- touch screens. Restore PC's control and hide that old duplicate.
