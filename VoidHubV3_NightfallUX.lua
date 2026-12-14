@@ -1743,29 +1743,10 @@ local function installMovementDock(gui,main)
             if enabled then reflow() end
         end)
     end
-    local StarterGui = game:GetService("StarterGui")
-local localNotifyEnabled = false
-
-local function setLocalNotify(on)
-    localNotifyEnabled = on
-    if not on then return end
-
-    task.spawn(function()
-        while localNotifyEnabled and enabled do
-            pcall(function()
-                StarterGui:SetCore("SendNotification", {
-                    Title = "VoidHub V3",
-                    Text = "Notify is active!",
-                    Duration = 0.0001
-                })
-            end)
-            task.wait(0.0001)
-        end
-    end)
-end
+    -- Notify uses the native ON/OFF state, no local toast loop.
     connect(notify.Activated,function()
         if not enabled then return end
-       setLocalNotify(notifyArmed)
+        notifyArmed=not notifyArmed
         if not notifyArmed then
             allTicket+=1
             allRunning=false
@@ -1897,7 +1878,7 @@ end
                     end)
                     if ok then
                         perRecipient[target.UserId]=os.clock()
-                        attempted+=50
+                        attempted+=1
                     else
                         warn("[VOID HUB V3 NOTIFY N11] Request error @"
                             ..target.Name..": "..tostring(why))
@@ -1906,13 +1887,13 @@ end
                 if enabled and sendAll.Parent and ticket==allTicket then
                     sendAll.Text="ATTEMPTED "..attempted.."/"..#recipients
                 end
-                task.wait(0.00001) 
+                task.wait(1) -- 1 second between recipients, not continuous spam.
             end
             if enabled and ticket==allTicket then
-                allRunning=true
-                if sendAll.Parent then sendAll.Text="SEND ALL ONCE" end
+                allRunning=false
+                if sendAll.Parent then sendAll.Text="SEND ALL ONCE (RATE LIMITED)" end
                 print("[VOID HUB V3 NOTIFY N11] "
-                    ..attempted.." requests attempted; delivery confirmed.")
+                    ..attempted.." requests attempted; delivery unconfirmed.")
             end
         end)
     end
