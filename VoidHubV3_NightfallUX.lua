@@ -377,9 +377,11 @@ local function stabilizeCombatPages(page)
             or name:find("helppopup",1,true)
             or name:find("tooltip",1,true) then return false end
         if node.Position.Y.Scale~=0 or node.Size.Y.Scale~=0 then return false end
-        if node.Size.Y.Offset<1 or node.Size.Y.Offset>530 then return false end
-        if node.Size.X.Scale>=0.92 and node.Size.Y.Offset>=page.AbsoluteSize.Y*0.9 then
-            -- Full-screen native overlays/background frames are not cards.
+        -- Previously stacked cards can become taller than 530px after
+        -- their controls receive separate rows. Keep those cards included
+        -- on every refresh rather than dropping them from the layout.
+        if node.Size.Y.Offset<1 then return false end
+        if node.Size.Y.Offset>3200 and not combatNativePlacement[node] then
             return false
         end
         return node:IsA("Frame") or node:IsA("TextLabel")
