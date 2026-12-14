@@ -650,42 +650,147 @@ local function startV2MobileAuraV377()
         connections[#connections+1]=conn
         return conn
     end
+    -- V378: Mobile attacks must use the game's actual punch control.
+    -- A previous pcall(Tool:Activate) returned success without landing hits.
+    local vim,vu
+    pcall(function() vim=game:GetService("VirtualInputManager") end)
+    pcall(function() vu=game:GetService("VirtualUser") end)
+    local lastScan,foundButton,cycle=0,nil,0
+    local function punchButton()
+        if foundButton and foundButton.Parent and foundButton.Visible
+            and os.clock()-lastScan<1 then return foundButton end
+        lastScan=os.clock()
+        foundButton=nil
+        local pg=player:FindFirstChildOfClass("PlayerGui")
+        local cam=workspace.CurrentCamera
+        if not pg or not cam then return nil end
+        local bestScore=0
+        for _,item in ipairs(pg:GetDescendants()) do
+            if item:IsA("GuiButton") and item.Visible and item.Active
+                and item.AbsoluteSize.X>=20 then
+                local screen=item:FindFirstAncestorOfClass("ScreenGui")
+                local valid=screen and screen.Enabled
+                    and not screen.Name:lower():find("voidhub",1,true)
+                if valid then
+                    local name=item.Name:lower()
+                    local label=item:IsA("TextButton") and item.Text:lower() or ""
+                    local s=name.." "..label
+                    for _,child in ipairs(item:GetDescendants()) do
+                        if child:IsA("TextLabel") and child.Visible then
+                            s=s.." "..child.Text:lower()
+                        end
+                    end
+                    local score=0
+                    if s:find("punch",1,true) or s:find("fist",1,true) then
+                        score=8
+                    elseif s:find("lightattack",1,true)
+                        or s:find("basicattack",1,true)
+                        or s:find("m1",1,true) then score=7
+                    elseif s:find("attack",1,true)
+                        or s:find("👊",1,true)
+                        or s:find("🥊",1,true) then score=5 end
+                    if item.AbsolutePosition.X>cam.ViewportSize.X*0.55 then
+                        score+=1
+                    end
+                    if s:find("kill aura",1,true)
+                        or s:find("settings",1,true) then score=0 end
+                    if score>bestScore and score>=5 then
+                        bestScore=score
+                        foundButton=item
+                    end
+                end
+            end
+        end
+        return foundButton
+    end
+    local function sendTouch(x,y)
+        if not vim then return false end
+        return pcall(function()
+            vim:SendTouchEvent(0,Enum.UserInputState.Begin,math.floor(x),math.floor(y))
+            vim:SendTouchEvent(0,Enum.UserInputState.End,math.floor(x),math.floor(y))
+        end)
+    end
+    local function sendMouse(x,y)
+        if not vim then return false end
+        return pcall(function()
+            vim:SendMouseButtonEvent(math.floor(x),math.floor(y),0,true,game,0)
+            vim:SendMouseButtonEvent(math.floor(x),math.floor(y),0,false,game,0)
+        end)
+    end
+    local function fireButton(b)
+        if type(firesignal)=="function" then
+            if pcall(function() firesignal(b.Activated) end) then return true end
+            if pcall(function() firesignal(b.MouseButton1Click) end) then return true end
+        end
+        if type(getconnections)=="function" then
+            for _,sig in ipairs({b.Activated,b.MouseButton1Click}) do
+                local ok,conns=pcall(getconnections,sig)
+                if ok and type(conns)=="table" then
+                    for _,conn in ipairs(conns) do
+                        if type(conn.Fire)=="function"
+                            and pcall(function() conn:Fire() end) then
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+        return false
+    end
     local function clickTarget(targetRoot)
         local char=player.Character
-        if not char then return false end
+        if not char or not targetRoot or not targetRoot.Parent then
+            return false,"NO TARGET"
+        end
+        local camera=workspace.CurrentCamera
+        if not camera then return false,"NO CAMERA" end
+        cycle+=1
+        local punch=punchButton()
+        if punch then
+            local p=punch.AbsolutePosition+punch.AbsoluteSize/2
+            -- Try real game attack buttons, not world-position taps.
+            if cycle%3==1 and fireButton(punch) then
+                return true,"ATTACK BUTTON SIGNAL"
+            end
+            if cycle%3==2 and sendTouch(p.X,p.Y) then
+                return true,"PUNCH BUTTON TOUCH"
+            end
+            if sendMouse(p.X,p.Y) then
+                return true,"PUNCH BUTTON CLICK"
+            end
+            if fireButton(punch) then return true,"ATTACK BUTTON SIGNAL" end
+            if sendTouch(p.X,p.Y) then return true,"PUNCH BUTTON TOUCH" end
+        end
+        -- Fallback for games using an equipped fighting Tool.
         local tool=char:FindFirstChildOfClass("Tool")
-        if tool then
-            local ok=pcall(function() tool:Activate() end)
-            if ok then return true end
+        if tool and tool.Enabled and pcall(function() tool:Activate() end) then
+            return true,"EQUIPPED TOOL"
         end
-        local cam=workspace.CurrentCamera
-        if not cam then return false end
-        local projected,visible=cam:WorldToViewportPoint(targetRoot.Position+Vector3.new(0,1,0))
-        local size=cam.ViewportSize
-        local x=visible and projected.Z>0 and projected.X or size.X*0.5
-        local y=visible and projected.Z>0 and projected.Y or size.Y*0.48
-        x=math.floor(math.clamp(x,size.X*0.15,size.X*0.85))
-        y=math.floor(math.clamp(y,size.Y*0.16,size.Y*0.76))
-        local vim
-        pcall(function() vim=game:GetService("VirtualInputManager") end)
-        if vim then
-            local ok=pcall(function()
-                vim:SendTouchEvent(0,Enum.UserInputState.Begin,x,y)
-                vim:SendTouchEvent(0,Enum.UserInputState.End,x,y)
-            end)
-            if ok then return true end
+        -- Some games accept a tap or click in the play area.
+        local point,visible=camera:WorldToViewportPoint(
+            targetRoot.Position+Vector3.new(0,0.8,0))
+        local size=camera.ViewportSize
+        local x=visible and point.Z>0 and point.X or size.X*0.6
+        local y=visible and point.Z>0 and point.Y or size.Y*0.48
+        x=math.clamp(x,size.X*0.20,size.X*0.84)
+        y=math.clamp(y,size.Y*0.16,size.Y*0.78)
+        if cycle%2==0 then
+            if sendTouch(x,y) then return true,"GAME TOUCH" end
+            if sendMouse(x,y) then return true,"GAME CLICK" end
+        else
+            if sendMouse(x,y) then return true,"GAME CLICK" end
+            if sendTouch(x,y) then return true,"GAME TOUCH" end
         end
-        local vu
-        pcall(function() vu=game:GetService("VirtualUser") end)
         if vu then
             local ok=pcall(function()
                 vu:CaptureController()
-                vu:Button1Down(Vector2.new(x,y),cam.CFrame)
-                vu:Button1Up(Vector2.new(x,y),cam.CFrame)
+                vu:Button1Down(Vector2.new(x,y),camera.CFrame)
+                vu:Button1Up(Vector2.new(x,y),camera.CFrame)
             end)
-            if ok then return true end
+            if ok then return true,"VIRTUAL USER" end
         end
-        return false
+        return false,punch and "ATTACK INPUT BLOCKED"
+            or "NO WORKING MOBILE INPUT"
     end
     local function addToCard(pcToggle)
         if not live or not pcToggle or not pcToggle.Parent
@@ -787,7 +892,21 @@ local function startV2MobileAuraV377()
                     end
                 end
             end
-            if nearest then clickTarget(nearest) end
+            if nearest then
+                local attempted,method=clickTarget(nearest)
+                if not attempted then
+                    if button:IsA("TextButton") then
+                        button.Text="MOBILE AURA: "..tostring(method)
+                    end
+                    if os.clock()-(button:GetAttribute("V378LastWarn") or 0)>8 then
+                        button:SetAttribute("V378LastWarn",os.clock())
+                        warn("[VOID HUB V378] Mobile attack: "..tostring(method))
+                    end
+                elseif button:GetAttribute("V378LastMethod")~=method then
+                    button:SetAttribute("V378LastMethod",method)
+                    print("[VOID HUB V378] Mobile attack input: "..tostring(method).." (not hit-confirmed)")
+                end
+            end
         end)
         bind(card.AncestryChanged,function(_,parent)
             if not parent then
