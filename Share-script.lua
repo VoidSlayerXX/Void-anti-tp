@@ -627,7 +627,7 @@ if not run then
     return
 end
 
--- V381: real 16 CPS touch autoclicker (NO MOUSE) with 15 range / 25 hitbox
+-- V382: 16-CPS touch autoclicker + event-driven mobile No Hit Anim; no mouse
 -- V377: separate Mobile Kill Aura directly at the BOTTOM of V2's existing
 -- Kill Aura card. The original desktop Kill Aura is never changed.
 -- Install at loader level so cached V2 builds also receive the visible control.
@@ -820,7 +820,6 @@ local function startV2MobileAuraV377()
         local mobileHitboxSize=25
         local originals={}
         local trackedTarget=nil
-        local lastAnimScan=0
         local blockedPunchAnimations={
             ["rbxassetid://78215114906302"]=true,
             ["rbxassetid://82990592496976"]=true,
@@ -874,15 +873,84 @@ local function startV2MobileAuraV377()
             end)
             return root
         end
-        local function hidePunchAnimations(character)
+        -- V382: No Hit Animation for Mobile Aura. Unlike V379, suppression
+        -- listens to Animator.AnimationPlayed immediately instead of catching
+        -- individual punch IDs after they have already begun to render.
+        -- Idle, walking, falling, jumping and existing emotes stay intact.
+        local attackAnimConn=nil
+        local boundAnimator=nil
+        local preservedTracks=setmetatable({}, {__mode="k"})
+        local noAnimationEnabled=true
+        local function isPunchAnimation(track)
+            if not track or not track.Animation then return false end
+            local animation=track.Animation
+            local id=animation.AnimationId
+            if blockedPunchAnimations[id] then return true end
+            local name=(tostring(animation.Name).." "..tostring(track.Name)):lower()
+            if name:find("punch",1,true) or name:find("attack",1,true)
+                or name:find("combat",1,true) or name:find("strike",1,true)
+                or name:find("jab",1,true) or name:find("uppercut",1,true)
+                or name:find("light_hit",1,true)
+                or name:find("heavy_hit",1,true)
+                or name=="m1" or name:find(" m1",1,true) then
+                return true
+            end
+            -- Roblox punch animations frequently have opaque IDs/names.
+            -- Action-priority tracks started *during* the autoclicker are
+            -- treated as attack candidates; keep pre-existing emotes alive.
+            if preservedTracks[track] then return false end
+            if name:find("emote",1,true) or name:find("dance",1,true)
+                or name:find("pose",1,true) or name:find("block",1,true)
+                or name:find("parry",1,true) or name:find("guard",1,true)
+                or name:find("idle",1,true) or name:find("walk",1,true)
+                or name:find("run",1,true) or name:find("jump",1,true)
+                or name:find("fall",1,true) or name:find("swim",1,true) then
+                return false
+            end
+            local ok,priority=pcall(function() return track.Priority end)
+            return ok and priority.Value>=Enum.AnimationPriority.Action.Value
+        end
+        local function suppressAttack(track)
+            if not live or not active or not enabled
+                or not mobile or not noAnimationEnabled then return end
+            if not isPunchAnimation(track) then return end
+            pcall(function()
+                track:AdjustWeight(0,0)
+                track:Stop(0)
+            end)
+        end
+        local function unbindAttackAnimations()
+            if attackAnimConn then
+                pcall(function() attackAnimConn:Disconnect() end)
+                attackAnimConn=nil
+            end
+            boundAnimator=nil
+            preservedTracks=setmetatable({}, {__mode="k"})
+        end
+        local function bindAttackAnimations()
+            if not noAnimationEnabled or not enabled then return end
+            local character=player.Character
             local hum=character and character:FindFirstChildOfClass("Humanoid")
             local animator=hum and hum:FindFirstChildOfClass("Animator")
             if not animator then return end
-            for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
-                local animation=track.Animation
-                if animation and blockedPunchAnimations[animation.AnimationId] then
-                    pcall(function() track:Stop(0) end)
+            if animator~=boundAnimator then
+                unbindAttackAnimations()
+                boundAnimator=animator
+                for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    -- Preserve the user's already-playing emote/movement;
+                    -- still suppress recognizable punch tracks immediately.
+                    if not isPunchAnimation(track) then
+                        preservedTracks[track]=true
+                    end
                 end
+                attackAnimConn=animator.AnimationPlayed:Connect(function(track)
+                    suppressAttack(track)
+                    -- Some games set priority just after calling Play().
+                    task.defer(function() suppressAttack(track) end)
+                end)
+            end
+            for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+                suppressAttack(track)
             end
         end
         local function render()
@@ -901,6 +969,7 @@ local function startV2MobileAuraV377()
         local function stopAutoClicker()
             enabled=false
             combatTarget=nil
+            unbindAttackAnimations()
             restoreAll()
             render()
         end
@@ -930,7 +999,7 @@ local function startV2MobileAuraV377()
                             end
                         elseif button:GetAttribute("V381Method")~=method then
                             button:SetAttribute("V381Method",method)
-                            print("[VOID HUB V381] 16 CPS touch autoclicker: "
+                            print("[VOID HUB V382] 16 CPS touch autoclicker: "
                                 ..tostring(method).." (damage not confirmed)")
                         end
                     end
@@ -943,12 +1012,13 @@ local function startV2MobileAuraV377()
             if not live or not active or not mobile then return end
             if enabled then
                 stopAutoClicker()
-                print("[VOID HUB V381] Mobile touch autoclicker OFF")
+                print("[VOID HUB V382] Mobile touch autoclicker OFF")
             else
                 enabled=true
                 render()
+                bindAttackAnimations()
                 startAutoClicker()
-                print("[VOID HUB V381] Mobile touch autoclicker ON (16 CPS, 15 range, 25 hitbox)")
+                print("[VOID HUB V382] Mobile autoclicker ON; No Hit Animations active (movement preserved)")
             end
         end)
         bind(RunService.Heartbeat,function()
@@ -993,10 +1063,9 @@ local function startV2MobileAuraV377()
             end
             local targetRoot=enlarge(nearest)
             combatTarget=targetRoot and nearest or nil
-            if now-lastAnimScan>0.15 then
-                lastAnimScan=now
-                hidePunchAnimations(character)
-            end
+            -- Rebind on respawn and suppress newly playing attack tracks.
+            -- No more 150-ms delay that allowed punch-animation flicker.
+            bindAttackAnimations()
         end)
         bind(card.AncestryChanged,function(_,parent)
             if not parent then
@@ -1005,9 +1074,13 @@ local function startV2MobileAuraV377()
             end
         end)
         cleanupActions[#cleanupActions+1]=stopAutoClicker
-        bind(player.CharacterRemoving,function() restoreAll() end)
+        bind(player.CharacterRemoving,function()
+            unbindAttackAnimations()
+            combatTarget=nil
+            restoreAll()
+        end)
         bind(Players.PlayerRemoving,function(other) restoreOne(other) end)
-        print("[VOID HUB V381] Independent touch autoclicker at bottom of V2 Kill Aura card; PC aura unchanged")
+        print("[VOID HUB V382] Mobile touch autoclicker with instant No Hit Anim suppression; PC aura unchanged")
     end
     local function scan(root)
         if not live or not root then return end
