@@ -346,41 +346,154 @@ local function settleSectionOverlaps(page)
     end
     if moves>0 then print("[VOID HUB V3 NIGHTFALL] Repaired "..moves.." section gaps in "..page.Name) end
 end
--- ECLIPSE R11 stability repair: the previous R10 section-reflow
--- calculated card heights before the native GUI had finished measuring.
--- This pushed PvP and Defense controls offscreen. Never change a card's
--- position, visibility, size or callback here. Give the native scrolling
--- pages enough content height and clip cards to their own page instead.
+-- ECLIPSE R12: restricted, stable PvP/Defense section layout.
+-- Native V3 uses fixed-position section headings and cards. Additional
+-- controls (including Mobile Aura) can grow a card without moving the next
+-- heading. We only reflow genuine top-level section contents. All nested
+-- buttons, callbacks, status fields, and other category pages stay native.
+local combatNativeY=setmetatable({}, {__mode="k"})
 local function stabilizeCombatPages(page)
     if not alive or not page or not page.Parent then return end
     if page.Name~="Attack" and page.Name~="Defense" then return end
     if not page:IsA("ScrollingFrame") then return end
     page.ClipsDescendants=true
     page.ScrollingEnabled=true
-    local needed=page.AbsoluteSize.Y
-    local listLayout=page:FindFirstChildOfClass("UIListLayout")
-    if listLayout then
-        needed=math.max(needed,listLayout.AbsoluteContentSize.Y+22)
-    else
-        for _,node in ipairs(page:GetChildren()) do
-            if node:IsA("GuiObject") and node.Visible
-                and node.Position.Y.Scale==0
-                and node.Name:sub(1,4)~="V3UX"
-                and not node.Name:find("QuickNavigation",1,true)
-                and not node.Name:find("InactiveNav",1,true)
-                and node.Size.Y.Scale<0.5 then
-                local bottom=node.Position.Y.Offset+
-                    math.max(0,math.min(node.AbsoluteSize.Y,node.Size.Y.Offset+math.max(0,page.AbsoluteSize.Y*0.20)))
-                needed=math.max(needed,bottom+22)
+
+    local nativeLayout=page:FindFirstChildOfClass("UIListLayout")
+    -- Do not fight UIListLayout's own positioning; grow the scroll area.
+    if nativeLayout then
+        nativeLayout.SortOrder=Enum.SortOrder.LayoutOrder
+        local bottom=nativeLayout.AbsoluteContentSize.Y+24
+        if bottom>page.CanvasSize.Y.Offset then
+            page.CanvasSize=UDim2.new(page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,
+                page.CanvasSize.Y.Scale,math.ceil(bottom))
+        end
+        return
+    end
+
+    local headings={}
+    local pieces={}
+    for _,node in ipairs(page:GetChildren()) do
+        if node:IsA("GuiObject") and node.Visible
+            and node.Position.Y.Scale==0
+            and node.Position.Y.Offset>=0
+            and node.Size.Y.Scale<=0.20
+            and node.Name:sub(1,4)~="V3UX"
+            and not node.Name:find("QuickNavigation",1,true)
+            and not node.Name:find("InactiveNav",1,true)
+            and node.Size.Y.Offset<=500 then
+            -- Avoid oversized decoration/overlay frames and top-level
+            -- interactive navigation. These were why R10 created huge gaps.
+            local title=node:IsA("TextLabel") and node.Name=="V1SectionTitle"
+            local content=node:IsA("Frame") and node.Size.Y.Offset>=24
+                and (node.Size.X.Scale>=0.20 or node.Size.X.Offset>=110)
+            local decor=(node:IsA("TextLabel") or node:IsA("Frame"))
+                and node.Size.Y.Offset<=32 and node.Size.Y.Scale==0
+                and node.Name~="V1SectionTitle"
+            if title or content or decor then
+                if combatNativeY[node]==nil then
+                    combatNativeY[node]=node.Position.Y.Offset
+                end
+                pieces[#pieces+1]=node
+                if title then headings[#headings+1]=node end
             end
         end
     end
-    -- Only expand CanvasSize, never shrink it: other native modules
-    -- may have reserved space below the last visible section.
+    table.sort(headings,function(a,b)
+        return combatNativeY[a]<combatNativeY[b]
+    end)
+    -- No headings or only one? Only fix scrolling; do not guess coordinates.
+    if #headings<2 then
+        local bottom=page.AbsoluteSize.Y
+        for _,node in ipairs(pieces) do
+            bottom=math.max(bottom,node.Position.Y.Offset+
+                math.max(0,node.AbsoluteSize.Y,node.Size.Y.Offset)+24)
+        end
+        if bottom>page.CanvasSize.Y.Offset then
+            page.CanvasSize=UDim2.new(page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,
+                page.CanvasSize.Y.Scale,math.ceil(bottom))
+        end
+        return
+    end
+
+    local function measuredHeight(node)
+        local h=math.max(node.Size.Y.Offset,node.AbsoluteSize.Y)
+        if h<=0 then h=24 end
+        return math.min(h,500)
+    end
+    local function fitCard(node)
+        if not node:IsA("Frame") or node.Size.Y.Scale>0 then return end
+        if node.Size.Y.Offset<36 or node.Size.Y.Offset>310 then return end
+        local needed=node.Size.Y.Offset
+        for _,child in ipairs(node:GetChildren()) do
+            if child:IsA("GuiObject") and child.Visible
+                and child.Position.Y.Scale==0 and child.Position.Y.Offset>=0
+                and child.Position.Y.Offset<350 and child.Size.Y.Scale==0
+                and (child:IsA("TextLabel") or child:IsA("TextButton")
+                    or child:IsA("TextBox") or child:IsA("Frame")) then
+                local height=math.max(child.Size.Y.Offset,child.AbsoluteSize.Y)
+                if height>=1 and height<170 then
+                    needed=math.max(needed,child.Position.Y.Offset+height+9)
+                end
+            end
+        end
+        local height=node.Size.Y.Offset
+        if needed>height+3 and needed<height+125 and needed<=400 then
+            node.Size=UDim2.new(node.Size.X.Scale,node.Size.X.Offset,0,needed)
+        end
+    end
+    for _,node in ipairs(pieces) do fitCard(node) end
+
+    local rows={}
+    for i,head in ipairs(headings) do
+        rows[i]={start=combatNativeY[head],members={head},
+            bottom=combatNativeY[head]+measuredHeight(head)}
+    end
+    for _,node in ipairs(pieces) do
+        if not (node:IsA("TextLabel") and node.Name=="V1SectionTitle") then
+            local start=combatNativeY[node]
+            local group=0
+            for i=1,#rows do
+                if start>=rows[i].start then group=i else break end
+            end
+            if group>=1 then
+                local row=rows[group]
+                row.members[#row.members+1]=node
+                row.bottom=math.max(row.bottom,start+measuredHeight(node))
+            end
+        end
+    end
+
+    local bottom=math.max(0,rows[1].start)
+    for i,row in ipairs(rows) do
+        local dest
+        if i==1 then
+            dest=row.start
+        else
+            -- 18px between section rows. This also closes the huge blank
+            -- gaps left by fixed offsets after the native sections grow.
+            dest=bottom+18
+        end
+        local shift=dest-row.start
+        -- The shift is calculated from stable original Y coordinates, so
+        -- repeated UI sweeps cannot accumulate movement or drift.
+        for _,node in ipairs(row.members) do
+            if node.Parent==page then
+                local pos=node.Position
+                local newY=combatNativeY[node]+shift
+                if pos.Y.Offset~=newY then
+                    node.Position=UDim2.new(pos.X.Scale,pos.X.Offset,0,newY)
+                end
+            end
+        end
+        bottom=row.bottom+shift
+    end
+    local needed=math.ceil(bottom+40)
     if needed>page.CanvasSize.Y.Offset then
         page.CanvasSize=UDim2.new(page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,
-            page.CanvasSize.Y.Scale,math.ceil(needed))
+            page.CanvasSize.Y.Scale,needed)
     end
+    page:SetAttribute("V3CombatLayout","R12")
 end
 
 -- Give every native category consistent rounded panels without touching callbacks,
@@ -1527,7 +1640,7 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   R11"
+    chip.Text="ECLIPSE   •   R12"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
@@ -1592,7 +1705,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R11")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R12")
 end
 local function sweep()
     if not alive then return end
@@ -1627,4 +1740,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R11: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R12: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
