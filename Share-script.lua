@@ -627,7 +627,7 @@ if not run then
     return
 end
 
--- V379: source-based Mobile Kill Aura with 16 CPS / 15 range / 25 hitbox
+-- V380: touch-only Mobile Kill Aura with 16 CPS / 15 range / 25 hitbox
 -- V377: separate Mobile Kill Aura directly at the BOTTOM of V2's existing
 -- Kill Aura card. The original desktop Kill Aura is never changed.
 -- Install at loader level so cached V2 builds also receive the visible control.
@@ -651,11 +651,10 @@ local function startV2MobileAuraV377()
         connections[#connections+1]=conn
         return conn
     end
-    -- V378: Mobile attacks must use the game's actual punch control.
-    -- A previous pcall(Tool:Activate) returned success without landing hits.
-    local vim,vu
+    -- V380: Touchscreen-only input. Never synthesize a mouse cursor on mobile.
+    -- A pcall success means that input was attempted, not that damage landed.
+    local vim
     pcall(function() vim=game:GetService("VirtualInputManager") end)
-    pcall(function() vu=game:GetService("VirtualUser") end)
     local lastScan,foundButton,cycle=0,nil,0
     local function punchButton()
         if foundButton and foundButton.Parent and foundButton.Visible
@@ -711,13 +710,6 @@ local function startV2MobileAuraV377()
             vim:SendTouchEvent(0,Enum.UserInputState.End,math.floor(x),math.floor(y))
         end)
     end
-    local function sendMouse(x,y)
-        if not vim then return false end
-        return pcall(function()
-            vim:SendMouseButtonEvent(math.floor(x),math.floor(y),0,true,game,0)
-            vim:SendMouseButtonEvent(math.floor(x),math.floor(y),0,false,game,0)
-        end)
-    end
     local function fireButton(b)
         if type(firesignal)=="function" then
             if pcall(function() firesignal(b.Activated) end) then return true end
@@ -746,63 +738,42 @@ local function startV2MobileAuraV377()
         local camera=workspace.CurrentCamera
         if not camera then return false,"NO CAMERA" end
         cycle+=1
-        -- Original PC Aura clicks viewport center; mobile alternates its
-        -- equivalent touch with mouse input so both executor paths get tried.
-        local viewport=camera.ViewportSize
-        local centerX=math.floor(viewport.X*0.5)
-        local centerY=math.floor(viewport.Y*0.5)
-        if cycle%4==1 and sendTouch(centerX,centerY) then
-            return true,"CENTER TOUCH + HITBOX"
-        end
-        if cycle%4==2 and sendMouse(centerX,centerY) then
-            return true,"CENTER CLICK + HITBOX"
-        end
+        -- Prioritize the real mobile combat button. Touch its center or
+        -- fire its native Activated signal, never a mouse-click event.
         local punch=punchButton()
         if punch then
             local p=punch.AbsolutePosition+punch.AbsoluteSize/2
-            -- Try real game attack buttons, not world-position taps.
-            if cycle%3==1 and fireButton(punch) then
-                return true,"ATTACK BUTTON SIGNAL"
+            if cycle%2==1 and sendTouch(p.X,p.Y) then
+                return true,"NATIVE PUNCH TOUCH"
             end
-            if cycle%3==2 and sendTouch(p.X,p.Y) then
-                return true,"PUNCH BUTTON TOUCH"
+            if fireButton(punch) then
+                return true,"NATIVE PUNCH SIGNAL"
             end
-            if sendMouse(p.X,p.Y) then
-                return true,"PUNCH BUTTON CLICK"
+            if sendTouch(p.X,p.Y) then
+                return true,"NATIVE PUNCH TOUCH"
             end
-            if fireButton(punch) then return true,"ATTACK BUTTON SIGNAL" end
-            if sendTouch(p.X,p.Y) then return true,"PUNCH BUTTON TOUCH" end
         end
-        -- Fallback for games using an equipped fighting Tool.
+        -- For games using Tool-based combat, let the Tool activate.
         local tool=char:FindFirstChildOfClass("Tool")
         if tool and tool.Enabled and pcall(function() tool:Activate() end) then
             return true,"EQUIPPED TOOL"
         end
-        -- Some games accept a tap or click in the play area.
+        local size=camera.ViewportSize
+        -- Retain original PC Aura's center-viewport targeting logic,
+        -- but replace the mouse click with a touchscreen tap only.
+        if cycle%2==1 and sendTouch(size.X*0.5,size.Y*0.5) then
+            return true,"CENTER TOUCH + HITBOX"
+        end
+        -- Optional last fallback: touch the target onscreen.
         local point,visible=camera:WorldToViewportPoint(
             targetRoot.Position+Vector3.new(0,0.8,0))
-        local size=camera.ViewportSize
-        local x=visible and point.Z>0 and point.X or size.X*0.6
-        local y=visible and point.Z>0 and point.Y or size.Y*0.48
-        x=math.clamp(x,size.X*0.20,size.X*0.84)
-        y=math.clamp(y,size.Y*0.16,size.Y*0.78)
-        if cycle%2==0 then
-            if sendTouch(x,y) then return true,"GAME TOUCH" end
-            if sendMouse(x,y) then return true,"GAME CLICK" end
-        else
-            if sendMouse(x,y) then return true,"GAME CLICK" end
-            if sendTouch(x,y) then return true,"GAME TOUCH" end
+        if visible and point.Z>0 then
+            local x=math.clamp(point.X,size.X*0.2,size.X*0.84)
+            local y=math.clamp(point.Y,size.Y*0.16,size.Y*0.78)
+            if sendTouch(x,y) then return true,"TARGET TOUCH" end
         end
-        if vu then
-            local ok=pcall(function()
-                vu:CaptureController()
-                vu:Button1Down(Vector2.new(x,y),camera.CFrame)
-                vu:Button1Up(Vector2.new(x,y),camera.CFrame)
-            end)
-            if ok then return true,"VIRTUAL USER" end
-        end
-        return false,punch and "ATTACK INPUT BLOCKED"
-            or "NO WORKING MOBILE INPUT"
+        return false,punch and "MOBILE TOUCH BLOCKED"
+            or "NO AVAILABLE TOUCH INPUT"
     end
     local function addToCard(pcToggle)
         if not live or not pcToggle or not pcToggle.Parent
