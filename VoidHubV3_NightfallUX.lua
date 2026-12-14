@@ -1627,8 +1627,9 @@ local function installMovementDock(gui,main)
         popup.Size=UDim2.fromOffset(math.floor(w),49)
         username.Size=UDim2.fromOffset(math.max(103,math.floor(w)-115),29)
         send.Position=UDim2.fromOffset(math.floor(w)-104,10)
+        -- The Script Watch attribute can remain stale after navigating
+        -- back to Movement. The native page's Visible state is authoritative.
         dock.Visible=movement.Visible
-            and gui:GetAttribute("V3UXActiveSection")~="ScriptWatch"
     end
     local function conceal(obj)
         if not invisible or not obj.Parent then return end
