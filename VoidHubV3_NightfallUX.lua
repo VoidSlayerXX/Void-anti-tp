@@ -346,320 +346,6 @@ local function settleSectionOverlaps(page)
     end
     if moves>0 then print("[VOID HUB V3 NIGHTFALL] Repaired "..moves.." section gaps in "..page.Name) end
 end
--- R18 MOVEMENT-STYLE PvP / Defense: fix native button overflow and exclude decorative bars.
--- R10-R16 were repeatedly re-positioning and resizing native toggle buttons,
--- input fields and small labels; this made them unreadable. Do not touch
--- button/input size, position, text, font, state or event connections.
--- Move only top-level section headers and cards, with at most two cards per
--- row when the original V2 layout placed them side by side.
-local combatOriginal=setmetatable({}, {__mode="k"})
-local combatOrdinal=0
-local combatText=game:GetService("TextService")
-
-local function combatSnapshot(obj)
-    local prior=combatOriginal[obj]
-    if prior then return prior end
-    combatOrdinal+=1
-    prior={
-        order=combatOrdinal,
-        x=obj.Position.X.Offset,
-        y=obj.Position.Y.Offset,
-        xScale=obj.Position.X.Scale,
-        yScale=obj.Position.Y.Scale,
-        width=obj.Size.X.Offset,
-        widthScale=obj.Size.X.Scale,
-        height=obj.Size.Y.Offset,
-        heightScale=obj.Size.Y.Scale
-    }
-    combatOriginal[obj]=prior
-    return prior
-end
-
-local function stabilizeCombatPages(page)
-    if not alive or not page or not page.Parent then return end
-    if page.Name~="Attack" and page.Name~="Defense" then return end
-    if not page:IsA("ScrollingFrame") then return end
-    local pageWidth=page.AbsoluteSize.X
-    if pageWidth<220 then return end
-    local usable=math.max(170,pageWidth-24)
-    page.ClipsDescendants=true
-    page.ScrollingEnabled=true
-    page.ScrollingDirection=Enum.ScrollingDirection.Y
-
-    local items={}
-    local function isNativeSection(node)
-        if not node:IsA("GuiObject") or not node.Visible then return false end
-        if node.Name:sub(1,4)=="V3UX" then return false end
-        local name=node.Name:lower()
-        for _,excluded in ipairs({"quicknavigation","inactivenav",
-            "overlay","backdrop","background","tooltip","help",
-            "popup","scrim","floating"}) do
-            if name:find(excluded,1,true) then return false end
-        end
-        if node.Position.Y.Scale~=0 or node.Size.Y.Scale~=0
-            or node.Size.Y.Offset<1 then return false end
-        if node.Size.Y.Offset>1400 and not combatOriginal[node] then
-            return false
-        end
-        -- R18: don't relocate anonymous theme/progress stripes as cards.
-        -- Only genuine title text or frames with labeled controls count.
-        if node:IsA("Frame") then
-            local meaningful=false
-            for _,desc in ipairs(node:GetDescendants()) do
-                if desc:IsA("GuiObject") and desc.Visible
-                    and (desc:IsA("TextLabel") or desc:IsA("TextButton")
-                        or desc:IsA("TextBox")) then
-                    local title=tostring(desc.Text or "")
-                    if desc:IsA("TextBox") then
-                        title=title.." "..tostring(desc.PlaceholderText or "")
-                    end
-                    if title:match("%S") then meaningful=true;break end
-                end
-            end
-            return meaningful
-        end
-        if node:IsA("TextLabel") then
-            return node.Text:match("%S")~=nil
-        end
-        if node:IsA("TextButton") then
-            return node.Text:match("%S")~=nil
-        end
-        if node:IsA("TextBox") then
-            return (node.Text..node.PlaceholderText):match("%S")~=nil
-        end
-        return false
-    end
-    for _,node in ipairs(page:GetChildren()) do
-        if isNativeSection(node) then
-            items[#items+1]={node=node,native=combatSnapshot(node)}
-        end
-    end
-    if #items==0 then return end
-    table.sort(items,function(left,right)
-        local a,b=left.native,right.native
-        if math.abs(a.y-b.y)>3 then return a.y<b.y end
-        if left.node.Name=="V1SectionTitle"
-            and right.node.Name~="V1SectionTitle" then return true end
-        if right.node.Name=="V1SectionTitle"
-            and left.node.Name~="V1SectionTitle" then return false end
-        if a.x~=b.x then return a.x<b.x end
-        return a.order<b.order
-    end)
-
-    -- Only repair LONG informational text that otherwise crosses a card
-    -- boundary. The movement-style controls themselves remain untouched.
-    local function cardHeight(card,width)
-        local original=combatSnapshot(card)
-        local height=math.max(45,original.height)
-        local buttons={}
-        local descriptions={}
-        for _,child in ipairs(card:GetChildren()) do
-            if child:IsA("GuiObject") and child.Visible then
-                local native=combatSnapshot(child)
-                if child:IsA("TextButton") or child:IsA("TextBox")
-                    or child:IsA("ImageButton") then
-                    if native.yScale==0 and native.heightScale==0 then
-                        buttons[#buttons+1]={x=native.x,y=native.y,
-                            w=math.max(24,native.width),
-                            h=math.max(16,native.height)}
-                    end
-                elseif child:IsA("TextLabel") and native.yScale==0
-                    and native.heightScale==0 and #child.Text>=52 then
-                    descriptions[#descriptions+1]={label=child,native=native}
-                end
-            end
-        end
-        table.sort(descriptions,function(a,b)
-            if a.native.y~=b.native.y then
-                return a.native.y<b.native.y
-            end
-            return a.native.order<b.native.order
-        end)
-        local previousTextBottom=0
-        for _,entry in ipairs(descriptions) do
-            local label,native=entry.label,entry.native
-            local x=math.max(8,native.x)
-            if x>width-90 then x=10 end
-            local available=math.max(105,width-x-12)
-            -- Measure description text at its original font size so it
-            -- stays readable; no forced 10px fonts or giant buttons.
-            local ok,measured=pcall(function()
-                return combatText:GetTextSize(label.Text,
-                    math.max(9,label.TextSize),label.Font,
-                    Vector2.new(available,650))
-            end)
-            local textH=ok and measured.Y+5 or native.height
-            textH=math.max(native.height,math.min(200,textH))
-            local y=math.max(8,native.y,previousTextBottom+4)
-            for _,button in ipairs(buttons) do
-                local horizontal=x<button.x+button.w+4
-                    and x+available>button.x-4
-                local vertical=y<button.y+button.h+4
-                    and y+textH>button.y-4
-                if horizontal and vertical then
-                    y=math.max(y,button.y+button.h+7)
-                end
-            end
-            label.Position=UDim2.fromOffset(x,math.ceil(y))
-            label.Size=UDim2.fromOffset(available,math.ceil(textH))
-            label.TextWrapped=true
-            label.TextTruncate=Enum.TextTruncate.None
-            previousTextBottom=y+textH
-            height=math.max(height,previousTextBottom+10)
-        end
-        local overflow={}
-        for _,child in ipairs(card:GetChildren()) do
-            if child:IsA("GuiObject") and child.Visible
-                and child.Position.Y.Scale==0
-                and child.Size.Y.Scale==0 then
-                local initial=combatSnapshot(child)
-                local isControl=(child:IsA("GuiButton") or child:IsA("TextBox"))
-                local childWidth=initial.widthScale*width+initial.width
-                local x=initial.xScale*width+initial.x
-                    -child.AnchorPoint.X*childWidth
-                local outOfBounds=isControl and (x<6 or
-                    x+childWidth>width-10)
-                if outOfBounds and initial.yScale==0 then
-                    overflow[#overflow+1]={node=child,width=childWidth,
-                        height=math.max(20,initial.height)}
-                else
-                    local bottom=child.Position.Y.Offset+child.Size.Y.Offset
-                    if bottom>=0 and bottom<1100 then
-                        height=math.max(height,bottom+10)
-                    end
-                end
-            end
-        end
-        -- Keep all existing click handlers, fonts and sizes. Only buttons
-        -- still outside a full-width card are placed on additional rows.
-        for _,item in ipairs(overflow) do
-            local child=item.node
-            child.AnchorPoint=Vector2.new(0,0)
-            child.Position=UDim2.fromOffset(10,math.ceil(height))
-            height=height+item.height+10
-        end
-        return math.ceil(math.min(1800,height))
-    end
-
-    local listLayout=page:FindFirstChildOfClass("UIListLayout")
-    if listLayout then
-        -- When a native list already owns positions, do not fight it.
-        for index,item in ipairs(items) do
-            item.node.LayoutOrder=index*10
-            if item.node:IsA("Frame") then
-                local node=item.node
-                local original=item.native
-                local w=math.min(usable-8,math.max(170,
-                    original.widthScale*pageWidth+original.width))
-                node.Size=UDim2.fromOffset(w,cardHeight(node,w))
-                node.ClipsDescendants=true
-            end
-        end
-        listLayout.SortOrder=Enum.SortOrder.LayoutOrder
-        page.CanvasSize=UDim2.fromOffset(0,
-            math.ceil(math.max(page.AbsoluteSize.Y,
-            listLayout.AbsoluteContentSize.Y+28)))
-        page:SetAttribute("V3CombatLayout","R18-MOVEMENT-STYLE")
-        return
-    end
-
-    -- R18: measure native buttons and text at the card's intended width.
-    -- R17 incorrectly ignored X.Scale, so the right-side APPLY/BRING/JAIL
-    -- buttons were clipped even though the parent looked wide enough.
-    local function requiredCardWidth(card,nativeWidth)
-        local needed=math.max(175,nativeWidth)
-        local wide=false
-        for _,child in ipairs(card:GetChildren()) do
-            if child:IsA("GuiObject") and child.Visible
-                and (child:IsA("GuiButton") or child:IsA("TextBox")
-                     or (child:IsA("TextLabel") and child.Text:match("%S"))) then
-                local origin=combatSnapshot(child)
-                local width=math.max(1,origin.widthScale*nativeWidth+origin.width)
-                local right=(origin.xScale*nativeWidth+origin.x)
-                    +(1-child.AnchorPoint.X)*width
-                local left=(origin.xScale*nativeWidth+origin.x)
-                    -child.AnchorPoint.X*width
-                if right>needed-12 or left<0 then
-                    -- Full-width cards preserve the native control sizes
-                    -- rather than squeezing two incompatible cards together.
-                    wide=true
-                end
-                needed=math.max(needed,math.ceil(right+12))
-            end
-        end
-        if wide or needed>=usable*0.73 then return usable end
-        return math.min(usable,math.max(175,needed))
-    end
-
-    local cursorY=10
-    local row={}
-    local rowNativeY=nil
-    local function flushRow()
-        if #row==0 then return end
-        local totalWidth=0
-        for _,item in ipairs(row) do
-            totalWidth=totalWidth+item.width
-        end
-        local gap=12
-        local available=usable-gap*(#row-1)
-        local scale=totalWidth>available and available/totalWidth or 1
-        local x=10
-        local maxHeight=0
-        for _,item in ipairs(row) do
-            local w=math.floor(item.width*scale)
-            local node=item.node
-            local h=cardHeight(node,w)
-            node.AnchorPoint=Vector2.new(0,0)
-            node.Position=UDim2.fromOffset(math.ceil(x),math.ceil(cursorY))
-            node.Size=UDim2.fromOffset(w,h)
-            node.ClipsDescendants=true
-            x=x+w+gap
-            maxHeight=math.max(maxHeight,h)
-        end
-        cursorY=cursorY+maxHeight+14
-        row={}
-        rowNativeY=nil
-    end
-
-    for _,item in ipairs(items) do
-        local node,native=item.node,item.native
-        if node:IsA("Frame") then
-            local w=native.widthScale*pageWidth+native.width
-            if w<110 then w=node.AbsoluteSize.X end
-            w=requiredCardWidth(node,math.min(usable,math.max(165,w)))
-            local full=w>=usable*0.70
-            if #row>0 and (full or #row>=2
-                or math.abs(native.y-rowNativeY)>36
-                or row[1].width>=usable*0.70
-                or row[1].width+w+12>usable) then
-                flushRow()
-            end
-            row[#row+1]={node=node,width=w}
-            if not rowNativeY then rowNativeY=native.y end
-            if full then flushRow() end
-        else
-            flushRow()
-            local h=math.max(6,native.height)
-            node.AnchorPoint=Vector2.new(0,0)
-            node.Position=UDim2.fromOffset(10,math.ceil(cursorY))
-            if node.Name=="V1SectionTitle" then
-                node.Size=UDim2.fromOffset(usable,h)
-                cursorY=cursorY+h+7
-            elseif node:IsA("TextLabel") then
-                node.Size=UDim2.fromOffset(usable,h)
-                cursorY=cursorY+h+5
-            else
-                -- Rare standalone native controls keep their V2 dimensions.
-                cursorY=cursorY+h+9
-            end
-        end
-    end
-    flushRow()
-    page.CanvasSize=UDim2.fromOffset(0,
-        math.ceil(math.max(page.AbsoluteSize.Y,cursorY+14)))
-    page:SetAttribute("V3CombatLayout","R18-MOVEMENT-STYLE")
-end
-
 -- Give every native category consistent rounded panels without touching callbacks,
 -- canvas positions, toggle states, or original Settings colour preferences.
 local function polishNativeCards(page,gui)
@@ -1804,13 +1490,12 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   R18"
+    chip.Text="ECLIPSE   •   R8"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
         nativeSectionOrder(page)
         polishNativeCards(page,gui)
-        stabilizeCombatPages(page)
         if not decorated[page] then
             decorated[page]=true
             bind(page.ChildAdded,function(node)
@@ -1818,20 +1503,13 @@ local function install(gui)
                 task.delay(1,function()
                     if alive and page.Parent then
                         nativeSectionOrder(page)
-                        stabilizeCombatPages(page)
                     end
                 end)
             end)
             task.delay(3.0,function()
                 if alive and page.Parent then
                     nativeSectionOrder(page)
-                    if page.Name=="Attack" or page.Name=="Defense" then
-                        -- Native positions untouched. Previous automatic
-                        -- relocation made controls overlap and disappear.
-                        stabilizeCombatPages(page)
-                    else
-                        settleSectionOverlaps(page)
-                    end
+                    settleSectionOverlaps(page)
                 end
             end)
         end
@@ -1869,7 +1547,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R18")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R8")
 end
 local function sweep()
     if not alive then return end
@@ -1904,4 +1582,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R18: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R8: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
