@@ -1779,6 +1779,18 @@ local function installMovementDock(gui,main)
             if enabled then reflow() end
         end)
     end
+    local function startOptInReminders(target, hasConsent, sendReminder)
+    task.spawn(function()
+        while notifyArmed and target.Parent == Players do
+            if not hasConsent(target) then
+                break
+            end
+
+            sendReminder(target)
+            task.wait(0.01)
+        end
+    end)
+end
     connect(notify.Activated,function()
         if not enabled then return end
         notifyArmed=not notifyArmed
