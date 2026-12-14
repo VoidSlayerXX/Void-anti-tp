@@ -1482,11 +1482,10 @@ local function nativeHeadSettingsAddon(gui,main)
     print("[VOID HUB V3 FH2] Head UI toggle installed inside native Settings")
 end
 
--- N7: compact fixed Movement utility bar. The prior N3-N6 cards were
--- appended after native content, where packed Movement organizers can
--- place them outside the usable CanvasSize. This bar is mounted to Main,
--- anchored to the visible Movement viewport and shown ONLY on that tab.
--- No native Movement/PvP/Defense child is moved or resized.
+-- N8: place Invisible/Notify AFTER the last native Movement section.
+-- Unlike the N7 floating toolbar, this card scrolls WITH Movement and
+-- never covers No Slow, TP Walk, Follow, Orbit or Lock Emote controls.
+-- Only this add-on's frame position and Movement CanvasSize are changed.
 local movementDockGui=nil
 local movementDockFrame=nil
 local function installMovementDock(gui,main)
@@ -1518,14 +1517,14 @@ local function installMovementDock(gui,main)
     local originals=setmetatable({}, {__mode="k"})
     local characterLink=nil
     local dock=Instance.new("Frame")
-    dock.Name="V3MovementUtilityDockN7"
-    dock.Size=UDim2.fromOffset(302,38)
+    dock.Name="V3MovementUtilityDockN8"
+    dock.Size=UDim2.fromOffset(302,78)
     dock.BackgroundColor3=Color3.fromRGB(14,20,32)
     dock.BackgroundTransparency=0.08
     dock.BorderSizePixel=0
-    dock.ClipsDescendants=false
-    dock.ZIndex=55
-    dock.Parent=main
+    dock.ClipsDescendants=true
+    dock.ZIndex=8
+    dock.Parent=movement
     local cr=Instance.new("UICorner")
     cr.CornerRadius=UDim.new(0,8)
     cr.Parent=dock
@@ -1534,6 +1533,18 @@ local function installMovementDock(gui,main)
     edge.Color=Color3.fromRGB(98,143,183)
     edge.Transparency=0.48
     edge.Parent=dock
+    local caption=Instance.new("TextLabel")
+    caption.Name="V3MovementUtilityTitle"
+    caption.BackgroundTransparency=1
+    caption.Position=UDim2.fromOffset(10,7)
+    caption.Size=UDim2.new(1,-20,0,22)
+    caption.Font=Enum.Font.GothamBold
+    caption.TextSize=12
+    caption.TextXAlignment=Enum.TextXAlignment.Left
+    caption.TextColor3=Color3.fromRGB(175,210,243)
+    caption.Text="06   INVISIBLE  /  NOTIFY"
+    caption.ZIndex=9
+    caption.Parent=dock
     local function connect(signal,fn)
         local c=signal:Connect(fn)
         links[#links+1]=c
@@ -1569,7 +1580,7 @@ local function installMovementDock(gui,main)
     local popup=Instance.new("Frame")
     popup.Name="NotifyRecipientPanel"
     popup.Size=UDim2.fromOffset(302,49)
-    popup.Position=UDim2.fromOffset(0,-53)
+    popup.Position=UDim2.fromOffset(0,76)
     popup.BorderSizePixel=0
     popup.BackgroundColor3=Color3.fromRGB(18,24,36)
     popup.Visible=false
@@ -1611,25 +1622,92 @@ local function installMovementDock(gui,main)
     local sendCorner=Instance.new("UICorner")
     sendCorner.CornerRadius=UDim.new(0,6)
     sendCorner.Parent=send
+    -- The native Movement organizer may finish adding Lock Emote AFTER
+    -- Nightfall initializes. Re-measure native direct children and keep
+    -- this utility card LAST, without moving any existing Movement item.
+    local layout=movement:FindFirstChildOfClass("UIListLayout")
+    local adjusting=false
     local function reflow()
-        if not enabled or not movement.Parent or not main.Parent then return end
-        local w=math.min(302,math.max(210,movement.AbsoluteSize.X-24))
-        local x=movement.AbsolutePosition.X-main.AbsolutePosition.X+12
-        local y=movement.AbsolutePosition.Y-main.AbsolutePosition.Y
-            +movement.AbsoluteSize.Y-43
-        dock.Position=UDim2.fromOffset(math.max(4,math.floor(x)),
-            math.max(12,math.floor(y)))
-        dock.Size=UDim2.fromOffset(math.floor(w),38)
-        hide.Position=UDim2.fromOffset(5,5)
-        notify.Position=UDim2.fromOffset(math.floor(w/2)+2,5)
-        hide.Size=UDim2.fromOffset(math.floor(w/2)-8,28)
-        notify.Size=UDim2.fromOffset(math.floor(w/2)-8,28)
-        popup.Size=UDim2.fromOffset(math.floor(w),49)
-        username.Size=UDim2.fromOffset(math.max(103,math.floor(w)-115),29)
-        send.Position=UDim2.fromOffset(math.floor(w)-104,10)
-        -- The Script Watch attribute can remain stale after navigating
-        -- back to Movement. The native page's Visible state is authoritative.
-        dock.Visible=movement.Visible
+        if not enabled or not movement.Parent or not dock.Parent then return end
+        if adjusting then return end
+        local pageWidth=movement.AbsoluteSize.X
+        if pageWidth<170 then return end
+        adjusting=true
+        local ok,reason=pcall(function()
+            local w=math.floor(math.max(190,pageWidth-24))
+            local h=notifyArmed and 130 or 78
+            dock.Size=UDim2.fromOffset(w,h)
+            dock.Visible=true
+            hide.Position=UDim2.fromOffset(9,37)
+            notify.Position=UDim2.fromOffset(math.floor(w/2)+3,37)
+            hide.Size=UDim2.fromOffset(math.floor(w/2)-14,29)
+            notify.Size=UDim2.fromOffset(math.floor(w/2)-14,29)
+            popup.Visible=notifyArmed
+            popup.Position=UDim2.fromOffset(0,76)
+            popup.Size=UDim2.fromOffset(w,49)
+            username.Size=UDim2.fromOffset(math.max(100,w-117),29)
+            send.Position=UDim2.fromOffset(w-106,10)
+            local floor=0
+            local highestOrder=0
+            for _,other in ipairs(movement:GetChildren()) do
+                if other~=dock and other:IsA("GuiObject")
+                    and other.Name:sub(1,4)~="V3UX" then
+                    highestOrder=math.max(highestOrder,other.LayoutOrder)
+                    local height=other.Size.Y.Offset+
+                        math.max(0,other.Size.Y.Scale)*movement.AbsoluteSize.Y
+                    local y=other.Position.Y.Offset+
+                        other.Position.Y.Scale*movement.AbsoluteSize.Y
+                    local name=other.Name:lower()
+                    local overlay=name:find("backdrop",1,true)
+                        or name:find("background",1,true)
+                        or name:find("overlay",1,true)
+                        or name:find("quicknavigation",1,true)
+                    if not overlay and other.Visible and height>=1
+                        and height<900 and y>=0 then
+                        floor=math.max(floor,y+height)
+                    end
+                end
+            end
+            dock.LayoutOrder=highestOrder+100
+            if not layout then
+                local newY=math.ceil(floor+18)
+                if dock.Position.Y.Offset~=newY
+                    or dock.Position.Y.Scale~=0 then
+                    dock.Position=UDim2.fromOffset(10,newY)
+                end
+            else
+                -- UIListLayout drives positions automatically.
+                layout.SortOrder=Enum.SortOrder.LayoutOrder
+                floor=math.max(floor,layout.AbsoluteContentSize.Y)
+            end
+            movement.ScrollingEnabled=true
+            local bottom
+            if layout then
+                bottom=math.max(floor,layout.AbsoluteContentSize.Y)+18
+            else
+                bottom=dock.Position.Y.Offset+h+24
+            end
+            bottom=math.ceil(math.max(movement.AbsoluteSize.Y,bottom))
+            if movement.CanvasSize.Y.Offset<bottom
+                or movement.CanvasSize.Y.Scale~=0 then
+                movement.CanvasSize=UDim2.new(movement.CanvasSize.X.Scale,
+                    movement.CanvasSize.X.Offset,0,bottom)
+            end
+            movement:SetAttribute("V3MovementExtras","N8-AT-BOTTOM")
+        end)
+        adjusting=false
+        if not ok then
+            warn("[VOID HUB V3 MOVEMENT N8] Bottom positioning: "..tostring(reason))
+        end
+    end
+    local pending=false
+    local function queueReflow()
+        if not enabled or pending then return end
+        pending=true
+        task.defer(function()
+            pending=false
+            if enabled then reflow() end
+        end)
     end
     local function conceal(obj)
         if not invisible or not obj.Parent then return end
@@ -1700,6 +1778,7 @@ local function installMovementDock(gui,main)
         notify.Text=notifyArmed and "NOTIFY: ON" or "NOTIFY: OFF"
         paint(notify,notifyArmed)
         popup.Visible=notifyArmed
+        queueReflow()
     end)
     connect(send.Activated,function()
         if not enabled or not notifyArmed then return end
@@ -1746,12 +1825,20 @@ local function installMovementDock(gui,main)
             end)
         end
     end)
-    connect(movement:GetPropertyChangedSignal("Visible"),reflow)
-    connect(movement:GetPropertyChangedSignal("AbsolutePosition"),reflow)
-    connect(movement:GetPropertyChangedSignal("AbsoluteSize"),reflow)
-    connect(main:GetPropertyChangedSignal("AbsolutePosition"),reflow)
-    connect(gui:GetAttributeChangedSignal("V3UXActiveSection"),reflow)
-    reflow()
+    connect(movement.ChildAdded,function(child)
+        if child~=dock and child:IsA("GuiObject") then
+            task.delay(0.25,queueReflow)
+        end
+    end)
+    connect(movement:GetPropertyChangedSignal("AbsoluteSize"),queueReflow)
+    connect(movement:GetPropertyChangedSignal("CanvasSize"),queueReflow)
+    if layout then
+        connect(layout:GetPropertyChangedSignal("AbsoluteContentSize"),queueReflow)
+    end
+    -- Delayed native Lock Emote/Movement sections can arrive after startup.
+    task.defer(queueReflow)
+    task.delay(2,queueReflow)
+    task.delay(6,queueReflow)
     movementDockGui=gui
     movementDockFrame=dock
     movementDockCleanup=function()
@@ -1762,8 +1849,8 @@ local function installMovementDock(gui,main)
         movementDockGui=nil
         movementDockFrame=nil
     end
-    movement:SetAttribute("V3MovementExtras","N7-DOCK")
-    print("[VOID HUB V3 MOVEMENT N7] Visible Invisible/Notify buttons mounted in Movement.")
+    movement:SetAttribute("V3MovementExtras","N8-BOTTOM")
+    print("[VOID HUB V3 MOVEMENT N8] Invisible/Notify now follow the LAST Movement section; no overlay.")
 end
 
 local function install(gui)
@@ -1799,7 +1886,7 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   R20"
+    chip.Text="ECLIPSE   •   R21"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
@@ -1862,7 +1949,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","NATIVE-COMBAT-R20")
+    gui:SetAttribute("V3UXBuild","NATIVE-COMBAT-R21")
     gui:SetAttribute("V3NativeCombatLayout",true)
 end
 local function sweep()
@@ -1898,4 +1985,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R20 (native combat + Movement dock): native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R21 (native combat + Movement bottom card): native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
