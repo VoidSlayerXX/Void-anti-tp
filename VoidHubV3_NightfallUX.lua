@@ -1672,11 +1672,42 @@ local function installMovementDock(gui,main)
         if adjusting then return end
         local pageWidth=movement.AbsoluteSize.X
         if pageWidth<170 then return end
-        -- Don't let an early add-on insertion influence native layout.
+        -- N13: keep Notify accessible if Lock Emote has not loaded yet.
+        -- Compute the bottom of the LAST native Movement group, excluding
+        -- older add-ons and the Notify dock to avoid self-growing blank gaps.
         local emote=movement:FindFirstChild("V314LockEmote")
-        if not emote or not emote:IsA("GuiObject") or not emote.Parent then
-            dock.Visible=false
-            return
+        local hasEmote=emote and emote:IsA("GuiObject")
+            and emote.Parent==movement and emote.Visible
+        local fallbackBottom=100
+        local fallbackOrder=0
+        if not hasEmote then
+            local lastHeadingY=nil
+            for _,item in ipairs(movement:GetChildren()) do
+                if item:IsA("TextLabel") and item.Name=="V1SectionTitle"
+                    and item.Visible and item.Position.Y.Scale==0 then
+                    lastHeadingY=math.max(lastHeadingY or -math.huge,
+                        item.Position.Y.Offset)
+                end
+            end
+            if lastHeadingY then fallbackBottom=lastHeadingY+25 end
+            for _,item in ipairs(movement:GetChildren()) do
+                if item~=dock and item:IsA("GuiObject")
+                    and item.Name~="V3InvisibleMovementCard"
+                    and item.Name~="V3NotifyMovementCard"
+                    and item.Name~="V3MovementUtilityDockN7" then
+                    fallbackOrder=math.max(fallbackOrder,item.LayoutOrder)
+                    if item.Visible and item.Position.Y.Scale==0 then
+                        local height=item.Size.Y.Scale==0
+                            and item.Size.Y.Offset or item.AbsoluteSize.Y
+                        if height>0 and height<=650
+                            and (not lastHeadingY
+                                or item.Position.Y.Offset>=lastHeadingY-2) then
+                            fallbackBottom=math.max(fallbackBottom,
+                                item.Position.Y.Offset+height)
+                        end
+                    end
+                end
+            end
         end
         adjusting=true
         local ok,reason=pcall(function()
@@ -1695,15 +1726,19 @@ local function installMovementDock(gui,main)
             if layout then
                 -- Keep the new card AFTER Lock Emote, without modifying
                 -- any native card LayoutOrder or position.
-                dock.LayoutOrder=emote.LayoutOrder+10
+                dock.LayoutOrder=hasEmote and emote.LayoutOrder+10
+                    or fallbackOrder+10
                 layout.SortOrder=Enum.SortOrder.LayoutOrder
             else
-                -- Exact bottom anchor, not the maximum of all unrelated
-                -- decorations/spacers and previous additive offsets.
-                local emoteY=emote.Position.Y.Offset+
-                    emote.Position.Y.Scale*movement.AbsoluteSize.Y
-                local bottom=emoteY+
-                    math.max(emote.Size.Y.Offset,emote.AbsoluteSize.Y)
+                -- Keep the preferred Emote anchor when available; otherwise
+                -- position after the final native Movement group.
+                local bottom=fallbackBottom
+                if hasEmote then
+                    local emoteY=emote.Position.Y.Offset+
+                        emote.Position.Y.Scale*movement.AbsoluteSize.Y
+                    bottom=emoteY+
+                        math.max(emote.Size.Y.Offset,emote.AbsoluteSize.Y)
+                end
                 local destY=math.ceil(bottom+18)
                 if dock.Position.Y.Scale~=0 or
                     dock.Position.Y.Offset~=destY then
@@ -1727,7 +1762,8 @@ local function installMovementDock(gui,main)
                     movement.CanvasSize.X.Scale,
                     movement.CanvasSize.X.Offset,0,extent)
             end
-            movement:SetAttribute("V3MovementExtras","N9-AFTER-EMOTE")
+            movement:SetAttribute("V3MovementExtras",
+                hasEmote and "N9-AFTER-EMOTE" or "N13-NOTIFY-FALLBACK")
         end)
         adjusting=false
         if not ok then
