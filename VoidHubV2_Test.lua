@@ -464,12 +464,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V373" then
+    if priorRevision~="V374" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V373"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V374"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -2439,19 +2439,19 @@ do
 end
 
 
--- V373: Delta-native movement compatibility; Solara TP Walk unaffected.
+-- V374: Delta-native movement compatibility; Solara TP Walk unaffected.
 do
     local mark='local _fn,_err\nif type(_cacheEntry)=="table"'
     local at=string.find(_source,mark,1,true)
     if at and not string.find(_source,mark,at+#mark,true) then
         local installer=[========[
--- V373: inject executor-specific TP Walk compatibility into final decoded core.
+-- V374: inject executor-specific TP Walk compatibility into final decoded core.
 do
     local mark="local _compiled, _compileErr = loadstring(_body)"
     local at=string.find(_source,mark,1,true)
     if at and not string.find(_source,mark,at+#mark,true) then
         local patch=[======[
--- V373 DELTA TP WALK PATCH: original Solara TP walk stays unchanged.
+-- V374 DELTA TP WALK PATCH: original Solara TP walk stays unchanged.
 -- Delta's repeated HumanoidRootPart.CFrame steps can cause correction / locked walking.
 -- Use native Humanoid walking only on Delta while TP Walk is ON.
 do
@@ -2471,7 +2471,7 @@ do
             return true
         end
         local state=[====[
-    -- V373: Delta uses native Humanoid movement to avoid CFrame rubberband.
+    -- V374: Delta uses native Humanoid movement to avoid CFrame rubberband.
     local deltaExecutor=false
     pcall(function()
         local name=""
@@ -2499,7 +2499,7 @@ do
         deltaHumanoid,deltaOriginalSpeed,deltaAppliedSpeed=nil,nil,nil
     end
     if deltaExecutor then
-        print("[VOID HUB V373] Delta TP Walk: native movement compatibility active")
+        print("[VOID HUB V374] Delta TP Walk: native movement compatibility active")
     end
 
 ]====]
@@ -2549,29 +2549,142 @@ do
             local compiled,reason=loadstring(candidate)
             if type(compiled)=="function" then
                 _body=candidate
-                print("[VOID HUB V373] Delta TP Walk movement fix compiled; Solara original preserved")
+                print("[VOID HUB V374] Delta TP Walk movement fix compiled; Solara original preserved")
             else
-                warn("[VOID HUB V373] Delta patch compile rejected: "..tostring(reason))
+                warn("[VOID HUB V374] Delta patch compile rejected: "..tostring(reason))
             end
         else
-            warn("[VOID HUB V373] TP Walk signature mismatch; original retained")
+            warn("[VOID HUB V374] TP Walk signature mismatch; original retained")
         end
     else
-        warn("[VOID HUB V373] Cannot locate unique final TP Walk module")
+        warn("[VOID HUB V374] Cannot locate unique final TP Walk module")
     end
 end
 ]======]
         _source=string.sub(_source,1,at-1)..patch..string.sub(_source,at)
-        print("[VOID HUB V373] Delta TP Walk core patch staged")
+        print("[VOID HUB V374] Delta TP Walk core patch staged")
     else
-        warn("[VOID HUB V373] Final core compile marker unavailable")
+        warn("[VOID HUB V374] Final core compile marker unavailable")
     end
 end
 ]========]
         _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
-        print("[VOID HUB V373] Delta compatibility installer staged")
+        print("[VOID HUB V374] Delta compatibility installer staged")
     else
-        warn("[VOID HUB V373] Builder compiler anchor unavailable")
+        warn("[VOID HUB V374] Builder compiler anchor unavailable")
+    end
+end
+
+-- V374: mobile Aura patch in V2 only; desktop Aura remains unchanged.
+do
+    local mark='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local at=string.find(_source,mark,1,true)
+    if at and not string.find(_source,mark,at+#mark,true) then
+        local installer=[=====[
+-- V374: modify final decoded GUI builder after V85 Aura configuration.
+do
+    local mark="-- V86: EXACT EARLIEST V1 TP WALK RESTORATION (V2 ONLY)"
+    local at=string.find(_source,mark,1,true)
+    if at and not string.find(_source,mark,at+#mark,true) then
+        local patch=[====[
+-- V374: Touch-only Aura; PC branch and PC click method are left intact.
+do
+    local first="-- ATTACK: KILL AURA (360 SCAN / OPTIONAL PC AURA / NO AVATAR TURN)"
+    local a=string.find(_body,first,1,true)
+    local b=a and string.find(_body,"-- DEFENSE:",a+#first,true)
+    if not (a and b) then
+        warn("[VOID HUB V374] Original Aura section not located; leaving V2 unchanged")
+    else
+        local section=string.sub(_body,a,b-1)
+        local function one(old,new)
+            local x,y=string.find(section,old,1,true)
+            if not x or string.find(section,old,y+1,true) then return false end
+            section=string.sub(section,1,x-1)..new..string.sub(section,y+1)
+            return true
+        end
+        local mobileControls=[==[
+        local mobileOnly=UIS.TouchEnabled and not UIS.KeyboardEnabled
+        local mobileToggle=nil
+        if mobileOnly then
+            mobileToggle=toggle:Clone()
+            mobileToggle.Name="MobileKillAuraToggle"
+            mobileToggle.Text="MOBILE AURA: OFF"
+            mobileToggle.TextSize=11
+            mobileToggle.Visible=true
+            mobileToggle.Parent=card
+            toggle.Visible=false
+        end
+        local auraToggle=mobileToggle or toggle
+]==]
+        local mobileClick=[==[
+        -- Mobile attempts native touch first; fallback only to existing input API.
+        local function clickUsingMobile(target)
+            local cam=workspace.CurrentCamera
+            if not cam then return false,"Mobile camera missing" end
+            local x,y
+            if target and target.root and target.root.Parent then
+                local point,visible=cam:WorldToViewportPoint(target.root.Position+Vector3.new(0,0.8,0))
+                if visible and point.Z>0 and not cursorInsideHub(point.X,point.Y) then
+                    x,y=math.floor(point.X),math.floor(point.Y)
+                end
+            end
+            if not x then x,y=chooseGameplayClickPoint(cam.ViewportSize) end
+            if vim and x and y then
+                local ok=pcall(function()
+                    vim:SendTouchEvent(0,Enum.UserInputState.Begin,x,y)
+                    task.wait(0.04)
+                    vim:SendTouchEvent(0,Enum.UserInputState.End,x,y)
+                end)
+                if ok then return true,"mobile touch" end
+            end
+            local ok,method=clickUsingLegacy()
+            if ok then return true,"mobile "..tostring(method) end
+            local tool=Player.Character and Player.Character:FindFirstChildOfClass("Tool")
+            if tool then
+                local worked=pcall(function() tool:Activate() end)
+                if worked then return true,"mobile tool input" end
+            end
+            return false,"No supported touch or click input on this executor"
+        end
+
+]==]
+        local ok=one("        corner(toggle, 8)\n","        corner(toggle, 8)\n"..mobileControls)
+        ok=one('        local inputMode = "PC"','        local inputMode = mobileOnly and "MOBILE" or "PC"') and ok
+        ok=one('            toggle.Text = enabled and "KILL AURA: ON" or "KILL AURA: OFF"\n            animateToggle(toggle, enabled)',
+            '            auraToggle.Text = enabled and (mobileOnly and "MOBILE AURA: ON" or "KILL AURA: ON") or (mobileOnly and "MOBILE AURA: OFF" or "KILL AURA: OFF")\n            animateToggle(auraToggle, enabled)') and ok
+        ok=one('        persistentToggle(toggle, function()','        persistentToggle(auraToggle, function()') and ok
+        ok=one('        local function simulateNormalClick(target)\n',
+            mobileClick..'        local function simulateNormalClick(target)\n') and ok
+        ok=one('            if inputMode == "PC" then\n                return clickUsingPCAura(target)',
+            '            if inputMode == "MOBILE" then return clickUsingMobile(target) end\n            if inputMode == "PC" then\n                return clickUsingPCAura(target)') and ok
+        ok=one('            rangeBox.Text = tostring(radius)\n            intervalBox.Text = tostring(hitSpeed)',
+            '            if mobileOnly then hitSpeed=math.min(hitSpeed,12) end\n            rangeBox.Text = tostring(radius)\n            intervalBox.Text = tostring(hitSpeed)') and ok
+        if ok then
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local fn,why=loadstring(candidate)
+            if fn then
+                _body=candidate
+                print("[VOID HUB V374] Mobile Aura installed; PC Aura preserved")
+            else
+                warn("[VOID HUB V374] Mobile Aura syntax test failed: "..tostring(why))
+            end
+        else
+            warn("[VOID HUB V374] Aura anchors changed; no alterations applied")
+        end
+    end
+end
+]====]
+        _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
+        print("[VOID HUB V374] Mobile Aura GUI edit staged")
+    else
+        warn("[VOID HUB V374] V86 patch boundary missing")
+    end
+end
+]=====]
+        _source=string.sub(_source,1,at-1)..installer.."\n"..string.sub(_source,at)
+        print("[VOID HUB V374] Mobile Aura builder patch ready")
+    else
+        warn("[VOID HUB V374] V2 builder anchor missing")
     end
 end
 
@@ -2579,7 +2692,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V373"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V374"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
