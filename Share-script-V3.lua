@@ -1287,6 +1287,188 @@ task.spawn(function()
     if not ok then warn("[VOID HUB V3 V384] Mobile Aura installer: "..tostring(err)) end
 end)
 
+-- V3 I2: restore original LOCAL avatar appearance when Invisible is turned OFF.
+-- This only watches Invisible controls; no movement, camera, server calls, or Notify edits.
+local function startV3InvisibleRestoreI2()
+    local Players=game:GetService("Players")
+    local me=Players.LocalPlayer
+    if not me then return end
+    local env2=_G
+    pcall(function()
+        if type(getgenv)=="function" and type(getgenv())=="table" then env2=getgenv() end
+    end)
+    if type(env2.__VOIDHUB_V3_I2_RESTORE_CLEANUP)=="function" then
+        pcall(env2.__VOIDHUB_V3_I2_RESTORE_CLEANUP)
+    end
+    local alive=true
+    local connections={}
+    local watched=setmetatable({}, {__mode="k"})
+    local originals=setmetatable({}, {__mode="k"})
+    local snapshotCharacter=nil
+    local invisOn=false
+    local function bind(signal,fn)
+        local conn=signal:Connect(fn)
+        connections[#connections+1]=conn
+        return conn
+    end
+    local function record(obj)
+        if not obj.Parent or originals[obj] then return end
+        if obj:IsA("BasePart") then
+            originals[obj]={kind="part",transparency=obj.Transparency,
+                modifier=obj.LocalTransparencyModifier}
+        elseif obj:IsA("Decal") or obj:IsA("Texture") then
+            originals[obj]={kind="detail",transparency=obj.Transparency}
+        end
+    end
+    local function snapshot()
+        local character=me.Character
+        if not character then return end
+        if character~=snapshotCharacter then
+            originals=setmetatable({}, {__mode="k"})
+            snapshotCharacter=character
+        end
+        for _,obj in ipairs(character:GetDescendants()) do pcall(record,obj) end
+        print("[VOID HUB V3 I2] Avatar visibility baseline captured")
+    end
+    local function restore()
+        if not alive or invisOn then return end
+        for obj,old in pairs(originals) do
+            if obj and obj.Parent then
+                pcall(function()
+                    if old.kind=="part" then
+                        obj.Transparency=old.transparency
+                        obj.LocalTransparencyModifier=old.modifier
+                    else
+                        obj.Transparency=old.transparency
+                    end
+                end)
+            end
+        end
+    end
+    local function queueRestore()
+        restore()
+        -- The original GUI callback may finish changing visibility after
+        -- the button text changes. Restore again after its deferred work.
+        for _,delay in ipairs({0.05,0.20,0.60,1.5}) do
+            task.delay(delay,function()
+                if alive and not invisOn then restore() end
+            end)
+        end
+        print("[VOID HUB V3 I2] Invisible OFF -> original avatar visibility restored")
+    end
+    local function readState(button)
+        local label=tostring(button.Text):lower()
+        if label:find("%f[%a]off%f[%A]") then return false end
+        if label:find("%f[%a]on%f[%A]") then return true end
+        return nil
+    end
+    local function isInvisibleControl(button)
+        if not button:IsA("TextButton") then return false end
+        local desc=(tostring(button.Name).." "..tostring(button.Text)):lower()
+        if desc:find("invis",1,true) then return true end
+        local parent=button.Parent
+        if parent and tostring(parent.Name):lower():find("invis",1,true) then
+            return true
+        end
+        if parent then
+            local buttonCount=0
+            local hasInvisibleLabel=false
+            for _,sibling in ipairs(parent:GetChildren()) do
+                if sibling:IsA("TextButton") then buttonCount+=1 end
+                if sibling:IsA("TextLabel") and
+                    tostring(sibling.Text):lower():find("invis",1,true) then
+                    hasInvisibleLabel=true
+                end
+            end
+            return buttonCount==1 and hasInvisibleLabel
+        end
+        return false
+    end
+    local function watch(button)
+        if not alive or watched[button] or not isInvisibleControl(button) then return end
+        watched[button]=true
+        local initial=readState(button)
+        if initial==true then invisOn=true
+        elseif initial==false and not snapshotCharacter then snapshot() end
+        bind(button.InputBegan,function(input)
+            if not alive then return end
+            local t=input.UserInputType
+            if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+                local state=readState(button)
+                if state==false or (state==nil and not invisOn) then snapshot() end
+            end
+        end)
+        bind(button:GetPropertyChangedSignal("Text"),function()
+            local state=readState(button)
+            if state~=nil then
+                local wasOn=invisOn
+                invisOn=state
+                if not state and (wasOn or snapshotCharacter) then queueRestore() end
+            end
+        end)
+        bind(button.Activated,function()
+            task.defer(function()
+                if not alive then return end
+                local state=readState(button)
+                if state==nil then
+                    invisOn=not invisOn
+                    if not invisOn then queueRestore() end
+                elseif state~=invisOn then
+                    invisOn=state
+                    if not state then queueRestore() end
+                end
+            end)
+        end)
+        print("[VOID HUB V3 I2] Watching Invisible control: "..button:GetFullName())
+    end
+    local roots={}
+    local pg=me:FindFirstChildOfClass("PlayerGui") or me:WaitForChild("PlayerGui",12)
+    if pg then roots[#roots+1]=pg end
+    pcall(function()
+        local cg=game:GetService("CoreGui")
+        if cg then roots[#roots+1]=cg end
+    end)
+    pcall(function()
+        if type(gethui)=="function" then
+            local hui=gethui()
+            if hui then roots[#roots+1]=hui end
+        end
+    end)
+    local function tryWatch(obj)
+        if alive and obj:IsA("TextButton") then pcall(watch,obj) end
+    end
+    for _,root in ipairs(roots) do
+        pcall(function() bind(root.DescendantAdded,tryWatch) end)
+    end
+    bind(me.CharacterAdded,function()
+        snapshotCharacter=nil
+        originals=setmetatable({}, {__mode="k"})
+    end)
+    task.spawn(function()
+        for attempt=1,30 do
+            if not alive then return end
+            for _,root in ipairs(roots) do
+                pcall(function()
+                    for _,obj in ipairs(root:GetDescendants()) do tryWatch(obj) end
+                end)
+            end
+            task.wait(0.5)
+        end
+    end)
+    env2.__VOIDHUB_V3_I2_RESTORE_CLEANUP=function()
+        if not alive then return end
+        invisOn=false
+        restore()
+        alive=false
+        for _,conn in ipairs(connections) do pcall(function() conn:Disconnect() end) end
+    end
+end
+
+task.spawn(function()
+    local ok,err=pcall(startV3InvisibleRestoreI2)
+    if not ok then warn("[VOID HUB V3 I2] Invisible restore installer: "..tostring(err)) end
+end)
+
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
 -- watcher which replaced the new detector while the core was starting.
