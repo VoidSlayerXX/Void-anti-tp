@@ -811,17 +811,33 @@ local function startV2MobileAuraV377()
     end
     local pg=player:WaitForChild("PlayerGui",15)
     if not pg then return end
-    bind(pg.DescendantAdded,function(item)
+    -- V2 may render in PlayerGui, CoreGui, or the executor's gethui().
+    -- Watching only PlayerGui was why some executors showed no new control.
+    local roots={pg}
+    pcall(function()
+        local cg=game:GetService("CoreGui")
+        if cg then roots[#roots+1]=cg end
+    end)
+    pcall(function()
+        if type(gethui)=="function" then
+            local ui=gethui()
+            if ui and ui~=pg then roots[#roots+1]=ui end
+        end
+    end)
+    local function checkNew(item)
         if not live then return end
         if item:IsA("TextButton") and item.Name~="VoidHubV2MobileKillAuraV377"
             and tostring(item.Text):upper():find("KILL AURA:",1,true) then
             task.defer(function() addToCard(item) end)
         end
-    end)
+    end
+    for _,root in ipairs(roots) do
+        pcall(function() bind(root.DescendantAdded,checkNew) end)
+    end
     task.spawn(function()
         for i=1,80 do
             if not live then return end
-            scan(pg)
+            for _,root in ipairs(roots) do pcall(scan,root) end
             task.wait(0.5)
         end
     end)
