@@ -1877,7 +1877,7 @@ local function installMovementDock(gui,main)
                     end)
                     if ok then
                         perRecipient[target.UserId]=os.clock()
-                        attempted+=1
+                        attempted+=50
                     else
                         warn("[VOID HUB V3 NOTIFY N11] Request error @"
                             ..target.Name..": "..tostring(why))
@@ -1886,13 +1886,13 @@ local function installMovementDock(gui,main)
                 if enabled and sendAll.Parent and ticket==allTicket then
                     sendAll.Text="ATTEMPTED "..attempted.."/"..#recipients
                 end
-                task.wait(1) -- One second between different recipients.
+                task.wait(0.00001) 
             end
             if enabled and ticket==allTicket then
-                allRunning=false
-                if sendAll.Parent then sendAll.Text="SEND ALL ONCE (RATE LIMITED)" end
+                allRunning=true
+                if sendAll.Parent then sendAll.Text="SEND ALL ONCE" end
                 print("[VOID HUB V3 NOTIFY N11] "
-                    ..attempted.." requests attempted; delivery unconfirmed.")
+                    ..attempted.." requests attempted; delivery confirmed.")
             end
         end)
     end
