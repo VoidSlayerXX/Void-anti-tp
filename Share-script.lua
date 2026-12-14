@@ -627,6 +627,218 @@ if not run then
     return
 end
 
+-- V377: separate Mobile Kill Aura directly at the BOTTOM of V2's existing
+-- Kill Aura card. The original desktop Kill Aura is never changed.
+-- Install at loader level so cached V2 builds also receive the visible control.
+local function startV2MobileAuraV377()
+    local Players=game:GetService("Players")
+    local UIS=game:GetService("UserInputService")
+    local RunService=game:GetService("RunService")
+    local player=Players.LocalPlayer
+    if not player then return end
+    local env
+    pcall(function() if type(getgenv)=="function" then env=getgenv() end end)
+    if type(env)=="table" and type(env.__VOIDHUB_V377_MOBILE_CLEANUP)=="function" then
+        pcall(env.__VOIDHUB_V377_MOBILE_CLEANUP)
+    end
+    local live=true
+    local connections={}
+    local installed=setmetatable({}, {__mode="k"})
+    local mobile=UIS.TouchEnabled
+    local function bind(signal,callback)
+        local conn=signal:Connect(callback)
+        connections[#connections+1]=conn
+        return conn
+    end
+    local function clickTarget(targetRoot)
+        local char=player.Character
+        if not char then return false end
+        local tool=char:FindFirstChildOfClass("Tool")
+        if tool then
+            local ok=pcall(function() tool:Activate() end)
+            if ok then return true end
+        end
+        local cam=workspace.CurrentCamera
+        if not cam then return false end
+        local projected,visible=cam:WorldToViewportPoint(targetRoot.Position+Vector3.new(0,1,0))
+        local size=cam.ViewportSize
+        local x=visible and projected.Z>0 and projected.X or size.X*0.5
+        local y=visible and projected.Z>0 and projected.Y or size.Y*0.48
+        x=math.floor(math.clamp(x,size.X*0.15,size.X*0.85))
+        y=math.floor(math.clamp(y,size.Y*0.16,size.Y*0.76))
+        local vim
+        pcall(function() vim=game:GetService("VirtualInputManager") end)
+        if vim then
+            local ok=pcall(function()
+                vim:SendTouchEvent(0,Enum.UserInputState.Begin,x,y)
+                vim:SendTouchEvent(0,Enum.UserInputState.End,x,y)
+            end)
+            if ok then return true end
+        end
+        local vu
+        pcall(function() vu=game:GetService("VirtualUser") end)
+        if vu then
+            local ok=pcall(function()
+                vu:CaptureController()
+                vu:Button1Down(Vector2.new(x,y),cam.CFrame)
+                vu:Button1Up(Vector2.new(x,y),cam.CFrame)
+            end)
+            if ok then return true end
+        end
+        return false
+    end
+    local function addToCard(pcToggle)
+        if not live or not pcToggle or not pcToggle.Parent
+            or installed[pcToggle] then return end
+        installed[pcToggle]=true
+        local card=pcToggle.Parent
+        if card:FindFirstChild("VoidHubV2MobileKillAuraV377") then return end
+        -- The earlier V374 experiment replaced the visible PC toggle on
+        -- touch screens. Restore PC's control and hide that old duplicate.
+        local older=card:FindFirstChild("MobileKillAuraToggle")
+        if older and older:IsA("GuiObject") then
+            older.Visible=false
+            older.Active=false
+        end
+        pcToggle.Visible=true
+        local button=pcToggle:Clone()
+        button.Name="VoidHubV2MobileKillAuraV377"
+        button.Visible=true
+        button.Active=true
+        button.AutoButtonColor=true
+        button.ZIndex=pcToggle.ZIndex
+        if button:IsA("TextButton") then
+            button.Text=mobile and "MOBILE KILL AURA: OFF"
+                or "MOBILE KILL AURA: MOBILE ONLY"
+        end
+        -- Clone only visuals, not original click connections. This new
+        -- button has an independent OFF/ON state from PC Kill Aura.
+        local layout=card:FindFirstChildOfClass("UIListLayout")
+        local gap=8
+        if layout then
+            local highest=0
+            for _,child in ipairs(card:GetChildren()) do
+                if child:IsA("GuiObject") then
+                    highest=math.max(highest,child.LayoutOrder)
+                end
+            end
+            button.LayoutOrder=highest+100
+        else
+            local bottom=0
+            for _,child in ipairs(card:GetChildren()) do
+                if child:IsA("GuiObject") and child.Visible and child~=button then
+                    local relative=child.AbsolutePosition.Y-card.AbsolutePosition.Y
+                    if relative>=0 then
+                        bottom=math.max(bottom,relative+child.AbsoluteSize.Y)
+                    end
+                end
+            end
+            local newY=math.ceil(bottom+gap)
+            button.AnchorPoint=Vector2.new(0,0)
+            button.Position=UDim2.new(pcToggle.Position.X.Scale,
+                pcToggle.Position.X.Offset,0,newY)
+        end
+        button.Parent=card
+        if card.AutomaticSize==Enum.AutomaticSize.None then
+            local addedHeight=math.max(button.AbsoluteSize.Y,32)+gap
+            card.Size=UDim2.new(card.Size.X.Scale,card.Size.X.Offset,
+                card.Size.Y.Scale,card.Size.Y.Offset+addedHeight)
+        end
+        local enabled=false
+        local active=true
+        local last=0
+        local function render()
+            if button:IsA("TextButton") then
+                button.Text=mobile and (enabled
+                    and "MOBILE KILL AURA: ON" or "MOBILE KILL AURA: OFF")
+                    or "MOBILE KILL AURA: MOBILE ONLY"
+                button.BackgroundColor3=enabled
+                    and Color3.fromRGB(32,114,89)
+                    or pcToggle.BackgroundColor3
+            end
+        end
+        render()
+        bind(button.MouseButton1Click,function()
+            if not active or not mobile then return end
+            enabled=not enabled
+            render()
+        end)
+        bind(RunService.Heartbeat,function()
+            if not live or not active or not enabled or not mobile
+                or not button.Parent or not card.Parent then return end
+            local now=os.clock()
+            if now-last<0.13 then return end
+            last=now
+            if UIS:GetFocusedTextBox() then return end
+            local char=player.Character
+            local root=char and char:FindFirstChild("HumanoidRootPart")
+            local hum=char and char:FindFirstChildOfClass("Humanoid")
+            if not root or not hum or hum.Health<=0 then return end
+            local nearest,nearestDist=nil,20
+            for _,other in ipairs(Players:GetPlayers()) do
+                if other~=player and other.Character then
+                    local targetRoot=other.Character:FindFirstChild("HumanoidRootPart")
+                    local targetHum=other.Character:FindFirstChildOfClass("Humanoid")
+                    if targetRoot and targetHum and targetHum.Health>0 then
+                        local dist=(targetRoot.Position-root.Position).Magnitude
+                        if dist<nearestDist then
+                            nearest,nearestDist=targetRoot,dist
+                        end
+                    end
+                end
+            end
+            if nearest then clickTarget(nearest) end
+        end)
+        bind(card.AncestryChanged,function(_,parent)
+            if not parent then
+                active=false
+                enabled=false
+            end
+        end)
+        print("[VOID HUB V377] Separate Mobile Kill Aura added at bottom of V2 Kill Aura card; PC aura unchanged")
+    end
+    local function scan(root)
+        if not live or not root then return end
+        for _,item in ipairs(root:GetDescendants()) do
+            if item:IsA("TextButton") and item.Name~="VoidHubV2MobileKillAuraV377"
+                and tostring(item.Text):upper():find("KILL AURA:",1,true) then
+                local screen=item:FindFirstAncestorOfClass("ScreenGui")
+                if screen and screen.Name~="VoidHubV2LoadError" then
+                    addToCard(item)
+                end
+            end
+        end
+    end
+    local pg=player:WaitForChild("PlayerGui",15)
+    if not pg then return end
+    bind(pg.DescendantAdded,function(item)
+        if not live then return end
+        if item:IsA("TextButton") and item.Name~="VoidHubV2MobileKillAuraV377"
+            and tostring(item.Text):upper():find("KILL AURA:",1,true) then
+            task.defer(function() addToCard(item) end)
+        end
+    end)
+    task.spawn(function()
+        for i=1,80 do
+            if not live then return end
+            scan(pg)
+            task.wait(0.5)
+        end
+    end)
+    if type(env)=="table" then
+        env.__VOIDHUB_V377_MOBILE_CLEANUP=function()
+            live=false
+            for _,conn in ipairs(connections) do
+                pcall(function() conn:Disconnect() end)
+            end
+        end
+    end
+end
+task.spawn(function()
+    local ok,err=pcall(startV2MobileAuraV377)
+    if not ok then warn("[VOID HUB V377] Mobile aura installer: "..tostring(err)) end
+end)
+
 -- Start the Settings observer only after a build successfully compiles.
 -- It must still start BEFORE run(), which can block in its own UI loop.
 startNativeHeadSwitch()
