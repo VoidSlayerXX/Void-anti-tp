@@ -476,10 +476,31 @@ local function stabilizeCombatPages(page)
                     height=math.max(20,math.min(118,measured))
                 elseif child:IsA("TextButton") or child:IsA("ImageButton")
                     or child:IsA("TextBox") then
-                    height=math.max(height,30)
+                    -- R15: small, tidy controls instead of full-width bars.
+                    -- Preserve the original instances and their click handlers.
+                    height=math.max(27,math.min(32,height))
                 end
                 height=math.min(math.max(4,height),410)
-                child.Size=UDim2.new(1,-20,0,height)
+                if child:IsA("TextButton") or child:IsA("ImageButton")
+                    or child:IsA("TextBox") then
+                    local width=168
+                    if child:IsA("TextBox") then
+                        width=190
+                    elseif child:IsA("TextButton") then
+                        child.TextSize=math.min(child.TextSize,11)
+                        child.TextWrapped=false
+                        child.TextTruncate=Enum.TextTruncate.AtEnd
+                        local ok,dimensions=pcall(function()
+                            return TextService:GetTextSize(child.Text,11,
+                                child.Font,Vector2.new(330,40))
+                        end)
+                        if ok then width=math.max(118,math.min(210,dimensions.X+30)) end
+                    end
+                    width=math.min(width,math.max(100,pageWidth-56))
+                    child.Size=UDim2.fromOffset(width,height)
+                else
+                    child.Size=UDim2.new(1,-20,0,height)
+                end
                 if not innerLayout then
                     child.AnchorPoint=Vector2.new(0,0)
                     child.Position=UDim2.fromOffset(10,math.ceil(innerY))
@@ -508,7 +529,18 @@ local function stabilizeCombatPages(page)
                 node.Size=UDim2.new(1,-24,0,math.max(20,node.Size.Y.Offset))
             end
         else
-            node.Size=UDim2.new(1,-24,0,node.Size.Y.Offset)
+            if node:IsA("TextButton") or node:IsA("TextBox") then
+                local width=node:IsA("TextBox") and 190 or 168
+                node.Size=UDim2.fromOffset(
+                    math.min(width,math.max(100,pageWidth-56)),
+                    math.max(27,math.min(32,node.Size.Y.Offset)))
+                if node:IsA("TextButton") then
+                    node.TextSize=math.min(node.TextSize,11)
+                    node.TextTruncate=Enum.TextTruncate.AtEnd
+                end
+            else
+                node.Size=UDim2.new(1,-24,0,node.Size.Y.Offset)
+            end
         end
     end
 
@@ -1685,7 +1717,7 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   R14"
+    chip.Text="ECLIPSE   •   R15"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
@@ -1750,7 +1782,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R14")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R15")
 end
 local function sweep()
     if not alive then return end
@@ -1785,4 +1817,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R14: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R15: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
