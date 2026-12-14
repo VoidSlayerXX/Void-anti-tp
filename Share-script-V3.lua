@@ -223,6 +223,548 @@ end
 pcall(removeRetiredNotify)
 pcall(preloadWatchR22)
 resetSavedFreezeForThisLaunch()
+-- V3 V384: mobile-only NewAura dual-touch autoclicker in the native Kill Aura card.
+-- The PC Aura engine remains unchanged, and no mouse events are sent on mobile.
+local function startV3MobileAuraV384()
+    local Players=game:GetService("Players")
+    local UIS=game:GetService("UserInputService")
+    local RunService=game:GetService("RunService")
+    local player=Players.LocalPlayer
+    if not player then return end
+    local env
+    pcall(function() if type(getgenv)=="function" then env=getgenv() end end)
+    if type(env)=="table" and type(env.__VOIDHUB_V3_V384_MOBILE_CLEANUP)=="function" then
+        pcall(env.__VOIDHUB_V3_V384_MOBILE_CLEANUP)
+    end
+    local live=true
+    local connections={}
+    local cleanupActions={}
+    local installed=setmetatable({}, {__mode="k"})
+    local mobile=UIS.TouchEnabled and not UIS.KeyboardEnabled
+    local function bind(signal,callback)
+        local conn=signal:Connect(callback)
+        connections[#connections+1]=conn
+        return conn
+    end
+    -- V381: a REAL repeating 16-CPS touch autoclicker (no mouse).
+    -- Numeric UserInputState values are mandatory for SendTouchEvent.
+    local vim
+    pcall(function() vim=game:GetService("VirtualInputManager") end)
+    local lastScan,foundButton=0,nil
+    local function punchButton()
+        if foundButton and foundButton.Parent and foundButton.Visible
+            and foundButton.Active and os.clock()-lastScan<1 then
+            return foundButton
+        end
+        lastScan=os.clock()
+        foundButton=nil
+        local pg=player:FindFirstChildOfClass("PlayerGui")
+        local camera=workspace.CurrentCamera
+        if not pg or not camera then return nil end
+        local bestScore=0
+        for _,item in ipairs(pg:GetDescendants()) do
+            if item:IsA("GuiButton") and item.Visible and item.Active
+                and item.AbsoluteSize.X>=20 then
+                local screen=item:FindFirstAncestorOfClass("ScreenGui")
+                local valid=screen and screen.Enabled
+                    and not screen.Name:lower():find("voidhub",1,true)
+                if valid then
+                    local s=item.Name:lower().." "
+                        ..(item:IsA("TextButton") and item.Text:lower() or "")
+                    for _,child in ipairs(item:GetDescendants()) do
+                        if child:IsA("TextLabel") and child.Visible then
+                            s=s.." "..child.Text:lower()
+                        end
+                    end
+                    local score=0
+                    if s:find("punch",1,true) or s:find("fist",1,true) then
+                        score=9
+                    elseif s:find("lightattack",1,true)
+                        or s:find("basicattack",1,true)
+                        or s:find("m1",1,true) then score=8
+                    elseif s:find("attack",1,true)
+                        or s:find("👊",1,true)
+                        or s:find("🥊",1,true) then score=6 end
+                    if item.AbsolutePosition.X>camera.ViewportSize.X*0.55 then
+                        score+=1
+                    end
+                    if s:find("kill aura",1,true)
+                        or s:find("settings",1,true) then score=0 end
+                    if score>bestScore and score>=6 then
+                        bestScore=score
+                        foundButton=item
+                    end
+                end
+            end
+        end
+        return foundButton
+    end
+    -- V383: recovered NewAuraMobile technique. Two independent touch IDs
+    -- each cycle, begin/begin/end/end. No mouse input on mobile.
+    local beginValue=0
+    local endValue=2
+    local touchCounter=67
+    local function tap(x,y)
+        if not vim then return false,"TOUCH API UNAVAILABLE" end
+        x,y=math.floor(x),math.floor(y)
+        touchCounter=touchCounter+1
+        local firstTouchId=touchCounter
+        touchCounter=touchCounter+1
+        local secondTouchId=touchCounter
+        local firstDown=false
+        local secondDown=false
+        local ok,err=pcall(function()
+            vim:SendTouchEvent(firstTouchId,beginValue,x,y)
+            firstDown=true
+            vim:SendTouchEvent(secondTouchId,beginValue,x,y)
+            secondDown=true
+        end)
+        if firstDown or secondDown then
+            -- Release every touch even after a partially failed begin call.
+            task.wait(0.006)
+            if firstDown then
+                pcall(function() vim:SendTouchEvent(firstTouchId,endValue,x,y) end)
+            end
+            if secondDown then
+                pcall(function() vim:SendTouchEvent(secondTouchId,endValue,x,y) end)
+            end
+        end
+        if ok and firstDown and secondDown then
+            return true,"DUAL TOUCH AUTOCLICK"
+        end
+        -- Some executors only support one touch at a time. Keep the
+        -- existing working V2 single-touch attack as a compatibility fallback.
+        touchCounter=touchCounter+1
+        local singleId=touchCounter
+        local began,reason=pcall(function()
+            vim:SendTouchEvent(singleId,beginValue,x,y)
+        end)
+        if not began then return false,"TOUCH BEGIN: "..tostring(reason or err) end
+        task.wait(0.012)
+        local ended,why=pcall(function()
+            vim:SendTouchEvent(singleId,endValue,x,y)
+        end)
+        if not ended then return false,"TOUCH END: "..tostring(why) end
+        return true,"SINGLE TOUCH FALLBACK"
+    end
+    local function autoClickOnce(targetRoot)
+        if not targetRoot or not targetRoot.Parent then
+            return false,"NO TARGET"
+        end
+        local camera=workspace.CurrentCamera
+        if not camera then return false,"NO CAMERA" end
+        local punch=punchButton()
+        if punch then
+            local center=punch.AbsolutePosition+punch.AbsoluteSize/2
+            local ok,reason=tap(center.X,center.Y)
+            if ok then return true,"PUNCH BUTTON AUTO TAP" end
+            -- Some executors forbid synthetic touch, but permit activation.
+            if type(firesignal)=="function"
+                and pcall(function() firesignal(punch.Activated) end) then
+                return true,"PUNCH ACTIVATED SIGNAL"
+            end
+            return false,reason
+        end
+        -- PC Aura hitbox/viewport-center strategy, adapted to touch.
+        local viewport=camera.ViewportSize
+        local ok,reason=tap(viewport.X*0.5,viewport.Y*0.5)
+        if ok then return true,"CENTER TOUCH AUTOCLICK" end
+        return false,reason
+    end
+    local function addToCard(pcToggle)
+        if not live or not pcToggle or not pcToggle.Parent
+            or installed[pcToggle] then return end
+        installed[pcToggle]=true
+        local card=pcToggle.Parent
+        if card:FindFirstChild("VoidHubV3MobileKillAuraV384") then return end
+        -- The earlier V374 experiment replaced the visible PC toggle on
+        -- touch screens. Restore PC's control and hide that old duplicate.
+        local older=card:FindFirstChild("MobileKillAuraToggle")
+        if older and older:IsA("GuiObject") then
+            older.Visible=false
+            older.Active=false
+        end
+        -- On a phone, hide the original desktop switch: accidentally
+        -- enabling PC Aura can still create an on-screen mouse cursor.
+        -- Desktop users keep the original PC aura fully intact.
+        pcToggle.Visible=not mobile
+        if mobile then pcToggle.Active=false end
+        local button=pcToggle:Clone()
+        button.Name="VoidHubV3MobileKillAuraV384"
+        button.Visible=true
+        button.Active=true
+        button.AutoButtonColor=true
+        button.ZIndex=pcToggle.ZIndex
+        if button:IsA("TextButton") then
+            button.Text=mobile and "MOBILE KILL AURA: OFF"
+                or "MOBILE KILL AURA: MOBILE ONLY"
+        end
+        -- Clone only visuals, not original click connections. This new
+        -- button has an independent OFF/ON state from PC Kill Aura.
+        local layout=card:FindFirstChildOfClass("UIListLayout")
+        local gap=8
+        if layout then
+            local highest=0
+            for _,child in ipairs(card:GetChildren()) do
+                if child:IsA("GuiObject") then
+                    highest=math.max(highest,child.LayoutOrder)
+                end
+            end
+            button.LayoutOrder=highest+100
+        else
+            local bottom=0
+            for _,child in ipairs(card:GetChildren()) do
+                if child:IsA("GuiObject") and child.Visible and child~=button then
+                    local relative=child.AbsolutePosition.Y-card.AbsolutePosition.Y
+                    if relative>=0 then
+                        bottom=math.max(bottom,relative+child.AbsoluteSize.Y)
+                    end
+                end
+            end
+            local newY=math.ceil(bottom+gap)
+            button.AnchorPoint=Vector2.new(0,0)
+            button.Position=UDim2.new(pcToggle.Position.X.Scale,
+                pcToggle.Position.X.Offset,0,newY)
+        end
+        button.Parent=card
+        if card.AutomaticSize==Enum.AutomaticSize.None then
+            local addedHeight=math.max(button.AbsoluteSize.Y,32)+gap
+            card.Size=UDim2.new(card.Size.X.Scale,card.Size.X.Offset,
+                card.Size.Y.Scale,card.Size.Y.Offset+addedHeight)
+        end
+        -- V379: use the uploaded PC Aura design: 16 CPS, 15-stud gate,
+        -- 25-stud locally expanded HRP, then normal game input (no damage remote).
+        local enabled=false
+        local active=true
+        local last=0
+        local mobileCps=16
+        local combatTarget=nil
+        local clickThread=nil
+        local mobileRange=15
+        local mobileHitboxSize=25
+        local originals={}
+        local trackedTarget=nil
+        local blockedPunchAnimations={
+            ["rbxassetid://78215114906302"]=true,
+            ["rbxassetid://82990592496976"]=true,
+            ["rbxassetid://118382180791352"]=true,
+            ["rbxassetid://134836817604323"]=true,
+            ["rbxassetid://140420997560896"]=true,
+            ["rbxassetid://90109303183886"]=true,
+            ["rbxassetid://72156524420062"]=true
+        }
+        local function restoreOne(other)
+            local prev=originals[other]
+            originals[other]=nil
+            if not prev or not prev.root or not prev.root.Parent then return end
+            pcall(function()
+                local root=prev.root
+                root.Size=prev.size
+                root.Transparency=prev.transparency
+                root.Color=prev.color
+                root.Material=prev.material
+                root.Shape=prev.shape
+                root.CanCollide=prev.canCollide
+            end)
+        end
+        local function restoreAll()
+            for other in pairs(originals) do restoreOne(other) end
+            trackedTarget=nil
+        end
+        local function enlarge(other)
+            if trackedTarget and trackedTarget~=other then restoreOne(trackedTarget) end
+            trackedTarget=other
+            local character=other and other.Character
+            local root=character and character:FindFirstChild("HumanoidRootPart")
+            if not root then restoreOne(other);return nil end
+            local old=originals[other]
+            if old and old.root~=root then restoreOne(other);old=nil end
+            if not old then
+                originals[other]={
+                    root=root,size=root.Size,
+                    transparency=root.Transparency,color=root.Color,
+                    material=root.Material,shape=root.Shape,
+                    canCollide=root.CanCollide
+                }
+            end
+            pcall(function()
+                root.Size=Vector3.new(mobileHitboxSize,mobileHitboxSize,mobileHitboxSize)
+                root.Transparency=1
+                root.Color=Color3.fromRGB(255,100,100)
+                root.Material=Enum.Material.Neon
+                root.CanCollide=false
+                root.Shape=Enum.PartType.Ball
+            end)
+            return root
+        end
+        -- V382: No Hit Animation for Mobile Aura. Unlike V379, suppression
+        -- listens to Animator.AnimationPlayed immediately instead of catching
+        -- individual punch IDs after they have already begun to render.
+        -- Idle, walking, falling, jumping and existing emotes stay intact.
+        local attackAnimConn=nil
+        local boundAnimator=nil
+        local preservedTracks=setmetatable({}, {__mode="k"})
+        local noAnimationEnabled=true
+        local function isPunchAnimation(track)
+            if not track or not track.Animation then return false end
+            local animation=track.Animation
+            local id=animation.AnimationId
+            if blockedPunchAnimations[id] then return true end
+            local name=(tostring(animation.Name).." "..tostring(track.Name)):lower()
+            if name:find("punch",1,true) or name:find("attack",1,true)
+                or name:find("combat",1,true) or name:find("strike",1,true)
+                or name:find("jab",1,true) or name:find("uppercut",1,true)
+                or name:find("light_hit",1,true)
+                or name:find("heavy_hit",1,true)
+                or name=="m1" or name:find(" m1",1,true) then
+                return true
+            end
+            -- Roblox punch animations frequently have opaque IDs/names.
+            -- Action-priority tracks started *during* the autoclicker are
+            -- treated as attack candidates; keep pre-existing emotes alive.
+            if preservedTracks[track] then return false end
+            if name:find("emote",1,true) or name:find("dance",1,true)
+                or name:find("pose",1,true) or name:find("block",1,true)
+                or name:find("parry",1,true) or name:find("guard",1,true)
+                or name:find("idle",1,true) or name:find("walk",1,true)
+                or name:find("run",1,true) or name:find("jump",1,true)
+                or name:find("fall",1,true) or name:find("swim",1,true) then
+                return false
+            end
+            local ok,priority=pcall(function() return track.Priority end)
+            return ok and priority.Value>=Enum.AnimationPriority.Action.Value
+        end
+        local function suppressAttack(track)
+            if not live or not active or not enabled
+                or not mobile or not noAnimationEnabled then return end
+            if not isPunchAnimation(track) then return end
+            pcall(function()
+                track:AdjustWeight(0,0)
+                track:Stop(0)
+            end)
+        end
+        local function unbindAttackAnimations()
+            if attackAnimConn then
+                pcall(function() attackAnimConn:Disconnect() end)
+                attackAnimConn=nil
+            end
+            boundAnimator=nil
+            preservedTracks=setmetatable({}, {__mode="k"})
+        end
+        local function bindAttackAnimations()
+            if not noAnimationEnabled or not enabled then return end
+            local character=player.Character
+            local hum=character and character:FindFirstChildOfClass("Humanoid")
+            local animator=hum and hum:FindFirstChildOfClass("Animator")
+            if not animator then return end
+            if animator~=boundAnimator then
+                unbindAttackAnimations()
+                boundAnimator=animator
+                for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    -- Preserve tracks that were playing before Mobile Aura
+                    -- enabled (notably Lock Emote). Explicit punch IDs/names
+                    -- still get suppressed by isPunchAnimation below.
+                    preservedTracks[track]=true
+                end
+                attackAnimConn=animator.AnimationPlayed:Connect(function(track)
+                    suppressAttack(track)
+                    -- Some games set priority just after calling Play().
+                    task.defer(function() suppressAttack(track) end)
+                end)
+            end
+            for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+                suppressAttack(track)
+            end
+        end
+        local function render()
+            if button:IsA("TextButton") then
+                button.Text=mobile and (enabled
+                    and "MOBILE KILL AURA: ON" or "MOBILE KILL AURA: OFF")
+                    or "MOBILE KILL AURA: MOBILE ONLY"
+                button.BackgroundColor3=enabled
+                    and Color3.fromRGB(32,114,89)
+                    or pcToggle.BackgroundColor3
+            end
+        end
+        render()
+        -- Independent mobile autoclicker. The Heartbeat below ONLY tracks
+        -- targets/hitboxes. This thread sends one real touch every 1/16 s.
+        local function stopAutoClicker()
+            enabled=false
+            combatTarget=nil
+            unbindAttackAnimations()
+            restoreAll()
+            render()
+        end
+        local function startAutoClicker()
+            if clickThread then return end
+            clickThread=task.spawn(function()
+                while live and active and enabled and mobile and button.Parent do
+                    local tickAt=os.clock()
+                    local char=player.Character
+                    local root=char and char:FindFirstChild("HumanoidRootPart")
+                    local hum=char and char:FindFirstChildOfClass("Humanoid")
+                    local target=combatTarget
+                    local enemyRoot=target and target.Character
+                        and target.Character:FindFirstChild("HumanoidRootPart")
+                    local enemyHum=target and target.Character
+                        and target.Character:FindFirstChildOfClass("Humanoid")
+                    local valid=not UIS:GetFocusedTextBox()
+                        and root and hum and hum.Health>0
+                        and enemyRoot and enemyHum and enemyHum.Health>0
+                        and (root.Position-enemyRoot.Position).Magnitude<=mobileRange
+                    if valid then
+                        local ok,method=autoClickOnce(enemyRoot)
+                        if not ok then
+                            if os.clock()-(button:GetAttribute("V381LastWarn") or 0)>6 then
+                                button:SetAttribute("V381LastWarn",os.clock())
+                                warn("[VOID HUB V381 MOBILE AUTOCLICKER] "..tostring(method))
+                            end
+                        elseif button:GetAttribute("V381Method")~=method then
+                            button:SetAttribute("V381Method",method)
+                            print("[VOID HUB V3 V384] 16 CPS touch autoclicker: "
+                                ..tostring(method).." (damage not confirmed)")
+                        end
+                    end
+                    task.wait(math.max(0.006,1/mobileCps-(os.clock()-tickAt)))
+                end
+                clickThread=nil
+            end)
+        end
+        bind(button.MouseButton1Click,function()
+            if not live or not active or not mobile then return end
+            if enabled then
+                stopAutoClicker()
+                print("[VOID HUB V3 V384] Mobile touch autoclicker OFF")
+            else
+                enabled=true
+                render()
+                bindAttackAnimations()
+                startAutoClicker()
+                print("[VOID HUB V3 V384] Mobile autoclicker ON; No Hit Animations active (movement preserved)")
+            end
+        end)
+        bind(RunService.Heartbeat,function()
+            if not live or not active or not button.Parent or not card.Parent then
+                stopAutoClicker()
+                return
+            end
+            if not enabled or not mobile then return end
+            local now=os.clock()
+            if now-last<0.05 then return end
+            last=now
+            if UIS:GetFocusedTextBox() then
+                combatTarget=nil
+                restoreAll()
+                return
+            end
+            local character=player.Character
+            local root=character and character:FindFirstChild("HumanoidRootPart")
+            local hum=character and character:FindFirstChildOfClass("Humanoid")
+            if not root or not hum or hum.Health<=0 then
+                combatTarget=nil
+                restoreAll()
+                return
+            end
+            local nearest,nearestDist=nil,mobileRange
+            for _,other in ipairs(Players:GetPlayers()) do
+                if other~=player and other.Character then
+                    local targetRoot=other.Character:FindFirstChild("HumanoidRootPart")
+                    local targetHum=other.Character:FindFirstChildOfClass("Humanoid")
+                    if targetRoot and targetHum and targetHum.Health>0 then
+                        local dist=(targetRoot.Position-root.Position).Magnitude
+                        if dist<=nearestDist then
+                            nearest,nearestDist=other,dist
+                        end
+                    end
+                end
+            end
+            if not nearest then
+                combatTarget=nil
+                if trackedTarget then restoreAll() end
+                return
+            end
+            local targetRoot=enlarge(nearest)
+            combatTarget=targetRoot and nearest or nil
+            -- Rebind on respawn and suppress newly playing attack tracks.
+            -- No more 150-ms delay that allowed punch-animation flicker.
+            bindAttackAnimations()
+        end)
+        bind(card.AncestryChanged,function(_,parent)
+            if not parent then
+                active=false
+                stopAutoClicker()
+            end
+        end)
+        cleanupActions[#cleanupActions+1]=stopAutoClicker
+        bind(player.CharacterRemoving,function()
+            unbindAttackAnimations()
+            combatTarget=nil
+            restoreAll()
+        end)
+        bind(Players.PlayerRemoving,function(other) restoreOne(other) end)
+        print("[VOID HUB V3 V384] Mobile touch autoclicker with instant No Hit Anim suppression; PC aura unchanged")
+    end
+    local function scan(root)
+        if not live or not root then return end
+        for _,item in ipairs(root:GetDescendants()) do
+            if item:IsA("TextButton") and item.Name~="VoidHubV3MobileKillAuraV384"
+                and tostring(item.Text):upper():find("KILL AURA:",1,true) then
+                local screen=item:FindFirstAncestorOfClass("ScreenGui")
+                if screen and screen.Name~="VoidHubV3LoadError" then
+                    addToCard(item)
+                end
+            end
+        end
+    end
+    local pg=player:WaitForChild("PlayerGui",15)
+    if not pg then return end
+    -- V2 may render in PlayerGui, CoreGui, or the executor's gethui().
+    -- Watching only PlayerGui was why some executors showed no new control.
+    local roots={pg}
+    pcall(function()
+        local cg=game:GetService("CoreGui")
+        if cg then roots[#roots+1]=cg end
+    end)
+    pcall(function()
+        if type(gethui)=="function" then
+            local ui=gethui()
+            if ui and ui~=pg then roots[#roots+1]=ui end
+        end
+    end)
+    local function checkNew(item)
+        if not live then return end
+        if item:IsA("TextButton") and item.Name~="VoidHubV3MobileKillAuraV384"
+            and tostring(item.Text):upper():find("KILL AURA:",1,true) then
+            task.defer(function() addToCard(item) end)
+        end
+    end
+    for _,root in ipairs(roots) do
+        pcall(function() bind(root.DescendantAdded,checkNew) end)
+    end
+    task.spawn(function()
+        for i=1,80 do
+            if not live then return end
+            for _,root in ipairs(roots) do pcall(scan,root) end
+            task.wait(0.5)
+        end
+    end)
+    if type(env)=="table" then
+        env.__VOIDHUB_V3_V384_MOBILE_CLEANUP=function()
+            live=false
+            for _,fn in ipairs(cleanupActions) do pcall(fn) end
+            for _,conn in ipairs(connections) do
+                pcall(function() conn:Disconnect() end)
+            end
+        end
+    end
+end
+
+task.spawn(function()
+    local ok,err=pcall(startV3MobileAuraV384)
+    if not ok then warn("[VOID HUB V3 V384] Mobile Aura installer: "..tostring(err)) end
+end)
+
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
 -- watcher which replaced the new detector while the core was starting.
