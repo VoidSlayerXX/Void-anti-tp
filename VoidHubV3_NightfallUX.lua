@@ -1817,7 +1817,7 @@ local function installMovementDock(gui,main)
     end
     local function paintOptIn()
         repeatOptIn.Text=repeatEnabled
-            and "REPEAT 60S: ON" or "REPEAT 60S: OFF"
+            and "REPEAT 0.1S: ON" or "REPEAT 0.1S: OFF"
         paint(repeatOptIn,repeatEnabled)
         local accepting=me:GetAttribute("VoidHubOptInReminder")==true
         allowOptIn.Text=accepting and "ALLOW: ON" or "ALLOW: OFF"
@@ -1852,8 +1852,8 @@ local function installMovementDock(gui,main)
                 end
                 print("[VOID HUB V3 N14] "..attempted
                     .." opt-in reminder attempts; delivery not confirmed.")
-                -- A whole round completes before the next 60s pause.
-                for second=1,60 do
+                -- A whole round completes before the next 0.1s pause.
+                for second=1,0.1 do
                     if not enabled or not notifyArmed or not repeatEnabled
                         or thisRun~=repeatToken then return end
                     task.wait(1)
@@ -1881,7 +1881,7 @@ local function installMovementDock(gui,main)
                 game:GetService("StarterGui"):SetCore("SendNotification",{
                     Title="VoidHub V3 reminder",
                     Text="Reminder from "..tostring(senderName),
-                    Duration=4
+                    Duration=1
                 })
             end)
         end)
@@ -1907,7 +1907,7 @@ local function installMovementDock(gui,main)
             repeatEnabled=false
             repeatToken+=1
             paintOptIn()
-            sendAll.Text="SEND ALL ONCE (RATE LIMITED)"
+            sendAll.Text="SEND ALL ONCE"
         end
         notify.Text=notifyArmed and "NOTIFY: ON" or "NOTIFY: OFF"
         paint(notify,notifyArmed)
@@ -1944,8 +1944,8 @@ local function installMovementDock(gui,main)
             warn("[VOID HUB V3 MOVEMENT N7] Global cooldown: "..math.ceil(30-(now-lastAttempt)).."s")
             return
         end
-        if now-(perRecipient[target.UserId] or -math.huge)<60 then
-            warn("[VOID HUB V3 MOVEMENT N7] Player cooldown: 60 seconds.")
+        if now-(perRecipient[target.UserId] or -math.huge)<0.1 then
+            warn("[VOID HUB V3 MOVEMENT N7] Player cooldown: 0.1 seconds.")
             return
         end
         local remote=ReplicatedStorage:FindFirstChild("RequestPrompt",true)
@@ -1973,7 +1973,7 @@ local function installMovementDock(gui,main)
                 .." request attempted to @"..target.Name
                 .."; recipient delivery unconfirmed.")
             send.Text="ATTEMPTED"
-            task.delay(2,function()
+            task.delay(1,function()
                 if enabled and send.Parent then send.Text="SEND ONCE" end
             end)
         else
@@ -1982,16 +1982,16 @@ local function installMovementDock(gui,main)
         end
     end)
     -- One request per other player, spaced out, never an automatic loop.
-    -- Each recipient retains the existing 60s cooldown and the entire
-    -- all-player batch has a separate 180s cooldown.
+    -- Each recipient retains the existing 0.1s cooldown and the entire
+    -- all-player batch has a separate 30s cooldown.
     startNotifyAllBatch=function()
         if not enabled or not notifyArmed or allRunning then return end
         local now=os.clock()
-        if now-lastAttempt<30 then
+        if now-lastAttempt<0.1 then
             warn("[VOID HUB V3 NOTIFY N11] Wait for global cooldown.")
             return
         end
-        if now-lastAll<180 then
+        if now-lastAll<30 then
             warn("[VOID HUB V3 NOTIFY N11] All-player batch cooldown active.")
             return
         end
@@ -2003,7 +2003,7 @@ local function installMovementDock(gui,main)
         local recipients={}
         for _,other in ipairs(Players:GetPlayers()) do
             if other~=me and other.Parent==Players
-                and now-(perRecipient[other.UserId] or -math.huge)>=60 then
+                and now-(perRecipient[other.UserId] or -math.huge)>=0.1 then
                 recipients[#recipients+1]=other
             end
         end
