@@ -231,10 +231,56 @@ local function installControlledNotifyV3()
     if not me then return end
     local uiParent=me:WaitForChild("PlayerGui",12)
     if not uiParent then return end
+    -- V3 N2: remove the old floating Notify GUI before installing the
+    -- same manual single-player controls inside the native Movement page.
     local previous=env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP
     if type(previous)=="function" then pcall(previous) end
     for _,ui in ipairs(uiParent:GetChildren()) do
         if ui.Name=="VoidHubV3NotifyControlled" then pcall(function() ui:Destroy() end) end
+    end
+    local function findNativeMovement()
+        local roots={uiParent}
+        pcall(function() roots[#roots+1]=game:GetService("CoreGui") end)
+        if type(gethui)=="function" then
+            pcall(function()
+                local root=gethui()
+                if root then roots[#roots+1]=root end
+            end)
+        end
+        local best,bestScore=nil,-math.huge
+        local function inspect(screen)
+            if not screen:IsA("ScreenGui") then return end
+            if not screen.Name:lower():find("voidhub",1,true) then return end
+            if screen.Name:lower():find("intro",1,true) then return end
+            local main=screen:FindFirstChild("Main",true)
+            local content=main and main:FindFirstChild("Content",true)
+            local page=content and content:FindFirstChild("Movement",true)
+            if page and page:IsA("ScrollingFrame") then
+                local score=(screen.Enabled and 10 or 0)
+                    +(main.Visible and 10 or 0)
+                    +(page.Visible and 5 or 0)
+                if score>bestScore then best=page;bestScore=score end
+            end
+        end
+        for _,root in ipairs(roots) do
+            for _,child in ipairs(root:GetChildren()) do
+                inspect(child)
+                if not child:IsA("ScreenGui") then
+                    for _,nested in ipairs(child:GetChildren()) do inspect(nested) end
+                end
+            end
+        end
+        return best
+    end
+    local movement=nil
+    for attempt=1,120 do
+        movement=findNativeMovement()
+        if movement then break end
+        task.wait(0.25)
+    end
+    if not movement then
+        warn("[VOID HUB V3 NOTIFY N2] Movement page missing; nothing added.")
+        return
     end
     local connections={}
     local alive=true
@@ -248,13 +294,49 @@ local function installControlledNotifyV3()
         connections[#connections+1]=c
         return c
     end
-    local gui=Instance.new("ScreenGui")
-    gui.Name="VoidHubV3NotifyControlled"
-    gui.ResetOnSpawn=false
-    gui.IgnoreGuiInset=false
-    gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
-    gui.DisplayOrder=700
-    gui.Parent=uiParent
+    local gui=Instance.new("Frame")
+    gui.Name="V3NotifyMovementCard"
+    gui.Size=UDim2.new(1,-20,0,237)
+    gui.Position=UDim2.fromOffset(10,0)
+    gui.BackgroundColor3=Color3.fromRGB(20,23,29)
+    gui.BorderSizePixel=0
+    gui.ClipsDescendants=true
+    gui.Parent=movement
+    -- Fixed-position Movement pages require an explicit last-row position;
+    -- list-layout pages instead use LayoutOrder. No detached floating popup.
+    local function placeNotifyAtBottom()
+        if not alive or not gui.Parent or not movement.Parent then return end
+        local layout=movement:FindFirstChildOfClass("UIListLayout")
+        local highestOrder=0
+        local bottom=0
+        for _,child in ipairs(movement:GetChildren()) do
+            if child~=gui and child:IsA("GuiObject") then
+                highestOrder=math.max(highestOrder,child.LayoutOrder)
+                if child.Visible and child.Position.Y.Scale==0
+                    and child.Size.Y.Scale<0.6
+                    and child.Size.Y.Offset<800 then
+                    bottom=math.max(bottom,child.Position.Y.Offset+
+                        math.max(child.Size.Y.Offset,child.AbsoluteSize.Y))
+                end
+            end
+        end
+        gui.LayoutOrder=highestOrder+20
+        gui.Position=UDim2.fromOffset(10,math.ceil(bottom+18))
+        local height=layout and math.max(layout.AbsoluteContentSize.Y+275,
+            bottom+gui.Size.Y.Offset+24)
+            or bottom+gui.Size.Y.Offset+24
+        if height>movement.CanvasSize.Y.Offset then
+            movement.CanvasSize=UDim2.new(movement.CanvasSize.X.Scale,
+                movement.CanvasSize.X.Offset,0,math.ceil(height))
+        end
+    end
+    task.defer(placeNotifyAtBottom)
+    connect(movement.ChildAdded,function(child)
+        if child~=gui and child:IsA("GuiObject") then
+            task.delay(0.35,placeNotifyAtBottom)
+        end
+    end)
+    task.delay(2,placeNotifyAtBottom)
     local function round(parent,px)
         local c=Instance.new("UICorner")
         c.CornerRadius=UDim.new(0,px)
@@ -292,32 +374,27 @@ local function installControlledNotifyV3()
         b.Parent=parent
         return b
     end
-    local open=makeButton(gui,"NotifyOpen","V3 NOTIFY",
-        UDim2.new(1,-113,0.53,-17),UDim2.fromOffset(100,34),
-        Color3.fromRGB(37,45,62))
-    local panel=Instance.new("Frame")
-    panel.Name="NotifySection"
-    panel.Size=UDim2.fromOffset(266,237)
-    panel.Position=UDim2.new(1,-279,0.53,21)
-    panel.BackgroundColor3=Color3.fromRGB(20,23,29)
-    panel.BorderSizePixel=0
-    panel.Visible=false
-    panel.Parent=gui
-    round(panel,10)
+    round(gui,10)
     local stroke=Instance.new("UIStroke")
     stroke.Color=Color3.fromRGB(83,96,118)
     stroke.Thickness=1
-    stroke.Parent=panel
-    makeLabel(panel,"Title","V3 / NOTIFY  •  MANUAL",UDim2.fromOffset(12,8),
-        UDim2.fromOffset(218,28),Color3.fromRGB(245,246,250))
-    local close=makeButton(panel,"Close","X",UDim2.new(1,-34,0,8),
-        UDim2.fromOffset(24,26),Color3.fromRGB(62,45,48))
+    stroke.Parent=gui
+    local panel=Instance.new("Frame")
+    panel.Name="NotifySection"
+    panel.Size=UDim2.new(1,0,1,0)
+    panel.Position=UDim2.fromOffset(0,0)
+    panel.BackgroundTransparency=1
+    panel.BorderSizePixel=0
+    panel.Visible=true
+    panel.Parent=gui
+    makeLabel(panel,"Title","MOVEMENT  /  NOTIFY  •  MANUAL",UDim2.fromOffset(12,8),
+        UDim2.new(1,-24,0,28),Color3.fromRGB(245,246,250))
     local armedButton=makeButton(panel,"Armed","NOTIFY: OFF",
-        UDim2.fromOffset(12,42),UDim2.fromOffset(242,32),
+        UDim2.fromOffset(12,42),UDim2.fromOffset(148,30),
         Color3.fromRGB(58,64,75))
     local targetBox=Instance.new("TextBox")
     targetBox.Name="RecipientUsername"
-    targetBox.Size=UDim2.fromOffset(242,32)
+    targetBox.Size=UDim2.fromOffset(207,30)
     targetBox.Position=UDim2.fromOffset(12,84)
     targetBox.BackgroundColor3=Color3.fromRGB(36,40,51)
     targetBox.TextColor3=Color3.fromRGB(255,255,255)
@@ -331,7 +408,7 @@ local function installControlledNotifyV3()
     targetBox.Parent=panel
     round(targetBox,7)
     local send=makeButton(panel,"SendOnce","SEND ONE REQUEST",
-        UDim2.fromOffset(12,126),UDim2.fromOffset(242,33),
+        UDim2.fromOffset(12,126),UDim2.fromOffset(172,30),
         Color3.fromRGB(51,91,114))
     local status=makeLabel(panel,"Status","OFF • Select one player and enable Notify.",
         UDim2.fromOffset(12,168),UDim2.fromOffset(242,35))
@@ -341,8 +418,6 @@ local function installControlledNotifyV3()
     local function feedback(message)
         if alive and status.Parent then status.Text=tostring(message) end
     end
-    connect(open.Activated,function() panel.Visible=not panel.Visible end)
-    connect(close.Activated,function() panel.Visible=false end)
     connect(armedButton.Activated,function()
         armed=not armed
         armedButton.Text=armed and "NOTIFY: ON" or "NOTIFY: OFF"
@@ -411,12 +486,12 @@ local function installControlledNotifyV3()
         for _,c in ipairs(connections) do pcall(function() c:Disconnect() end) end
         if gui then pcall(function() gui:Destroy() end) end
     end
-    print("[VOID HUB V3 NOTIFY N1] Controlled single-player Notify panel installed.")
+    print("[VOID HUB V3 NOTIFY N2] Notify added inside Movement section.")
 end
 pcall(removeRetiredNotify)
 task.spawn(function()
     local ok,reason=pcall(installControlledNotifyV3)
-    if not ok then warn("[VOID HUB V3 NOTIFY N1] "..tostring(reason)) end
+    if not ok then warn("[VOID HUB V3 NOTIFY N2] "..tostring(reason)) end
 end)
 pcall(preloadWatchR22)
 resetSavedFreezeForThisLaunch()
