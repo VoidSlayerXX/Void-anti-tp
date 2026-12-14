@@ -627,7 +627,7 @@ if not run then
     return
 end
 
--- V382: 16-CPS touch autoclicker + event-driven mobile No Hit Anim; no mouse
+-- V383: recovered two-touch autoclicker + mobile No Hit Anim; no mouse
 -- V377: separate Mobile Kill Aura directly at the BOTTOM of V2's existing
 -- Kill Aura card. The original desktop Kill Aura is never changed.
 -- Install at loader level so cached V2 builds also receive the visible control.
@@ -705,23 +705,53 @@ local function startV2MobileAuraV377()
         end
         return foundButton
     end
-    local beginValue=Enum.UserInputState.Begin.Value
-    local endValue=Enum.UserInputState.End.Value
-    local touchId=67
+    -- V383: recovered NewAuraMobile technique. Two independent touch IDs
+    -- each cycle, begin/begin/end/end. No mouse input on mobile.
+    local beginValue=0
+    local endValue=2
+    local touchCounter=67
     local function tap(x,y)
         if not vim then return false,"TOUCH API UNAVAILABLE" end
         x,y=math.floor(x),math.floor(y)
-        local began,err=pcall(function()
-            vim:SendTouchEvent(touchId,beginValue,x,y)
+        touchCounter=touchCounter+1
+        local firstTouchId=touchCounter
+        touchCounter=touchCounter+1
+        local secondTouchId=touchCounter
+        local firstDown=false
+        local secondDown=false
+        local ok,err=pcall(function()
+            vim:SendTouchEvent(firstTouchId,beginValue,x,y)
+            firstDown=true
+            vim:SendTouchEvent(secondTouchId,beginValue,x,y)
+            secondDown=true
         end)
-        if not began then return false,"TOUCH BEGIN: "..tostring(err) end
-        -- A tiny, real press interval lets mobile InputBegan/Ended handlers run.
+        if firstDown or secondDown then
+            -- Release every touch even after a partially failed begin call.
+            task.wait(0.006)
+            if firstDown then
+                pcall(function() vim:SendTouchEvent(firstTouchId,endValue,x,y) end)
+            end
+            if secondDown then
+                pcall(function() vim:SendTouchEvent(secondTouchId,endValue,x,y) end)
+            end
+        end
+        if ok and firstDown and secondDown then
+            return true,"DUAL TOUCH AUTOCLICK"
+        end
+        -- Some executors only support one touch at a time. Keep the
+        -- existing working V2 single-touch attack as a compatibility fallback.
+        touchCounter=touchCounter+1
+        local singleId=touchCounter
+        local began,reason=pcall(function()
+            vim:SendTouchEvent(singleId,beginValue,x,y)
+        end)
+        if not began then return false,"TOUCH BEGIN: "..tostring(reason or err) end
         task.wait(0.012)
         local ended,why=pcall(function()
-            vim:SendTouchEvent(touchId,endValue,x,y)
+            vim:SendTouchEvent(singleId,endValue,x,y)
         end)
         if not ended then return false,"TOUCH END: "..tostring(why) end
-        return true,"TOUCH TAP"
+        return true,"SINGLE TOUCH FALLBACK"
     end
     local function autoClickOnce(targetRoot)
         if not targetRoot or not targetRoot.Parent then
@@ -998,7 +1028,7 @@ local function startV2MobileAuraV377()
                             end
                         elseif button:GetAttribute("V381Method")~=method then
                             button:SetAttribute("V381Method",method)
-                            print("[VOID HUB V382] 16 CPS touch autoclicker: "
+                            print("[VOID HUB V383] 16 CPS touch autoclicker: "
                                 ..tostring(method).." (damage not confirmed)")
                         end
                     end
@@ -1011,13 +1041,13 @@ local function startV2MobileAuraV377()
             if not live or not active or not mobile then return end
             if enabled then
                 stopAutoClicker()
-                print("[VOID HUB V382] Mobile touch autoclicker OFF")
+                print("[VOID HUB V383] Mobile touch autoclicker OFF")
             else
                 enabled=true
                 render()
                 bindAttackAnimations()
                 startAutoClicker()
-                print("[VOID HUB V382] Mobile autoclicker ON; No Hit Animations active (movement preserved)")
+                print("[VOID HUB V383] Mobile autoclicker ON; No Hit Animations active (movement preserved)")
             end
         end)
         bind(RunService.Heartbeat,function()
@@ -1079,7 +1109,7 @@ local function startV2MobileAuraV377()
             restoreAll()
         end)
         bind(Players.PlayerRemoving,function(other) restoreOne(other) end)
-        print("[VOID HUB V382] Mobile touch autoclicker with instant No Hit Anim suppression; PC aura unchanged")
+        print("[VOID HUB V383] Mobile touch autoclicker with instant No Hit Anim suppression; PC aura unchanged")
     end
     local function scan(root)
         if not live or not root then return end
