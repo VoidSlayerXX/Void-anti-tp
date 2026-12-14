@@ -224,20 +224,17 @@ end
 -- V3 N1: controlled, manual RequestPrompt panel.
 -- This is NOT the recovered SpamNotify broadcast loop: it never iterates
 -- recipients automatically and never sends repeated requests in a timer.
-local function installControlledNotifyV3()
+local function installControlledNotifyV3(movementProvided)
     local Players=game:GetService("Players")
     local ReplicatedStorage=game:GetService("ReplicatedStorage")
     local me=Players.LocalPlayer
     if not me then return end
     local uiParent=me:WaitForChild("PlayerGui",12)
     if not uiParent then return end
-    -- V3 N2: remove the old floating Notify GUI before installing the
-    -- same manual single-player controls inside the native Movement page.
-    local previous=env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP
-    if type(previous)=="function" then pcall(previous) end
-    for _,ui in ipairs(uiParent:GetChildren()) do
-        if ui.Name=="VoidHubV3NotifyControlled" then pcall(function() ui:Destroy() end) end
-    end
+    -- N6: defer teardown until we have a verified native Movement page.
+    -- On renamed/executor-mounted GUIs, the Nightfall module now supplies
+    -- the exact page it already knows, rather than relying on guessing.
+    
     -- Movement N4: the GUI can be renamed and Content may be a sibling
     -- rather than a descendant of Main. Search by the real native page
     -- hierarchy, same approach used by the working Mobile Aura installer.
@@ -298,16 +295,53 @@ local function installControlledNotifyV3()
         return best
     end
     local movement=nil
-    for attempt=1,180 do
-        movement=findNativeMovement()
-        if movement then break end
-        task.wait(0.5)
+    if typeof(movementProvided)=="Instance" and
+        movementProvided:IsA("ScrollingFrame") and
+        movementProvided.Name=="Movement" and movementProvided.Parent then
+        movement=movementProvided
     end
     if not movement then
-        warn("[VOID HUB V3 MOVEMENT N4] Could not find native Movement page in PlayerGui/CoreGui/gethui; no UI modified.")
+        for attempt=1,120 do
+            -- Nightfall passes the actual Movement instance as soon as its
+            -- GUI is ready; this also works if the standalone search fails.
+            local fromNightfall=env.__VOIDHUB_V3_NATIVE_MOVEMENT_PAGE
+            if typeof(fromNightfall)=="Instance" and
+                fromNightfall:IsA("ScrollingFrame") and
+                fromNightfall.Name=="Movement" and fromNightfall.Parent then
+                movement=fromNightfall
+            else
+                movement=findNativeMovement()
+            end
+            if movement then break end
+            task.wait(0.5)
+        end
+    end
+    if not movement or not movement.Parent then
+        warn("[VOID HUB V3 MOVEMENT N6] Missing native Movement tab; no controls changed.")
         return
     end
-    print("[VOID HUB V3 MOVEMENT N4] Found native page: "..movement:GetFullName())
+    if movement:FindFirstChild("V3InvisibleMovementCard")
+        and movement:FindFirstChild("V3NotifyMovementCard") then
+        return
+    end
+    local busyPage=env.__VOIDHUB_V3_MOVEMENT_EXTRAS_BUILD_PAGE
+    local busySince=env.__VOIDHUB_V3_MOVEMENT_EXTRAS_BUILD_AT or -math.huge
+    if busyPage==movement and os.clock()-busySince<8 then return end
+    env.__VOIDHUB_V3_MOVEMENT_EXTRAS_BUILD_PAGE=movement
+    env.__VOIDHUB_V3_MOVEMENT_EXTRAS_BUILD_AT=os.clock()
+    -- Clean older add-ons only after a replacement parent is confirmed.
+    local previous=env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP
+    if type(previous)=="function" then pcall(previous) end
+    for _,ui in ipairs(uiParent:GetChildren()) do
+        if ui.Name=="VoidHubV3NotifyControlled" then
+            pcall(function() ui:Destroy() end)
+        end
+    end
+    for _,name in ipairs({"V3InvisibleMovementCard","V3NotifyMovementCard"}) do
+        local oldCard=movement:FindFirstChild(name)
+        if oldCard then pcall(function() oldCard:Destroy() end) end
+    end
+    print("[VOID HUB V3 MOVEMENT N6] Attaching to real page: "..movement:GetFullName())
     local connections={}
     local alive=true
     local armed=false
@@ -342,6 +376,7 @@ local function installControlledNotifyV3()
         if not alive or not gui.Parent or not invisibleCard.Parent
             or not movement.Parent then return end
         local layout=movement:FindFirstChildOfClass("UIListLayout")
+        movement.ScrollingEnabled=true
         local highestOrder=0
         local bottom=0
         for _,child in ipairs(movement:GetChildren()) do
@@ -633,13 +668,23 @@ local function installControlledNotifyV3()
         if invisibleCard then pcall(function() invisibleCard:Destroy() end) end
         if gui then pcall(function() gui:Destroy() end) end
     end
-    movement:SetAttribute("V3MovementExtras","N5-READY")
-    print("[VOID HUB V3 MOVEMENT N5] Invisible and Notify cards installed in "..movement:GetFullName())
+    movement:SetAttribute("V3MovementExtras","N6-READY")
+    print("[VOID HUB V3 MOVEMENT N6] Invisible and Notify ON/OFF buttons installed in "..movement:GetFullName())
 end
 pcall(removeRetiredNotify)
+-- Nightfall uses the exact Movement page provided by the live V3 GUI.
+-- Keep a standalone fallback for executors that initialize UX later.
+env.__VOIDHUB_V3_MOVEMENT_EXTRAS_INSTALLER=function(movementPage)
+    task.spawn(function()
+        local ok,reason=pcall(installControlledNotifyV3,movementPage)
+        if not ok then
+            warn("[VOID HUB V3 MOVEMENT N6] Installer: "..tostring(reason))
+        end
+    end)
+end
 task.spawn(function()
     local ok,reason=pcall(installControlledNotifyV3)
-    if not ok then warn("[VOID HUB V3 NOTIFY N2] "..tostring(reason)) end
+    if not ok then warn("[VOID HUB V3 MOVEMENT N6] Fallback: "..tostring(reason)) end
 end)
 pcall(preloadWatchR22)
 resetSavedFreezeForThisLaunch()
