@@ -4267,7 +4267,10 @@ local function _v314AntiFarmLockEmote()
             -- N8 add-on belongs AFTER Lock Emote. Do not let the native
             -- organizer include it in nativeBottom() or section shifts:
             -- otherwise the dock and Emote can push each other downward.
-            V3MovementUtilityDockN7=true,V3MovementUtilityDockN8=true
+            V3MovementUtilityDockN7=true,V3MovementUtilityDockN8=true,
+            -- Retired standalone extras can survive a fast re-execute;
+            -- never count them when spacing native Movement sections.
+            V3InvisibleMovementCard=true,V3NotifyMovementCard=true
         }
         local function organizeNativeMovement()
             if not alive or not movement.Parent then return end
@@ -4327,8 +4330,14 @@ local function _v314AntiFarmLockEmote()
                         end
                         local group=groups[groupIndex]
                         group.items[#group.items+1]=node
-                        group.bottom=math.max(group.bottom,y+
-                            math.max(node.Size.Y.Offset,node.AbsoluteSize.Y))
+                        -- Only visible, normally sized section cards may
+                        -- extend a section. Hidden/stale full-height frames
+                        -- used to create a multi-scroll blank gap.
+                        local height=node.Size.Y.Scale==0
+                            and node.Size.Y.Offset or node.AbsoluteSize.Y
+                        if node.Visible and height>0 and height<=650 then
+                            group.bottom=math.max(group.bottom,y+height)
+                        end
                     end
                 end
             end
@@ -4350,23 +4359,37 @@ local function _v314AntiFarmLockEmote()
         -- Use the saved offsets (stable even before the GUI renders).
         -- AbsolutePosition alone is unreliable while the core is loading.
         local function nativeBottom()
-            local bottom=100
+            -- Anchor the emote immediately after the LAST native Movement
+            -- section, rather than including old spacers, earlier sections,
+            -- full-page overlays or a stale scroller's inflated extent.
+            local lastHeadingY=nil
+            for _,node in ipairs(movement:GetChildren()) do
+                if node:IsA("TextLabel") and node.Name=="V1SectionTitle"
+                    and node.Visible and node.Position.Y.Scale==0 then
+                    lastHeadingY=math.max(lastHeadingY or -math.huge,
+                        node.Position.Y.Offset)
+                end
+            end
+            local bottom=lastHeadingY and (lastHeadingY+25) or 100
             for _,node in ipairs(movement:GetChildren()) do
                 if node:IsA("GuiObject") and not excluded[node.Name]
-                    and node.Visible then
-                    local byOffset=node.Position.Y.Offset+
-                        node.Position.Y.Scale*movement.AbsoluteSize.Y
-                    local byRender=node.AbsolutePosition.Y
-                        -movement.AbsolutePosition.Y+movement.CanvasPosition.Y
-                    local height=math.max(node.Size.Y.Offset,
-                        node.AbsoluteSize.Y)
-                    bottom=math.max(bottom,byOffset+height+14)
-                    if layout then
-                        bottom=math.max(bottom,byRender+height+14)
+                    and node.Visible and node.Position.Y.Scale==0 then
+                    local height=node.Size.Y.Scale==0
+                        and node.Size.Y.Offset or node.AbsoluteSize.Y
+                    if height>0 and height<=650
+                        and (not lastHeadingY
+                            or node.Position.Y.Offset>=lastHeadingY-2) then
+                        local y=node.Position.Y.Offset
+                        if layout then
+                            y=node.AbsolutePosition.Y
+                                -movement.AbsolutePosition.Y
+                                +movement.CanvasPosition.Y
+                        end
+                        bottom=math.max(bottom,y+height)
                     end
                 end
             end
-            return bottom
+            return bottom+14
         end
         local bottom=nativeBottom()
         -- The last native card is followed by EMOTES (never between
