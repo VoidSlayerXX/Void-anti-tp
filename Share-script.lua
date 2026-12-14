@@ -627,6 +627,7 @@ if not run then
     return
 end
 
+-- V379: source-based Mobile Kill Aura with 16 CPS / 15 range / 25 hitbox
 -- V377: separate Mobile Kill Aura directly at the BOTTOM of V2's existing
 -- Kill Aura card. The original desktop Kill Aura is never changed.
 -- Install at loader level so cached V2 builds also receive the visible control.
@@ -745,6 +746,17 @@ local function startV2MobileAuraV377()
         local camera=workspace.CurrentCamera
         if not camera then return false,"NO CAMERA" end
         cycle+=1
+        -- Original PC Aura clicks viewport center; mobile alternates its
+        -- equivalent touch with mouse input so both executor paths get tried.
+        local viewport=camera.ViewportSize
+        local centerX=math.floor(viewport.X*0.5)
+        local centerY=math.floor(viewport.Y*0.5)
+        if cycle%4==1 and sendTouch(centerX,centerY) then
+            return true,"CENTER TOUCH + HITBOX"
+        end
+        if cycle%4==2 and sendMouse(centerX,centerY) then
+            return true,"CENTER CLICK + HITBOX"
+        end
         local punch=punchButton()
         if punch then
             local p=punch.AbsolutePosition+punch.AbsoluteSize/2
@@ -849,9 +861,81 @@ local function startV2MobileAuraV377()
             card.Size=UDim2.new(card.Size.X.Scale,card.Size.X.Offset,
                 card.Size.Y.Scale,card.Size.Y.Offset+addedHeight)
         end
+        -- V379: use the uploaded PC Aura design: 16 CPS, 15-stud gate,
+        -- 25-stud locally expanded HRP, then normal game input (no damage remote).
         local enabled=false
         local active=true
         local last=0
+        local mobileCps=16
+        local mobileRange=15
+        local mobileHitboxSize=25
+        local originals={}
+        local trackedTarget=nil
+        local lastAnimScan=0
+        local blockedPunchAnimations={
+            ["rbxassetid://78215114906302"]=true,
+            ["rbxassetid://82990592496976"]=true,
+            ["rbxassetid://118382180791352"]=true,
+            ["rbxassetid://134836817604323"]=true,
+            ["rbxassetid://140420997560896"]=true,
+            ["rbxassetid://90109303183886"]=true,
+            ["rbxassetid://72156524420062"]=true
+        }
+        local function restoreOne(other)
+            local prev=originals[other]
+            originals[other]=nil
+            if not prev or not prev.root or not prev.root.Parent then return end
+            pcall(function()
+                local root=prev.root
+                root.Size=prev.size
+                root.Transparency=prev.transparency
+                root.Color=prev.color
+                root.Material=prev.material
+                root.Shape=prev.shape
+                root.CanCollide=prev.canCollide
+            end)
+        end
+        local function restoreAll()
+            for other in pairs(originals) do restoreOne(other) end
+            trackedTarget=nil
+        end
+        local function enlarge(other)
+            if trackedTarget and trackedTarget~=other then restoreOne(trackedTarget) end
+            trackedTarget=other
+            local character=other and other.Character
+            local root=character and character:FindFirstChild("HumanoidRootPart")
+            if not root then restoreOne(other);return nil end
+            local old=originals[other]
+            if old and old.root~=root then restoreOne(other);old=nil end
+            if not old then
+                originals[other]={
+                    root=root,size=root.Size,
+                    transparency=root.Transparency,color=root.Color,
+                    material=root.Material,shape=root.Shape,
+                    canCollide=root.CanCollide
+                }
+            end
+            pcall(function()
+                root.Size=Vector3.new(mobileHitboxSize,mobileHitboxSize,mobileHitboxSize)
+                root.Transparency=1
+                root.Color=Color3.fromRGB(255,100,100)
+                root.Material=Enum.Material.Neon
+                root.CanCollide=false
+                root.Shape=Enum.PartType.Ball
+            end)
+            return root
+        end
+        local function hidePunchAnimations(character)
+            local hum=character and character:FindFirstChildOfClass("Humanoid")
+            local animator=hum and hum:FindFirstChildOfClass("Animator")
+            if not animator then return end
+            for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+                local animation=track.Animation
+                if animation and blockedPunchAnimations[animation.AnimationId] then
+                    pcall(function() track:Stop(0) end)
+                end
+            end
+        end
         local function render()
             if button:IsA("TextButton") then
                 button.Text=mobile and (enabled
@@ -866,54 +950,76 @@ local function startV2MobileAuraV377()
         bind(button.MouseButton1Click,function()
             if not active or not mobile then return end
             enabled=not enabled
+            if not enabled then restoreAll() end
             render()
+            print("[VOID HUB V379] Source-based Mobile Aura "..(enabled and "ON" or "OFF")
+                .." | 16 CPS | 15-stud range | 25-stud hitbox")
         end)
         bind(RunService.Heartbeat,function()
-            if not live or not active or not enabled or not mobile
-                or not button.Parent or not card.Parent then return end
+            if not live or not active or not button.Parent or not card.Parent then
+                restoreAll()
+                return
+            end
+            if not enabled or not mobile then return end
             local now=os.clock()
-            if now-last<0.13 then return end
+            if now-last<(1/mobileCps) then return end
             last=now
             if UIS:GetFocusedTextBox() then return end
-            local char=player.Character
-            local root=char and char:FindFirstChild("HumanoidRootPart")
-            local hum=char and char:FindFirstChildOfClass("Humanoid")
-            if not root or not hum or hum.Health<=0 then return end
-            local nearest,nearestDist=nil,20
+            local character=player.Character
+            local root=character and character:FindFirstChild("HumanoidRootPart")
+            local hum=character and character:FindFirstChildOfClass("Humanoid")
+            if not root or not hum or hum.Health<=0 then
+                restoreAll()
+                return
+            end
+            local nearest,nearestDist=nil,mobileRange
             for _,other in ipairs(Players:GetPlayers()) do
                 if other~=player and other.Character then
                     local targetRoot=other.Character:FindFirstChild("HumanoidRootPart")
                     local targetHum=other.Character:FindFirstChildOfClass("Humanoid")
                     if targetRoot and targetHum and targetHum.Health>0 then
                         local dist=(targetRoot.Position-root.Position).Magnitude
-                        if dist<nearestDist then
-                            nearest,nearestDist=targetRoot,dist
+                        if dist<=nearestDist then
+                            nearest,nearestDist=other,dist
                         end
                     end
                 end
             end
-            if nearest then
-                local attempted,method=clickTarget(nearest)
-                if not attempted then
-                    if button:IsA("TextButton") then
-                        button.Text="MOBILE AURA: "..tostring(method)
-                    end
-                    if os.clock()-(button:GetAttribute("V378LastWarn") or 0)>8 then
-                        button:SetAttribute("V378LastWarn",os.clock())
-                        warn("[VOID HUB V378] Mobile attack: "..tostring(method))
-                    end
-                elseif button:GetAttribute("V378LastMethod")~=method then
-                    button:SetAttribute("V378LastMethod",method)
-                    print("[VOID HUB V378] Mobile attack input: "..tostring(method).." (not hit-confirmed)")
+            if not nearest then
+                if trackedTarget then restoreAll() end
+                return -- Hard range gate: no clicks outside 15 studs.
+            end
+            local targetRoot=enlarge(nearest)
+            if not targetRoot then return end
+            if now-lastAnimScan>0.15 then
+                lastAnimScan=now
+                hidePunchAnimations(character)
+            end
+            local attempted,method=clickTarget(targetRoot)
+            if not attempted then
+                if button:IsA("TextButton") then
+                    button.Text="MOBILE AURA: "..tostring(method)
                 end
+                if now-(button:GetAttribute("V379LastWarn") or 0)>8 then
+                    button:SetAttribute("V379LastWarn",now)
+                    warn("[VOID HUB V379] Mobile input unavailable: "..tostring(method))
+                end
+            elseif button:GetAttribute("V379LastMethod")~=method then
+                button:SetAttribute("V379LastMethod",method)
+                print("[VOID HUB V379] Input attempted via "..tostring(method)
+                    .." (hits depend on game and executor)")
+                render()
             end
         end)
         bind(card.AncestryChanged,function(_,parent)
             if not parent then
                 active=false
                 enabled=false
+                restoreAll()
             end
         end)
+        bind(player.CharacterRemoving,function() restoreAll() end)
+        bind(Players.PlayerRemoving,function(other) restoreOne(other) end)
         print("[VOID HUB V377] Separate Mobile Kill Aura added at bottom of V2 Kill Aura card; PC aura unchanged")
     end
     local function scan(root)
