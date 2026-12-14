@@ -1482,7 +1482,7 @@ local function nativeHeadSettingsAddon(gui,main)
     print("[VOID HUB V3 FH2] Head UI toggle installed inside native Settings")
 end
 
--- N8: place Invisible/Notify AFTER the last native Movement section.
+-- N9: place Invisible/Notify strictly AFTER native Lock Emote.
 -- Unlike the N7 floating toolbar, this card scrolls WITH Movement and
 -- never covers No Slow, TP Walk, Follow, Orbit or Lock Emote controls.
 -- Only this add-on's frame position and Movement CanvasSize are changed.
@@ -1625,6 +1625,9 @@ local function installMovementDock(gui,main)
     -- The native Movement organizer may finish adding Lock Emote AFTER
     -- Nightfall initializes. Re-measure native direct children and keep
     -- this utility card LAST, without moving any existing Movement item.
+    -- N9: position strictly AFTER the native Lock Emote card. Before N9
+    -- the utility's own previous Y offset could feed back into the native
+    -- Movement/Emote bottom calculation and create an enormous blank gap.
     local layout=movement:FindFirstChildOfClass("UIListLayout")
     local adjusting=false
     local function reflow()
@@ -1632,12 +1635,17 @@ local function installMovementDock(gui,main)
         if adjusting then return end
         local pageWidth=movement.AbsoluteSize.X
         if pageWidth<170 then return end
+        -- Don't let an early add-on insertion influence native layout.
+        local emote=movement:FindFirstChild("V314LockEmote")
+        if not emote or not emote:IsA("GuiObject") or not emote.Parent then
+            dock.Visible=false
+            return
+        end
         adjusting=true
         local ok,reason=pcall(function()
             local w=math.floor(math.max(190,pageWidth-24))
             local h=notifyArmed and 130 or 78
             dock.Size=UDim2.fromOffset(w,h)
-            dock.Visible=true
             hide.Position=UDim2.fromOffset(9,37)
             notify.Position=UDim2.fromOffset(math.floor(w/2)+3,37)
             hide.Size=UDim2.fromOffset(math.floor(w/2)-14,29)
@@ -1647,57 +1655,46 @@ local function installMovementDock(gui,main)
             popup.Size=UDim2.fromOffset(w,49)
             username.Size=UDim2.fromOffset(math.max(100,w-117),29)
             send.Position=UDim2.fromOffset(w-106,10)
-            local floor=0
-            local highestOrder=0
-            for _,other in ipairs(movement:GetChildren()) do
-                if other~=dock and other:IsA("GuiObject")
-                    and other.Name:sub(1,4)~="V3UX" then
-                    highestOrder=math.max(highestOrder,other.LayoutOrder)
-                    local height=other.Size.Y.Offset+
-                        math.max(0,other.Size.Y.Scale)*movement.AbsoluteSize.Y
-                    local y=other.Position.Y.Offset+
-                        other.Position.Y.Scale*movement.AbsoluteSize.Y
-                    local name=other.Name:lower()
-                    local overlay=name:find("backdrop",1,true)
-                        or name:find("background",1,true)
-                        or name:find("overlay",1,true)
-                        or name:find("quicknavigation",1,true)
-                    if not overlay and other.Visible and height>=1
-                        and height<900 and y>=0 then
-                        floor=math.max(floor,y+height)
-                    end
-                end
-            end
-            dock.LayoutOrder=highestOrder+100
-            if not layout then
-                local newY=math.ceil(floor+18)
-                if dock.Position.Y.Offset~=newY
-                    or dock.Position.Y.Scale~=0 then
-                    dock.Position=UDim2.fromOffset(10,newY)
-                end
-            else
-                -- UIListLayout drives positions automatically.
-                layout.SortOrder=Enum.SortOrder.LayoutOrder
-                floor=math.max(floor,layout.AbsoluteContentSize.Y)
-            end
-            movement.ScrollingEnabled=true
-            local bottom
             if layout then
-                bottom=math.max(floor,layout.AbsoluteContentSize.Y)+18
+                -- Keep the new card AFTER Lock Emote, without modifying
+                -- any native card LayoutOrder or position.
+                dock.LayoutOrder=emote.LayoutOrder+10
+                layout.SortOrder=Enum.SortOrder.LayoutOrder
             else
-                bottom=dock.Position.Y.Offset+h+24
+                -- Exact bottom anchor, not the maximum of all unrelated
+                -- decorations/spacers and previous additive offsets.
+                local emoteY=emote.Position.Y.Offset+
+                    emote.Position.Y.Scale*movement.AbsoluteSize.Y
+                local bottom=emoteY+
+                    math.max(emote.Size.Y.Offset,emote.AbsoluteSize.Y)
+                local destY=math.ceil(bottom+18)
+                if dock.Position.Y.Scale~=0 or
+                    dock.Position.Y.Offset~=destY then
+                    dock.Position=UDim2.fromOffset(10,destY)
+                end
             end
-            bottom=math.ceil(math.max(movement.AbsoluteSize.Y,bottom))
-            if movement.CanvasSize.Y.Offset<bottom
-                or movement.CanvasSize.Y.Scale~=0 then
-                movement.CanvasSize=UDim2.new(movement.CanvasSize.X.Scale,
-                    movement.CanvasSize.X.Offset,0,bottom)
+            dock.Visible=true
+            movement.ScrollingEnabled=true
+            -- Recalculate the TRUE content extent, including emote and
+            -- utility. Allow shrinking old inflated CanvasSize from N8.
+            local extent
+            if layout then
+                extent=layout.AbsoluteContentSize.Y+22
+            else
+                extent=dock.Position.Y.Offset+h+24
             end
-            movement:SetAttribute("V3MovementExtras","N8-AT-BOTTOM")
+            extent=math.ceil(math.max(movement.AbsoluteSize.Y,extent))
+            if movement.CanvasSize.Y.Scale~=0
+                or math.abs(movement.CanvasSize.Y.Offset-extent)>1 then
+                movement.CanvasSize=UDim2.new(
+                    movement.CanvasSize.X.Scale,
+                    movement.CanvasSize.X.Offset,0,extent)
+            end
+            movement:SetAttribute("V3MovementExtras","N9-AFTER-EMOTE")
         end)
         adjusting=false
         if not ok then
-            warn("[VOID HUB V3 MOVEMENT N8] Bottom positioning: "..tostring(reason))
+            warn("[VOID HUB V3 MOVEMENT N9] Emote anchor: "..tostring(reason))
         end
     end
     local pending=false
@@ -1852,8 +1849,8 @@ local function installMovementDock(gui,main)
         movementDockGui=nil
         movementDockFrame=nil
     end
-    movement:SetAttribute("V3MovementExtras","N8-BOTTOM")
-    print("[VOID HUB V3 MOVEMENT N8] Invisible/Notify now follow the LAST Movement section; no overlay.")
+    movement:SetAttribute("V3MovementExtras","N9-WAITING-FOR-EMOTE")
+    print("[VOID HUB V3 MOVEMENT N9] Utility follows native Lock Emote with stable spacing.")
 end
 
 local function install(gui)
@@ -1889,7 +1886,7 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   R21"
+    chip.Text="ECLIPSE   •   R22"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
@@ -1952,7 +1949,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","NATIVE-COMBAT-R21")
+    gui:SetAttribute("V3UXBuild","NATIVE-COMBAT-R22")
     gui:SetAttribute("V3NativeCombatLayout",true)
 end
 local function sweep()
@@ -1988,4 +1985,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R21 (native combat + Movement bottom card): native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R22 (native combat + stable Movement bottom): native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
