@@ -346,7 +346,7 @@ local function settleSectionOverlaps(page)
     end
     if moves>0 then print("[VOID HUB V3 NIGHTFALL] Repaired "..moves.." section gaps in "..page.Name) end
 end
--- ECLIPSE R13: STRAIGHT ONE-BY-ONE PvP/Defense layout.
+-- ECLIPSE R14: STRICT ONE-BY-ONE PvP/Defense layout, including card controls.
 -- Earlier R10-R12 only shifted GROUPS. Side-by-side cards remained side
 -- by side and expanding Mobile Aura/Freeze cards covered other controls.
 -- This organizer stacks the native top-level card/heading objects in a
@@ -410,39 +410,91 @@ local function stabilizeCombatPages(page)
         return a.origin.order<b.origin.order
     end)
 
+    local TextService=game:GetService("TextService")
     local function fitAndContain(node)
-        -- Make cards full-width; formerly the two Freeze cards occupied
-        -- half a page each and their explanatory text crossed over.
+        -- Every control within a card also receives an individual row.
+        -- This prevents Freeze description labels, attack inputs and
+        -- toggle buttons from rendering on top of each other.
         if node:IsA("Frame") then
-            local highest=math.max(24,node.Size.Y.Offset)
+            node.Size=UDim2.new(1,-24,0,node.Size.Y.Offset)
+            node.ClipsDescendants=true
+            local innerLayout=node:FindFirstChildOfClass("UIListLayout")
+            local children={}
+            local currentHeight=math.max(26,node.Size.Y.Offset)
             for _,child in ipairs(node:GetChildren()) do
                 if child:IsA("GuiObject") and child.Visible
-                    and child.Position.Y.Scale==0
-                    and child.Size.Y.Scale==0
-                    and child.Position.Y.Offset>=0
-                    and child.Position.Y.Offset<700
-                    and child.Size.Y.Offset>=1
-                    and child.Size.Y.Offset<430 then
-                    highest=math.max(highest,child.Position.Y.Offset+
-                        child.Size.Y.Offset+10)
+                    and child.Position.Y.Scale==0 and child.Size.Y.Scale==0
+                    and child.Size.Y.Offset>=1 and child.Size.Y.Offset<=410
+                    and child.Name:sub(1,4)~="V3UX" then
+                    local low=child.Name:lower()
+                    local decoration=low:find("background",1,true)
+                        or low:find("backdrop",1,true)
+                        or low:find("shadow",1,true)
+                        or low:find("overlay",1,true)
+                        or low:find("gradient",1,true)
+                    local readable=child:IsA("TextLabel") or child:IsA("TextButton")
+                        or child:IsA("TextBox") or child:IsA("ImageButton")
+                    local container=child:IsA("Frame")
+                        and child.Size.Y.Offset>=6
+                        and child.Size.Y.Offset<math.max(80,currentHeight*0.95)
+                    if not decoration and (readable or container) then
+                        local origin=combatNativePlacement[child]
+                        if not origin then
+                            combatNativeOrdinal+=1
+                            origin={y=child.Position.Y.Offset,x=child.Position.X.Offset,
+                                order=combatNativeOrdinal}
+                            combatNativePlacement[child]=origin
+                        end
+                        children[#children+1]={node=child,origin=origin}
+                    end
                 end
             end
-            -- Fixed-height cards must enclose their own labels/buttons,
-            -- including a newly injected Mobile Kill Aura button.
-            highest=math.min(highest,710)
-            if highest>node.Size.Y.Offset+2 then
-                node.Size=UDim2.new(1,-24,0,highest)
-            else
-                node.Size=UDim2.new(1,-24,0,node.Size.Y.Offset)
-            end
-            node.ClipsDescendants=true
-            for _,label in ipairs(node:GetDescendants()) do
-                if label:IsA("TextLabel") then
-                    label.TextWrapped=true
-                    label.TextTruncate=Enum.TextTruncate.AtEnd
-                    label.TextScaled=false
-                    if label.TextSize>12 then label.TextSize=12 end
+            table.sort(children,function(a,b)
+                if math.abs(a.origin.y-b.origin.y)>3 then
+                    return a.origin.y<b.origin.y
                 end
+                if a.origin.x~=b.origin.x then return a.origin.x<b.origin.x end
+                return a.origin.order<b.origin.order
+            end)
+            local innerY=9
+            for i,item in ipairs(children) do
+                local child=item.node
+                local height=child.Size.Y.Offset
+                if child:IsA("TextLabel") then
+                    child.TextWrapped=true
+                    child.TextTruncate=Enum.TextTruncate.AtEnd
+                    child.TextScaled=false
+                    child.TextSize=math.max(10,math.min(12,child.TextSize))
+                    local measured=height
+                    local ok,result=pcall(function()
+                        return TextService:GetTextSize(child.Text,child.TextSize,
+                            child.Font,Vector2.new(math.max(180,pageWidth-66),2000))
+                    end)
+                    if ok then measured=math.max(measured,result.Y+5) end
+                    height=math.max(20,math.min(118,measured))
+                elseif child:IsA("TextButton") or child:IsA("ImageButton")
+                    or child:IsA("TextBox") then
+                    height=math.max(height,30)
+                end
+                height=math.min(math.max(4,height),410)
+                child.Size=UDim2.new(1,-20,0,height)
+                if not innerLayout then
+                    child.AnchorPoint=Vector2.new(0,0)
+                    child.Position=UDim2.fromOffset(10,math.ceil(innerY))
+                else
+                    child.LayoutOrder=i*10
+                end
+                innerY=innerY+height+8
+            end
+            if innerLayout then
+                innerLayout.SortOrder=Enum.SortOrder.LayoutOrder
+                innerLayout.Padding=UDim.new(0,8)
+                currentHeight=math.max(currentHeight,innerLayout.AbsoluteContentSize.Y+16)
+            elseif #children>0 then
+                currentHeight=math.max(currentHeight,innerY+4)
+            end
+            if currentHeight>node.Size.Y.Offset then
+                node.Size=UDim2.new(1,-24,0,math.ceil(currentHeight))
             end
         elseif node:IsA("TextLabel") then
             node.TextWrapped=true
@@ -484,7 +536,7 @@ local function stabilizeCombatPages(page)
         end
         page.CanvasSize=UDim2.fromOffset(0,math.ceil(math.max(page.AbsoluteSize.Y,y+16)))
     end
-    page:SetAttribute("V3CombatLayout","R13-ONE-BY-ONE")
+    page:SetAttribute("V3CombatLayout","R14-ONE-BY-ONE")
 end
 
 -- Give every native category consistent rounded panels without touching callbacks,
@@ -1631,7 +1683,7 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   R13"
+    chip.Text="ECLIPSE   •   R14"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
@@ -1696,7 +1748,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R13")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R14")
 end
 local function sweep()
     if not alive then return end
@@ -1731,4 +1783,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R13: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R14: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
