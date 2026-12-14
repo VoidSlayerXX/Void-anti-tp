@@ -1513,6 +1513,7 @@ local function installMovementDock(gui,main)
     local enabled=true
     local invisible=false
     local notifyArmed=false
+    local startNotifyAllBatch=nil -- initialized after callbacks are installed
     -- V3 N10: two opt-in request formats, one recipient at a time.
     local requestMode="standard"
     local allRunning=false
@@ -1824,6 +1825,10 @@ local function installMovementDock(gui,main)
         paint(notify,notifyArmed)
         popup.Visible=notifyArmed
         queueReflow()
+        -- V3 N12: one automatic batch on Notify ON. No repeating loop.
+        if notifyArmed and type(startNotifyAllBatch)=="function" then
+            startNotifyAllBatch()
+        end
     end)
     connect(mode.Activated,function()
         if not enabled or not notifyArmed then return end
@@ -1891,7 +1896,7 @@ local function installMovementDock(gui,main)
     -- One request per other player, spaced out, never an automatic loop.
     -- Each recipient retains the existing 60s cooldown and the entire
     -- all-player batch has a separate 180s cooldown.
-    connect(sendAll.Activated,function()
+    startNotifyAllBatch=function()
         if not enabled or not notifyArmed or allRunning then return end
         local now=os.clock()
         if now-lastAttempt<30 then
@@ -1951,7 +1956,7 @@ local function installMovementDock(gui,main)
                 if enabled and sendAll.Parent and ticket==allTicket then
                     sendAll.Text="ATTEMPTED "..attempted.."/"..#recipients
                 end
-                task.wait(3)
+                task.wait(1) -- One second between different recipients.
             end
             if enabled and ticket==allTicket then
                 allRunning=false
@@ -1960,6 +1965,9 @@ local function installMovementDock(gui,main)
                     ..attempted.." requests attempted; delivery unconfirmed.")
             end
         end)
+    end
+    connect(sendAll.Activated,function()
+        if type(startNotifyAllBatch)=="function" then startNotifyAllBatch() end
     end)
     connect(me.CharacterAdded,function(character)
         if enabled and invisible then
