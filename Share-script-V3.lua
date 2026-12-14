@@ -672,20 +672,15 @@ local function installControlledNotifyV3(movementProvided)
     print("[VOID HUB V3 MOVEMENT N6] Invisible and Notify ON/OFF buttons installed in "..movement:GetFullName())
 end
 pcall(removeRetiredNotify)
--- Nightfall uses the exact Movement page provided by the live V3 GUI.
--- Keep a standalone fallback for executors that initialize UX later.
-env.__VOIDHUB_V3_MOVEMENT_EXTRAS_INSTALLER=function(movementPage)
-    task.spawn(function()
-        local ok,reason=pcall(installControlledNotifyV3,movementPage)
-        if not ok then
-            warn("[VOID HUB V3 MOVEMENT N6] Installer: "..tostring(reason))
-        end
-    end)
+-- N7: the native Nightfall UI module owns the visible Movement dock.
+-- Disable the older N3-N6 bottom-of-scroll card installer so it cannot
+-- create duplicate controls or reset the native Movement canvas.
+local oldMovementCleanup=env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP
+if type(oldMovementCleanup)=="function" then
+    pcall(oldMovementCleanup)
 end
-task.spawn(function()
-    local ok,reason=pcall(installControlledNotifyV3)
-    if not ok then warn("[VOID HUB V3 MOVEMENT N6] Fallback: "..tostring(reason)) end
-end)
+env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP=nil
+env.__VOIDHUB_V3_MOVEMENT_EXTRAS_INSTALLER=nil
 pcall(preloadWatchR22)
 resetSavedFreezeForThisLaunch()
 -- V3 V384: mobile-only NewAura dual-touch autoclicker in the native Kill Aura card.
