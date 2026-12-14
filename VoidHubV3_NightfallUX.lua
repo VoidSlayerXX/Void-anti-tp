@@ -1511,7 +1511,6 @@ local function installMovementDock(gui,main)
     end
     local links={}
     local enabled=true
-    local invisible=false
     local notifyArmed=false
     local startNotifyAllBatch=nil -- initialized after callbacks are installed
     -- V3 N10: two opt-in request formats, one recipient at a time.
@@ -1521,8 +1520,6 @@ local function installMovementDock(gui,main)
     local lastAll=-math.huge
     local lastAttempt=-math.huge
     local perRecipient={}
-    local originals=setmetatable({}, {__mode="k"})
-    local characterLink=nil
     local dock=Instance.new("Frame")
     dock.Name="V3MovementUtilityDockN8"
     dock.Size=UDim2.fromOffset(302,78)
@@ -1549,7 +1546,7 @@ local function installMovementDock(gui,main)
     caption.TextSize=12
     caption.TextXAlignment=Enum.TextXAlignment.Left
     caption.TextColor3=Color3.fromRGB(175,210,243)
-    caption.Text="06   INVISIBLE  /  NOTIFY"
+    caption.Text="06   NOTIFY"
     caption.ZIndex=9
     caption.Parent=dock
     local function connect(signal,fn)
@@ -1574,7 +1571,6 @@ local function installMovementDock(gui,main)
         rounded.Parent=obj
         return obj
     end
-    local hide=compactButton("InvisibleToggle","INVISIBLE: OFF")
     local notify=compactButton("NotifyToggle","NOTIFY: OFF")
     local function paint(button,on)
         button.BackgroundColor3=on and Color3.fromRGB(235,239,246)
@@ -1582,7 +1578,6 @@ local function installMovementDock(gui,main)
         button.TextColor3=on and Color3.fromRGB(28,34,47)
             or Color3.fromRGB(243,245,249)
     end
-    paint(hide,false)
     paint(notify,false)
     local popup=Instance.new("Frame")
     popup.Name="NotifyRecipientPanel"
@@ -1688,10 +1683,8 @@ local function installMovementDock(gui,main)
             local w=math.floor(math.max(190,pageWidth-24))
             local h=notifyArmed and 205 or 78
             dock.Size=UDim2.fromOffset(w,h)
-            hide.Position=UDim2.fromOffset(9,37)
-            notify.Position=UDim2.fromOffset(math.floor(w/2)+3,37)
-            hide.Size=UDim2.fromOffset(math.floor(w/2)-14,29)
-            notify.Size=UDim2.fromOffset(math.floor(w/2)-14,29)
+            notify.Position=UDim2.fromOffset(9,37)
+            notify.Size=UDim2.fromOffset(w-18,29)
             popup.Visible=notifyArmed
             popup.Position=UDim2.fromOffset(0,76)
             popup.Size=UDim2.fromOffset(w,114)
@@ -1750,69 +1743,6 @@ local function installMovementDock(gui,main)
             if enabled then reflow() end
         end)
     end
-    local function conceal(obj)
-        if not invisible or not obj.Parent then return end
-        if obj:IsA("BasePart") then
-            if originals[obj]==nil then
-                originals[obj]={kind="part",value=obj.LocalTransparencyModifier}
-            end
-            obj.LocalTransparencyModifier=1
-        elseif obj:IsA("Decal") or obj:IsA("Texture") then
-            if originals[obj]==nil then
-                originals[obj]={kind="decal",value=obj.Transparency}
-            end
-            obj.Transparency=1
-        end
-    end
-    local function restore()
-        if characterLink then
-            pcall(function() characterLink:Disconnect() end)
-            characterLink=nil
-        end
-        for obj,old in pairs(originals) do
-            if obj.Parent then
-                pcall(function()
-                    if old.kind=="part" then
-                        obj.LocalTransparencyModifier=old.value
-                    else
-                        obj.Transparency=old.value
-                    end
-                end)
-            end
-        end
-        table.clear(originals)
-    end
-    local function applyCharacter(character)
-        if not invisible or not character then return end
-        if characterLink then
-            pcall(function() characterLink:Disconnect() end)
-            characterLink=nil
-        end
-        for _,obj in ipairs(character:GetDescendants()) do
-            pcall(conceal,obj)
-        end
-        characterLink=character.DescendantAdded:Connect(function(obj)
-            if invisible then pcall(conceal,obj) end
-        end)
-    end
-    local function setInvisible(value)
-        invisible=value==true
-        if invisible then
-            applyCharacter(me.Character)
-        else
-            restore()
-        end
-        hide.Text=invisible and "INVISIBLE: ON" or "INVISIBLE: OFF"
-        paint(hide,invisible)
-    end
-    connect(hide.Activated,function()
-        if enabled then
-            setInvisible(not invisible)
-            if invisible then
-                print("[VOID HUB V3 MOVEMENT N7] Local visibility only; other players still see your character.")
-            end
-        end
-    end)
     connect(notify.Activated,function()
         if not enabled then return end
         notifyArmed=not notifyArmed
@@ -1969,13 +1899,6 @@ local function installMovementDock(gui,main)
     connect(sendAll.Activated,function()
         if type(startNotifyAllBatch)=="function" then startNotifyAllBatch() end
     end)
-    connect(me.CharacterAdded,function(character)
-        if enabled and invisible then
-            task.defer(function()
-                if enabled and invisible then applyCharacter(character) end
-            end)
-        end
-    end)
     connect(movement.ChildAdded,function(child)
         if child~=dock and child:IsA("GuiObject") then
             task.delay(0.25,queueReflow)
@@ -1999,7 +1922,6 @@ local function installMovementDock(gui,main)
         enabled=false
         allTicket+=1
         allRunning=false
-        setInvisible(false)
         for _,c in ipairs(links) do pcall(function() c:Disconnect() end) end
         if dock and dock.Parent then pcall(function() dock:Destroy() end) end
         movementDockGui=nil
