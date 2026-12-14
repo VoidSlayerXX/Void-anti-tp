@@ -937,11 +937,10 @@ local function startV2MobileAuraV377()
                 unbindAttackAnimations()
                 boundAnimator=animator
                 for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
-                    -- Preserve the user's already-playing emote/movement;
-                    -- still suppress recognizable punch tracks immediately.
-                    if not isPunchAnimation(track) then
-                        preservedTracks[track]=true
-                    end
+                    -- Preserve tracks that were playing before Mobile Aura
+                    -- enabled (notably Lock Emote). Explicit punch IDs/names
+                    -- still get suppressed by isPunchAnimation below.
+                    preservedTracks[track]=true
                 end
                 attackAnimConn=animator.AnimationPlayed:Connect(function(track)
                     suppressAttack(track)
