@@ -2,7 +2,7 @@
 -- This launcher uses supported HTTP APIs when available. It does not bypass
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 print("[VOID HUB V3 FH2] Loader started: rigid 4-stud Follow + Head UI ON/OFF")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3_FH2_FOLLOW_HEAD_SETTINGS_20261212"
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3_MOVEMENT_GAP_FIX_20261214_R1"
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
