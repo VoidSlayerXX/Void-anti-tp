@@ -346,7 +346,7 @@ local function settleSectionOverlaps(page)
     end
     if moves>0 then print("[VOID HUB V3 NIGHTFALL] Repaired "..moves.." section gaps in "..page.Name) end
 end
--- R17 MOVEMENT-STYLE PvP / Defense: match the native Movement cards.
+-- R18 MOVEMENT-STYLE PvP / Defense: fix native button overflow and exclude decorative bars.
 -- R10-R16 were repeatedly re-positioning and resizing native toggle buttons,
 -- input fields and small labels; this made them unreadable. Do not touch
 -- button/input size, position, text, font, state or event connections.
@@ -401,8 +401,31 @@ local function stabilizeCombatPages(page)
         if node.Size.Y.Offset>1400 and not combatOriginal[node] then
             return false
         end
-        return node:IsA("Frame") or node:IsA("TextLabel")
-            or node:IsA("TextButton") or node:IsA("TextBox")
+        -- R18: don't relocate anonymous theme/progress stripes as cards.
+        -- Only genuine title text or frames with labeled controls count.
+        if node:IsA("Frame") then
+            local meaningful=false
+            for _,desc in ipairs(node:GetDescendants()) do
+                if desc:IsA("GuiObject") and desc.Visible
+                    and (desc:IsA("TextLabel") or desc:IsA("TextButton")
+                        or desc:IsA("TextBox")) then
+                    local title=(desc:IsA("TextBox") and
+                        (desc.PlaceholderText or "") or desc.Text or "")
+                    if title:match("%S") then meaningful=true;break end
+                end
+            end
+            return meaningful
+        end
+        if node:IsA("TextLabel") then
+            return node.Text:match("%S")~=nil
+        end
+        if node:IsA("TextButton") then
+            return node.Text:match("%S")~=nil
+        end
+        if node:IsA("TextBox") then
+            return (node.Text..node.PlaceholderText):match("%S")~=nil
+        end
+        return false
     end
     for _,node in ipairs(page:GetChildren()) do
         if isNativeSection(node) then
@@ -513,24 +536,36 @@ local function stabilizeCombatPages(page)
         page.CanvasSize=UDim2.fromOffset(0,
             math.ceil(math.max(page.AbsoluteSize.Y,
             listLayout.AbsoluteContentSize.Y+28)))
-        page:SetAttribute("V3CombatLayout","R17-MOVEMENT-STYLE")
+        page:SetAttribute("V3CombatLayout","R18-MOVEMENT-STYLE")
         return
     end
 
-    -- Account for buttons positioned near the right edge of older
-    -- half-width cards. Prefer a new row to clipping a V2-style control.
+    -- R18: measure native buttons and text at the card's intended width.
+    -- R17 incorrectly ignored X.Scale, so the right-side APPLY/BRING/JAIL
+    -- buttons were clipped even though the parent looked wide enough.
     local function requiredCardWidth(card,nativeWidth)
-        local needed=nativeWidth
+        local needed=math.max(175,nativeWidth)
+        local wide=false
         for _,child in ipairs(card:GetChildren()) do
-            if child:IsA("GuiButton") or child:IsA("TextBox") then
-                if child.Visible and child.Position.X.Scale==0
-                    and child.Size.X.Scale==0 then
-                    needed=math.max(needed,
-                        child.Position.X.Offset+child.Size.X.Offset+14)
+            if child:IsA("GuiObject") and child.Visible
+                and (child:IsA("GuiButton") or child:IsA("TextBox")
+                     or (child:IsA("TextLabel") and child.Text:match("%S"))) then
+                local origin=combatSnapshot(child)
+                local width=math.max(1,origin.widthScale*nativeWidth+origin.width)
+                local right=(origin.xScale*nativeWidth+origin.x)
+                    +(1-child.AnchorPoint.X)*width
+                local left=(origin.xScale*nativeWidth+origin.x)
+                    -child.AnchorPoint.X*width
+                if right>needed-12 or left<0 then
+                    -- Full-width cards preserve the native control sizes
+                    -- rather than squeezing two incompatible cards together.
+                    wide=true
                 end
+                needed=math.max(needed,math.ceil(right+12))
             end
         end
-        return math.min(usable,math.max(165,needed))
+        if wide or needed>=usable*0.73 then return usable end
+        return math.min(usable,math.max(175,needed))
     end
 
     local cursorY=10
@@ -599,7 +634,7 @@ local function stabilizeCombatPages(page)
     flushRow()
     page.CanvasSize=UDim2.fromOffset(0,
         math.ceil(math.max(page.AbsoluteSize.Y,cursorY+14)))
-    page:SetAttribute("V3CombatLayout","R17-MOVEMENT-STYLE")
+    page:SetAttribute("V3CombatLayout","R18-MOVEMENT-STYLE")
 end
 
 -- Give every native category consistent rounded panels without touching callbacks,
@@ -1746,7 +1781,7 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   R17"
+    chip.Text="ECLIPSE   •   R18"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
@@ -1811,7 +1846,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","ECLIPSE-R17")
+    gui:SetAttribute("V3UXBuild","ECLIPSE-R18")
 end
 local function sweep()
     if not alive then return end
@@ -1846,4 +1881,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R17: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R18: native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
