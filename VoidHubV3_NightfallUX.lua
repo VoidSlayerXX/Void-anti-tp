@@ -27,6 +27,7 @@ local decorated=setmetatable({}, {__mode="k"})
 local introDone=setmetatable({}, {__mode="k"})
 local skinned=setmetatable({}, {__mode="k"})
 local appliedGui=nil
+local movementDockCleanup=nil
 local options={focus=false,contrast=false,cleanHead=true,headUI=true,carryAccept=false,carryDecline=false,motionWatch=false,combatWatch=true}
 local saved=env.__VOIDHUB_V3_UX_OPTIONS
 if type(saved)=="table" then
@@ -136,6 +137,10 @@ local function bind(signal,callback)
 end
 local function cleanup()
     alive=false
+    if type(movementDockCleanup)=="function" then
+        pcall(movementDockCleanup)
+        movementDockCleanup=nil
+    end
     carryStop()
     for _,con in ipairs(connections) do
         pcall(function() con:Disconnect() end)
@@ -1477,6 +1482,289 @@ local function nativeHeadSettingsAddon(gui,main)
     print("[VOID HUB V3 FH2] Head UI toggle installed inside native Settings")
 end
 
+-- N7: compact fixed Movement utility bar. The prior N3-N6 cards were
+-- appended after native content, where packed Movement organizers can
+-- place them outside the usable CanvasSize. This bar is mounted to Main,
+-- anchored to the visible Movement viewport and shown ONLY on that tab.
+-- No native Movement/PvP/Defense child is moved or resized.
+local movementDockGui=nil
+local movementDockFrame=nil
+local function installMovementDock(gui,main)
+    local content=gui:FindFirstChild("Content",true)
+    local movement=content and content:FindFirstChild("Movement",true)
+    if not movement or not movement:IsA("ScrollingFrame") then return end
+    if movementDockGui==gui and movementDockFrame
+        and movementDockFrame.Parent then return end
+    if type(movementDockCleanup)=="function" then
+        pcall(movementDockCleanup)
+        movementDockCleanup=nil
+    end
+    local former=env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP
+    if type(former)=="function" then
+        pcall(former)
+        env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP=nil
+    end
+    -- N7 replaces the invisible end-of-scroll cards, not native controls.
+    for _,name in ipairs({"V3InvisibleMovementCard","V3NotifyMovementCard"}) do
+        local old=movement:FindFirstChild(name)
+        if old then pcall(function() old:Destroy() end) end
+    end
+    local links={}
+    local enabled=true
+    local invisible=false
+    local notifyArmed=false
+    local lastAttempt=-math.huge
+    local perRecipient={}
+    local originals=setmetatable({}, {__mode="k"})
+    local characterLink=nil
+    local dock=Instance.new("Frame")
+    dock.Name="V3MovementUtilityDockN7"
+    dock.Size=UDim2.fromOffset(302,38)
+    dock.BackgroundColor3=Color3.fromRGB(14,20,32)
+    dock.BackgroundTransparency=0.08
+    dock.BorderSizePixel=0
+    dock.ClipsDescendants=false
+    dock.ZIndex=55
+    dock.Parent=main
+    local cr=Instance.new("UICorner")
+    cr.CornerRadius=UDim.new(0,8)
+    cr.Parent=dock
+    local edge=Instance.new("UIStroke")
+    edge.Name="V3UtilityEdge"
+    edge.Color=Color3.fromRGB(98,143,183)
+    edge.Transparency=0.48
+    edge.Parent=dock
+    local function connect(signal,fn)
+        local c=signal:Connect(fn)
+        links[#links+1]=c
+        return c
+    end
+    local function compactButton(name,title)
+        local obj=Instance.new("TextButton")
+        obj.Name=name
+        obj.Font=Enum.Font.GothamSemibold
+        obj.TextSize=11
+        obj.TextTruncate=Enum.TextTruncate.AtEnd
+        obj.Text=title
+        obj.AutoButtonColor=true
+        obj.BorderSizePixel=0
+        obj.Size=UDim2.fromOffset(138,28)
+        obj.ZIndex=57
+        obj.Parent=dock
+        local rounded=Instance.new("UICorner")
+        rounded.CornerRadius=UDim.new(0,6)
+        rounded.Parent=obj
+        return obj
+    end
+    local hide=compactButton("InvisibleToggle","INVISIBLE: OFF")
+    local notify=compactButton("NotifyToggle","NOTIFY: OFF")
+    local function paint(button,on)
+        button.BackgroundColor3=on and Color3.fromRGB(235,239,246)
+            or Color3.fromRGB(55,59,69)
+        button.TextColor3=on and Color3.fromRGB(28,34,47)
+            or Color3.fromRGB(243,245,249)
+    end
+    paint(hide,false)
+    paint(notify,false)
+    local popup=Instance.new("Frame")
+    popup.Name="NotifyRecipientPanel"
+    popup.Size=UDim2.fromOffset(302,49)
+    popup.Position=UDim2.fromOffset(0,-53)
+    popup.BorderSizePixel=0
+    popup.BackgroundColor3=Color3.fromRGB(18,24,36)
+    popup.Visible=false
+    popup.ZIndex=59
+    popup.Parent=dock
+    local popupCorner=Instance.new("UICorner")
+    popupCorner.CornerRadius=UDim.new(0,7)
+    popupCorner.Parent=popup
+    local username=Instance.new("TextBox")
+    username.Name="NotifyUsername"
+    username.Size=UDim2.fromOffset(184,29)
+    username.Position=UDim2.fromOffset(7,10)
+    username.Text=""
+    username.PlaceholderText="Player username"
+    username.ClearTextOnFocus=false
+    username.Font=Enum.Font.Gotham
+    username.TextSize=12
+    username.TextColor3=Color3.fromRGB(29,33,43)
+    username.PlaceholderColor3=Color3.fromRGB(106,110,119)
+    username.BackgroundColor3=Color3.fromRGB(235,239,246)
+    username.BorderSizePixel=0
+    username.ZIndex=61
+    username.Parent=popup
+    local inputCorner=Instance.new("UICorner")
+    inputCorner.CornerRadius=UDim.new(0,6)
+    inputCorner.Parent=username
+    local send=Instance.new("TextButton")
+    send.Name="NotifySendOnce"
+    send.Position=UDim2.fromOffset(197,10)
+    send.Size=UDim2.fromOffset(98,29)
+    send.Text="SEND ONCE"
+    send.Font=Enum.Font.GothamSemibold
+    send.TextSize=11
+    send.TextColor3=Color3.fromRGB(242,244,249)
+    send.BackgroundColor3=Color3.fromRGB(55,72,92)
+    send.BorderSizePixel=0
+    send.ZIndex=61
+    send.Parent=popup
+    local sendCorner=Instance.new("UICorner")
+    sendCorner.CornerRadius=UDim.new(0,6)
+    sendCorner.Parent=send
+    local function reflow()
+        if not enabled or not movement.Parent or not main.Parent then return end
+        local w=math.min(302,math.max(210,movement.AbsoluteSize.X-24))
+        local x=movement.AbsolutePosition.X-main.AbsolutePosition.X+12
+        local y=movement.AbsolutePosition.Y-main.AbsolutePosition.Y
+            +movement.AbsoluteSize.Y-43
+        dock.Position=UDim2.fromOffset(math.max(4,math.floor(x)),
+            math.max(12,math.floor(y)))
+        dock.Size=UDim2.fromOffset(math.floor(w),38)
+        hide.Position=UDim2.fromOffset(5,5)
+        notify.Position=UDim2.fromOffset(math.floor(w/2)+2,5)
+        hide.Size=UDim2.fromOffset(math.floor(w/2)-8,28)
+        notify.Size=UDim2.fromOffset(math.floor(w/2)-8,28)
+        popup.Size=UDim2.fromOffset(math.floor(w),49)
+        username.Size=UDim2.fromOffset(math.max(103,math.floor(w)-115),29)
+        send.Position=UDim2.fromOffset(math.floor(w)-104,10)
+        dock.Visible=movement.Visible
+            and gui:GetAttribute("V3UXActiveSection")~="ScriptWatch"
+    end
+    local function conceal(obj)
+        if not invisible or not obj.Parent then return end
+        if obj:IsA("BasePart") then
+            if originals[obj]==nil then
+                originals[obj]={kind="part",value=obj.LocalTransparencyModifier}
+            end
+            obj.LocalTransparencyModifier=1
+        elseif obj:IsA("Decal") or obj:IsA("Texture") then
+            if originals[obj]==nil then
+                originals[obj]={kind="decal",value=obj.Transparency}
+            end
+            obj.Transparency=1
+        end
+    end
+    local function restore()
+        if characterLink then
+            pcall(function() characterLink:Disconnect() end)
+            characterLink=nil
+        end
+        for obj,old in pairs(originals) do
+            if obj.Parent then
+                pcall(function()
+                    if old.kind=="part" then
+                        obj.LocalTransparencyModifier=old.value
+                    else
+                        obj.Transparency=old.value
+                    end
+                end)
+            end
+        end
+        table.clear(originals)
+    end
+    local function applyCharacter(character)
+        if not invisible or not character then return end
+        if characterLink then
+            pcall(function() characterLink:Disconnect() end)
+            characterLink=nil
+        end
+        for _,obj in ipairs(character:GetDescendants()) do
+            pcall(conceal,obj)
+        end
+        characterLink=character.DescendantAdded:Connect(function(obj)
+            if invisible then pcall(conceal,obj) end
+        end)
+    end
+    local function setInvisible(value)
+        invisible=value==true
+        if invisible then
+            applyCharacter(me.Character)
+        else
+            restore()
+        end
+        hide.Text=invisible and "INVISIBLE: ON" or "INVISIBLE: OFF"
+        paint(hide,invisible)
+    end
+    connect(hide.Activated,function()
+        if enabled then
+            setInvisible(not invisible)
+            if invisible then
+                print("[VOID HUB V3 MOVEMENT N7] Local visibility only; other players still see your character.")
+            end
+        end
+    end)
+    connect(notify.Activated,function()
+        if not enabled then return end
+        notifyArmed=not notifyArmed
+        notify.Text=notifyArmed and "NOTIFY: ON" or "NOTIFY: OFF"
+        paint(notify,notifyArmed)
+        popup.Visible=notifyArmed
+    end)
+    connect(send.Activated,function()
+        if not enabled or not notifyArmed then return end
+        local value=username.Text:lower():gsub("^%s+",""):gsub("%s+$","")
+        local target=nil
+        for _,other in ipairs(Players:GetPlayers()) do
+            if other~=me and other.Name:lower()==value then
+                target=other;break
+            end
+        end
+        if not target then
+            warn("[VOID HUB V3 MOVEMENT N7] Enter an exact player username in this server.")
+            return
+        end
+        local now=os.clock()
+        if now-lastAttempt<30 then
+            warn("[VOID HUB V3 MOVEMENT N7] Global cooldown: "..math.ceil(30-(now-lastAttempt)).."s")
+            return
+        end
+        if now-(perRecipient[target.UserId] or -math.huge)<60 then
+            warn("[VOID HUB V3 MOVEMENT N7] Player cooldown: 60 seconds.")
+            return
+        end
+        local remote=ReplicatedStorage:FindFirstChild("RequestPrompt",true)
+        if not remote or not remote:IsA("RemoteEvent") then
+            warn("[VOID HUB V3 MOVEMENT N7] RequestPrompt remote unavailable.")
+            return
+        end
+        local ok,reason=pcall(function()
+            remote:FireServer(70932517024004,"default",target,0,3,0,0,0,0)
+        end)
+        if ok then
+            lastAttempt=now
+            perRecipient[target.UserId]=now
+            print("[VOID HUB V3 MOVEMENT N7] One request attempted to @"..target.Name.."; delivery not confirmed.")
+        else
+            warn("[VOID HUB V3 MOVEMENT N7] Request failed: "..tostring(reason))
+        end
+    end)
+    connect(me.CharacterAdded,function(character)
+        if enabled and invisible then
+            task.defer(function()
+                if enabled and invisible then applyCharacter(character) end
+            end)
+        end
+    end)
+    connect(movement:GetPropertyChangedSignal("Visible"),reflow)
+    connect(movement:GetPropertyChangedSignal("AbsolutePosition"),reflow)
+    connect(movement:GetPropertyChangedSignal("AbsoluteSize"),reflow)
+    connect(main:GetPropertyChangedSignal("AbsolutePosition"),reflow)
+    connect(gui:GetAttributeChangedSignal("V3UXActiveSection"),reflow)
+    reflow()
+    movementDockGui=gui
+    movementDockFrame=dock
+    movementDockCleanup=function()
+        enabled=false
+        setInvisible(false)
+        for _,c in ipairs(links) do pcall(function() c:Disconnect() end) end
+        if dock and dock.Parent then pcall(function() dock:Destroy() end) end
+        movementDockGui=nil
+        movementDockFrame=nil
+    end
+    movement:SetAttribute("V3MovementExtras","N7-DOCK")
+    print("[VOID HUB V3 MOVEMENT N7] Visible Invisible/Notify buttons mounted in Movement.")
+end
+
 local function install(gui)
     if not alive or not gui or not gui.Parent then return end
     local main=gui:FindFirstChild("Main",true)
@@ -1510,28 +1798,15 @@ local function install(gui)
         chip.TextXAlignment=Enum.TextXAlignment.Center
         chip.ZIndex=10
     end
-    chip.Text="ECLIPSE   •   V2 LAYOUT"
+    chip.Text="ECLIPSE   •   R20"
     chip.TextColor3=a
     chip.Visible=not options.focus
     for _,page in ipairs(pageList(gui)) do
-        -- N6: Nightfall has already identified the live, correctly parented
-        -- Movement tab. Give the loader that exact instance. No extra
-        -- buttons are inserted into PvP/Defense and no offsets are changed.
+        -- N7: Movement controls are a fixed, visible compact dock.
+        -- The scroll-to-bottom N3-N6 installers are retired here.
         if page.Name=="Movement" then
             env.__VOIDHUB_V3_NATIVE_MOVEMENT_PAGE=page
-            local addon=env.__VOIDHUB_V3_MOVEMENT_EXTRAS_INSTALLER
-            if type(addon)=="function" and
-                (not page:FindFirstChild("V3InvisibleMovementCard") or
-                 not page:FindFirstChild("V3NotifyMovementCard")) then
-                task.defer(function()
-                    if alive and page.Parent then
-                        local ok,reason=pcall(addon,page)
-                        if not ok then
-                            warn("[VOID HUB V3 MOVEMENT N6] Direct mount failed: "..tostring(reason))
-                        end
-                    end
-                end)
-            end
+            installMovementDock(gui,main)
         end
         nativeSectionOrder(page)
         polishNativeCards(page,gui)
@@ -1586,7 +1861,7 @@ local function install(gui)
             end
         end)
     end
-    gui:SetAttribute("V3UXBuild","NATIVE-COMBAT-R19")
+    gui:SetAttribute("V3UXBuild","NATIVE-COMBAT-R20")
     gui:SetAttribute("V3NativeCombatLayout",true)
 end
 local function sweep()
@@ -1622,4 +1897,4 @@ task.spawn(function()
         task.wait(appliedGui and 2.5 or 0.5)
     end
 end)
-print("[VOID HUB V3 ECLIPSE] UX R19 (native V2 combat): native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
+print("[VOID HUB V3 ECLIPSE] UX R20 (native combat + Movement dock): native Script Watch section, responsive scanner, improved GUI, compact head, optional owned-game carry events")
