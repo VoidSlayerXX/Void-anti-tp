@@ -280,13 +280,18 @@ local function installControlledNotifyV3()
         for _,root in ipairs(roots) do
             if root and not inspected[root] then
                 inspected[root]=true
-                local direct=root:FindFirstChild("Movement",true)
-                inspect(direct)
-                -- Some executors mount multiple ScreenGuis under wrappers;
-                -- select the actual active V3 page, not the first name hit.
-                for _,node in ipairs(root:GetDescendants()) do
-                    if node.Name=="Movement" and
-                        node:IsA("ScrollingFrame") then inspect(node) end
+                -- Some executors restrict CoreGui descendants, so a failed
+                -- optional UI root must not abort the entire Movement install.
+                local ok,descendants=pcall(function()
+                    return root:GetDescendants()
+                end)
+                if ok and type(descendants)=="table" then
+                    for _,node in ipairs(descendants) do
+                        if node.Name=="Movement" and
+                            node:IsA("ScrollingFrame") then
+                            pcall(inspect,node)
+                        end
+                    end
                 end
             end
         end
