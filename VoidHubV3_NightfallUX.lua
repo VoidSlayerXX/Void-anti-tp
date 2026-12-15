@@ -1550,7 +1550,7 @@ local function installMovementDock(gui,main)
     caption.TextSize=12
     caption.TextXAlignment=Enum.TextXAlignment.Left
     caption.TextColor3=Color3.fromRGB(175,210,243)
-    caption.Text="06   NOTIFY / OPT-IN LOOP"
+    caption.Text="06   NOTIFY / ALL OPTED-IN"
     caption.ZIndex=9
     caption.Parent=dock
     local function connect(signal,fn)
@@ -1685,17 +1685,16 @@ local function installMovementDock(gui,main)
         return btn
     end
     local repeatOptIn=addOptInButton("V3RepeatOptIn","REPEAT 60S: OFF",7)
-    -- V3 N18: existing Movement Notify uses a single action button and
-    -- the target username box; the old request/send/mode controls are hidden.
-    username.Parent=dock
-    username.Position=UDim2.fromOffset(9,35)
+    -- V3 N19: original V3 Movement Notify. Exactly ONE visible action button.
+    -- Automatically considers everyone who has opted in; server still verifies.
+    username.Visible=false
     popup.Visible=false
     send.Visible=false
     mode.Visible=false
     sendAll.Visible=false
     repeatOptIn.Visible=false
-    notify.Text="NOTIFY LOOP: OFF"
-    print("[VOID HUB V3 NOTIFY N18] One-button opt-in recipient loop installed.")
+    notify.Text="NOTIFY ALL: OFF"
+    print("[VOID HUB V3 NOTIFY N19] One-button ALL opted-in mode installed in native Movement.")
     -- The native Movement organizer may finish adding Lock Emote AFTER
     -- Nightfall initializes. Re-measure native direct children and keep
     -- this utility card LAST, without moving any existing Movement item.
@@ -1749,12 +1748,10 @@ local function installMovementDock(gui,main)
         adjusting=true
         local ok,reason=pcall(function()
             local w=math.floor(math.max(190,pageWidth-24))
-            local h=113
+            local h=78
             dock.Size=UDim2.fromOffset(w,h)
-            username.Parent=dock
-            username.Position=UDim2.fromOffset(9,34)
-            username.Size=UDim2.fromOffset(w-18,29)
-            notify.Position=UDim2.fromOffset(9,72)
+            username.Visible=false
+            notify.Position=UDim2.fromOffset(9,37)
             notify.Size=UDim2.fromOffset(w-18,29)
             popup.Visible=false
             send.Visible=false
@@ -1832,7 +1829,7 @@ local function installMovementDock(gui,main)
     local function paintOptIn()
         -- One-button mode: reflect the actual supervisor state on Notify.
         notifyArmed=repeatEnabled
-        notify.Text=repeatEnabled and "NOTIFY LOOP: ON" or "NOTIFY LOOP: OFF"
+        notify.Text=repeatEnabled and "NOTIFY ALL: ON" or "NOTIFY ALL: OFF"
         paint(notify,repeatEnabled)
         if not repeatEnabled then
             repeatOptIn.Text="REPEAT 60S: OFF"
@@ -1879,32 +1876,32 @@ local function installMovementDock(gui,main)
                         return
                     end
                 end
-                -- Re-check the one selected recipient on every round.
-                -- Never sweep all players or resend to non-opted-in players.
-                local selected=username.Text:lower():gsub("^%s+",""):gsub("%s+$","")
-                local target=nil
+                -- Automatic ALL mode, but only recipients with explicit opt-in.
+                -- The server independently validates consent, authorized sender,
+                -- and rate limits; never fire RequestPrompt in a fast loop.
+                local attempted=0
+                local eligible=0
                 for _,other in ipairs(Players:GetPlayers()) do
-                    if other~=me and other.Name:lower()==selected then
-                        target=other;break
+                    if not enabled or not notifyArmed or not repeatEnabled
+                        or thisRun~=repeatToken then break end
+                    if other~=me and other.Parent==Players
+                        and other:GetAttribute("VoidHubOptInReminder")==true then
+                        eligible+=1
+                        local ok,why=pcall(function()
+                            event:FireServer("remind",other.UserId)
+                        end)
+                        if ok then attempted+=1
+                        else
+                            warn("[VOID HUB V3 N19] Reminder request error @"
+                                ..other.Name..": "..tostring(why))
+                        end
+                        -- Distribute requests; no bursts or popup flooding.
+                        task.wait(1.1)
                     end
                 end
-                if not target or target:GetAttribute("VoidHubOptInReminder")~=true then
-                    repeatEnabled=false
-                    paintOptIn()
-                    warn("[VOID HUB V3 N18] Target left or withdrew opt-in; reminder cycle stopped.")
-                    return
-                end
-                local ok,why=pcall(function()
-                    event:FireServer("remind",target.UserId)
-                end)
-                if not ok then
-                    repeatEnabled=false
-                    paintOptIn()
-                    warn("[VOID HUB V3 N18] Reminder attempt failed: "..tostring(why))
-                    return
-                end
-                print("[VOID HUB V3 N18] Opt-in reminder attempted for @"
-                    ..target.Name.."; server-verified count "..acknowledgedCount)
+                print("[VOID HUB V3 N19] ALL opted-in: "..attempted
+                    .." attempted / "..eligible.." eligible; server-confirmed deliveries "
+                    ..acknowledgedCount)
                 -- Revisit the same opted-in recipients in later rounds.
                 for second=1,60 do
                     if not enabled or not notifyArmed or not repeatEnabled
@@ -2034,32 +2031,16 @@ local function installMovementDock(gui,main)
             localTestMode=false
             serviceReady=false
             paintOptIn()
-            print("[VOID HUB V3 N18] Opt-in reminder cycle OFF.")
+            print("[VOID HUB V3 N19] ALL opt-in reminders OFF.")
             return
         end
-        local selected=username.Text:lower():gsub("^%s+",""):gsub("%s+$","")
-        local recipient=nil
-        for _,candidate in ipairs(Players:GetPlayers()) do
-            if candidate~=me and candidate.Name:lower()==selected then
-                recipient=candidate;break
-            end
-        end
-        if not recipient then
-            warn("[VOID HUB V3 N18] Enter the exact username of a player in your server.")
-            notify.Text="ENTER EXACT USERNAME"
-            task.delay(1.8,function() if enabled and not repeatEnabled then paintOptIn() end end)
-            return
-        end
-        if recipient:GetAttribute("VoidHubOptInReminder")~=true then
-            warn("[VOID HUB V3 N18] Recipient must opt in before reminders are sent.")
-            notify.Text="PLAYER NOT OPTED IN"
-            task.delay(1.8,function() if enabled and not repeatEnabled then paintOptIn() end end)
-            return
-        end
-        if not reminderRemote() then
-            warn("[VOID HUB V3 N18] Server reminder service missing. No popup loop can run.")
-            notify.Text="SERVER REMINDER UNAVAILABLE"
-            task.delay(2,function() if enabled and not repeatEnabled then paintOptIn() end end)
+        local selectedService=reminderRemote()
+        if not selectedService then
+            warn("[VOID HUB V3 N19] Server-verified opt-in reminder service missing; cannot notify players.")
+            notify.Text="REMINDER SERVICE UNAVAILABLE"
+            task.delay(2,function()
+                if enabled and not repeatEnabled then paintOptIn() end
+            end)
             return
         end
         acknowledgedCount=0
@@ -2069,7 +2050,7 @@ local function installMovementDock(gui,main)
         repeatEnabled=true
         paintOptIn()
         startOptInReminders()
-        print("[VOID HUB V3 N18] Single-target opt-in reminder supervisor ON for @"..recipient.Name)
+        print("[VOID HUB V3 N19] Automatic ALL opted-in reminder loop ON.")
     end)
     connect(mode.Activated,function()
         if enabled and notifyArmed then
