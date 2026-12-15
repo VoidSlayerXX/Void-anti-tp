@@ -110,6 +110,8 @@ local function getGui()
             for _,node in ipairs(root:GetDescendants()) do
                 if node:IsA("ScreenGui") and node.Name:lower():find("voidhub",1,true)
                     and not node.Name:lower():find("intro",1,true)
+                    and not node.Name:lower():find("v2",1,true)
+                    and node:GetAttribute("V3NativeCombatLayout")==true
                     and node:FindFirstChild("Main",true) then
                     local content=node:FindFirstChild("Content",true)
                     if content and content:FindFirstChild("Defense",true)
@@ -555,9 +557,14 @@ local nextLayout=0
 task.spawn(function()
     while alive do
         local ok,err=pcall(function()
-            local gui,content=getGui()
-            if gui and content then
-                installInMain(gui,content)
+            local gui,content
+            if currentGui and currentGui.Parent and mounted[currentGui] then
+                gui=currentGui
+            else
+                gui,content=getGui()
+            end
+            if gui then
+                if content then installInMain(gui,content) end
                 if os.clock()>=nextLayout then
                     nextLayout=os.clock()+3
                     local owned=mounted[gui]
@@ -570,7 +577,7 @@ task.spawn(function()
             end
         end)
         if not ok then warn("[VOID HUB V3.5 NATIVE] Attach error: "..tostring(err)) end
-        task.wait(2)
+        task.wait(currentGui and currentGui.Parent and 3 or 1.5)
     end
 end)
 local function stop()
