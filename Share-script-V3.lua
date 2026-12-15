@@ -1656,7 +1656,10 @@ task.defer(function()
         if scope.__VOIDHUB_V3_N20_STOP==stop then scope.__VOIDHUB_V3_N20_STOP=nil end
     end
     scope.__VOIDHUB_V3_N20_STOP=stop
+    local weakSearches=0
     local function findV3()
+        weakSearches+=1
+        local fallback={}
         local roots={plr:FindFirstChildOfClass("PlayerGui")}
         pcall(function()
             local cg=game:GetService("CoreGui")
@@ -1673,16 +1676,36 @@ task.defer(function()
                 local ok,desc=pcall(function() return root:GetDescendants() end)
                 if ok then
                     for _,node in ipairs(desc) do
-                        if node:IsA("ScreenGui") and node.Parent
-                            and node:GetAttribute("V3NativeCombatLayout")==true
-                            and node:FindFirstChild("Main",true) then
+                        if node:IsA("ScreenGui") and node.Parent then
+                            local main=node:FindFirstChild("Main",true)
                             local content=node:FindFirstChild("Content",true)
                             local p=content and content:FindFirstChild("Movement",true)
-                            if p and p:IsA("ScrollingFrame") then return node,p end
+                            local defense=content and content:FindFirstChild("Defense",true)
+                            local monitor=content and content:FindFirstChild("Monitor",true)
+                            if main and p and p:IsA("ScrollingFrame")
+                                and defense and monitor then
+                                if node:GetAttribute("V3NativeCombatLayout")==true then
+                                    return node,p
+                                end
+                                -- Some executors initialize the native V3 main GUI
+                                -- but its Nightfall build marker arrives late.
+                                -- Fallback ONLY if exactly one visible hub exists.
+                                local name=node.Name:lower()
+                                local visible=(not main:IsA("GuiObject") or main.Visible)
+                                if name:find("voidhub",1,true)
+                                    and not name:find("intro",1,true)
+                                    and node.Enabled and visible then
+                                    fallback[#fallback+1]={gui=node,page=p}
+                                end
+                            end
                         end
                     end
                 end
             end
+        end
+        if weakSearches>=8 and #fallback==1 then
+            print("[VOID HUB V3 NOTIFY N20] Native marker delayed; using uniquely visible VoidHub Main GUI.")
+            return fallback[1].gui,fallback[1].page
         end
         return nil,nil
     end
