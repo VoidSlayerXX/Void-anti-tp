@@ -112,9 +112,9 @@ local function getGui()
                     and not node.Name:lower():find("intro",1,true)
                     and node:FindFirstChild("Main",true) then
                     local content=node:FindFirstChild("Content",true)
-                    if content and content:FindFirstChild("Defense")
-                        and content:FindFirstChild("Visual")
-                        and content:FindFirstChild("Monitor") then
+                    if content and content:FindFirstChild("Defense",true)
+                        and content:FindFirstChild("Visual",true)
+                        and content:FindFirstChild("Monitor",true) then
                         return node,content
                     end
                 end
