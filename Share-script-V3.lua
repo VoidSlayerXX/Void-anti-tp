@@ -3,7 +3,7 @@
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 local _v3StartupTime=os.clock()
 print("[VOID HUB V3 FH2] Loader started: rigid 4-stud Follow + Head UI ON/OFF")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3_MOVEMENT_GAP_FIX_20261214_R1"
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3_STARTUP_CACHE_R5_20261215"
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
@@ -1263,21 +1263,35 @@ local function startV3MobileAuraV384()
             if ui and ui~=pg then roots[#roots+1]=ui end
         end
     end)
+    -- V3 R5: respond to newly created UI and button text changes instead of
+    -- scanning every UI descendant 80 times over 40 seconds during startup.
+    local textWatched=setmetatable({}, {__mode="k"})
     local function checkNew(item)
-        if not live then return end
-        if item:IsA("TextButton") and item.Name~="VoidHubV3MobileKillAuraV384"
-            and tostring(item.Text):upper():find("KILL AURA:",1,true) then
-            task.defer(function() addToCard(item) end)
+        if not live or not item:IsA("TextButton")
+            or item.Name=="VoidHubV3MobileKillAuraV384" then return end
+        local function checkText()
+            if not live or not item.Parent then return end
+            if tostring(item.Text):upper():find("KILL AURA:",1,true) then
+                task.defer(function()
+                    if live and item.Parent then addToCard(item) end
+                end)
+            end
         end
+        if not textWatched[item] then
+            textWatched[item]=true
+            bind(item:GetPropertyChangedSignal("Text"),checkText)
+        end
+        checkText()
     end
     for _,root in ipairs(roots) do
         pcall(function() bind(root.DescendantAdded,checkNew) end)
     end
     task.spawn(function()
-        for i=1,80 do
+        -- Cover existing buttons and late initialization, without constant scans.
+        for _,delay in ipairs({0,1,2,4,8,16}) do
             if not live then return end
+            if delay>0 then task.wait(delay) end
             for _,root in ipairs(roots) do pcall(scan,root) end
-            task.wait(0.5)
         end
     end)
     if type(env)=="table" then
@@ -1454,14 +1468,15 @@ local function startV3InvisibleRestoreI2()
         originals=setmetatable({}, {__mode="k"})
     end)
     task.spawn(function()
-        for attempt=1,30 do
+        -- V3 R5: initial + short fallback scans. DescendantAdded handles late UI.
+        for _,delay in ipairs({0,1,3,8}) do
             if not alive then return end
+            if delay>0 then task.wait(delay) end
             for _,root in ipairs(roots) do
                 pcall(function()
                     for _,obj in ipairs(root:GetDescendants()) do tryWatch(obj) end
                 end)
             end
-            task.wait(0.5)
         end
     end)
     env2.__VOIDHUB_V3_I2_RESTORE_CLEANUP=function()
