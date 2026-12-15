@@ -685,6 +685,127 @@ local function mountStats(page)
     showStats()
     return frame
 end
+-- Single-GUI migration of V4 Smooth TP Walk from the retired V4 side panel.
+local walkOn=false
+local walkExtra=10
+local walkVelocity=Vector3.zero
+local walkConn=nil
+local walkWidget=nil
+local walkSpeedLabel=nil
+local walkButton=nil
+local lastWalkPosition=nil
+local pauseWalkUntil=0
+local lastNativeCheck=0
+local function originalWalkOn(gui)
+    local btn=gui and gui:FindFirstChild("TPWalkToggle",true)
+    return btn and btn:IsA("TextButton")
+        and btn.Text:upper():find("TP WALK: ON",1,true)~=nil
+end
+local function changeWalk(on)
+    if on and originalWalkOn(currentGui) then
+        if walkWidget then walkWidget.Text="Turn original TP WALK OFF first." end
+        return
+    end
+    if walkConn then walkConn:Disconnect();walkConn=nil end
+    walkOn=on
+    env.__VOIDHUB_V3_NATIVE_WALK_ACTIVE=on
+    walkVelocity=Vector3.zero
+    lastWalkPosition=nil
+    if walkButton and walkButton.Parent then
+        walkButton.Text=on and "SMOOTH TP WALK: ON" or "SMOOTH TP WALK: OFF"
+    end
+    if walkWidget and walkWidget.Parent then
+        walkWidget.Text=on and "Smooth Walk ON (joystick / WASD). Native V3 TP Walk stays OFF."
+            or "Smooth Walk OFF. Native TP Walk remains available above."
+    end
+    if not on then return end
+    walkConn=RunService.Heartbeat:Connect(function(delta)
+        if not alive or not walkOn then return end
+        local now=os.clock()
+        if now-lastNativeCheck>1 then
+            lastNativeCheck=now
+            if originalWalkOn(currentGui) then
+                changeWalk(false)
+                if walkWidget then walkWidget.Text="Paused: original TP Walk switched ON." end
+                return
+            end
+        end
+        local char=me.Character
+        local hum=char and char:FindFirstChildOfClass("Humanoid")
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        if not char or not hum or not root or hum.Health<=0 or hum.Sit
+            or hum.PlatformStand or root.Anchored
+            or nativeRecoveryBusy or
+            (currentGui and (currentGui:GetAttribute("VoidGodModeTeleportActive")==true
+                or currentGui:GetAttribute("AntiGrabRecovering")==true)) then
+            walkVelocity=Vector3.zero
+            lastWalkPosition=nil
+            return
+        end
+        local state=hum:GetState()
+        if state==Enum.HumanoidStateType.Ragdoll
+            or state==Enum.HumanoidStateType.FallingDown
+            or state==Enum.HumanoidStateType.Physics then
+            walkVelocity=Vector3.zero
+            lastWalkPosition=nil
+            return
+        end
+        if lastWalkPosition and (root.Position-lastWalkPosition).Magnitude>30 then
+            pauseWalkUntil=now+0.35
+            walkVelocity=Vector3.zero
+        end
+        lastWalkPosition=root.Position
+        if now<pauseWalkUntil then return end
+        local motion=hum.MoveDirection
+        local horizontal=Vector3.new(motion.X,0,motion.Z)
+        if horizontal.Magnitude<=0.05 then
+            walkVelocity=Vector3.zero
+            return
+        end
+        local dt=math.clamp(delta,0,0.05)
+        if dt<=0 then return end
+        walkVelocity=walkVelocity:Lerp(horizontal.Unit,math.clamp(dt*18,0,1))
+        if walkVelocity.Magnitude<0.02 then return end
+        local translation=walkVelocity.Unit*walkExtra*dt
+        local ray=RaycastParams.new()
+        ray.FilterType=Enum.RaycastFilterType.Exclude
+        ray.FilterDescendantsInstances={char}
+        local obstruction=workspace:Raycast(
+            root.Position+Vector3.new(0,1.25,0),
+            translation.Unit*(translation.Magnitude+1.6),ray)
+        if obstruction and obstruction.Instance and obstruction.Instance.CanCollide then return end
+        local ok,err=pcall(function() char:TranslateBy(translation) end)
+        if not ok then
+            warn("[VOID HUB V3.6 WALK] "..tostring(err))
+            changeWalk(false)
+            return
+        end
+        lastWalkPosition=root.Position
+    end)
+end
+local function mountMovement(page)
+    local frame=card(page,"V3UXNativeSmoothWalkV4",208,"SMOOTH TP WALK V4 / MAIN GUI")
+    uiText(frame,"WalkDescription",
+        "FPS-independent extra walking speed, keyboard + mobile joystick. Disable native TP Walk before enabling.",
+        12,36,24,51,11,grey)
+    walkButton=uiButton(frame,"V4SmoothWalkToggle","SMOOTH TP WALK: OFF",
+        UDim2.new(0,12,0,93),UDim2.new(1,-24,0,33),function()
+            changeWalk(not walkOn)
+        end)
+    walkSpeedLabel=uiText(frame,"WalkSpeed","Additional speed: +10 studs/sec",
+        12,129,24,27,11,white)
+    local speeds={{"SLOWER",-2},{"DEFAULT",0},{"FASTER",2}}
+    for i,entry in ipairs(speeds) do
+        local option=entry
+        uiButton(frame,"WalkSpeed"..i,option[1],
+            UDim2.new((i-1)/3,12,0,160),UDim2.new(1/3,-16,0,29),function()
+                walkExtra=option[2]==0 and 10 or math.clamp(walkExtra+option[2],2,50)
+                walkSpeedLabel.Text="Additional speed: +"..walkExtra.." studs/sec"
+            end)
+    end
+    walkWidget=uiText(frame,"WalkStatus","Smooth Walk OFF.",12,188,24,20,10,grey)
+    return frame
+end
 local function installInMain(gui,content)
     if not alive then return end
     if currentGui==gui and mounted[gui] then return end
@@ -692,18 +813,20 @@ local function installInMain(gui,content)
     local valid=content:FindFirstChild("Defense",true)
     local visual=content:FindFirstChild("Visual",true)
     local monitor=content:FindFirstChild("Monitor",true)
-    if not (valid and visual and monitor
+    local movement=content:FindFirstChild("Movement",true)
+    if not (valid and visual and monitor and movement
         and valid:IsA("ScrollingFrame") and visual:IsA("ScrollingFrame")
-        and monitor:IsA("ScrollingFrame")) then return end
+        and monitor:IsA("ScrollingFrame") and movement:IsA("ScrollingFrame")) then return end
     local owned={
         {page=valid,card=mountDefense(valid)},
         {page=visual,card=mountAnimations(visual)},
-        {page=monitor,card=mountStats(monitor)}
+        {page=monitor,card=mountStats(monitor)},
+        {page=movement,card=mountMovement(movement)}
     }
     mounted[gui]=owned
     syncNativeDefenseButtons(valid)
     for _,entry in ipairs(owned) do layoutNative(entry.page,entry.card) end
-    print("[VOID HUB V3.5 NATIVE] INSTALLED into Main GUI: Defense/HitBack+HitTP, Visual/Animation, Monitor/FreezeStats. No second GUI.")
+    print("[VOID HUB V3.6 NATIVE] INSTALLED MAIN GUI: upgraded Anti-Grab/Anti-Ragdoll + HitBack/HitTP in Defense; Animation in Visual; Freeze stats in Monitor; Smooth TP Walk in Movement. ONE GUI.")
 end
 local nextLayout=0
 task.spawn(function()
@@ -738,6 +861,7 @@ local function stop()
     if not alive then return end
     alive=false
     hitGeneration+=1
+    changeWalk(false)
     nativeRecoveryBusy=false
     if currentGui then currentGui:SetAttribute("V35NativeDefenseRecovering",false) end
     for _,co in pairs(nativeSwitchConnections) do pcall(function() co:Disconnect() end) end
