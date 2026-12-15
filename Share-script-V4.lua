@@ -1,6 +1,6 @@
 -- VoidHub V4 / official loader (black and white / native interface).
 -- Branch v4 only. V2 and V3 are unaffected.
-local URL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_Main.lua?rev=V4_NATIVE_MONO_R1_20261216"
+local URL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_Main.lua?rev=V4_INTRO_WHITELIST_R2_20261216"
 local env=_G
 pcall(function()
   if type(getgenv)=="function" and type(getgenv())=="table" then env=getgenv() end
