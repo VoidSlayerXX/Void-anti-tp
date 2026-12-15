@@ -1499,7 +1499,7 @@ print("[VOID HUB V3 NOTIFY N23] Startup hook registered BEFORE V3 core.")
 -- Start the installer immediately BEFORE the busy packed core starts.
 -- Native GUI layout is preserved; Notify repeat is limited to approved test recipients.
 task.spawn(function()
-    print("[VOID HUB V3 NOTIFY N26] Native test Notify repeats while ON / respects opt-in and cooldown / stable Movement layout.")
+    print("[VOID HUB V3 NOTIFY N27] Repeat test every 60 seconds for approved recipients; ON/OFF retained.")
     local Players=game:GetService("Players")
     local ReplicatedStorage=game:GetService("ReplicatedStorage")
     local plr=Players.LocalPlayer
@@ -1528,8 +1528,10 @@ task.spawn(function()
     -- Empty by default; the old example UserId was not an actual account.
     local approvedTestUserIds = {}
     -- Add authorized tester UserIds as entries inside this table.
-    local perRecipientCooldown=0.1
-    local batchCooldown=0.1
+    -- New tester-style automatic repeat, paced for approved test accounts.
+    -- An eligible test recipient receives at most one request every 60 seconds.
+    local perRecipientCooldown=60
+    local batchCooldown=60
     -- The visible toggle stays ON while the repeat worker waits between passes.
     local sending=false
     local nativeOffBg=Color3.fromRGB(47,48,54)
@@ -1653,7 +1655,7 @@ task.spawn(function()
                                         ..other.Name.." failed: "..tostring(why))
                                 end
                                 update()
-                                task.wait(0.1)
+                                task.wait(1)
                             end
                         end
                         if not alive or not engaged or token~=generation then break end
