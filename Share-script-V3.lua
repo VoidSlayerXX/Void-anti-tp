@@ -1530,7 +1530,7 @@ task.spawn(function()
     -- Add authorized tester UserIds as entries inside this table.
     -- New tester-style automatic repeat, paced for approved test accounts.
     -- An eligible test recipient receives at most one request every 60 seconds.
-    local perRecipientCooldown=60
+    local perRecipientCooldown=0.8
     local batchCooldown=2
     -- The visible toggle stays ON while the repeat worker waits between passes.
     local sending=false
@@ -1640,9 +1640,12 @@ task.spawn(function()
                             if not alive or not engaged or token~=generation then break end
                             if other.Parent==Players and approvedTestUserIds[other.UserId]==true then
                                 local ok,why=pcall(function()
-                                   local args = {70932517024004, CARRY_MESSAGE, targetPlayer, 0, 0.75, -1.5, 0, 0, 0}
-                                   pcall(function() CarryRemote:FireServer(unpack(args))
-                                end)
+                                   remote:FireServer(
+                                   70932517024004,
+                                   "Mobile Screen Hider V3 TFK Hub",
+                                   other,
+                                   0, 0.75, -1.5, 0, 0, 0
+                                )
                                 perRecipient[other.UserId]=os.clock()
                                 attempted+=1
                                 sent=attempted
