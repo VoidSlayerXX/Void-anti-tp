@@ -165,10 +165,9 @@ local function nativeTeleportBusy(gui)
     local native=gui:FindFirstChild("TPWalkToggle",true)
     if native and native:IsA("TextButton")
         and native.Text:upper():find("TP WALK: ON",1,true) then return true end
-    -- The source's God Mode moves the local character in short bursts.
-    local gm=gui:FindFirstChild("GodModeToggle",true)
-    if gm and gm:IsA("TextButton")
-        and gm.Text:upper():find(": ON",1,true) then return true end
+    -- Only an ACTIVE God Mode teleport owns movement. Leaving its toggle ON
+    -- at rest must not disable Anti-Grab or Anti-Ragdoll recovery.
+    -- The VoidGodModeTeleportActive attribute is checked above.
     return false
 end
 -- Part 1: HitBack really is a health-loss monitor in the provided TFK source.
