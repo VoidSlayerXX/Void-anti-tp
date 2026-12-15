@@ -681,7 +681,13 @@ if type(oldMovementCleanup)=="function" then
 end
 env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP=nil
 env.__VOIDHUB_V3_MOVEMENT_EXTRAS_INSTALLER=nil
-pcall(preloadWatchR22)
+-- Fast boot: the V3 core already starts R22 in a background task.
+-- A delayed fallback avoids a second, blocking download before the GUI.
+task.delay(8,function()
+    if env.__VOIDHUB_V3_WATCH_R21_ACTIVE then return end
+    warn("[VOID HUB V3 FAST BOOT] Script Watch not active; starting fallback")
+    pcall(preloadWatchR22)
+end)
 resetSavedFreezeForThisLaunch()
 -- V3 V384: mobile-only NewAura dual-touch autoclicker in the native Kill Aura card.
 -- The PC Aura engine remains unchanged, and no mouse events are sent on mobile.
@@ -1473,8 +1479,8 @@ local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
 -- watcher which replaced the new detector while the core was starting.
 if not env.__VOIDHUB_V3_WATCH_R21_ACTIVE then
-    warn("[VOID HUB V3 WATCH R22] Another module replaced the page; reinstalling R22")
-    pcall(preloadWatchR22)
+    -- Delayed fallback is already scheduled; do not block core completion.
+    print("[VOID HUB V3 FAST BOOT] Script Watch initialization pending")
 end
 if not success then
     warn("[VOID HUB V3 BOOT R4] Core runtime failed: "..tostring(result))
