@@ -1522,8 +1522,8 @@ task.spawn(function()
     local perRecipient={}
     local lastBatchAt=-math.huge
     local lastAttemptSummary=""
-    local perRecipientCooldown=0.1
-    local batchCooldown=0.1
+    local perRecipientCooldown=0.5
+    local batchCooldown=1
     -- N25: one-pass sender remains armed until user switches it OFF.
     local sending=false
     local nativeOffBg=Color3.fromRGB(47,48,54)
