@@ -546,6 +546,7 @@ label(mobile,"Drag the V4 title bar with mouse or touch. The floating V4 button 
 mobile.CanvasSize=UDim2.fromOffset(0,310)
 updateMobile()
 -- Debug + optimizer: V4 uses one 2s sampler and managed connections, no busy loops.
+local nextStatus=0
 local debug=pages.Debug
 local debugStatus=label(debug,"Starting diagnostics...",10,8,409,128,12,"text")
 local debugLog=label(debug,"No errors yet.",10,159,406,211,11,"muted")
@@ -610,7 +611,6 @@ accentButton.Text=prefs.accentSync and "SYNC V3 ACCENT: ON" or "SYNC V3 ACCENT: 
 label(tp,"Syncing changes the V3 accent attribute, not card positions or sizes. Turn it off to keep native colors.",10,284,403,80,12,"muted")
 tp.CanvasSize=UDim2.fromOffset(0,385)
 for key,tb in pairs(themeButtons) do tb.Text=(key==prefs.theme and "✓ " or "")..key end
-local nextStatus=0
 bind(RunService.Heartbeat,function()
     if not active or os.clock()<nextStatus then return end
     nextStatus=os.clock()+(prefs.lowPower and 5 or 2)
