@@ -9,25 +9,33 @@ local Players      = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local LocalPlayer  = Players.LocalPlayer
 
--- ⚠️ EDIT: add real USERNAMES here (case-insensitive)
+-- V4 ACCESS HOTFIX R3: accept either exact username or exact display name.
+-- Display names are not unique; for stronger identity checks use Roblox UserId.
 local WHITELIST = {
-   "kaximbojorge",
+    "kaximbojorge",
+    "VoidDivineX",
 }
-
---🧪 TEST FLAGS
 local FORCE_DENY = false
-local SKIP_LOAD  = false
+local SKIP_LOAD = false
 
 local function normalizeName(name)
-    return string.lower(name or "")
+    return string.lower((tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")))
 end
 
 local function isWhitelisted(player)
     if FORCE_DENY then return false end
-    local name = normalizeName(player.Name)
+    local username = normalizeName(player.Name)
+    local displayName = normalizeName(player.DisplayName)
     for _, allowedName in ipairs(WHITELIST) do
-        if name == normalizeName(allowedName) then return true end
+        local allowed = normalizeName(allowedName)
+        if allowed == username or allowed == displayName then
+            print("[VOIDHUB V4 ACCESS R3] ACCEPT @"..tostring(player.Name)
+                .." (display: "..tostring(player.DisplayName)..") matched "..allowed)
+            return true
+        end
     end
+    warn("[VOIDHUB V4 ACCESS R3] DENIED username='"..tostring(player.Name)
+        .."' display='"..tostring(player.DisplayName).."'")
     return false
 end
 
@@ -87,6 +95,8 @@ local function v4Stroke(parent, tone)
     return edge
 end
 
+print("[VOIDHUB V4 ACCESS R3] Evaluating "..tostring(LocalPlayer.Name)
+    .." / "..tostring(LocalPlayer.DisplayName))
 local isAllowed = isWhitelisted(LocalPlayer)
 
 -- Intro screen: an elegant compact monochrome window. Skip works for everybody,
@@ -112,7 +122,7 @@ introSize.MaxSize = Vector2.new(540, 260)
 introSize.MinSize = Vector2.new(250, 260)
 introSize.Parent = introCard
 
-local introEyebrow = v4Label(introCard, "VOIDSLAYER  /  V4 RELEASE", 11, true, Color3.fromRGB(162, 162, 167))
+local introEyebrow = v4Label(introCard, "VOIDHUB  /  V4 ACCESS R3", 11, true, Color3.fromRGB(162, 162, 167))
 introEyebrow.Position = UDim2.fromOffset(24, 18)
 introEyebrow.Size = UDim2.new(1, -48, 0, 22)
 local introTitle = v4Label(introCard, "VOIDHUB", 37, true)
@@ -204,14 +214,14 @@ if not isAllowed then
     heading.Position = UDim2.fromOffset(22, 52)
     heading.Size = UDim2.new(1, -44, 0, 39)
     local message = v4Label(panel,
-        "This Roblox username is not on the V4 whitelist. Contact the script owner to request access.",
+        "Neither your Roblox username nor display name matched the V4 access list. Contact the script owner to request access.",
         12, false, Color3.fromRGB(204, 204, 208))
     message.Position = UDim2.fromOffset(22, 100)
     message.Size = UDim2.new(1, -44, 0, 55)
     local userText = v4Label(panel, "YOUR USERNAME", 10, true, Color3.fromRGB(151, 151, 156))
     userText.Position = UDim2.fromOffset(22, 161)
     userText.Size = UDim2.new(1, -44, 0, 21)
-    local username = v4Label(panel, LocalPlayer.Name, 16, true)
+    local username = v4Label(panel, "@"..LocalPlayer.Name.."  |  "..LocalPlayer.DisplayName, 14, true)
     username.Position = UDim2.fromOffset(22, 182)
     username.Size = UDim2.new(1, -44, 0, 25)
     local closeBtn = v4Button(panel, "CLOSE")
