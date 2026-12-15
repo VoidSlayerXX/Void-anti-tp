@@ -4290,6 +4290,8 @@ local function _v314AntiFarmLockEmote()
             -- organizer include it in nativeBottom() or section shifts:
             -- otherwise the dock and Emote can push each other downward.
             V3MovementUtilityDockN7=true,V3MovementUtilityDockN8=true,
+            -- N25: Notify panel must not affect Lock Emote positioning.
+            V3N20NotifyAllDock=true,
             -- Retired standalone extras can survive a fast re-execute;
             -- never count them when spacing native Movement sections.
             V3InvisibleMovementCard=true,V3NotifyMovementCard=true
