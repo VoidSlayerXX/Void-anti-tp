@@ -1206,6 +1206,7 @@ task.delay(24,function()
             ..". Check your executor console or screenshot this message.")
     end
 end)
+print(string.format("[VOID HUB V2 FAST BOOT] Executing main core at %.2fs",os.clock()-_v2BootAt))
 local success,result=pcall(run)
 if not success then
     _v376Record("RUNTIME "..(usingFallback and "fallback" or "main"),result)
