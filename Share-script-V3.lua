@@ -1566,7 +1566,7 @@ task.spawn(function()
     local function update()
         if not alive then return end
         if toggle and toggle.Parent then
-            toggle.Text=engaged and "NOTIFY TEST: ON" or "NOTIFY TEST: OFF"
+            toggle.Text=engaged and "ALL APPROVED: ON" or "ALL APPROVED: OFF"
             toggle.BackgroundColor3=engaged and nativeOnBg or nativeOffBg
             toggle.TextColor3=engaged and nativeOnText or nativeOffText
         end
@@ -1575,13 +1575,15 @@ task.spawn(function()
             for _,other in ipairs(Players:GetPlayers()) do
                 if other~=plr and approvedTestUserIds[other.UserId]==true then eligible+=1 end
             end
-            status.Text=(engaged and not sending and lastAttemptSummary~="")
-                and lastAttemptSummary
-                or (engaged and string.format(
-                    "REPEATING TEST  •  %d testers  •  %d attempted",
-                    eligible,sent)
-                    or (lastAttemptSummary~="" and lastAttemptSummary
-                        or string.format("APPROVED TESTERS  •  %d available",eligible)))
+            if eligible==0 then
+                status.Text="ALL APPROVED TESTERS • 0 online • ADD USER IDS"
+            elseif engaged and sending then
+                status.Text=string.format("SENDING TO ALL APPROVED • %d/%d attempted",sent,eligible)
+            elseif engaged then
+                status.Text=string.format("ALL %d APPROVED • REPEAT EVERY 30s",eligible)
+            else
+                status.Text=string.format("ALL %d APPROVED • 30s • OFF",eligible)
+            end
         end
         if gui and gui.Parent then
             gui:SetAttribute("V3NotifyN20Running",engaged)
@@ -1817,7 +1819,7 @@ task.spawn(function()
         header.BackgroundTransparency=1
         header.Position=UDim2.fromOffset(8,3)
         header.Size=UDim2.new(1,-16,0,24)
-        header.Text="06   NOTIFY  •  TEST PLAYERS"
+        header.Text="06   NOTIFY  •  ALL APPROVED (30s)"
         header.TextColor3=Color3.fromRGB(166,207,249)
         header.TextSize=11
         header.Font=Enum.Font.GothamBold
@@ -1827,7 +1829,7 @@ task.spawn(function()
         button.Name="NotifyToggle"
         button.Font=Enum.Font.GothamBold
         button.TextSize=12
-        button.Text="NOTIFY TEST: OFF"
+        button.Text="ALL APPROVED: OFF"
         button.BorderSizePixel=0
         button.Parent=frame
         local corner=Instance.new("UICorner")
