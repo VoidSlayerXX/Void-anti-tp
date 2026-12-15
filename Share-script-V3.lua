@@ -1524,27 +1524,56 @@ task.spawn(function()
     local lastAttemptSummary=""
     local perRecipientCooldown=180
     local batchCooldown=30
+    -- N25: one-pass sender remains armed until user switches it OFF.
+    local sending=false
+    local nativeOffBg=Color3.fromRGB(47,48,54)
+    local nativeOffText=Color3.fromRGB(245,246,249)
+    local nativeOnBg=Color3.fromRGB(245,246,249)
+    local nativeOnText=Color3.fromRGB(47,48,54)
+    local function copyMovementPalette()
+        if not movement or not movement.Parent then return end
+        local sample=movement:FindFirstChild("TPWalkToggle",true)
+        if not (sample and sample:IsA("TextButton")) then
+            for _,item in ipairs(movement:GetDescendants()) do
+                if item:IsA("TextButton") and item~=toggle
+                    and not item:IsDescendantOf(dock)
+                    and item.Text:lower():find("off",1,true) then
+                    sample=item
+                    break
+                end
+            end
+        end
+        if sample and sample:IsA("TextButton") then
+            nativeOffBg=sample.BackgroundColor3
+            nativeOffText=sample.TextColor3
+            nativeOnBg=nativeOffText
+            nativeOnText=nativeOffBg
+            if toggle and toggle.Parent then
+                toggle.Font=sample.Font
+                toggle.TextSize=sample.TextSize
+                toggle.BackgroundTransparency=sample.BackgroundTransparency
+            end
+        end
+    end
     local function update()
         if not alive then return end
         if toggle and toggle.Parent then
             toggle.Text=engaged and "NOTIFY ALL: ON" or "NOTIFY ALL: OFF"
-            toggle.BackgroundColor3=engaged
-                and Color3.fromRGB(222,234,251)
-                or Color3.fromRGB(53,69,91)
-            toggle.TextColor3=engaged
-                and Color3.fromRGB(17,31,50)
-                or Color3.fromRGB(239,245,253)
+            toggle.BackgroundColor3=engaged and nativeOnBg or nativeOffBg
+            toggle.TextColor3=engaged and nativeOnText or nativeOffText
         end
         if status and status.Parent then
             local eligible=0
             for _,other in ipairs(Players:GetPlayers()) do
                 if other~=plr then eligible+=1 end
             end
-            status.Text=engaged and string.format(
-                "ALL PLAYERS  •  %d others  •  %d attempts",
-                eligible,sent)
-                or (lastAttemptSummary~="" and lastAttemptSummary
-                    or string.format("ALL PLAYERS  •  %d others  •  one pass",eligible))
+            status.Text=(engaged and not sending and lastAttemptSummary~="")
+                and lastAttemptSummary
+                or (engaged and string.format(
+                    "SENDING ONE PASS  •  %d players  •  %d attempted",
+                    eligible,sent)
+                    or (lastAttemptSummary~="" and lastAttemptSummary
+                        or string.format("ALL PLAYERS  •  %d available",eligible)))
         end
         if gui and gui.Parent then
             gui:SetAttribute("V3NotifyN20Running",engaged)
@@ -1552,6 +1581,7 @@ task.spawn(function()
     end
     local function off(why)
         engaged=false
+        sending=false
         generation+=1
         remote=nil
         update()
@@ -1593,11 +1623,12 @@ task.spawn(function()
         sent=0
         lastAttemptSummary=""
         engaged=true
+        sending=true
         generation+=1
         local token=generation
         update()
-        print("[VOID HUB V3 NOTIFY N21] Original RequestPrompt payload; one pass to "
-            ..#recipients.." eligible players (1 per second).")
+        print("[VOID HUB V3 NOTIFY N25] RequestPrompt one-pass attempt for "
+            ..#recipients.." eligible players; delivery is not server-confirmed.")
         task.spawn(function()
             local attempted=0
             for _,other in ipairs(recipients) do
@@ -1619,14 +1650,16 @@ task.spawn(function()
                             ..other.Name.." failed: "..tostring(why))
                     end
                     update()
-                    task.wait(0.1)
+                    task.wait(1)
                 end
             end
             if alive and token==generation then
-                lastAttemptSummary="ALL: "..attempted
+                sending=false
+                remote=nil
+                lastAttemptSummary="PASS DONE: "..attempted
                     .." ATTEMPTED • DELIVERY UNCONFIRMED"
-                off()
-                print("[VOID HUB V3 NOTIFY N21] One-pass request cycle complete.")
+                update()
+                print("[VOID HUB V3 NOTIFY N25] One pass finished; button stays ON until manually switched OFF.")
             end
         end)
     end
@@ -1699,6 +1732,7 @@ task.spawn(function()
     local function restyle()
         if not alive or not dock or not dock.Parent or not movement then return end
         local layout=movement:FindFirstChildOfClass("UIListLayout")
+        dock.Size=UDim2.new(1,-18,0,79)
         if layout then
             dock.LayoutOrder=1000001
             local needed=layout.AbsoluteContentSize.Y+20
@@ -1706,28 +1740,44 @@ task.spawn(function()
                 movement.CanvasSize=UDim2.fromOffset(0,needed)
             end
         else
-            local bottom=16
-            for _,node in ipairs(movement:GetChildren()) do
-                if node~=dock and node:IsA("GuiObject") and node.Visible
-                    and node.Position.Y.Scale==0 then
-                    local h=(node.Size.Y.Scale==0)
-                        and node.Size.Y.Offset or node.AbsoluteSize.Y
-                    if h>0 and h<1400 then
-                        bottom=math.max(bottom,node.Position.Y.Offset+h+12)
+            -- N25: anchor ONLY after Lock Emote or the native Smooth Walk card.
+            -- Never measure every GUI child: temporary overlays and section
+            -- spacers previously caused runaway gaps and scrolling height.
+            local bottom=nil
+            for _,name in ipairs({"V314LockEmote","V3UXNativeSmoothWalkV4"}) do
+                local card=movement:FindFirstChild(name)
+                if card and card:IsA("GuiObject") and card.Visible
+                    and card.Position.Y.Scale==0 then
+                    local h=card.Size.Y.Scale==0
+                        and card.Size.Y.Offset or card.AbsoluteSize.Y
+                    if h>0 and h<450 then
+                        bottom=math.max(bottom or 0,card.Position.Y.Offset+h)
                     end
                 end
             end
-            dock.Position=UDim2.fromOffset(9,math.ceil(bottom))
-            local height=bottom+92
-            if movement.CanvasSize.Y.Offset<height then
+            if not bottom then
+                local lastY=0
+                for _,node in ipairs(movement:GetChildren()) do
+                    if node:IsA("TextLabel") and node.Name=="V1SectionTitle"
+                        and node.Position.Y.Scale==0 then
+                        lastY=math.max(lastY,node.Position.Y.Offset+29)
+                    end
+                end
+                bottom=math.max(100,lastY)
+            end
+            dock.Position=UDim2.fromOffset(9,math.ceil(bottom+12))
+            local required=math.ceil(math.max(
+                movement.AbsoluteSize.Y,dock.Position.Y.Offset+79+20))
+            if movement.CanvasSize.Y.Scale~=0
+                or math.abs(movement.CanvasSize.Y.Offset-required)>2 then
                 movement.CanvasSize=UDim2.new(
                     movement.CanvasSize.X.Scale,movement.CanvasSize.X.Offset,
-                    0,height)
+                    0,required)
             end
         end
-        dock.Size=UDim2.new(1,-18,0,79)
         toggle.Position=UDim2.fromOffset(8,29)
         toggle.Size=UDim2.new(1,-16,0,31)
+        copyMovementPalette()
         update()
     end
     local function install(nativeGui,page)
