@@ -1660,6 +1660,7 @@ task.defer(function()
     local function findV3()
         weakSearches+=1
         local fallback={}
+        local seenGui={}
         local roots={plr:FindFirstChildOfClass("PlayerGui")}
         pcall(function()
             local cg=game:GetService("CoreGui")
@@ -1694,7 +1695,8 @@ task.defer(function()
                                 local visible=(not main:IsA("GuiObject") or main.Visible)
                                 if name:find("voidhub",1,true)
                                     and not name:find("intro",1,true)
-                                    and node.Enabled and visible then
+                                    and node.Enabled and visible and not seenGui[node] then
+                                    seenGui[node]=true
                                     fallback[#fallback+1]={gui=node,page=p}
                                 end
                             end
