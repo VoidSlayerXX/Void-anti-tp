@@ -11,17 +11,7 @@ local LocalPlayer  = Players.LocalPlayer
 
 -- ⚠️ EDIT: add real USERNAMES here (case-insensitive)
 local WHITELIST = {
-    "TMKPAZ00",
-    "GHOST",
-    "Jemyynew0",
-    "lildurkk07",
-    "Datdudedev30",
-    "Keems_alt5",
-    "CloudcTuT",
-    "Jay0halt",
-    "ufb4idibrj8",
-    "VoidSlayer88",
-    "kaximbojorge",
+   "kaximbojorge",
 }
 
 --🧪 TEST FLAGS
