@@ -1522,9 +1522,9 @@ task.spawn(function()
     local status=nil
     local remote=nil
     local buttonConn=nil
-    local batchCooldown=30
-    local repeatScanInterval=30
-    local samePlayerCooldown=80
+    local batchCooldown=0.8
+    local repeatScanInterval=0.8
+    local samePlayerCooldown=0.8
     local lastRequestAt={}
     local optInIds=scope.__VOIDHUB_V3_NOTIFY_CONSENT_USERIDS
     if type(optInIds)~="table" then
@@ -1656,7 +1656,7 @@ task.spawn(function()
                             ..other.Name.." failed: "..tostring(why))
                     end
                     update()
-                    task.wait(1)
+                    task.wait(0.8)
                 end
             end
             if alive and token==generation then
