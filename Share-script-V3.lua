@@ -1,6 +1,7 @@
 -- VoidHub V3 cross-executor boot R4 + FH2 rigid Follow / native Head UI + R22 Script Watch.
 -- This launcher uses supported HTTP APIs when available. It does not bypass
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
+local _v3StartupTime=os.clock()
 print("[VOID HUB V3 FH2] Loader started: rigid 4-stud Follow + Head UI ON/OFF")
 local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3_MOVEMENT_GAP_FIX_20261214_R1"
 
@@ -60,6 +61,7 @@ if not source then
     return
 end
 print("[VOID HUB V3 BOOT] Downloaded "..#source.." bytes using "..used)
+print(string.format("[VOID HUB V3 FAST BOOT] Download complete at %.2fs",os.clock()-_v3StartupTime))
 
 -- Some executor implementations mishandle the optional chunk-name argument.
 -- Compile with the universally supported single source-string argument.
@@ -74,6 +76,7 @@ if type(run)~="function" then
     return
 end
 print("[VOID HUB V3 BOOT R4] Compiled; starting V3 core")
+print(string.format("[VOID HUB V3 FAST BOOT] Launcher compiled at %.2fs",os.clock()-_v3StartupTime))
 
 
 -- V377/V3-FR1: Freeze must ALWAYS boot OFF, regardless of saved ON state.
@@ -1475,6 +1478,7 @@ task.spawn(function()
     if not ok then warn("[VOID HUB V3 I2] Invisible restore installer: "..tostring(err)) end
 end)
 
+print(string.format("[VOID HUB V3 FAST BOOT] Executing main core at %.2fs",os.clock()-_v3StartupTime))
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
 -- watcher which replaced the new detector while the core was starting.
@@ -1487,4 +1491,5 @@ if not success then
     return
 end
 print("[VOID HUB V3 BOOT R4] Core returned successfully")
+print(string.format("[VOID HUB V3 FAST BOOT] Core returned at %.2fs (GUI may initialize independently)",os.clock()-_v3StartupTime))
 return result
