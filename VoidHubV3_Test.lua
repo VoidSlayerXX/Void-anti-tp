@@ -464,6 +464,7 @@ if type(_env)=="table" then
         return _env.__VOIDHUB_V2_V314_COMPILED()
     end
 end
+local _v3CoreDecodeStarted=os.clock()
 local _out={}
 local _char=string.char
 local _floor=math.floor
@@ -483,10 +484,14 @@ for i=1,#_payload do
         )
     end
     _out[#_out+1]=table.concat(group)
-    if i%8==0 then task.wait() end
+    -- Fast boot: yield every 32 payload chunks instead of every 8.
+    -- Keep periodic yields for older/mobile executors.
+    if i%32==0 then task.wait() end
 end
 local _source=string.sub(table.concat(_out),1,1490614)
 if #_source~=1490614 then error("V2 package integrity check failed") end
+print(string.format("[VOID HUB %s FAST BOOT] Payload decoded in %.2fs",
+    "V3", os.clock()-_v3CoreDecodeStarted))
 -- V3 R4: retain pre-patch compile candidates. Snapshots are only syntax-tested
 -- when a later source transformation breaks compilation.
 local _v3RecoveryStages={{name="decoded base",source=_source}}
