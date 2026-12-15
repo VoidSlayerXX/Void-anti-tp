@@ -1646,6 +1646,7 @@ task.spawn(function()
                                    other,
                                    0, 0.75, -1.5, 0, 0, 0
                                 )
+                                end)
                                 perRecipient[other.UserId]=os.clock()
                                 attempted+=1
                                 sent=attempted
