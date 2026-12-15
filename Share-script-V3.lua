@@ -1940,7 +1940,7 @@ end)
 -- V3.5: main-GUI-only extension; no extra ScreenGui or tabs.
 -- Runs independently from optional V4 tools so one failing cannot hide the other.
 task.defer(function()
-    local nativeURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_NativeExtensions_R1.lua?rev=V36_NATIVE_DEFENSE_WALK_R4_20261215"
+    local nativeURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_NativeExtensions_R1.lua?rev=V37_TFK_FORCEFIELD_R1_20261216"
     local source,reason=nil,nil
     local readers={env.request,env.http_request}
     if type(env.syn)=="table" then readers[#readers+1]=env.syn.request end
