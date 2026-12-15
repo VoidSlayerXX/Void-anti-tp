@@ -136,7 +136,8 @@ local function layoutNative(page,section)
     end
     local bottom=12
     for _,node in ipairs(page:GetChildren()) do
-        if node~=section and node:IsA("GuiObject") and node.Visible
+        if node~=section and node.Name~="V3N20NotifyAllDock"
+            and node:IsA("GuiObject") and node.Visible
             and node.Position.Y.Scale==0 then
             local h=(node.Size.Y.Scale==0 and node.Size.Y.Offset) or node.AbsoluteSize.Y
             if h>0 and h<1300 then
