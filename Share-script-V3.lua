@@ -1507,6 +1507,309 @@ if not success then
 end
 print("[VOID HUB V3 BOOT R4] Core returned successfully")
 print(string.format("[VOID HUB V3 FAST BOOT] Core returned at %.2fs (GUI may initialize independently)",os.clock()-_v3StartupTime))
+-- V3 N20: GUARANTEED native Movement Notify, installed by the actual
+-- Share-script-V3 loader. No second ScreenGui, username selector or UI kit.
+-- Server-approved, opt-in ALL reminder supervisor; no RequestPrompt flood.
+task.defer(function()
+    local Players=game:GetService("Players")
+    local ReplicatedStorage=game:GetService("ReplicatedStorage")
+    local plr=Players.LocalPlayer
+    if not plr then return end
+    local scope=env or _G
+    if type(scope.__VOIDHUB_V3_N20_STOP)=="function" then
+        pcall(scope.__VOIDHUB_V3_N20_STOP)
+    end
+    local alive=true
+    local engaged=false
+    local generation=0
+    local sent=0
+    local gui=nil
+    local movement=nil
+    local dock=nil
+    local toggle=nil
+    local status=nil
+    local permission=false
+    local remote=nil
+    local eventConn=nil
+    local buttonConn=nil
+    local previousNotifyCleanup=nil
+    local function update()
+        if not alive then return end
+        if toggle and toggle.Parent then
+            toggle.Text=engaged and "NOTIFY ALL: ON" or "NOTIFY ALL: OFF"
+            toggle.BackgroundColor3=engaged
+                and Color3.fromRGB(222,234,251)
+                or Color3.fromRGB(53,69,91)
+            toggle.TextColor3=engaged
+                and Color3.fromRGB(17,31,50)
+                or Color3.fromRGB(239,245,253)
+        end
+        if status and status.Parent then
+            local eligible=0
+            for _,other in ipairs(Players:GetPlayers()) do
+                if other~=plr
+                    and other:GetAttribute("VoidHubOptInReminder")==true then
+                    eligible+=1
+                end
+            end
+            status.Text=string.format(
+                "ALL OPTED-IN  •  %d eligible  •  %d server-confirmed",
+                eligible,sent)
+        end
+        if gui and gui.Parent then
+            gui:SetAttribute("V3NotifyN20Running",engaged)
+        end
+    end
+    local function off(why)
+        engaged=false
+        generation+=1
+        permission=false
+        if eventConn then pcall(function() eventConn:Disconnect() end);eventConn=nil end
+        remote=nil
+        update()
+        if why then
+            warn("[VOID HUB V3 NOTIFY N20] "..why)
+        else
+            print("[VOID HUB V3 NOTIFY N20] OFF")
+        end
+    end
+    local function start()
+        if engaged or not alive then return end
+        remote=ReplicatedStorage:FindFirstChild("VoidHubOptInReminder")
+        if not remote or not remote:IsA("RemoteEvent") then
+            off("Server opt-in reminder service unavailable: no notifications sent.")
+            if status and status.Parent then
+                status.Text="SERVICE UNAVAILABLE  •  server must support opted-in reminders"
+            end
+            return
+        end
+        permission=false
+        sent=0
+        if eventConn then pcall(function() eventConn:Disconnect() end);eventConn=nil end
+        eventConn=remote.OnClientEvent:Connect(function(action,value)
+            if not alive or not engaged then return end
+            if action=="service_ready" then
+                permission=true
+                update()
+            elseif action=="service_denied" then
+                off("Server denied reminder permission.")
+            elseif action=="reminder_sent" then
+                sent+=1
+                update()
+                print("[VOID HUB V3 NOTIFY N20] Server confirmed reminder to "..tostring(value))
+            end
+        end)
+        engaged=true
+        generation+=1
+        local token=generation
+        update()
+        task.spawn(function()
+            local ok,err=pcall(function() remote:FireServer("ping") end)
+            if not ok then
+                if token==generation then off("Handshake error: "..tostring(err)) end
+                return
+            end
+            for i=1,20 do
+                if not alive or not engaged or token~=generation then return end
+                if permission then break end
+                task.wait(0.25)
+            end
+            if not permission then
+                if token==generation then off("No server acknowledgment after 5s.") end
+                return
+            end
+            print("[VOID HUB V3 NOTIFY N20] Automatic ALL opted-in loop started.")
+            while alive and engaged and token==generation do
+                local considered=0
+                for _,other in ipairs(Players:GetPlayers()) do
+                    if not alive or not engaged or token~=generation then break end
+                    if other~=plr and other.Parent==Players
+                        and other:GetAttribute("VoidHubOptInReminder")==true then
+                        considered+=1
+                        local success,why=pcall(function()
+                            remote:FireServer("remind",other.UserId)
+                        end)
+                        if not success then
+                            warn("[VOID HUB V3 NOTIFY N20] Reminder @"
+                                ..other.Name.." failed: "..tostring(why))
+                        end
+                        task.wait(1.1)
+                    end
+                end
+                if token~=generation or not engaged then break end
+                print("[VOID HUB V3 NOTIFY N20] Round finished: "
+                    ..considered.." opted-in attempts; "..sent.." confirmed.")
+                for i=1,60 do
+                    if not alive or not engaged or token~=generation then return end
+                    task.wait(1)
+                end
+            end
+        end)
+    end
+    local function stop()
+        if not alive then return end
+        off()
+        alive=false
+        if buttonConn then pcall(function() buttonConn:Disconnect() end) end
+        if gui and gui.Parent then gui:SetAttribute("V3NotifyN20Owned",false) end
+        if dock and dock.Parent then dock:Destroy() end
+        if scope.__VOIDHUB_V3_N20_STOP==stop then scope.__VOIDHUB_V3_N20_STOP=nil end
+    end
+    scope.__VOIDHUB_V3_N20_STOP=stop
+    local function findV3()
+        local roots={plr:FindFirstChildOfClass("PlayerGui")}
+        pcall(function()
+            local cg=game:GetService("CoreGui")
+            if cg then roots[#roots+1]=cg end
+        end)
+        pcall(function()
+            if type(gethui)=="function" then
+                local ui=gethui()
+                if ui then roots[#roots+1]=ui end
+            end
+        end)
+        for _,root in ipairs(roots) do
+            if root then
+                local ok,desc=pcall(function() return root:GetDescendants() end)
+                if ok then
+                    for _,node in ipairs(desc) do
+                        if node:IsA("ScreenGui") and node.Parent
+                            and node:GetAttribute("V3NativeCombatLayout")==true
+                            and node:FindFirstChild("Main",true) then
+                            local content=node:FindFirstChild("Content",true)
+                            local p=content and content:FindFirstChild("Movement",true)
+                            if p and p:IsA("ScrollingFrame") then return node,p end
+                        end
+                    end
+                end
+            end
+        end
+        return nil,nil
+    end
+    local function restyle()
+        if not alive or not dock or not dock.Parent or not movement then return end
+        local layout=movement:FindFirstChildOfClass("UIListLayout")
+        if layout then
+            dock.LayoutOrder=1000001
+            local needed=layout.AbsoluteContentSize.Y+20
+            if movement.CanvasSize.Y.Offset<needed then
+                movement.CanvasSize=UDim2.fromOffset(0,needed)
+            end
+        else
+            local bottom=16
+            for _,node in ipairs(movement:GetChildren()) do
+                if node~=dock and node:IsA("GuiObject") and node.Visible
+                    and node.Position.Y.Scale==0 then
+                    local h=(node.Size.Y.Scale==0)
+                        and node.Size.Y.Offset or node.AbsoluteSize.Y
+                    if h>0 and h<1400 then
+                        bottom=math.max(bottom,node.Position.Y.Offset+h+12)
+                    end
+                end
+            end
+            dock.Position=UDim2.fromOffset(9,math.ceil(bottom))
+            local height=bottom+92
+            if movement.CanvasSize.Y.Offset<height then
+                movement.CanvasSize=UDim2.new(
+                    movement.CanvasSize.X.Scale,movement.CanvasSize.X.Offset,
+                    0,height)
+            end
+        end
+        dock.Size=UDim2.new(1,-18,0,79)
+        toggle.Position=UDim2.fromOffset(8,29)
+        toggle.Size=UDim2.new(1,-16,0,31)
+        update()
+    end
+    local function install(nativeGui,page)
+        gui=nativeGui
+        movement=page
+        gui:SetAttribute("V3NotifyN20Owned",true)
+        -- The old Nightfall dock is replaced, not duplicated.
+        local prior=scope.__VOIDHUB_V3_N19_DOCK_CLEANUP
+        if type(prior)=="function" then pcall(prior) end
+        for _,name in ipairs({
+            "V3MovementUtilityDockN8","V3MovementUtilityDockN7",
+            "V3NotifyMovementCard","V3N20NotifyAllDock"
+        }) do
+            local obj=page:FindFirstChild(name)
+            if obj then pcall(function() obj:Destroy() end) end
+        end
+        local frame=Instance.new("Frame")
+        frame.Name="V3N20NotifyAllDock"
+        frame.BackgroundColor3=Color3.fromRGB(15,23,38)
+        frame.BorderSizePixel=0
+        frame.Size=UDim2.new(1,-18,0,79)
+        frame.Parent=page
+        local round=Instance.new("UICorner")
+        round.CornerRadius=UDim.new(0,8)
+        round.Parent=frame
+        local header=Instance.new("TextLabel")
+        header.Name="NativeNotifyTitle"
+        header.BackgroundTransparency=1
+        header.Position=UDim2.fromOffset(8,3)
+        header.Size=UDim2.new(1,-16,0,24)
+        header.Text="06   NOTIFY  •  ALL OPTED-IN"
+        header.TextColor3=Color3.fromRGB(166,207,249)
+        header.TextSize=11
+        header.Font=Enum.Font.GothamBold
+        header.TextXAlignment=Enum.TextXAlignment.Left
+        header.Parent=frame
+        local button=Instance.new("TextButton")
+        button.Name="NotifyToggle"
+        button.Font=Enum.Font.GothamBold
+        button.TextSize=12
+        button.Text="NOTIFY ALL: OFF"
+        button.BorderSizePixel=0
+        button.Parent=frame
+        local corner=Instance.new("UICorner")
+        corner.CornerRadius=UDim.new(0,7)
+        corner.Parent=button
+        local info=Instance.new("TextLabel")
+        info.Name="NativeNotifyInfo"
+        info.BackgroundTransparency=1
+        info.TextColor3=Color3.fromRGB(171,194,219)
+        info.Font=Enum.Font.Gotham
+        info.TextSize=10
+        info.TextXAlignment=Enum.TextXAlignment.Left
+        info.TextTruncate=Enum.TextTruncate.AtEnd
+        info.Position=UDim2.new(0,8,1,-17)
+        info.Size=UDim2.new(1,-16,0,15)
+        info.Parent=frame
+        dock=frame;toggle=button;status=info
+        buttonConn=button.Activated:Connect(function()
+            if engaged then off() else start() end
+        end)
+        restyle()
+        gui:SetAttribute("V3NotifyN20Installed",true)
+        print("[VOID HUB V3 NOTIFY N20] INSTALLED on original V3 Movement tab; ONE BUTTON, no username or second GUI.")
+    end
+    task.spawn(function()
+        local lastLayout=0
+        local searchAttempts=0
+        while alive do
+            if dock and dock.Parent and gui and gui.Parent and movement and movement.Parent then
+                if os.clock()-lastLayout>2 then
+                    lastLayout=os.clock()
+                    pcall(restyle)
+                end
+            else
+                if engaged then off("Native GUI replaced; stopped old reminder cycle.") end
+                local found,page=findV3()
+                if found then
+                    local ok,err=pcall(install,found,page)
+                    if not ok then warn("[VOID HUB V3 NOTIFY N20] Install error: "..tostring(err)) end
+                else
+                    searchAttempts+=1
+                    if searchAttempts==12 then
+                        warn("[VOID HUB V3 NOTIFY N20] Still waiting for the V3 Main/Movement GUI. No separate GUI created.")
+                    end
+                end
+            end
+            task.wait(1)
+        end
+    end)
+    print("[VOID HUB V3 NOTIFY N20] Loader patch active; searching for original V3 Movement.")
+end)
 -- V3.6: retire second V4 ScreenGui. Any previous V4 instance is stopped.
 -- The safe movement/defense upgrades now live in native V3 sections.
 task.defer(function()
@@ -1528,7 +1831,7 @@ end)
 -- V3.5: main-GUI-only extension; no extra ScreenGui or tabs.
 -- Runs independently from optional V4 tools so one failing cannot hide the other.
 task.defer(function()
-    local nativeURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_NativeExtensions_R1.lua?rev=V36_NATIVE_DEFENSE_WALK_R3_20261215"
+    local nativeURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_NativeExtensions_R1.lua?rev=V36_NATIVE_DEFENSE_WALK_R4_20261215"
     local source,reason=nil,nil
     local readers={env.request,env.http_request}
     if type(env.syn)=="table" then readers[#readers+1]=env.syn.request end
