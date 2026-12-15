@@ -1527,8 +1527,8 @@ task.spawn(function()
     local approvedTestUserIds = {
         -- [123456789] = true,
     }
-    local perRecipientCooldown=180
-    local batchCooldown=30
+    local perRecipientCooldown=0.1
+    local batchCooldown=0.1
     -- The visible toggle stays ON while the repeat worker waits between passes.
     local sending=false
     local nativeOffBg=Color3.fromRGB(47,48,54)
