@@ -157,7 +157,8 @@ local function nativeTeleportBusy(gui)
     if not gui then return true end
     if gui:GetAttribute("VoidGodModeTeleportActive")==true
         or gui:GetAttribute("AntiGrabRecovering")==true
-        or env.__VOIDHUB_V3_V4_WALK_ACTIVE==true then
+        or env.__VOIDHUB_V3_V4_WALK_ACTIVE==true
+        or nativeRecoveryBusy then
         return true
     end
     local native=gui:FindFirstChild("TPWalkToggle",true)
@@ -170,6 +171,16 @@ local function nativeTeleportBusy(gui)
     return false
 end
 -- Part 1: HitBack really is a health-loss monitor in the provided TFK source.
+local nativeRecoveryBusy=false
+local nativeRecoveryHits=0
+local nativeRecoveryLast=-math.huge
+local nativeDefenseStates={grab=false,ragdoll=false}
+local nativeDefenseControls={}
+local nativeRecoveryInfo=nil
+local nativeLastPos=nil
+local nativeLastPosAt=0
+local nativeButtonsScannedAt=-math.huge
+local nativePriorityHold=0
 local hitbackOn=false
 local hitTPOn=false
 local hitCount=0
@@ -231,15 +242,145 @@ local function attemptDodge()
         pcall(function() root.CFrame=checkpoint end)
     end)
 end
+-- Native Anti-Grab / Anti-Ragdoll V4 upgrades attach to ORIGINAL Defense toggles.
+-- No duplicate ON/OFF buttons, no new ScreenGui, no remote calls.
+local function reportNativeDefense()
+    if nativeRecoveryInfo and nativeRecoveryInfo.Parent then
+        nativeRecoveryInfo.Text=string.format(
+            "ANTI-GRAB V4: %s   |   ANTI-RAGDOLL V4: %s\nSafe recoveries: %d   |   Native original buttons retained",
+            nativeDefenseStates.grab and "ON" or "OFF",
+            nativeDefenseStates.ragdoll and "ON" or "OFF",
+            nativeRecoveryHits)
+    end
+    if currentGui then
+        currentGui:SetAttribute("V35AntiGrabBridgeEnabled",nativeDefenseStates.grab)
+        currentGui:SetAttribute("V35AntiRagdollBridgeEnabled",nativeDefenseStates.ragdoll)
+    end
+end
+local function readState(button)
+    if not button or not button.Parent then return false end
+    local text=(button.Text or ""):upper()
+    if text:find("DISABLED",1,true) or text:find("OFF",1,true) then return false end
+    if text:find("ENABLED",1,true) or text:find("ON",1,true) then return true end
+    -- Unknown state: fail closed rather than running a second recovery system.
+    return false
+end
+local function getNativeToggle(page,kind)
+    for _,btn in ipairs(page:GetDescendants()) do
+        if btn:IsA("TextButton")
+            and not btn:FindFirstAncestor("V3UXNativeHitBackR1") then
+            local name=(btn.Name or ""):lower():gsub("[^%w]","")
+            local caption=(btn.Text or ""):lower():gsub("[^%w]","")
+            local wanted=(kind=="grab") and "antigrab" or "antiragdoll"
+            if name:find(wanted,1,true) or caption:find(wanted,1,true) then
+                return btn
+            end
+        end
+    end
+    return nil
+end
+local nativeSwitchConnections={}
+local function syncNativeDefenseButtons(page)
+    if not page or not page.Parent then return end
+    for _,kind in ipairs({"grab","ragdoll"}) do
+        local btn=nativeDefenseControls[kind]
+        if not btn or not btn.Parent then
+            if nativeSwitchConnections[kind] then
+                nativeSwitchConnections[kind]:Disconnect()
+                nativeSwitchConnections[kind]=nil
+            end
+            btn=getNativeToggle(page,kind)
+            nativeDefenseControls[kind]=btn
+            if btn then
+                nativeSwitchConnections[kind]=btn:GetPropertyChangedSignal("Text"):Connect(function()
+                    if not alive then return end
+                    nativeDefenseStates[kind]=readState(btn)
+                    reportNativeDefense()
+                end)
+                print("[VOID HUB V3.5 DEFENSE] Bound native "..kind.." toggle: "..btn.Name)
+            end
+        end
+        nativeDefenseStates[kind]=readState(btn)
+    end
+    reportNativeDefense()
+end
+local function positionBlocked(char,from,dest)
+    local travel=dest-from
+    if travel.Magnitude<0.15 then return false end
+    local ray=RaycastParams.new()
+    ray.FilterType=Enum.RaycastFilterType.Exclude
+    ray.FilterDescendantsInstances={char}
+    local obstruction=workspace:Raycast(from+Vector3.new(0,1.2,0),travel,ray)
+    return obstruction and obstruction.Instance and obstruction.Instance.CanCollide or false
+end
+local function nativeRecoveryTry(kind)
+    if not alive or not nativeDefenseStates[kind] or nativeRecoveryBusy
+        or os.clock()-nativeRecoveryLast<1.45
+        or os.clock()<nativePriorityHold
+        or nativeTeleportBusy(currentGui) then return end
+    local char=me.Character
+    local hum=char and char:FindFirstChildOfClass("Humanoid")
+    local root=char and char:FindFirstChild("HumanoidRootPart")
+    local safe=lastGrounded
+    if not char or not root or not hum or hum.Health<=0 or root.Anchored
+        or hum.Sit or not safe or os.clock()-lastGroundedAt>1.5 then return end
+    local distance=(root.Position-safe.Position).Magnitude
+    if distance>25 then
+        return -- deliberately do not drag a player from an intentional teleport
+    end
+    local dir=hum.MoveDirection
+    local walk=Vector3.new(dir.X,0,dir.Z)
+    local stepOffset=Vector3.zero
+    if walk.Magnitude>0.1 then
+        stepOffset=walk.Unit*math.min(2.5,hum.WalkSpeed*0.1)
+    end
+    local goal=safe.Position+stepOffset
+    if positionBlocked(char,root.Position,goal) then return end
+    nativeRecoveryBusy=true
+    nativeRecoveryLast=os.clock()
+    hitGeneration+=1 -- stop an outstanding Hit TP return while recovering
+    if currentGui then currentGui:SetAttribute("V35NativeDefenseRecovering",true) end
+    local initial=root.CFrame
+    local target=CFrame.new(goal)*initial.Rotation
+    task.spawn(function()
+        for i=1,5 do
+            if not alive or me.Character~=char or not root.Parent or not nativeDefenseStates[kind]
+                or root.Anchored or hum.Sit or hum.Health<=0 then break end
+            if currentGui and (currentGui:GetAttribute("VoidGodModeTeleportActive")==true
+                or currentGui:GetAttribute("AntiGrabRecovering")==true) then break end
+            pcall(function() root.CFrame=initial:Lerp(target,i/5) end)
+            task.wait(0.027)
+        end
+        if alive and me.Character==char and hum.Parent then
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+        end
+        nativeRecoveryBusy=false
+        nativeRecoveryHits+=1
+        if currentGui then currentGui:SetAttribute("V35NativeDefenseRecovering",false) end
+        reportNativeDefense()
+    end)
+end
 local function onCharacter(char)
     disconnect(characterLinks)
     previousHealth=nil
+    nativeLastPos=nil
+    nativeLastPosAt=0
     lastGrounded=nil
     lastGroundedAt=-math.huge
     local hum=char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid",8)
     local root=char:FindFirstChild("HumanoidRootPart") or char:WaitForChild("HumanoidRootPart",8)
     if not alive or me.Character~=char or not hum or not root then return end
     previousHealth=hum.Health
+    link(hum.StateChanged,function(_,state)
+        if state==Enum.HumanoidStateType.Ragdoll or state==Enum.HumanoidStateType.FallingDown then
+            nativeRecoveryTry("ragdoll")
+        elseif state==Enum.HumanoidStateType.Physics and hum.PlatformStand then
+            nativeRecoveryTry(nativeDefenseStates.grab and "grab" or "ragdoll")
+        end
+    end,characterLinks)
+    link(hum:GetPropertyChangedSignal("PlatformStand"),function()
+        if hum.PlatformStand then nativeRecoveryTry("grab") end
+    end,characterLinks)
     link(hum.HealthChanged,function(value)
         if not alive or me.Character~=char then return end
         local before=previousHealth or value
@@ -260,7 +401,7 @@ end)
 if me.Character then task.defer(onCharacter,me.Character) end
 local sampleGrounded=0
 link(RunService.Heartbeat,function(dt)
-    if not alive or not hitTPOn then return end
+    if not alive or not (hitTPOn or nativeDefenseStates.grab or nativeDefenseStates.ragdoll) then return end
     sampleGrounded+=math.min(dt,0.25)
     if sampleGrounded<0.12 then return end
     sampleGrounded=0
@@ -276,11 +417,18 @@ link(RunService.Heartbeat,function(dt)
     if state==Enum.HumanoidStateType.Ragdoll
         or state==Enum.HumanoidStateType.FallingDown
         or state==Enum.HumanoidStateType.Physics then return end
+    local now=os.clock()
+    if nativeDefenseStates.grab and nativeLastPos and now-nativeLastPosAt<0.3
+        and (root.Position-nativeLastPos).Magnitude>14 then
+        nativeRecoveryTry("grab")
+    end
+    nativeLastPos=root.Position
+    nativeLastPosAt=now
     lastGrounded=root.CFrame
-    lastGroundedAt=os.clock()
+    lastGroundedAt=now
 end)
 local function mountDefense(page)
-    local frame=card(page,"V3UXNativeHitBackR1",294,"HITBACK  +  ADVANCED HIT TP")
+    local frame=card(page,"V3UXNativeHitBackR1",350,"DEFENSE V4  /  HITBACK + HIT TP")
     hitStatus=uiText(frame,"HitBackStatus","HitBack: OFF",12,39,24,43,11,grey)
     hbBtn=uiButton(frame,"HitBackToggle","HITBACK MONITOR: OFF",
         UDim2.new(0,12,0,92),UDim2.new(0.5,-17,0,36),function()
@@ -308,6 +456,9 @@ local function mountDefense(page)
     uiText(frame,"HitHelp",
         "TFK HitBack counts damage; it does not attack. Hit TP is optional, 1 dodge/1.5s, skipped during God Mode, Anti-Grab recovery and TP Walk.",
         12,226,25,58,10,grey)
+    nativeRecoveryInfo=uiText(frame,"NativeDefenseV4Status",
+        "ANTI-GRAB V4: OFF | ANTI-RAGDOLL V4: OFF",12,292,24,47,11,grey)
+    reportNativeDefense()
     drawHitStatus()
     return frame
 end
@@ -550,6 +701,7 @@ local function installInMain(gui,content)
         {page=monitor,card=mountStats(monitor)}
     }
     mounted[gui]=owned
+    syncNativeDefenseButtons(valid)
     for _,entry in ipairs(owned) do layoutNative(entry.page,entry.card) end
     print("[VOID HUB V3.5 NATIVE] INSTALLED into Main GUI: Defense/HitBack+HitTP, Visual/Animation, Monitor/FreezeStats. No second GUI.")
 end
@@ -567,6 +719,8 @@ task.spawn(function()
                 if content then installInMain(gui,content) end
                 if os.clock()>=nextLayout then
                     nextLayout=os.clock()+3
+                    local defensePage=gui:FindFirstChild("Defense",true)
+                    if defensePage then syncNativeDefenseButtons(defensePage) end
                     local owned=mounted[gui]
                     if owned then
                         for _,entry in ipairs(owned) do
@@ -584,6 +738,9 @@ local function stop()
     if not alive then return end
     alive=false
     hitGeneration+=1
+    nativeRecoveryBusy=false
+    if currentGui then currentGui:SetAttribute("V35NativeDefenseRecovering",false) end
+    for _,co in pairs(nativeSwitchConnections) do pcall(function() co:Disconnect() end) end
     restorePacks()
     disconnect(characterLinks)
     disconnect(remoteLinks)
