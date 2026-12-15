@@ -1509,7 +1509,7 @@ print("[VOID HUB V3 BOOT R4] Core returned successfully")
 print(string.format("[VOID HUB V3 FAST BOOT] Core returned at %.2fs (GUI may initialize independently)",os.clock()-_v3StartupTime))
 -- V3 N20: GUARANTEED native Movement Notify, installed by the actual
 -- Share-script-V3 loader. No second ScreenGui, username selector or UI kit.
--- Server-approved, opt-in ALL reminder supervisor; no RequestPrompt flood.
+-- One-pass RequestPrompt sender using original uploaded payload. Rate-limited; no repeated popup flood.
 task.defer(function()
     local Players=game:GetService("Players")
     local ReplicatedStorage=game:GetService("ReplicatedStorage")
@@ -1528,11 +1528,13 @@ task.defer(function()
     local dock=nil
     local toggle=nil
     local status=nil
-    local permission=false
     local remote=nil
-    local eventConn=nil
     local buttonConn=nil
-    local previousNotifyCleanup=nil
+    local perRecipient={}
+    local lastBatchAt=-math.huge
+    local lastAttemptSummary=""
+    local perRecipientCooldown=180
+    local batchCooldown=30
     local function update()
         if not alive then return end
         if toggle and toggle.Parent then
@@ -1547,14 +1549,13 @@ task.defer(function()
         if status and status.Parent then
             local eligible=0
             for _,other in ipairs(Players:GetPlayers()) do
-                if other~=plr
-                    and other:GetAttribute("VoidHubOptInReminder")==true then
-                    eligible+=1
-                end
+                if other~=plr then eligible+=1 end
             end
-            status.Text=string.format(
-                "ALL OPTED-IN  •  %d eligible  •  %d server-confirmed",
+            status.Text=engaged and string.format(
+                "ALL PLAYERS  •  %d others  •  %d attempts",
                 eligible,sent)
+                or (lastAttemptSummary~="" and lastAttemptSummary
+                    or string.format("ALL PLAYERS  •  %d others  •  one pass",eligible))
         end
         if gui and gui.Parent then
             gui:SetAttribute("V3NotifyN20Running",engaged)
@@ -1563,8 +1564,6 @@ task.defer(function()
     local function off(why)
         engaged=false
         generation+=1
-        permission=false
-        if eventConn then pcall(function() eventConn:Disconnect() end);eventConn=nil end
         remote=nil
         update()
         if why then
@@ -1575,74 +1574,70 @@ task.defer(function()
     end
     local function start()
         if engaged or not alive then return end
-        remote=ReplicatedStorage:FindFirstChild("VoidHubOptInReminder")
+        -- The original uploaded Gym Hub payload, without an automatic repeat.
+        remote=ReplicatedStorage:FindFirstChild("RequestPrompt",true)
         if not remote or not remote:IsA("RemoteEvent") then
-            off("Server opt-in reminder service unavailable: no notifications sent.")
-            if status and status.Parent then
-                status.Text="SERVICE UNAVAILABLE  •  server must support opted-in reminders"
-            end
+            off("RequestPrompt RemoteEvent missing; no requests attempted.")
+            lastAttemptSummary="REQUESTPROMPT UNAVAILABLE"
+            update()
             return
         end
-        permission=false
-        sent=0
-        if eventConn then pcall(function() eventConn:Disconnect() end);eventConn=nil end
-        eventConn=remote.OnClientEvent:Connect(function(action,value)
-            if not alive or not engaged then return end
-            if action=="service_ready" then
-                permission=true
-                update()
-            elseif action=="service_denied" then
-                off("Server denied reminder permission.")
-            elseif action=="reminder_sent" then
-                sent+=1
-                update()
-                print("[VOID HUB V3 NOTIFY N20] Server confirmed reminder to "..tostring(value))
+        local now=os.clock()
+        if now-lastBatchAt<batchCooldown then
+            lastAttemptSummary="ALL: COOLDOWN "..math.ceil(batchCooldown-(now-lastBatchAt)).."s"
+            update()
+            return
+        end
+        local recipients={}
+        for _,other in ipairs(Players:GetPlayers()) do
+            if other~=plr and other.Parent==Players
+                and now-(perRecipient[other.UserId] or -math.huge)>=perRecipientCooldown then
+                recipients[#recipients+1]=other
             end
-        end)
+        end
+        if #recipients==0 then
+            lastAttemptSummary="ALL: NO ELIGIBLE PLAYERS (COOLDOWN)"
+            update()
+            return
+        end
+        lastBatchAt=now
+        sent=0
+        lastAttemptSummary=""
         engaged=true
         generation+=1
         local token=generation
         update()
+        print("[VOID HUB V3 NOTIFY N21] Original RequestPrompt payload; one pass to "
+            ..#recipients.." eligible players (1 per second).")
         task.spawn(function()
-            local ok,err=pcall(function() remote:FireServer("ping") end)
-            if not ok then
-                if token==generation then off("Handshake error: "..tostring(err)) end
-                return
-            end
-            for i=1,20 do
-                if not alive or not engaged or token~=generation then return end
-                if permission then break end
-                task.wait(0.25)
-            end
-            if not permission then
-                if token==generation then off("No server acknowledgment after 5s.") end
-                return
-            end
-            print("[VOID HUB V3 NOTIFY N20] Automatic ALL opted-in loop started.")
-            while alive and engaged and token==generation do
-                local considered=0
-                for _,other in ipairs(Players:GetPlayers()) do
-                    if not alive or not engaged or token~=generation then break end
-                    if other~=plr and other.Parent==Players
-                        and other:GetAttribute("VoidHubOptInReminder")==true then
-                        considered+=1
-                        local success,why=pcall(function()
-                            remote:FireServer("remind",other.UserId)
-                        end)
-                        if not success then
-                            warn("[VOID HUB V3 NOTIFY N20] Reminder @"
-                                ..other.Name.." failed: "..tostring(why))
-                        end
-                        task.wait(1.1)
+            local attempted=0
+            for _,other in ipairs(recipients) do
+                if not alive or not engaged or token~=generation then break end
+                if other.Parent==Players and other~=plr then
+                    local ok,why=pcall(function()
+                        remote:FireServer(
+                            70932517024004,
+                            "default",
+                            other,
+                            0, 3, 0, 0, 0, 0
+                        )
+                    end)
+                    perRecipient[other.UserId]=os.clock()
+                    attempted+=1
+                    sent=attempted
+                    if not ok then
+                        warn("[VOID HUB V3 NOTIFY N21] Request to @"
+                            ..other.Name.." failed: "..tostring(why))
                     end
-                end
-                if token~=generation or not engaged then break end
-                print("[VOID HUB V3 NOTIFY N20] Round finished: "
-                    ..considered.." opted-in attempts; "..sent.." confirmed.")
-                for i=1,60 do
-                    if not alive or not engaged or token~=generation then return end
+                    update()
                     task.wait(1)
                 end
+            end
+            if alive and token==generation then
+                lastAttemptSummary="ALL: "..attempted
+                    .." ATTEMPTED • DELIVERY UNCONFIRMED"
+                off()
+                print("[VOID HUB V3 NOTIFY N21] One-pass request cycle complete.")
             end
         end)
     end
@@ -1773,7 +1768,7 @@ task.defer(function()
         header.BackgroundTransparency=1
         header.Position=UDim2.fromOffset(8,3)
         header.Size=UDim2.new(1,-16,0,24)
-        header.Text="06   NOTIFY  •  ALL OPTED-IN"
+        header.Text="06   NOTIFY  •  ALL PLAYERS"
         header.TextColor3=Color3.fromRGB(166,207,249)
         header.TextSize=11
         header.Font=Enum.Font.GothamBold
@@ -1806,7 +1801,7 @@ task.defer(function()
         end)
         restyle()
         gui:SetAttribute("V3NotifyN20Installed",true)
-        print("[VOID HUB V3 NOTIFY N20] INSTALLED on original V3 Movement tab; ONE BUTTON, no username or second GUI.")
+        print("[VOID HUB V3 NOTIFY N21] INSTALLED original RequestPrompt mode on existing V3 Movement button (one pass).")
     end
     task.spawn(function()
         local lastLayout=0
@@ -1833,7 +1828,7 @@ task.defer(function()
             task.wait(1)
         end
     end)
-    print("[VOID HUB V3 NOTIFY N20] Loader patch active; searching for original V3 Movement.")
+    print("[VOID HUB V3 NOTIFY N21] Loader patch active; searching for original V3 Movement.")
 end)
 -- V3.6: retire second V4 ScreenGui. Any previous V4 instance is stopped.
 -- The safe movement/defense upgrades now live in native V3 sections.
