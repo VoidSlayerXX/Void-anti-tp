@@ -1510,7 +1510,7 @@ print(string.format("[VOID HUB V3 FAST BOOT] Core returned at %.2fs (GUI may ini
 -- V3.4: optional independent V4 tools layer. Never blocks the existing core.
 -- Sidecar owns its listeners/UI and removes a prior instance on re-execute.
 task.defer(function()
-    local addonURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Upgrade_V4.lua?rev=V4_R1_20261215"
+    local addonURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Upgrade_V4.lua?rev=V4_R2_20261215"
     local response,reason=nil,nil
     local candidates={env.request,env.http_request}
     if type(env.syn)=="table" then candidates[#candidates+1]=env.syn.request end
