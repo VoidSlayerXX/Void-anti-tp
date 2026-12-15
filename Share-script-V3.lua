@@ -1635,9 +1635,10 @@ task.spawn(function()
                 if not alive or not engaged or token~=generation then break end
                 if other.Parent==Players then
                     local ok,why=pcall(function()
+                        -- RAWSHARE "Request Everyone Once" argument format (lines 1534-1561).
                         remote:FireServer(
-                            70932517024004,"default",other,
-                            0,3,0,0,0,0
+                            70932517024004, "TFKCarry", other,
+                            0, 0.75, -1.5, 0, 0, 0
                         )
                     end)
                     sent+=1
