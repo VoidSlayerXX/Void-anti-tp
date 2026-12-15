@@ -1530,8 +1530,8 @@ task.spawn(function()
     -- Add authorized tester UserIds as entries inside this table.
     -- New tester-style automatic repeat, paced for approved test accounts.
     -- An eligible test recipient receives at most one request every 30 seconds.
-    local perRecipientCooldown=30
-    local batchCooldown=2
+    local perRecipientCooldown=0.8
+    local batchCooldown=1
     -- The visible toggle stays ON while the repeat worker waits between passes.
     local sending=false
     local nativeOffBg=Color3.fromRGB(47,48,54)
