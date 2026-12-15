@@ -1499,7 +1499,7 @@ print("[VOID HUB V3 NOTIFY N23] Startup hook registered BEFORE V3 core.")
 -- Start the installer immediately BEFORE the busy packed core starts.
 -- Only startup and visibility are changed; the request handler is untouched.
 task.spawn(function()
-    print("[VOID HUB V3 NOTIFY N25] Native Notify visible / ON persists / original Movement colors / stable Lock Emote spacing.")
+    print("[VOID HUB V3 NOTIFY N26] Native test Notify repeats while ON / respects opt-in and cooldown / stable Movement layout.")
     local Players=game:GetService("Players")
     local ReplicatedStorage=game:GetService("ReplicatedStorage")
     local plr=Players.LocalPlayer
@@ -1522,9 +1522,14 @@ task.spawn(function()
     local perRecipient={}
     local lastBatchAt=-math.huge
     local lastAttemptSummary=""
-    local perRecipientCooldown=0.5
-    local batchCooldown=1
-    -- N25: one-pass sender remains armed until user switches it OFF.
+    -- Explicit test recipients only. Add the UserIds of accounts you own
+    -- or players who have agreed to receive repeated test notifications.
+    local approvedTestUserIds = {
+        -- [123456789] = true,
+    }
+    local perRecipientCooldown=180
+    local batchCooldown=30
+    -- The visible toggle stays ON while the repeat worker waits between passes.
     local sending=false
     local nativeOffBg=Color3.fromRGB(47,48,54)
     local nativeOffText=Color3.fromRGB(245,246,249)
@@ -1558,22 +1563,22 @@ task.spawn(function()
     local function update()
         if not alive then return end
         if toggle and toggle.Parent then
-            toggle.Text=engaged and "NOTIFY ALL: ON" or "NOTIFY ALL: OFF"
+            toggle.Text=engaged and "NOTIFY TEST: ON" or "NOTIFY TEST: OFF"
             toggle.BackgroundColor3=engaged and nativeOnBg or nativeOffBg
             toggle.TextColor3=engaged and nativeOnText or nativeOffText
         end
         if status and status.Parent then
             local eligible=0
             for _,other in ipairs(Players:GetPlayers()) do
-                if other~=plr then eligible+=1 end
+                if other~=plr and approvedTestUserIds[other.UserId]==true then eligible+=1 end
             end
             status.Text=(engaged and not sending and lastAttemptSummary~="")
                 and lastAttemptSummary
                 or (engaged and string.format(
-                    "SENDING ONE PASS  •  %d players  •  %d attempted",
+                    "REPEATING TEST  •  %d testers  •  %d attempted",
                     eligible,sent)
                     or (lastAttemptSummary~="" and lastAttemptSummary
-                        or string.format("ALL PLAYERS  •  %d available",eligible)))
+                        or string.format("APPROVED TESTERS  •  %d available",eligible)))
         end
         if gui and gui.Parent then
             gui:SetAttribute("V3NotifyN20Running",engaged)
@@ -1593,73 +1598,74 @@ task.spawn(function()
     end
     local function start()
         if engaged or not alive then return end
-        -- The original uploaded Gym Hub payload, without an automatic repeat.
         remote=ReplicatedStorage:FindFirstChild("RequestPrompt",true)
         if not remote or not remote:IsA("RemoteEvent") then
-            off("RequestPrompt RemoteEvent missing; no requests attempted.")
+            off("RequestPrompt RemoteEvent missing; no test requests attempted.")
             lastAttemptSummary="REQUESTPROMPT UNAVAILABLE"
             update()
             return
         end
-        local now=os.clock()
-        if now-lastBatchAt<batchCooldown then
-            lastAttemptSummary="ALL: COOLDOWN "..math.ceil(batchCooldown-(now-lastBatchAt)).."s"
-            update()
-            return
-        end
-        local recipients={}
-        for _,other in ipairs(Players:GetPlayers()) do
-            if other~=plr and other.Parent==Players
-                and now-(perRecipient[other.UserId] or -math.huge)>=perRecipientCooldown then
-                recipients[#recipients+1]=other
-            end
-        end
-        if #recipients==0 then
-            lastAttemptSummary="ALL: NO ELIGIBLE PLAYERS (COOLDOWN)"
-            update()
-            return
-        end
-        lastBatchAt=now
-        sent=0
-        lastAttemptSummary=""
         engaged=true
-        sending=true
+        sending=false
         generation+=1
         local token=generation
+        sent=0
+        lastAttemptSummary="WAITING FOR APPROVED TESTERS"
         update()
-        print("[VOID HUB V3 NOTIFY N25] RequestPrompt one-pass attempt for "
-            ..#recipients.." eligible players; delivery is not server-confirmed.")
+        -- A single cancellable worker owns all repeat passes. The toggle is not
+        -- programmatically clicked, so there is no visible ON/OFF flicker.
         task.spawn(function()
-            local attempted=0
-            for _,other in ipairs(recipients) do
-                if not alive or not engaged or token~=generation then break end
-                if other.Parent==Players and other~=plr then
-                    local ok,why=pcall(function()
-                        remote:FireServer(
-                            70932517024004,
-                            "default",
-                            other,
-                            0, 3, 0, 0, 0, 0
-                        )
-                    end)
-                    perRecipient[other.UserId]=os.clock()
-                    attempted+=1
-                    sent=attempted
-                    if not ok then
-                        warn("[VOID HUB V3 NOTIFY N21] Request to @"
-                            ..other.Name.." failed: "..tostring(why))
+            while alive and engaged and token==generation do
+                local now=os.clock()
+                if now-lastBatchAt>=batchCooldown then
+                    local recipients={}
+                    for _,other in ipairs(Players:GetPlayers()) do
+                        if other~=plr and other.Parent==Players
+                            and approvedTestUserIds[other.UserId]==true
+                            and now-(perRecipient[other.UserId] or -math.huge)>=perRecipientCooldown then
+                            recipients[#recipients+1]=other
+                        end
                     end
-                    update()
-                    task.wait(0.1)
+                    if #recipients>0 then
+                        lastBatchAt=now
+                        sending=true
+                        sent=0
+                        local attempted=0
+                        lastAttemptSummary=""
+                        update()
+                        for _,other in ipairs(recipients) do
+                            if not alive or not engaged or token~=generation then break end
+                            if other.Parent==Players and approvedTestUserIds[other.UserId]==true then
+                                local ok,why=pcall(function()
+                                    remote:FireServer(
+                                        70932517024004,
+                                        "default",
+                                        other,
+                                        0, 3, 0, 0, 0, 0
+                                    )
+                                end)
+                                perRecipient[other.UserId]=os.clock()
+                                attempted+=1
+                                sent=attempted
+                                if not ok then
+                                    warn("[VOID HUB V3 NOTIFY N26] Test request to @"
+                                        ..other.Name.." failed: "..tostring(why))
+                                end
+                                update()
+                                task.wait(0.1)
+                            end
+                        end
+                        if not alive or not engaged or token~=generation then break end
+                        sending=false
+                        lastAttemptSummary="TEST PASS: "..attempted
+                            .." ATTEMPTED • DELIVERY UNCONFIRMED"
+                        update()
+                    else
+                        lastAttemptSummary="WAITING FOR APPROVED TESTERS / COOLDOWN"
+                        update()
+                    end
                 end
-            end
-            if alive and token==generation then
-                sending=false
-                remote=nil
-                lastAttemptSummary="PASS DONE: "..attempted
-                    .." ATTEMPTED • DELIVERY UNCONFIRMED"
-                update()
-                print("[VOID HUB V3 NOTIFY N25] One pass finished; button stays ON until manually switched OFF.")
+                task.wait(1)
             end
         end)
     end
@@ -1808,7 +1814,7 @@ task.spawn(function()
         header.BackgroundTransparency=1
         header.Position=UDim2.fromOffset(8,3)
         header.Size=UDim2.new(1,-16,0,24)
-        header.Text="06   NOTIFY  •  ALL PLAYERS"
+        header.Text="06   NOTIFY  •  TEST PLAYERS"
         header.TextColor3=Color3.fromRGB(166,207,249)
         header.TextSize=11
         header.Font=Enum.Font.GothamBold
@@ -1818,7 +1824,7 @@ task.spawn(function()
         button.Name="NotifyToggle"
         button.Font=Enum.Font.GothamBold
         button.TextSize=12
-        button.Text="NOTIFY ALL: OFF"
+        button.Text="NOTIFY TEST: OFF"
         button.BorderSizePixel=0
         button.Parent=frame
         local corner=Instance.new("UICorner")
@@ -1841,7 +1847,7 @@ task.spawn(function()
         end)
         restyle()
         gui:SetAttribute("V3NotifyN20Installed",true)
-        print("[VOID HUB V3 NOTIFY N21] INSTALLED original RequestPrompt mode on existing V3 Movement button (one pass).")
+        print("[VOID HUB V3 NOTIFY N26] INSTALLED opt-in test repeat mode on existing Movement button.")
     end
     task.spawn(function()
         local lastLayout=0
