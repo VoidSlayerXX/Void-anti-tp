@@ -1523,8 +1523,8 @@ task.spawn(function()
     local status=nil
     local remote=nil
     local buttonConn=nil
-    local checkInterval=30
-    local recipientCooldown=80
+    local checkInterval=1.5
+    local recipientCooldown=3.5
     local lastAttemptAt={}
     local nextCheckAt=0
     local lastAttemptSummary=""
@@ -1663,7 +1663,7 @@ task.spawn(function()
                                     ..other.Name.." failed: "..tostring(why))
                             end
                             update()
-                            task.wait(0.1)
+                            task.wait(0.8)
                         end
                     end
                 end
