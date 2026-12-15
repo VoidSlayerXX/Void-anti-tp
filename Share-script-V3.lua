@@ -1522,8 +1522,8 @@ task.spawn(function()
     local perRecipient={}
     local lastBatchAt=-math.huge
     local lastAttemptSummary=""
-    local perRecipientCooldown=180
-    local batchCooldown=30
+    local perRecipientCooldown=0.1
+    local batchCooldown=0.1
     -- N25: one-pass sender remains armed until user switches it OFF.
     local sending=false
     local nativeOffBg=Color3.fromRGB(47,48,54)
@@ -1650,7 +1650,7 @@ task.spawn(function()
                             ..other.Name.." failed: "..tostring(why))
                     end
                     update()
-                    task.wait(1)
+                    task.wait(0.1)
                 end
             end
             if alive and token==generation then
