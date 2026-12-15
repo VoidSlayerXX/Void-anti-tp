@@ -350,8 +350,8 @@ local function installControlledNotifyV3(movementProvided)
     local armed=false
     local lastSentAt=-math.huge
     local lastPlayerSent={}
-    local globalCooldown=30
-    local perPlayerCooldown=60
+    local globalCooldown=0.8
+    local perPlayerCooldown=0.8
     local function connect(signal,fn)
         local c=signal:Connect(fn)
         connections[#connections+1]=c
@@ -1522,9 +1522,9 @@ task.spawn(function()
     local status=nil
     local remote=nil
     local buttonConn=nil
-    local batchCooldown=0.8
-    local repeatScanInterval=0.8
-    local samePlayerCooldown=0.8
+    local batchCooldown=1.5
+    local repeatScanInterval=0.5
+    local samePlayerCooldown=1
     local lastRequestAt={}
     local optInIds=scope.__VOIDHUB_V3_NOTIFY_CONSENT_USERIDS
     if type(optInIds)~="table" then
