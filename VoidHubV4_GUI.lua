@@ -81,67 +81,205 @@ local function mkList(parent,pad)
   p.PaddingBottom=UDim.new(0,12)
   return list
 end
+-- V4 ECLIPSE MONO R2: familiar V3 compact tabs with a clearer main window.
+-- Full version is separate from V3's existing ScreenGui and gameplay scripts.
 local container=el("Frame",gui,"Window")
 container.AnchorPoint=Vector2.new(0.5,0.5)
 container.Position=UDim2.fromScale(0.5,0.5)
-container.Size=UDim2.fromOffset(765,505)
+container.Size=UDim2.fromOffset(880,570)
 container.BackgroundColor3=BLACK
-corner(container,13)
-stroke(container,Color3.fromRGB(130,130,134))
-local rootScale=el("UIScale",container,"ResponsiveScale")
+corner(container,15)
+stroke(container,Color3.fromRGB(178,178,185),1.5)
+local shellGradient=Instance.new("UIGradient")
+shellGradient.Rotation=18
+shellGradient.Color=ColorSequence.new({
+  ColorSequenceKeypoint.new(0,Color3.fromRGB(18,18,21)),
+  ColorSequenceKeypoint.new(0.52,Color3.fromRGB(11,11,13)),
+  ColorSequenceKeypoint.new(1,Color3.fromRGB(21,21,24))
+})
+shellGradient.Parent=container
+local scale=el("UIScale",container,"ResponsiveScale")
 local function responsive()
   local camera=workspace.CurrentCamera
   if not camera then return end
-  local v=camera.ViewportSize
-  rootScale.Scale=math.clamp(math.min((v.X-14)/765,(v.Y-35)/505,1),0.43,1)
+  local size=camera.ViewportSize
+  scale.Scale=math.clamp(math.min((size.X-18)/880,(size.Y-28)/570,1),0.30,1)
 end
 responsive()
-if workspace.CurrentCamera then
-  workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(responsive)
+local camera=workspace.CurrentCamera
+if camera then
+  camera:GetPropertyChangedSignal("ViewportSize"):Connect(responsive)
 end
+
 local top=el("Frame",container,"Topbar")
-top.Size=UDim2.new(1,0,0,58)
-top.BackgroundColor3=Color3.fromRGB(18,18,19)
-corner(top,12)
-local title=label(top,"VOIDHUB",21,WHITE,true)
-title.Position=UDim2.fromOffset(20,8)
-title.Size=UDim2.fromOffset(220,25)
-local version=label(top,"V4  /  NIGHTFALL MONO",10,MUTED,true)
-version.Position=UDim2.fromOffset(21,34)
-version.Size=UDim2.fromOffset(280,14)
-local close=btn(top,"×")
-close.Name="CloseWindow"
-close.Size=UDim2.fromOffset(30,30)
-close.Position=UDim2.new(1,-44,0,14)
+top.Size=UDim2.new(1,0,0,67)
+top.BackgroundColor3=Color3.fromRGB(20,20,23)
+corner(top,15)
+local upperAccent=el("Frame",top,"SilverEdge")
+upperAccent.Position=UDim2.fromOffset(16,1)
+upperAccent.Size=UDim2.new(1,-32,0,2)
+upperAccent.BackgroundColor3=Color3.fromRGB(210,210,218)
+corner(upperAccent,2)
+local logo=btn(top,"V")
+logo.Name="VoidHubLogo"
+logo.Position=UDim2.fromOffset(15,16)
+logo.Size=UDim2.fromOffset(35,35)
+logo.BackgroundColor3=WHITE
+logo.TextColor3=BLACK
+logo.TextSize=18
+local title=label(top,"VOIDHUB",20,WHITE,true)
+title.Position=UDim2.fromOffset(61,13)
+title.Size=UDim2.fromOffset(200,27)
+local version=label(top,"V 4 . 0    /    ECLIPSE MONO",10,MUTED,true)
+version.Position=UDim2.fromOffset(62,37)
+version.Size=UDim2.fromOffset(260,18)
+local build=label(top,"●  V4  /  NIGHTFALL",10,WHITE,true)
+build.Position=UDim2.new(1,-325,0,20)
+build.Size=UDim2.fromOffset(185,27)
+build.TextXAlignment=Enum.TextXAlignment.Right
 local minimize=btn(top,"—")
 minimize.Name="MinimizeWindow"
-minimize.Size=UDim2.fromOffset(30,30)
-minimize.Position=UDim2.new(1,-81,0,14)
-local side=el("ScrollingFrame",container,"Navigation")
-side.Position=UDim2.fromOffset(9,66)
-side.Size=UDim2.new(0,185,1,-76)
-side.BackgroundColor3=Color3.fromRGB(18,18,19)
+minimize.Position=UDim2.new(1,-87,0,17)
+minimize.Size=UDim2.fromOffset(31,32)
+local close=btn(top,"×")
+close.Name="CloseWindow"
+close.Position=UDim2.new(1,-47,0,17)
+close.Size=UDim2.fromOffset(31,32)
+close.TextSize=19
+
+local quick=el("Frame",container,"V4QuickNavigation")
+quick.BackgroundColor3=Color3.fromRGB(24,24,27)
+quick.Position=UDim2.fromOffset(12,76)
+quick.Size=UDim2.new(1,-24,0,41)
+corner(quick,9)
+local quickButtons={}
+for i,entry in ipairs({
+  {"PVP","PVP & Requests"},
+  {"DEFENSE","Combat & Defense"},
+  {"MOVEMENT","Movement"},
+  {"V3 ENGINE","V3 Defense Engine"},
+  {"SETTINGS","Settings"}
+}) do
+  local b=btn(quick,entry[1])
+  b.Name="Quick_"..entry[2]
+  b.Position=UDim2.new((i-1)/5,5,0,5)
+  b.Size=UDim2.new(0.2,-10,1,-10)
+  b.TextSize=11
+  b.BackgroundColor3=Color3.fromRGB(36,36,40)
+  quickButtons[#quickButtons+1]={name=entry[2],button=b}
+end
+
+local nav=el("Frame",container,"NavigationDock")
+nav.Position=UDim2.fromOffset(12,125)
+nav.Size=UDim2.new(0,203,1,-166)
+nav.BackgroundColor3=Color3.fromRGB(21,21,24)
+corner(nav,9)
+stroke(nav,BORDER,0.7)
+local navigationHeading=label(nav,"SECTIONS",11,WHITE,true)
+navigationHeading.Position=UDim2.fromOffset(13,9)
+navigationHeading.Size=UDim2.new(1,-26,0,21)
+local navSearch=el("TextBox",nav,"FindSection")
+navSearch.Position=UDim2.fromOffset(9,36)
+navSearch.Size=UDim2.new(1,-18,0,33)
+navSearch.BackgroundColor3=Color3.fromRGB(34,34,37)
+navSearch.TextColor3=WHITE
+navSearch.PlaceholderColor3=MUTED
+navSearch.PlaceholderText="Find a section..."
+navSearch.Text=""
+navSearch.ClearTextOnFocus=false
+navSearch.TextSize=11
+navSearch.Font=Enum.Font.Gotham
+navSearch.TextXAlignment=Enum.TextXAlignment.Left
+corner(navSearch,7)
+stroke(navSearch,BORDER,0.7)
+local side=el("ScrollingFrame",nav,"Navigation")
+side.Position=UDim2.fromOffset(3,75)
+side.Size=UDim2.new(1,-6,1,-105)
+side.BackgroundTransparency=1
 side.ScrollBarThickness=3
-side.ScrollBarImageColor3=Color3.fromRGB(142,142,147)
+side.ScrollBarImageColor3=MUTED
 side.CanvasSize=UDim2.fromOffset(0,0)
 side.AutomaticCanvasSize=Enum.AutomaticSize.Y
-corner(side,9)
-local navList=mkList(side,5)
+local navList=mkList(side,6)
+local navFooter=label(nav,"SCROLL  /  SELECT A SECTION",9,MUTED,true)
+navFooter.Position=UDim2.new(0,13,1,-26)
+navFooter.Size=UDim2.new(1,-26,0,18)
+
 local content=el("Frame",container,"Content")
-content.Position=UDim2.fromOffset(202,66)
-content.Size=UDim2.new(1,-213,1,-76)
+content.Position=UDim2.fromOffset(225,125)
+content.Size=UDim2.new(1,-237,1,-166)
 content.BackgroundTransparency=1
 local banner=el("Frame",content,"CurrentTab")
-banner.Size=UDim2.new(1,0,0,43)
-banner.BackgroundColor3=Color3.fromRGB(26,26,29)
-corner(banner,8)
+banner.Size=UDim2.new(1,0,0,49)
+banner.BackgroundColor3=Color3.fromRGB(29,29,33)
+corner(banner,9)
+stroke(banner,BORDER,0.7)
 local bannerLabel=label(banner,"OVERVIEW",15,WHITE,true)
-bannerLabel.Size=UDim2.new(1,-20,1,0)
-bannerLabel.Position=UDim2.fromOffset(12,0)
+bannerLabel.Position=UDim2.fromOffset(13,6)
+bannerLabel.Size=UDim2.new(1,-24,0,25)
+local bannerInfo=label(banner,"SELECT A SECTION  /  VOIDHUB V4",10,MUTED)
+bannerInfo.Position=UDim2.fromOffset(14,30)
+bannerInfo.Size=UDim2.new(1,-28,0,14)
+local footer=el("Frame",container,"StatusFooter")
+footer.Position=UDim2.new(0,12,1,-34)
+footer.Size=UDim2.new(1,-24,0,24)
+footer.BackgroundColor3=Color3.fromRGB(23,23,27)
+corner(footer,7)
+local footerLabel=label(footer,"VOIDHUB V4  •  K TO TOGGLE  •  TAP A TAB TO OPEN",10,MUTED,true)
+footerLabel.Position=UDim2.fromOffset(9,0)
+footerLabel.Size=UDim2.new(1,-18,1,0)
 local tabs={}
 local current=nil
 local minimized=false
-local dragStart,dragPosition,dragging=nil,nil,false
+local dragging=false
+local dragStart=nil
+local dragPosition=nil
+local function paintNavigation()
+  for _,item in ipairs(tabs) do
+    local selected=(item==current)
+    item.button.BackgroundColor3=selected and WHITE or SOFT
+    item.button.TextColor3=selected and BLACK or WHITE
+    if item.leftIndicator then item.leftIndicator.BackgroundColor3=selected and WHITE or BORDER end
+  end
+  for _,item in ipairs(quickButtons) do
+    local selected=current and current.title==item.name
+    item.button.BackgroundColor3=selected and WHITE or Color3.fromRGB(36,36,40)
+    item.button.TextColor3=selected and BLACK or WHITE
+  end
+end
+local function selectTab(tab)
+  if not tab or not tab.page then return end
+  if current and current.page then current.page.Visible=false end
+  current=tab
+  tab.page.Visible=true
+  bannerLabel.Text=string.upper(tab.title)
+  bannerInfo.Text="VOIDHUB V4  /  "..tostring(#tab.page:GetChildren()).." CONTROLS & SECTIONS"
+  footerLabel.Text="V4  •  "..string.upper(tab.title).."  •  K TO TOGGLE"
+  paintNavigation()
+end
+local function selectByName(name)
+  for _,tab in ipairs(tabs) do
+    if tab.title==name then selectTab(tab); return end
+  end
+end
+for _,item in ipairs(quickButtons) do
+  item.button.Activated:Connect(function() selectByName(item.name) end)
+end
+navSearch:GetPropertyChangedSignal("Text"):Connect(function()
+  local query=navSearch.Text:lower():gsub("^%s+",""):gsub("%s+$","")
+  for _,tab in ipairs(tabs) do
+    local found=query=="" or tab.title:lower():find(query,1,true)~=nil
+    if not found then
+      -- Search labels within the tab, as well as the tab title.
+      for _,node in ipairs(tab.page:GetDescendants()) do
+        if node:IsA("TextLabel") or node:IsA("TextButton") then
+          if node.Text:lower():find(query,1,true) then found=true; break end
+        end
+      end
+    end
+    tab.button.Visible=found
+  end
+end)
 top.InputBegan:Connect(function(input)
   if input.UserInputType==Enum.UserInputType.MouseButton1
     or input.UserInputType==Enum.UserInputType.Touch then
@@ -151,8 +289,9 @@ top.InputBegan:Connect(function(input)
   end
 end)
 UIS.InputChanged:Connect(function(input)
-  if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement
-    or input.UserInputType==Enum.UserInputType.Touch) and dragStart and dragPosition then
+  if gui.Parent and dragging and dragStart and dragPosition
+    and (input.UserInputType==Enum.UserInputType.MouseMovement
+      or input.UserInputType==Enum.UserInputType.Touch) then
     local dx=input.Position.X-dragStart.X
     local dy=input.Position.Y-dragStart.Y
     container.Position=UDim2.new(
@@ -164,33 +303,50 @@ UIS.InputEnded:Connect(function(input)
   if input.UserInputType==Enum.UserInputType.MouseButton1
     or input.UserInputType==Enum.UserInputType.Touch then dragging=false end
 end)
-local function selectTab(tab)
-  if current and current.page then current.page.Visible=false end
-  for _,item in ipairs(tabs) do
-    item.button.BackgroundColor3=SOFT
-    item.button.TextColor3=WHITE
-  end
-  current=tab
-  tab.page.Visible=true
-  tab.button.BackgroundColor3=WHITE
-  tab.button.TextColor3=BLACK
-  bannerLabel.Text=string.upper(tab.title)
+local function setMinimized(state)
+  minimized=state
+  nav.Visible=not state
+  content.Visible=not state
+  quick.Visible=not state
+  footer.Visible=not state
+  container.Size=state and UDim2.fromOffset(880,67) or UDim2.fromOffset(880,570)
+  minimize.Text=state and "+" or "—"
 end
-close.Activated:Connect(function() gui.Enabled=not gui.Enabled end)
-minimize.Activated:Connect(function()
-  minimized=not minimized
-  side.Visible=not minimized
-  content.Visible=not minimized
-  container.Size=minimized and UDim2.fromOffset(765,58) or UDim2.fromOffset(765,505)
+minimize.Activated:Connect(function() setMinimized(not minimized) end)
+local restore=btn(gui,"V4")
+restore.Name="MobileReopen"
+restore.Size=UDim2.fromOffset(48,38)
+restore.AnchorPoint=Vector2.new(1,1)
+restore.Position=UDim2.new(1,-12,1,-12)
+restore.BackgroundColor3=WHITE
+restore.TextColor3=BLACK
+restore.TextSize=14
+restore.ZIndex=100
+restore.Visible=false
+close.Activated:Connect(function()
+  container.Visible=false
+  restore.Visible=true
+end)
+restore.Activated:Connect(function()
+  container.Visible=true
+  restore.Visible=false
+  if minimized then setMinimized(false) end
+end)
+logo.Activated:Connect(function()
+  if tabs[1] then selectTab(tabs[1]) end
 end)
 UIS.InputBegan:Connect(function(input,processed)
-  if processed then return end
+  if processed or not gui.Parent then return end
   if input.KeyCode==Enum.KeyCode.K and not UIS:GetFocusedTextBox() then
-    gui.Enabled=not gui.Enabled
+    local show=not container.Visible
+    container.Visible=show
+    restore.Visible=not show
+    if show and minimized then setMinimized(false) end
   end
 end)
+
 local function sectionFrame(page,name,height)
-  local block=el("Frame",page,"Control")
+  local block=el("Frame",page,name or "Control")
   block.Size=UDim2.new(1,0,0,height)
   block.BackgroundColor3=PANEL
   corner(block,9)
@@ -240,16 +396,16 @@ function W:CreateWindow(opts)
 end
 function W:CreateTab(name,icon)
   local tab={title=tostring(name or "Tab")}
-  local button=btn(side,tab.title:upper())
-  button.Size=UDim2.new(1,0,0,34)
+  local button=btn(side,"  "..tab.title:upper())
+  button.Size=UDim2.new(1,0,0,33)
   button.TextXAlignment=Enum.TextXAlignment.Left
   button.TextSize=11
   button.TextWrapped=false
   button.Name="Tab_"..tab.title
   tab.button=button
   local page=el("ScrollingFrame",content,"Page_"..tab.title)
-  page.Size=UDim2.new(1,0,1,-49)
-  page.Position=UDim2.fromOffset(0,49)
+  page.Size=UDim2.new(1,0,1,-56)
+  page.Position=UDim2.fromOffset(0,56)
   page.BackgroundTransparency=1
   page.ScrollBarThickness=4
   page.ScrollBarImageColor3=MUTED
@@ -261,7 +417,7 @@ function W:CreateTab(name,icon)
   tab.page=page
   button.Activated:Connect(function() selectTab(tab) end)
   function tab:CreateSection(heading)
-    local holder=sectionFrame(page,"Section",33)
+    local holder=sectionFrame(page,"Section",34)
     holder.BackgroundColor3=Color3.fromRGB(34,34,37)
     local t=titleIn(holder,"  "..tostring(heading or ""):upper(),2)
     t.TextColor3=WHITE
@@ -277,7 +433,7 @@ function W:CreateTab(name,icon)
     return {Set=function(self,val) if type(val)=="string" then b.Text=val end end}
   end
   function tab:CreateToggle(opts)
-    local holder=mkPageItem(page,51)
+    local holder=mkPageItem(page,50)
     local t=titleIn(holder,tostring(opts.Name or "Toggle"),11)
     t.Size=UDim2.new(1,-120,0,29)
     local b=btn(holder,"OFF")
@@ -488,9 +644,9 @@ function W:CreateTab(name,icon)
     return ref
   end
   function tab:CreateColorPicker(opts)
-    local colors={Color3.fromRGB(245,245,245),Color3.fromRGB(175,175,175),
-      Color3.fromRGB(80,80,80),Color3.fromRGB(20,20,20),
-      Color3.fromRGB(255,75,75),Color3.fromRGB(75,165,255)}
+    local colors={Color3.fromRGB(255,255,255),Color3.fromRGB(210,210,210),
+      Color3.fromRGB(160,160,160),Color3.fromRGB(110,110,110),
+      Color3.fromRGB(65,65,65),Color3.fromRGB(18,18,18)}
     local holder=mkPageItem(page,62)
     local a=titleIn(holder,tostring(opts.Name or "Color"),12)
     a.Size=UDim2.new(1,-260,0,30)
