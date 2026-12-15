@@ -1513,8 +1513,10 @@ local function installMovementDock(gui,main)
     local enabled=true
     local notifyArmed=false
     local startNotifyAllBatch=nil -- initialized after callbacks are installed
-    -- V3 N10: two opt-in request formats, one recipient at a time.
-    local requestMode="standard"
+    -- V3 C1: selected-recipient carry requests use the PAZ format.
+    -- Requests remain manual/cooldown-limited; no automatic request flood.
+    local requestMode="recovered"
+    local carryMessage="VoidHub Carry Request"
     local allRunning=false
     local allTicket=0
     local lastAll=-math.huge
@@ -1626,13 +1628,13 @@ local function installMovementDock(gui,main)
     local sendCorner=Instance.new("UICorner")
     sendCorner.CornerRadius=UDim.new(0,6)
     sendCorner.Parent=send
-    -- V3 N10: dual request formats in the SAME Notify panel.
-    -- The recovered payload is experimental, not verified in game.
+    -- V3 C1: PAZ carry-request format is the only outgoing Notify format.
+    -- Whether a pop-up appears remains subject to server-side validation.
     local mode=Instance.new("TextButton")
     mode.Name="NotifyRequestMode"
     mode.Position=UDim2.fromOffset(7,44)
     mode.Size=UDim2.fromOffset(288,27)
-    mode.Text="MODE: STANDARD"
+    mode.Text="MODE: CARRY REQUEST"
     mode.Font=Enum.Font.GothamSemibold
     mode.TextSize=11
     mode.TextColor3=Color3.fromRGB(225,233,244)
@@ -2019,22 +2021,17 @@ local function installMovementDock(gui,main)
         paint(notify,notifyArmed)
         popup.Visible=notifyArmed
         queueReflow()
-        -- Keep the existing one-round RequestPrompt behavior.
-        if notifyArmed and type(startNotifyAllBatch)=="function" then
-            startNotifyAllBatch()
-        end
+        -- Arming Notify never sends to other players by itself.
+        -- One-recipient and all-recipient requests require an explicit click.
         -- Consent-based reminders use their own 60-second supervisor.
         if notifyArmed and repeatEnabled and not localTestMode then
             startOptInReminders()
         end
     end)
     connect(mode.Activated,function()
-        if not enabled or not notifyArmed then return end
-        requestMode=requestMode=="standard" and "recovered" or "standard"
-        mode.Text=requestMode=="standard"
-            and "MODE: STANDARD" or "MODE: RECOVERED (TEST)"
-        print("[VOID HUB V3 NOTIFY N10] "..requestMode
-            .." request selected; shared cooldowns")
+        if enabled and notifyArmed then
+            print("[VOID HUB V3 NOTIFY C1] PAZ carry request format active; one-shot sends only")
+        end
     end)
     connect(send.Activated,function()
         if not enabled or not notifyArmed or allRunning then return end
@@ -2063,18 +2060,11 @@ local function installMovementDock(gui,main)
             warn("[VOID HUB V3 MOVEMENT N7] RequestPrompt remote unavailable.")
             return
         end
-        -- Both request formats are manual, single-target and rate limited.
+        -- PAZ carry-request payload, sent only on a direct user action.
         local selectedMode=requestMode
         local ok,reason=pcall(function()
-            if selectedMode=="recovered" then
-                -- Reconstructed offsets from uploaded obfuscated sample.
-                -- Dynamic carryName unknown: keep V3's default identifier.
-                remote:FireServer(70932517024004,"default",target,
-                    0,0.75,-1.5,0,0,0)
-            else
-                remote:FireServer(70932517024004,"default",target,
-                    0,3,0,0,0,0)
-            end
+            remote:FireServer(70932517024004,carryMessage,target,
+                0,0.75,-1.5,0,0,0)
         end)
         if ok then
             lastAttempt=now
@@ -2135,13 +2125,8 @@ local function installMovementDock(gui,main)
                     or not allRunning or ticket~=allTicket then break end
                 if target.Parent==Players then
                     local ok,why=pcall(function()
-                        if chosenMode=="recovered" then
-                            remote:FireServer(70932517024004,"default",
-                                target,0,0.75,-1.5,0,0,0)
-                        else
-                            remote:FireServer(70932517024004,"default",
-                                target,0,3,0,0,0,0)
-                        end
+                        remote:FireServer(70932517024004,carryMessage,
+                            target,0,0.75,-1.5,0,0,0)
                     end)
                     if ok then
                         perRecipient[target.UserId]=os.clock()
