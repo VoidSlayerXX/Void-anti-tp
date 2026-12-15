@@ -4123,6 +4123,261 @@ do -- Bot Killer Tab
   botKillerTab:CreateLabel("DO NOT CHANGE THE Keybind, if you do the keybinds will break! (Will be Fixed Later)")
 end
 
+-- VOIDHUB V4 / PERFORMANCE R1
+-- Local client-side graphics optimization only. Does not alter game physics.
+do
+  local RunService=game:GetService("RunService")
+  local Lighting=game:GetService("Lighting")
+  local Stats=game:GetService("Stats")
+  local performanceEnv=_G
+  pcall(function()
+    if type(getgenv)=="function" and type(getgenv())=="table" then
+      performanceEnv=getgenv()
+    end
+  end)
+  if type(performanceEnv.__VOIDHUB_V4_PERFORMANCE_STOP)=="function" then
+    pcall(performanceEnv.__VOIDHUB_V4_PERFORMANCE_STOP)
+  end
+  local perfTab=window:CreateTab("Performance","gauge")
+  perfTab:CreateSection("FPS Booster  /  Anti-Lag")
+  local summary=perfTab:CreateParagraph({
+    Title="LIVE PERFORMANCE",
+    Content="FPS: measuring... | RAM: measuring...\nGraphics: OFF — no changes made."
+  })
+  perfTab:CreateParagraph({
+    Title="What this changes",
+    Content="Reversible local visual settings only: particles, shadows, postprocessing, map texture and water effects. It cannot remove server or internet lag."
+  })
+  perfTab:CreateSection("Choose Performance Mode")
+  local mode="OFF"
+  local original=setmetatable({},{__mode="k"})
+  local changed=0
+  local version=0
+  local watcher=nil
+  local enabled=true
+  local modePicker=nil
+  local opts={particles=true,materials=true,shadows=true,water=true}
+  local activeHUD=nil
+  local hudText=nil
+  local sampleFrames=0
+  local sampleSeconds=0
+  local fps=0
+  local ram=0
+  local statsLast=-math.huge
+  local frameConnection=nil
+  local function saveProperty(obj,key,value)
+    if not obj then return end
+    local ok,old=pcall(function() return obj[key] end)
+    if not ok or old==value then return end
+    local row=original[obj]
+    if not row then row={};original[obj]=row end
+    if row[key]==nil then row[key]=old end
+    if pcall(function() obj[key]=value end) then changed+=1 end
+  end
+  local function restore()
+    for obj,values in pairs(original) do
+      for property,old in pairs(values) do
+        pcall(function() obj[property]=old end)
+      end
+      original[obj]=nil
+    end
+    changed=0
+  end
+  local function isAvatar(node)
+    local p=node.Parent
+    for i=1,5 do
+      if not p or p==workspace then return false end
+      if p:IsA("Model") and p:FindFirstChildOfClass("Humanoid") then
+        return true
+      end
+      p=p.Parent
+    end
+    return false
+  end
+  local function applyVisual(obj)
+    if mode=="OFF" or not obj or not obj.Parent then return end
+    local fast=(mode=="FPS BOOST" or mode=="ULTRA LOW")
+    local ultra=mode=="ULTRA LOW"
+    if obj:IsA("PostEffect") then
+      saveProperty(obj,"Enabled",false)
+    elseif obj:IsA("ParticleEmitter") and opts.particles then
+      if mode=="BALANCED" then
+        saveProperty(obj,"Rate",math.max(0,math.floor(obj.Rate*0.55)))
+      else
+        saveProperty(obj,"Enabled",false)
+      end
+    elseif opts.particles and fast and
+      (obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke")
+      or obj:IsA("Fire") or obj:IsA("Sparkles")) then
+      saveProperty(obj,"Enabled",false)
+    elseif obj:IsA("Light") and ultra then
+      saveProperty(obj,"Enabled",false)
+    elseif obj:IsA("BasePart") and fast and not isAvatar(obj) then
+      if opts.shadows then saveProperty(obj,"CastShadow",false) end
+      if opts.materials then
+        saveProperty(obj,"Material",Enum.Material.Plastic)
+        if ultra then saveProperty(obj,"Reflectance",0) end
+      end
+    elseif fast and opts.materials and
+       (obj:IsA("Texture") or obj:IsA("Decal")) and not isAvatar(obj) then
+      saveProperty(obj,"Transparency",1)
+    end
+  end
+  local function renderGlobal()
+    if opts.shadows and mode~="BALANCED" then
+      saveProperty(Lighting,"GlobalShadows",false)
+    end
+    local terrain=workspace:FindFirstChildOfClass("Terrain")
+    if terrain and opts.water and mode~="BALANCED" then
+      saveProperty(terrain,"WaterWaveSize",0)
+      saveProperty(terrain,"WaterWaveSpeed",0)
+      saveProperty(terrain,"WaterReflectance",0)
+    end
+  end
+  local function useMode(nextMode)
+    nextMode=tostring(nextMode or "OFF"):upper()
+    if nextMode~="BALANCED" and nextMode~="FPS BOOST" and
+      nextMode~="ULTRA LOW" then nextMode="OFF" end
+    version+=1
+    local myVersion=version
+    if watcher then watcher:Disconnect();watcher=nil end
+    restore()
+    mode=nextMode
+    if mode=="OFF" then
+      f3t("V4 Performance","Original graphics restored.",2)
+      return
+    end
+    renderGlobal()
+    watcher=workspace.DescendantAdded:Connect(function(obj)
+      if enabled and version==myVersion and mode~="OFF" then
+        pcall(applyVisual,obj)
+      end
+    end)
+    task.spawn(function()
+      local nodes=workspace:GetDescendants()
+      for i,obj in ipairs(nodes) do
+        if not enabled or version~=myVersion then return end
+        pcall(applyVisual,obj)
+        if i%125==0 then task.wait() end
+      end
+      for i,obj in ipairs(Lighting:GetDescendants()) do
+        if not enabled or version~=myVersion then return end
+        pcall(applyVisual,obj)
+        if i%125==0 then task.wait() end
+      end
+      print("[VOID HUB V4 PERFORMANCE] Applied "..mode.." | adjusted "..changed.." visual properties")
+    end)
+    f3t("V4 Performance",mode.." enabled. Graphics can be restored anytime.",2)
+  end
+  local function refresh()
+    if mode~="OFF" then useMode(mode) end
+  end
+  modePicker=perfTab:CreateDropdown({
+    Name="Graphics preset",
+    Options={"OFF","BALANCED","FPS BOOST","ULTRA LOW"},
+    CurrentOption="OFF",
+    Callback=function(value)
+      useMode(type(value)=="table" and value[1] or value)
+    end
+  })
+  perfTab:CreateToggle({Name="Reduce particles & trails",CurrentValue=true,
+    Callback=function(v) opts.particles=v;refresh() end})
+  perfTab:CreateToggle({Name="Simplify textures & materials",CurrentValue=true,
+    Callback=function(v) opts.materials=v;refresh() end})
+  perfTab:CreateToggle({Name="Reduce dynamic shadows",CurrentValue=true,
+    Callback=function(v) opts.shadows=v;refresh() end})
+  perfTab:CreateToggle({Name="Lower water detail",CurrentValue=true,
+    Callback=function(v) opts.water=v;refresh() end})
+  local function hideHUD()
+    if activeHUD then
+      pcall(function() activeHUD:Destroy() end)
+      activeHUD=nil
+      hudText=nil
+    end
+  end
+  perfTab:CreateSection("Monitor")
+  perfTab:CreateToggle({Name="Show FPS / RAM overlay",CurrentValue=false,
+    Callback=function(value)
+      hideHUD()
+      if not value then return end
+      local pg=localPlayer:FindFirstChildOfClass("PlayerGui")
+      if not pg then return end
+      local existing=pg:FindFirstChild("VoidHubV4FPS")
+      if existing then existing:Destroy() end
+      local g=Instance.new("ScreenGui")
+      g.Name="VoidHubV4FPS"
+      g.ResetOnSpawn=false
+      g.DisplayOrder=875
+      g.Parent=pg
+      local bg=Instance.new("Frame")
+      bg.Name="FPSStats"
+      bg.Size=UDim2.fromOffset(166,47)
+      bg.Position=UDim2.new(1,-180,0,35)
+      bg.BackgroundColor3=Color3.fromRGB(17,17,19)
+      bg.BorderSizePixel=0
+      bg.Parent=g
+      local corner=Instance.new("UICorner")
+      corner.CornerRadius=UDim.new(0,8)
+      corner.Parent=bg
+      hudText=Instance.new("TextLabel")
+      hudText.Size=UDim2.new(1,-12,1,-8)
+      hudText.Position=UDim2.fromOffset(6,4)
+      hudText.BackgroundTransparency=1
+      hudText.TextColor3=Color3.fromRGB(244,244,245)
+      hudText.Font=Enum.Font.GothamBold
+      hudText.TextSize=11
+      hudText.TextWrapped=true
+      hudText.Text="FPS: ..." 
+      hudText.Parent=bg
+      activeHUD=g
+    end})
+  perfTab:CreateButton({Name="Re-scan current map visuals",
+    Callback=function()
+      if mode=="OFF" then f3t("V4 Performance","Choose a preset first.",2)
+      else useMode(mode) end
+    end})
+  perfTab:CreateButton({Name="RESTORE ORIGINAL GRAPHICS",
+    Callback=function()
+      if modePicker and type(modePicker.Set)=="function" then
+        modePicker:Set("OFF")
+      else useMode("OFF") end
+    end})
+  frameConnection=RunService.RenderStepped:Connect(function(dt)
+    if not enabled then return end
+    sampleFrames+=1
+    sampleSeconds+=math.max(dt,0)
+    if sampleSeconds<1.8 then return end
+    fps=math.floor(sampleFrames/math.max(sampleSeconds,0.001)+0.5)
+    sampleFrames=0
+    sampleSeconds=0
+    if os.clock()-statsLast>=5 then
+      statsLast=os.clock()
+      local ok,mb=pcall(function() return Stats:GetTotalMemoryUsageMb() end)
+      if ok and type(mb)=="number" then ram=math.floor(mb+0.5) end
+    end
+    if hudText and hudText.Parent then
+      hudText.Text="FPS  "..fps.."   |   RAM  "..ram.." MB\n"..mode
+    end
+    if summary and type(summary.Set)=="function" then
+      summary:Set({Title="LIVE PERFORMANCE",
+        Content="FPS: "..fps.."  |  RAM: "..ram.." MB\nGraphics: "..mode
+          .."  |  Visual properties optimized: "..changed
+          .."\nNetwork or server lag cannot be removed by local graphics settings."})
+    end
+  end)
+  local function cleanup()
+    if not enabled then return end
+    enabled=false
+    version+=1
+    if watcher then watcher:Disconnect(); watcher=nil end
+    if frameConnection then frameConnection:Disconnect(); frameConnection=nil end
+    restore()
+    hideHUD()
+  end
+  performanceEnv.__VOIDHUB_V4_PERFORMANCE_STOP=cleanup
+  print("[VOID HUB V4 PERFORMANCE] FPS Booster / Anti-Lag controls mounted")
+end
+
 do -- Settings Tab
   local settingsTab = window:CreateTab("Settings", nil)
   settingsTab:CreateSection("Combat Settings")
