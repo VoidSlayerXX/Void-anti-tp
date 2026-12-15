@@ -1977,4 +1977,44 @@ task.defer(function()
     if not ok then warn("[VOID HUB V3.5 NATIVE] Start failed: "..tostring(why))
     else print("[VOID HUB V3.5 NATIVE] Module started; controls appear INSIDE Defense, Visual, Monitor.") end
 end)
+-- V3 Commands R1: authorized TFK-style chat controls INSIDE native Defense.
+-- Starts OFF. It waits for the existing TFK shield / native HitBack section.
+task.defer(function()
+    local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_ChatCommands_R1.lua?rev=V3_AUTH_CHAT_COMMANDS_R1_20261216"
+    local source,reason=nil,nil
+    local readers={env.request,env.http_request}
+    if type(env.syn)=="table" then readers[#readers+1]=env.syn.request end
+    if type(env.http)=="table" then readers[#readers+1]=env.http.request end
+    for _,fn in ipairs(readers) do
+        if type(fn)=="function" then
+            local ok,r=pcall(fn,{Url=url,Method="GET"})
+            if ok and type(r)=="table" then
+                local code=tonumber(r.StatusCode or r.Status)
+                local body=r.Body or r.body
+                if (not code or (code>=200 and code<300))
+                    and type(body)=="string" and #body>3000 then
+                    source=body
+                    break
+                end
+            end
+        end
+    end
+    if not source then
+        local ok,r=pcall(function() return game:HttpGet(url) end)
+        if ok and type(r)=="string" and #r>3000 then source=r
+        else reason=tostring(r) end
+    end
+    if not source then
+        warn("[VOID HUB V3 COMMANDS] Download failed: "..tostring(reason))
+        return
+    end
+    local execute,compileErr=loadstring(source)
+    if type(execute)~="function" then
+        warn("[VOID HUB V3 COMMANDS] Compile failed: "..tostring(compileErr))
+        return
+    end
+    local ok,err=pcall(execute)
+    if not ok then warn("[VOID HUB V3 COMMANDS] Startup failed: "..tostring(err))
+    else print("[VOID HUB V3 COMMANDS] Loaded, waiting for native Defense.") end
+end)
 return result
