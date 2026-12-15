@@ -1498,7 +1498,7 @@ print("[VOID HUB V3 NOTIFY N23] Startup hook registered BEFORE V3 core.")
 -- V3 N24: mount Notify directly into the existing main GUI Movement page.
 -- Start the installer immediately BEFORE the busy packed core starts.
 -- Native Movement layout remains unchanged. One normal request per player when switched ON.
--- OFF cancels a pending round; 30-second cooldown prevents accidental repeated rounds.
+-- While ON, consenting recipients may receive repeats on a 30s scan / 80s cooldown.
 task.spawn(function()
     print("[VOID HUB V3 NOTIFY N31] Normal one-shot request to other players; ON/OFF and 30s cooldown.")
     local Players=game:GetService("Players")
@@ -1522,7 +1522,15 @@ task.spawn(function()
     local status=nil
     local remote=nil
     local buttonConn=nil
-    local batchCooldown=0.5
+    local batchCooldown=30
+    local repeatScanInterval=30
+    local samePlayerCooldown=80
+    local lastRequestAt={}
+    local optInIds=scope.__VOIDHUB_V3_NOTIFY_CONSENT_USERIDS
+    if type(optInIds)~="table" then
+        optInIds={}
+        scope.__VOIDHUB_V3_NOTIFY_CONSENT_USERIDS=optInIds
+    end
     local lastBatchAt=-math.huge
     local lastAttemptSummary=""
     local nativeOffBg=Color3.fromRGB(47,48,54)
@@ -1566,7 +1574,7 @@ task.spawn(function()
             if engaged then
                 status.Text=string.format("ON • REQUESTS %d/%d ATTEMPTED",sent,targetCount)
             elseif armed then
-                status.Text="ON • ONE ROUND FINISHED • SWITCH OFF TO RESET"
+                status.Text="ON • REPEAT CHECK 30s • OPT-IN COOLDOWN 80s"
             elseif remaining>0 then
                 status.Text=string.format("OFF • NEXT ROUND IN %ds",remaining)
             elseif lastAttemptSummary~="" then
@@ -1642,6 +1650,7 @@ task.spawn(function()
                         )
                     end)
                     sent+=1
+                    lastRequestAt[other.UserId]=os.clock()
                     if not ok then
                         warn("[VOID HUB V3 NOTIFY N31] Request to @"
                             ..other.Name.." failed: "..tostring(why))
@@ -1653,9 +1662,38 @@ task.spawn(function()
             if alive and token==generation then
                 engaged=false
                 lastAttemptSummary=string.format(
-                    "%d/%d REQUESTS ATTEMPTED (DELIVERY UNCONFIRMED)",sent,targetCount)
+                    "%d/%d INITIAL REQUESTS ATTEMPTED (DELIVERY UNCONFIRMED)",sent,targetCount)
                 update()
-                print("[VOID HUB V3 NOTIFY N31] "..lastAttemptSummary)
+                print("[VOID HUB V3 NOTIFY N32] "..lastAttemptSummary)
+            end
+            -- Keep ON after the first normal request round. Subsequent rounds are
+            -- only for player UserIds explicitly marked as consenting.
+            local nextScan=os.clock()+repeatScanInterval
+            while alive and armed and token==generation do
+                if os.clock()<nextScan then
+                    task.wait(math.min(1,nextScan-os.clock()))
+                else
+                    nextScan=os.clock()+repeatScanInterval
+                    for _,other in ipairs(Players:GetPlayers()) do
+                        if not alive or not armed or token~=generation then break end
+                        if other~=plr and other.Parent==Players
+                            and optInIds[other.UserId]==true
+                            and os.clock()-(lastRequestAt[other.UserId] or -math.huge)>=samePlayerCooldown then
+                            lastRequestAt[other.UserId]=os.clock()
+                            local ok,why=pcall(function()
+                                remote:FireServer(
+                                    70932517024004, "TFKCarry", other,
+                                    0, 0.75, -1.5, 0, 0, 0
+                                )
+                            end)
+                            if not ok then
+                                warn("[VOID HUB V3 NOTIFY N32] Consenting repeat to @"
+                                    ..other.Name.." failed: "..tostring(why))
+                            end
+                            task.wait(0.1)
+                        end
+                    end
+                end
             end
         end)
     end
@@ -1804,7 +1842,7 @@ task.spawn(function()
         header.BackgroundTransparency=1
         header.Position=UDim2.fromOffset(8,3)
         header.Size=UDim2.new(1,-16,0,24)
-        header.Text="06   NOTIFY  •  SEND ONCE / 30s"
+        header.Text="06   NOTIFY  •  REPEAT 30s / 80s"
         header.TextColor3=Color3.fromRGB(166,207,249)
         header.TextSize=11
         header.Font=Enum.Font.GothamBold
@@ -1837,7 +1875,7 @@ task.spawn(function()
         end)
         restyle()
         gui:SetAttribute("V3NotifyN20Installed",true)
-        print("[VOID HUB V3 NOTIFY N31] Installed ON/OFF one-round all-player requests with 30s cooldown.")
+        print("[VOID HUB V3 NOTIFY N32] Installed ON/OFF initial request and opt-in repeat 30s/80s.")
     end
     task.spawn(function()
         local lastLayout=0
