@@ -360,12 +360,25 @@ local function _voidHubV3VisualBranding()
             apply()
         end
 
+        -- V3 R5: observe only VoidHub ScreenGuis, never every TextLabel in CoreGui.
+        -- The previous global scan subscribed to unrelated Roblox/game UI and
+        -- increased startup work on mobile and slower executors.
         local seenRoots = setmetatable({}, {__mode = "k"})
+        local seenHubGuis = setmetatable({}, {__mode = "k"})
+        local function watchHubGui(gui)
+            if not gui or not gui:IsA("ScreenGui")
+                or seenHubGuis[gui] or not belongsToHub(gui) then return end
+            seenHubGuis[gui] = true
+            bind(gui.DescendantAdded, track)
+            for _,node in ipairs(gui:GetDescendants()) do track(node) end
+        end
         local function watchRoot(root)
             if not root or seenRoots[root] then return end
             seenRoots[root] = true
-            bind(root.DescendantAdded, track)
-            for _, node in ipairs(root:GetDescendants()) do track(node) end
+            for _,child in ipairs(root:GetChildren()) do
+                watchHubGui(child)
+            end
+            bind(root.ChildAdded, watchHubGui)
         end
 
         watchRoot(game:GetService("CoreGui"))
@@ -416,22 +429,20 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    -- Rebuild the packed core once when this Follow bridge is first introduced.
-    if _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1~=true
-        or _env.__VOIDHUB_V3_COMMAND_AURA_V1~=true then
+    -- V3 R5: use the same release key for cache reads and writes.
+    -- Older builds compared V3G29 here but stored V3R4 at compile time,
+    -- forcing a full 1.49 MB decode and patch pass on EVERY re-execution.
+    -- Command Me has been retired, so old Follow/Aura bridge flags must
+    -- no longer invalidate the current core's cache.
+    local currentRevision="V3R5_STARTUP_20261215"
+    if priorRevision~=currentRevision then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
+        print("[VOID HUB V3 R5] New release: rebuilt core cache once")
     end
-    if priorRevision~="V3G29" then
-        _env.__VOIDHUB_V2_V314_COMPILED=nil
-        _env.__VOIDHUB_V2_BUILD_CACHE=nil
-        print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
-    end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V3G29"
-        and _env.__VOIDHUB_V3_COMMAND_FOLLOW_V1==true
-        and _env.__VOIDHUB_V3_COMMAND_AURA_V1==true
+    if priorRevision==currentRevision
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
-        print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
+        print("[VOID HUB V3 R5] Reusing cached core; refreshing GUI")
         -- The cached V3 fast-path skips normal add-on boots. Reload the
         -- V3-only M3 decline guard here too, replacing any older R6 instance.
         task.defer(function()
@@ -3887,8 +3898,9 @@ if type(_fn)~="function" then
 end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION=_v3RecoveredFrom and "V3R4 RECOVERY" or "V3R4"
-    print("[VOID HUB V3 R4] CORE COMPILED; GUI installer starting"..(_v3RecoveredFrom and " (recovered)" or ""))
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R5_STARTUP_20261215"
+    _env.__VOIDHUB_V3_LAST_RECOVERY_STAGE=_v3RecoveredFrom
+    print("[VOID HUB V3 R5] Core compiled; GUI installer starting"..(_v3RecoveredFrom and " (recovered)" or ""))
 end
 
 -- V308: recheck avatar's Animate after respawn. No per-frame animation work.
