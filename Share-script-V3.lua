@@ -3,7 +3,7 @@
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 local _v3StartupTime=os.clock()
 print("[VOID HUB V3 FH2] Loader started: rigid 4-stud Follow + Head UI ON/OFF")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3_STARTUP_CACHE_R5_20261215"
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3_STARTUP_CACHE_R6_N25_20261215"
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
@@ -1499,7 +1499,7 @@ print("[VOID HUB V3 NOTIFY N23] Startup hook registered BEFORE V3 core.")
 -- Start the installer immediately BEFORE the busy packed core starts.
 -- Only startup and visibility are changed; the request handler is untouched.
 task.spawn(function()
-    print("[VOID HUB V3 NOTIFY N24] Installer thread started.")
+    print("[VOID HUB V3 NOTIFY N25] Native Notify visible / ON persists / original Movement colors / stable Lock Emote spacing.")
     local Players=game:GetService("Players")
     local ReplicatedStorage=game:GetService("ReplicatedStorage")
     local plr=Players.LocalPlayer
