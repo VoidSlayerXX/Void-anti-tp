@@ -375,10 +375,15 @@ local function _voidHubV3VisualBranding()
         local function watchRoot(root)
             if not root or seenRoots[root] then return end
             seenRoots[root] = true
-            for _,child in ipairs(root:GetChildren()) do
-                watchHubGui(child)
+            -- One initial scan, ScreenGuis only. Also supports GUIs mounted
+            -- inside executor folders rather than direct CoreGui children.
+            watchHubGui(root)
+            for _,node in ipairs(root:GetDescendants()) do
+                if node:IsA("ScreenGui") then watchHubGui(node) end
             end
-            bind(root.ChildAdded, watchHubGui)
+            bind(root.DescendantAdded, function(node)
+                if node:IsA("ScreenGui") then watchHubGui(node) end
+            end)
         end
 
         watchRoot(game:GetService("CoreGui"))
