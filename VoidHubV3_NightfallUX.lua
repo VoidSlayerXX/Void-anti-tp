@@ -306,7 +306,10 @@ local function nativeSectionOrder(page)
     if lay then
         local nodes={}
         for _,node in ipairs(page:GetChildren()) do
-            if node:IsA("GuiObject") and node.Name:sub(1,4)~="V3UX" then
+            if node:IsA("GuiObject") and node.Name:sub(1,4)~="V3UX"
+                and node.Name~="V3N20NotifyAllDock" then
+                -- Native Notify owns its final LayoutOrder; never send it to
+                -- the top of Movement when Nightfall re-sorts native buttons.
                 nodes[#nodes+1]=node
             end
         end
