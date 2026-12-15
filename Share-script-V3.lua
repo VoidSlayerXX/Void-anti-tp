@@ -1526,12 +1526,12 @@ task.spawn(function()
     -- or players who have agreed to receive repeated test notifications.
     -- Test UserIds: add consenting accounts here when needed.
     -- Empty by default; the old example UserId was not an actual account.
-    approvedTestUserIds[other.UserId] == true
+    local approvedTestUserIds = {}
     -- Add authorized tester UserIds as entries inside this table.
     -- New tester-style automatic repeat, paced for approved test accounts.
     -- An eligible test recipient receives at most one request every 60 seconds.
-    local perRecipientCooldown=0.1
-    local batchCooldown=0.1
+    local perRecipientCooldown=60
+    local batchCooldown=2
     -- The visible toggle stays ON while the repeat worker waits between passes.
     local sending=false
     local nativeOffBg=Color3.fromRGB(47,48,54)
