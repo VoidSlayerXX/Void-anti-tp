@@ -439,7 +439,7 @@ if type(_env)=="table" then
     -- forcing a full 1.49 MB decode and patch pass on EVERY re-execution.
     -- Command Me has been retired, so old Follow/Aura bridge flags must
     -- no longer invalidate the current core's cache.
-    local currentRevision="V3R5_STARTUP_20261215"
+    local currentRevision="V3R6_N25_LAYOUT_20261215"
     if priorRevision~=currentRevision then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
@@ -3903,7 +3903,7 @@ if type(_fn)~="function" then
 end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R5_STARTUP_20261215"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R6_N25_LAYOUT_20261215"
     _env.__VOIDHUB_V3_LAST_RECOVERY_STAGE=_v3RecoveredFrom
     print("[VOID HUB V3 R5] Core compiled; GUI installer starting"..(_v3RecoveredFrom and " (recovered)" or ""))
 end
