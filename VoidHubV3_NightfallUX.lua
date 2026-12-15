@@ -1493,6 +1493,9 @@ local function installMovementDock(gui,main)
     local content=gui:FindFirstChild("Content",true)
     local movement=content and content:FindFirstChild("Movement",true)
     if not movement or not movement:IsA("ScrollingFrame") then return end
+    -- N20 owns the visible Notify control directly from Share-script-V3.
+    -- Never recreate the older dock after it takes ownership.
+    if gui:GetAttribute("V3NotifyN20Owned")==true then return end
     if movementDockGui==gui and movementDockFrame
         and movementDockFrame.Parent then return end
     if type(movementDockCleanup)=="function" then
@@ -2207,6 +2210,7 @@ local function installMovementDock(gui,main)
         movementDockGui=nil
         movementDockFrame=nil
     end
+    env.__VOIDHUB_V3_N19_DOCK_CLEANUP=movementDockCleanup
     movement:SetAttribute("V3MovementExtras","N9-WAITING-FOR-EMOTE")
     print("[VOID HUB V3 MOVEMENT N9] Utility follows native Lock Emote with stable spacing.")
 end
