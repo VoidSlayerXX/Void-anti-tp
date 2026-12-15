@@ -20,6 +20,7 @@ local WHITELIST = {
     "CloudcTuT",
     "Jay0halt",
     "ufb4idibrj8",
+    "VoidSlayer88",
 }
 
 --🧪 TEST FLAGS
@@ -63,7 +64,7 @@ local loadTitle = Instance.new("TextLabel")
 loadTitle.Size = UDim2.new(1, 0, 0, 60)
 loadTitle.Position = UDim2.new(0, 0, 0.5, -50)
 loadTitle.BackgroundTransparency = 1
-loadTitle.Text = "LOADING VoidHub/VoidHub/VoidHub SCRIPT..."
+loadTitle.Text = "LOADING VOIDHUB V4..."
 loadTitle.TextColor3 = Color3.fromRGB(239, 239, 239)
 loadTitle.Font = Enum.Font.GothamBold
 loadTitle.TextScaled = true
@@ -136,7 +137,7 @@ if not isWhitelisted(LocalPlayer) then
     msg.Size = UDim2.new(1, -40, 0, 90)
     msg.Position = UDim2.new(0, 20, 0, 70)
     msg.BackgroundTransparency = 1
-    msg.Text = "LMFAO NICE TRY UR NOT WHITELISTED"
+    msg.Text = "This account is not on the VoidHub V4 access list."
     msg.TextColor3 = Color3.fromRGB(255, 255, 255)
     msg.Font = Enum.Font.GothamBold
     msg.TextScaled = true
@@ -186,9 +187,9 @@ end
 --═══════════════════════════════════════════════════════════════════
 -- ✅ WHITELISTED — VoidHub V4 CONTINUES BELOW
 --═══════════════════════════════════════════════════════════════════
-print("[VoidHub/VoidHub] Whitelist passed for " .. LocalPlayer.Name .. " — loading hub...")
+print("[VOIDHUB V4] Whitelist passed for " .. LocalPlayer.Name .. " — loading hub...")
 --═══════════════════════════════════════════════════════════════════
-print("[VoidHub/VoidHub] Whitelist passed for " .. LocalPlayer.Name .. " (" .. LocalPlayer.UserId .. ") — loading hub...")
+print("[VOIDHUB V4] Whitelist passed for " .. LocalPlayer.Name .. " (" .. LocalPlayer.UserId .. ") — loading hub...")
 --═══════════════════════════════════════════════════════════════════
 -- VoidHub V4 — Full Merge + Void/Bring + Force Field + Sync Autoclicker
 --═══════════════════════════════════════════════════════════════════
@@ -828,9 +829,9 @@ do -- PVP & Carry Spam Tab
   local tab2 = window:CreateTab("PVP & Requests", nil)
   tab2:CreateSection("Combat controls")
   toxicMessages = {
-    "Pov: I was literally playing with one hand there | VoidHubV3", "You are actually so ez it is funny | VoidHubV3",
-    "Oh my bad thought you was afk 🥀 | VoidHubV3", "Hold that L bro you are ez | VoidHubV3",
-    "Im not even trying and ur still losing | VoidHubv3", "Pov: you use VoidHub scripts 👑",
+    "Pov: I was literally playing with one hand there | VoidHubV4", "You are actually so ez it is funny | VoidHubV4",
+    "Oh my bad thought you was afk 🥀 | VoidHubV4", "Hold that L bro you are ez | VoidHubV4",
+    "Im not even trying and ur still losing | VoidHubV4", "Pov: you use VoidHub scripts 👑",
   }
   toxicSpamActive = false
   toxicSpamThread = nil
@@ -3656,7 +3657,8 @@ do -- Commands Tab
     end,
   })
 
-  local giveCommandsToggle = commandsTab:CreateToggle({
+  local giveCommandsToggle
+  giveCommandsToggle = commandsTab:CreateToggle({
     Name = "Give Commands",
     CurrentValue = false,
     Flag = "GiveCommands",
