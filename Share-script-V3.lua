@@ -1493,20 +1493,8 @@ task.spawn(function()
     if not ok then warn("[VOID HUB V3 I2] Invisible restore installer: "..tostring(err)) end
 end)
 
-print(string.format("[VOID HUB V3 FAST BOOT] Executing main core at %.2fs",os.clock()-_v3StartupTime))
-local success,result=pcall(run)
--- The core may initialize auxiliary modules concurrently. Repair any stale
--- watcher which replaced the new detector while the core was starting.
-if not env.__VOIDHUB_V3_WATCH_R21_ACTIVE then
-    -- Delayed fallback is already scheduled; do not block core completion.
-    print("[VOID HUB V3 FAST BOOT] Script Watch initialization pending")
-end
-if not success then
-    warn("[VOID HUB V3 BOOT R4] Core runtime failed: "..tostring(result))
-    return
-end
-print("[VOID HUB V3 BOOT R4] Core returned successfully")
-print(string.format("[VOID HUB V3 FAST BOOT] Core returned at %.2fs (GUI may initialize independently)",os.clock()-_v3StartupTime))
+-- V3 N23: schedule Notify BEFORE the packed core; some builds never return from its UI loop.
+print("[VOID HUB V3 NOTIFY N23] Startup hook registered BEFORE V3 core.")
 -- V3 N20: GUARANTEED native Movement Notify, installed by the actual
 -- Share-script-V3 loader. No second ScreenGui, username selector or UI kit.
 -- One-pass RequestPrompt sender using original uploaded payload. Rate-limited; no repeated popup flood.
@@ -1830,6 +1818,21 @@ task.defer(function()
     end)
     print("[VOID HUB V3 NOTIFY N21] Loader patch active; searching for original V3 Movement.")
 end)
+
+print(string.format("[VOID HUB V3 FAST BOOT] Executing main core at %.2fs",os.clock()-_v3StartupTime))
+local success,result=pcall(run)
+-- The core may initialize auxiliary modules concurrently. Repair any stale
+-- watcher which replaced the new detector while the core was starting.
+if not env.__VOIDHUB_V3_WATCH_R21_ACTIVE then
+    -- Delayed fallback is already scheduled; do not block core completion.
+    print("[VOID HUB V3 FAST BOOT] Script Watch initialization pending")
+end
+if not success then
+    warn("[VOID HUB V3 BOOT R4] Core runtime failed: "..tostring(result))
+    return
+end
+print("[VOID HUB V3 BOOT R4] Core returned successfully")
+print(string.format("[VOID HUB V3 FAST BOOT] Core returned at %.2fs (GUI may initialize independently)",os.clock()-_v3StartupTime))
 -- V3.6: retire second V4 ScreenGui. Any previous V4 instance is stopped.
 -- The safe movement/defense upgrades now live in native V3 sections.
 task.defer(function()
