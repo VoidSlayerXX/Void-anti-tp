@@ -1814,9 +1814,13 @@ local function installMovementDock(gui,main)
     end
     local serviceReady=false
     local acknowledgedCount=0
+    local localTestMode=false
+    local localTestCount=0
     local function paintOptIn()
         if not repeatEnabled then
             repeatOptIn.Text="REPEAT 60S: OFF"
+        elseif localTestMode then
+            repeatOptIn.Text="LOCAL TEST 1S: "..localTestCount
         elseif not serviceReady then
             -- The server has not acknowledged delivery support yet.
             repeatOptIn.Text="REPEAT: CONNECTING"
@@ -1885,6 +1889,55 @@ local function installMovementDock(gui,main)
             end
         end)
     end
+    -- Fast mode is a local-only diagnostic. It never calls FireServer
+    -- and never creates a RequestPrompt to another player.
+    local function startLocalRepeatTest()
+        repeatToken+=1
+        local ticket=repeatToken
+        local selected=username.Text:lower():gsub("^%s+",""):gsub("%s+$","")
+        local target=nil
+        if selected~="" then
+            for _,candidate in ipairs(Players:GetPlayers()) do
+                if candidate.Name:lower()==selected then
+                    target=candidate
+                    break
+                end
+            end
+            if not target then
+                repeatOptIn.Text="TEST: USER NOT FOUND"
+                paint(repeatOptIn,false)
+                warn("[VOID HUB V3 N17] Local test username is not in this server.")
+                return
+            end
+        else
+            target=me -- Safe default if no username is entered.
+        end
+        localTestMode=true
+        localTestCount=0
+        repeatEnabled=true
+        serviceReady=false
+        paintOptIn()
+        task.spawn(function()
+            while enabled and notifyArmed and repeatEnabled
+                and localTestMode and ticket==repeatToken do
+                if target.Parent~=Players then
+                    warn("[VOID HUB V3 N17] Local test target left the server.")
+                    break
+                end
+                localTestCount+=1
+                paintOptIn()
+                -- Count one simulated pass; no RemoteEvent is fired.
+                task.wait(1)
+            end
+            if enabled and localTestMode and ticket==repeatToken then
+                repeatEnabled=false
+                localTestMode=false
+                paintOptIn()
+            end
+        end)
+        print("[VOID HUB V3 N17] Started 1-second LOCAL-ONLY simulation for @"
+            ..target.Name.."; no requests will be sent.")
+    end
     local receiver=reminderRemote()
     if receiver then
         connect(receiver.OnClientEvent,function(action,value)
@@ -1925,6 +1978,8 @@ local function installMovementDock(gui,main)
         if repeatEnabled then
             repeatEnabled=false
             repeatToken+=1
+            localTestMode=false
+            localTestCount=0
             serviceReady=false
             paintOptIn()
             return
@@ -1934,11 +1989,10 @@ local function installMovementDock(gui,main)
             return
         end
         if not reminderRemote() then
-            repeatOptIn.Text="REPEAT: NO SERVER"
-            paint(repeatOptIn,false)
-            warn("[VOID HUB V3 N16] Server service is not installed in this Roblox experience. The client cannot install it.")
+            startLocalRepeatTest()
             return
         end
+        localTestMode=false
         repeatEnabled=true
         acknowledgedCount=0
         serviceReady=false
@@ -1954,6 +2008,8 @@ local function installMovementDock(gui,main)
             allRunning=false
             repeatEnabled=false
             repeatToken+=1
+            localTestMode=false
+            localTestCount=0
             serviceReady=false
             acknowledgedCount=0
             paintOptIn()
@@ -1968,7 +2024,9 @@ local function installMovementDock(gui,main)
             startNotifyAllBatch()
         end
         -- Consent-based reminders use their own 60-second supervisor.
-        if notifyArmed and repeatEnabled then startOptInReminders() end
+        if notifyArmed and repeatEnabled and not localTestMode then
+            startOptInReminders()
+        end
     end)
     connect(mode.Activated,function()
         if not enabled or not notifyArmed then return end
@@ -2134,6 +2192,7 @@ local function installMovementDock(gui,main)
         allRunning=false
         repeatEnabled=false
         repeatToken+=1
+        localTestMode=false
         for _,c in ipairs(links) do pcall(function() c:Disconnect() end) end
         if dock and dock.Parent then pcall(function() dock:Destroy() end) end
         movementDockGui=nil
