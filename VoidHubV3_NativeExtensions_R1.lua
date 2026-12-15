@@ -246,10 +246,12 @@ end
 -- No duplicate ON/OFF buttons, no new ScreenGui, no remote calls.
 local function reportNativeDefense()
     if nativeRecoveryInfo and nativeRecoveryInfo.Parent then
+        local a=nativeDefenseControls.grab
+        local b=nativeDefenseControls.ragdoll
         nativeRecoveryInfo.Text=string.format(
-            "ANTI-GRAB V4: %s   |   ANTI-RAGDOLL V4: %s\nSafe recoveries: %d   |   Native original buttons retained",
-            nativeDefenseStates.grab and "ON" or "OFF",
-            nativeDefenseStates.ragdoll and "ON" or "OFF",
+            "ANTI-GRAB V4: %s  |  ANTI-RAGDOLL V4: %s\nRecoveries: %d  |  Using existing Defense ON/OFF buttons",
+            not a and "NOT FOUND" or (nativeDefenseStates.grab and "ON" or "OFF"),
+            not b and "NOT FOUND" or (nativeDefenseStates.ragdoll and "ON" or "OFF"),
             nativeRecoveryHits)
     end
     if currentGui then
@@ -260,10 +262,13 @@ end
 local function readState(button)
     if not button or not button.Parent then return false end
     local text=(button.Text or ""):upper()
-    if text:find("DISABLED",1,true) or text:find("OFF",1,true) then return false end
-    if text:find("ENABLED",1,true) or text:find("ON",1,true) then return true end
-    -- Unknown state: fail closed rather than running a second recovery system.
-    return false
+    local off=text:find("DISABLED",1,true) or text:find("OFF",1,true)
+    local on=text:find("ENABLED",1,true) or text:find("ON",1,true)
+    if off and on then return nil end
+    if off then return false end
+    if on then return true end
+    -- Some native buttons don't render a state; follow their clicks in that case.
+    return nil
 end
 local function getNativeToggle(page,kind)
     for _,btn in ipairs(page:GetDescendants()) do
@@ -286,21 +291,40 @@ local function syncNativeDefenseButtons(page)
         local btn=nativeDefenseControls[kind]
         if not btn or not btn.Parent then
             if nativeSwitchConnections[kind] then
-                nativeSwitchConnections[kind]:Disconnect()
+                for _,con in ipairs(nativeSwitchConnections[kind]) do
+                    pcall(function() con:Disconnect() end)
+                end
                 nativeSwitchConnections[kind]=nil
             end
             btn=getNativeToggle(page,kind)
             nativeDefenseControls[kind]=btn
+            nativeDefenseStates[kind]=false
             if btn then
-                nativeSwitchConnections[kind]=btn:GetPropertyChangedSignal("Text"):Connect(function()
+                local group={}
+                group[#group+1]=btn:GetPropertyChangedSignal("Text"):Connect(function()
                     if not alive then return end
-                    nativeDefenseStates[kind]=readState(btn)
+                    local state=readState(btn)
+                    if state~=nil then nativeDefenseStates[kind]=state end
                     reportNativeDefense()
                 end)
-                print("[VOID HUB V3.5 DEFENSE] Bound native "..kind.." toggle: "..btn.Name)
+                group[#group+1]=btn.Activated:Connect(function()
+                    if not alive then return end
+                    -- Native callback runs first in most builds. Defer so we read
+                    -- its updated state and don't replace its original callback.
+                    local previous=nativeDefenseStates[kind]
+                    task.defer(function()
+                        if not alive or not btn.Parent then return end
+                        local nextState=readState(btn)
+                        nativeDefenseStates[kind]=nextState~=nil and nextState or not previous
+                        reportNativeDefense()
+                    end)
+                end)
+                nativeSwitchConnections[kind]=group
+                print("[VOID HUB V3.6 DEFENSE] Bound original "..kind.." ON/OFF: "..btn.Name)
             end
         end
-        nativeDefenseStates[kind]=readState(btn)
+        local visual=readState(btn)
+        if visual~=nil then nativeDefenseStates[kind]=visual end
     end
     reportNativeDefense()
 end
@@ -864,7 +888,9 @@ local function stop()
     changeWalk(false)
     nativeRecoveryBusy=false
     if currentGui then currentGui:SetAttribute("V35NativeDefenseRecovering",false) end
-    for _,co in pairs(nativeSwitchConnections) do pcall(function() co:Disconnect() end) end
+    for _,group in pairs(nativeSwitchConnections) do
+        for _,co in ipairs(group) do pcall(function() co:Disconnect() end) end
+    end
     restorePacks()
     disconnect(characterLinks)
     disconnect(remoteLinks)
