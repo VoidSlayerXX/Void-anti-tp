@@ -852,6 +852,146 @@ end)
 bind(RunService.RenderStepped,function()
     if not prefs.lowPower then fpsFrames+=1 end
 end)
+-- TFK Animation Changer: R15 presets and original-id restoration.
+-- No blanket stopping of Animator tracks: preserves existing Lock Emote tracks.
+local animPage=pages.Anim
+label(animPage,"ANIMATION CHANGER / TFK R15 PACKS",10,5,406,27,13,"text")
+label(animPage,"Applies the original TFK walk/idle/run/jump/fall/climb/swim IDs. R15 only; original emote controls remain separate.",10,39,406,54,11,"muted")
+local animSearch=input(animPage,"AnimationSearch","Search animation packs...",10,94,403,33)
+local animStatus=label(animPage,"Ready. Choose a preset, or restore defaults.",10,130,408,46,12,"muted")
+local animPacks={
+ {"Astronaut","891621366","891633237","891636393","891636393","891627522","891617961","891609353","891639666","891663592"},
+ {"Bubbly","910004836","910009958","910034870","910025107","910016857","910001910","909997997","910028158","910030921"},
+ {"Cartoony","742637151","742638445","742640026","742638842","742637942","742636889","742639220","742639812","742638842"},
+ {"Elder","845398858","845400520","845403856","845386501","845403127","845397899","845392038","845396048","845401742"},
+ {"Knight","657557095","657568135","657552124","657564596","658409194","657595757","658360781","657600338","657560551"},
+ {"Levitation","616006778","616008087","616013216","616010382","616008936","616005863","616003713","616011509","616012453"},
+ {"Mage","707853694","707855907","707897309","707861613","707894699","707742142","707826056","707829716","707876443"},
+ {"Ninja","656117400","656118341","656121766","656118852","656117878","656115606","656114359","656119721","656121397"},
+ {"Pirate","750782230","750782770","750785693","750783738","750781874","750780242","750779899","750784579","750785176"},
+ {"Robot","616088211","616089559","616095330","616090535","616087089","616086039","616092998","616094091","616087089"},
+ {"Rthro","2510197830","2510197257","2510202577","2510198475","2510201162","2510195892","2510192778","2510199791","2510196951"},
+ {"Stylish","616139451","616138447","616146177","616140816","616136790","616134815","616133594","616143378","616144772"},
+ {"Superhero","616115533","616113536","616122287","616117076","616111295","616108001","616104706","616119360","616120861"},
+ {"Toy","782847020","782845736","782843345","782842708","782841498","782846423","782843869","782844582","782845186"},
+ {"Vampire","1083455352","1083450166","1083473930","1083462077","1083445855","1083443587","1083439238","1083464683","1083467779"},
+ {"Werewolf","1083218792","1083214717","1083178339","1083216690","1083195517","1083189019","1083182000","1083222527","1083225406"},
+ {"Zombie","616161997","616160636","616168032","616163682","616158929","616157476","616156119","616165109","616166655"}
+}
+local animSlotPaths={
+ {{"idle","Animation1"},2},{{"idle","Animation2"},3},
+ {{"walk","WalkAnim"},4},{{"run","RunAnim"},5},
+ {{"jump","JumpAnim"},6},{{"fall","FallAnim"},7},
+ {{"climb","ClimbAnim"},8},{{"swim","Swim"},9},
+ {{"swimidle","SwimIdle"},10}
+}
+local animOriginal=setmetatable({}, {__mode="k"})
+local animPacksByName={}
+local animApplied=prefs.animPreset
+for _,pack in ipairs(animPacks) do animPacksByName[pack[1]]=pack end
+local function animateSlot(rootObj,path)
+    local current=rootObj
+    for _,part in ipairs(path) do
+        current=current and current:FindFirstChild(part)
+        if not current then return nil end
+    end
+    return current and current:IsA("Animation") and current or nil
+end
+local function animateRefresh(char,animRoot)
+    if not active or not char or me.Character~=char or not animRoot or not animRoot.Parent then return end
+    if animRoot.Enabled then
+        -- TFK refreshes the Animate controller. No Animator:GetPlayingAnimationTracks():Stop().
+        animRoot.Enabled=false
+        task.delay(0.08,function()
+            if active and char==me.Character and animRoot.Parent then animRoot.Enabled=true end
+        end)
+    end
+end
+local function restoreAnimationIDs(doRefresh)
+    local count=0
+    for animation,originalId in pairs(animOriginal) do
+        if animation.Parent and animation.AnimationId~=originalId then
+            local ok=pcall(function() animation.AnimationId=originalId end)
+            if ok then count+=1 end
+        end
+        animOriginal[animation]=nil
+    end
+    local char=me.Character
+    if doRefresh and char then animateRefresh(char,char:FindFirstChild("Animate")) end
+    return count
+end
+local function applyAnimationPack(pack,quiet)
+    local char=me.Character
+    local humanoid=char and char:FindFirstChildOfClass("Humanoid")
+    local animRoot=char and char:FindFirstChild("Animate")
+    if not humanoid or not animRoot then
+        animStatus.Text="Character or Animate controller not ready."
+        return false
+    end
+    if humanoid.RigType~=Enum.HumanoidRigType.R15 then
+        animStatus.Text="R15 avatar required; R6 left unchanged."
+        return false
+    end
+    local count=0
+    for _,spec in ipairs(animSlotPaths) do
+        local slot=animateSlot(animRoot,spec[1])
+        if slot then
+            if animOriginal[slot]==nil then animOriginal[slot]=slot.AnimationId end
+            local id="rbxassetid://"..pack[spec[2]]
+            local ok=pcall(function() slot.AnimationId=id end)
+            if ok then count+=1 end
+        end
+    end
+    if count==0 then animStatus.Text="No compatible Animate slots were found.";return false end
+    animApplied=pack[1]
+    prefs.animPreset=animApplied
+    animateRefresh(char,animRoot)
+    animStatus.Text=string.format("%s applied to %d animation slots. Existing Lock Emote unchanged.",pack[1],count)
+    if not quiet then record("Animation pack "..pack[1].." installed ("..count.." R15 slots).") end
+    return true
+end
+button(animPage,"RESTORE DEFAULT",10,180,203,35,function()
+    local total=restoreAnimationIDs(true)
+    animApplied=nil;prefs.animPreset=nil
+    animStatus.Text="Restored "..total.." original animation IDs."
+    record("Animation Changer restored default IDs.")
+end)
+label(animPage,"Packs from your TFK HUB upload:",10,222,397,29,12,"muted")
+local animRows={}
+for _,pack in ipairs(animPacks) do
+    local current=pack
+    local btn=button(animPage,current[1],10,255,401,35,function()
+        applyAnimationPack(current,false)
+    end)
+    animRows[#animRows+1]={name=current[1],button=btn}
+end
+local function filterAnimations()
+    local q=string.lower(tostring(animSearch.Text or ""))
+    local count=0
+    for _,entry in ipairs(animRows) do
+        local visible=entry.name:lower():find(q,1,true)~=nil
+        entry.button.Visible=visible
+        if visible then
+            entry.button.Position=UDim2.fromOffset(10,255+count*43)
+            count+=1
+        end
+    end
+    animPage.CanvasSize=UDim2.fromOffset(0,math.max(310,265+count*43))
+end
+bind(animSearch:GetPropertyChangedSignal("Text"),filterAnimations)
+filterAnimations()
+if animApplied and animPacksByName[animApplied] then
+    task.delay(0.5,function()
+        if active then applyAnimationPack(animPacksByName[animApplied],true) end
+    end)
+end
+bind(me.CharacterAdded,function(char)
+    task.delay(0.9,function()
+        if active and char==me.Character and animApplied and animPacksByName[animApplied] then
+            applyAnimationPack(animPacksByName[animApplied],true)
+        end
+    end)
+end)
 -- V4-only theme/accent. Sync to native V3 requires explicit opt-in.
 local tp=pages.Theme
 label(tp,"Theme changes the V4 panel; native V3 layout stays intact.",10,4,403,41,12,"muted")
