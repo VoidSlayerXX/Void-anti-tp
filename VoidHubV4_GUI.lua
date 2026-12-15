@@ -154,16 +154,15 @@ quick.Size=UDim2.new(1,-24,0,41)
 corner(quick,9)
 local quickButtons={}
 for i,entry in ipairs({
-  {"PVP","PVP & Requests"},
-  {"DEFENSE","Combat & Defense"},
+  {"PVP","PVP"},
+  {"DEFENSE","Defense"},
   {"MOVEMENT","Movement"},
-  {"V3 ENGINE","V3 Defense Engine"},
-  {"SETTINGS","Settings"}
+  {"VISUALS","Visuals"}
 }) do
   local b=btn(quick,entry[1])
   b.Name="Quick_"..entry[2]
-  b.Position=UDim2.new((i-1)/5,5,0,5)
-  b.Size=UDim2.new(0.2,-10,1,-10)
+  b.Position=UDim2.new((i-1)/4,5,0,5)
+  b.Size=UDim2.new(0.25,-10,1,-10)
   b.TextSize=11
   b.BackgroundColor3=Color3.fromRGB(36,36,40)
   quickButtons[#quickButtons+1]={name=entry[2],button=b}
@@ -175,7 +174,7 @@ nav.Size=UDim2.new(0,203,1,-166)
 nav.BackgroundColor3=Color3.fromRGB(21,21,24)
 corner(nav,9)
 stroke(nav,BORDER,0.7)
-local navigationHeading=label(nav,"SECTIONS",11,WHITE,true)
+local navigationHeading=label(nav,"4 MAIN TABS",11,WHITE,true)
 navigationHeading.Position=UDim2.fromOffset(13,9)
 navigationHeading.Size=UDim2.new(1,-26,0,21)
 local navSearch=el("TextBox",nav,"FindSection")
@@ -184,7 +183,7 @@ navSearch.Size=UDim2.new(1,-18,0,33)
 navSearch.BackgroundColor3=Color3.fromRGB(34,34,37)
 navSearch.TextColor3=WHITE
 navSearch.PlaceholderColor3=MUTED
-navSearch.PlaceholderText="Find a section..."
+navSearch.PlaceholderText="Find a feature..."
 navSearch.Text=""
 navSearch.ClearTextOnFocus=false
 navSearch.TextSize=11
@@ -201,7 +200,7 @@ side.ScrollBarImageColor3=MUTED
 side.CanvasSize=UDim2.fromOffset(0,0)
 side.AutomaticCanvasSize=Enum.AutomaticSize.Y
 local navList=mkList(side,6)
-local navFooter=label(nav,"SCROLL  /  SELECT A SECTION",9,MUTED,true)
+local navFooter=label(nav,"PVP  •  DEFENSE  •  MOVE  •  VISUALS",9,MUTED,true)
 navFooter.Position=UDim2.new(0,13,1,-26)
 navFooter.Size=UDim2.new(1,-26,0,18)
 
@@ -229,6 +228,7 @@ local footerLabel=label(footer,"VOIDHUB V4  •  K TO TOGGLE  •  TAP A TAB TO 
 footerLabel.Position=UDim2.fromOffset(9,0)
 footerLabel.Size=UDim2.new(1,-18,1,0)
 local tabs={}
+local categoryTabs={}
 local current=nil
 local minimized=false
 local dragging=false
@@ -265,21 +265,41 @@ end
 for _,item in ipairs(quickButtons) do
   item.button.Activated:Connect(function() selectByName(item.name) end)
 end
+-- Fast feature-name search. Collapsed groups expand only for matching queries.
+-- Search terms are cached per group to avoid scanning hundreds of UI descendants.
+local searchRevision=0
+local function applyGroupView(group,match,forceOpen)
+  group.frame.Visible=match
+  group.body.Visible=forceOpen or group.expanded
+  group.header.Text=(group.body.Visible and "▾  " or "▸  ")..group.name:upper()
+end
 navSearch:GetPropertyChangedSignal("Text"):Connect(function()
-  local query=navSearch.Text:lower():gsub("^%s+",""):gsub("%s+$","")
-  for _,tab in ipairs(tabs) do
-    local found=query=="" or tab.title:lower():find(query,1,true)~=nil
-    if not found then
-      -- Search labels within the tab, as well as the tab title.
-      for _,node in ipairs(tab.page:GetDescendants()) do
-        if node:IsA("TextLabel") or node:IsA("TextButton") then
-          if node.Text:lower():find(query,1,true) then found=true; break end
-        end
+  searchRevision+=1
+  local revision=searchRevision
+  task.delay(0.16,function()
+    if revision~=searchRevision or not gui.Parent then return end
+    local query=navSearch.Text:lower():gsub("^%s+",""):gsub("%s+$","")
+    local firstMatch=nil
+    for _,cat in ipairs(tabs) do
+      local matchingCategory=query~="" and cat.title:lower():find(query,1,true)~=nil
+      local hasMatches=query==""
+      for _,group in ipairs(cat.groups or {}) do
+        local match=query=="" or matchingCategory
+          or group.keywords:find(query,1,true)~=nil
+        if match then hasMatches=true end
+        applyGroupView(group,match,query~="" and match)
       end
+      cat.button.Visible=hasMatches
+      if hasMatches and not firstMatch then firstMatch=cat end
     end
-    tab.button.Visible=found
-  end
+    if query~="" and firstMatch then
+      selectTab(firstMatch)
+    elseif query=="" and current then
+      paintNavigation()
+    end
+  end)
 end)
+
 top.InputBegan:Connect(function(input)
   if input.UserInputType==Enum.UserInputType.MouseButton1
     or input.UserInputType==Enum.UserInputType.Touch then
@@ -394,29 +414,98 @@ function W:CreateWindow(opts)
   end
   return W
 end
+-- Map the old implementation's module tabs into precisely FOUR top-level
+-- pages. All callbacks remain attached to the original feature controls.
+local aliasToCategory={
+  ["Visuals & HP"]="Visuals",
+  ["PVP & Requests"]="PVP",
+  ["Combat & Defense"]="Defense",
+  ["Movement"]="Movement",
+  ["Farming Tools"]="PVP",
+  ["V3 Defense Engine"]="Defense",
+  ["Animations & HitBack"]="PVP",
+  ["Utility Defense"]="Defense",
+  ["Player Lists"]="Defense",
+  ["Keybinds"]="Visuals",
+  ["Chat Commands"]="PVP",
+  ["Auto Target"]="PVP",
+  ["Bot Tools"]="PVP",
+  ["Performance"]="Visuals",
+  ["Settings"]="Visuals",
+  ["PVP"]="PVP",["Defense"]="Defense",["Visuals"]="Visuals"
+}
+local categoryOrder={PVP=1,Defense=2,Movement=3,Visuals=4}
 function W:CreateTab(name,icon)
-  local tab={title=tostring(name or "Tab")}
-  local button=btn(side,"  "..tab.title:upper())
-  button.Size=UDim2.new(1,0,0,33)
-  button.TextXAlignment=Enum.TextXAlignment.Left
-  button.TextSize=11
-  button.TextWrapped=false
-  button.Name="Tab_"..tab.title
-  tab.button=button
-  local page=el("ScrollingFrame",content,"Page_"..tab.title)
-  page.Size=UDim2.new(1,0,1,-56)
-  page.Position=UDim2.fromOffset(0,56)
+  local origin=tostring(name or "Tools")
+  local category=aliasToCategory[origin] or "Visuals"
+  local rootTab=categoryTabs[category]
+  if not rootTab then
+    rootTab={title=category,groups={}}
+    local button=btn(side,"  "..category:upper())
+    button.Size=UDim2.new(1,0,0,38)
+    button.TextXAlignment=Enum.TextXAlignment.Left
+    button.TextSize=12
+    button.TextWrapped=false
+    button.Name="Tab_"..category
+    button.LayoutOrder=categoryOrder[category]
+    rootTab.button=button
+    local rootPage=el("ScrollingFrame",content,"Page_"..category)
+    rootPage.Size=UDim2.new(1,0,1,-56)
+    rootPage.Position=UDim2.fromOffset(0,56)
+    rootPage.BackgroundTransparency=1
+    rootPage.ScrollBarThickness=4
+    rootPage.ScrollBarImageColor3=MUTED
+    rootPage.CanvasSize=UDim2.fromOffset(0,0)
+    rootPage.AutomaticCanvasSize=Enum.AutomaticSize.Y
+    rootPage.Visible=false
+    mkList(rootPage,8)
+    rootTab.page=rootPage
+    categoryTabs[category]=rootTab
+    tabs[#tabs+1]=rootTab
+    button.Activated:Connect(function() selectTab(rootTab) end)
+    if category=="PVP" or #tabs==1 then selectTab(rootTab) end
+  end
+  -- A collapsible subcategory for each legacy tab, not another navigation tab.
+  local groupFrame=el("Frame",rootTab.page,"Group_"..origin:gsub("[^%w]",""))
+  groupFrame.BackgroundColor3=Color3.fromRGB(21,21,24)
+  groupFrame.Size=UDim2.new(1,0,0,0)
+  groupFrame.AutomaticSize=Enum.AutomaticSize.Y
+  groupFrame.LayoutOrder=#rootTab.groups+1
+  corner(groupFrame,9)
+  stroke(groupFrame,BORDER,0.8)
+  local groupLayout=el("UIListLayout",groupFrame,"GroupStack")
+  groupLayout.SortOrder=Enum.SortOrder.LayoutOrder
+  groupLayout.Padding=UDim.new(0,0)
+  local groupHeader=btn(groupFrame,"")
+  groupHeader.Name="Open_"..origin:gsub("[^%w]","")
+  groupHeader.Size=UDim2.new(1,0,0,42)
+  groupHeader.TextXAlignment=Enum.TextXAlignment.Left
+  groupHeader.TextSize=12
+  groupHeader.BackgroundColor3=Color3.fromRGB(34,34,38)
+  groupHeader.LayoutOrder=1
+  local page=el("Frame",groupFrame,"Controls")
+  page.Size=UDim2.new(1,0,0,0)
+  page.AutomaticSize=Enum.AutomaticSize.Y
   page.BackgroundTransparency=1
-  page.ScrollBarThickness=4
-  page.ScrollBarImageColor3=MUTED
-  page.CanvasSize=UDim2.fromOffset(0,0)
-  page.AutomaticCanvasSize=Enum.AutomaticSize.Y
-  page.Visible=false
-  local layout=mkList(page,8)
-  table.insert(tabs,tab)
-  tab.page=page
-  button.Activated:Connect(function() selectTab(tab) end)
+  page.LayoutOrder=2
+  mkList(page,8)
+  local g={name=origin,frame=groupFrame,body=page,header=groupHeader,
+    expanded=#rootTab.groups==0,keywords=origin:lower()}
+  rootTab.groups[#rootTab.groups+1]=g
+  local function addKeyword(value)
+    if value~=nil then
+      g.keywords=g.keywords.." "..tostring(value):lower()
+    end
+  end
+  groupHeader.Activated:Connect(function()
+    g.expanded=not g.expanded
+    applyGroupView(g,true,g.expanded)
+  end)
+  applyGroupView(g,true,g.expanded)
+  local tab={title=origin,page=page,root=rootTab,group=g}
+
   function tab:CreateSection(heading)
+    addKeyword(heading)
     local holder=sectionFrame(page,"Section",34)
     holder.BackgroundColor3=Color3.fromRGB(34,34,37)
     local t=titleIn(holder,"  "..tostring(heading or ""):upper(),2)
@@ -425,6 +514,7 @@ function W:CreateTab(name,icon)
     return holder
   end
   function tab:CreateButton(opts)
+    addKeyword(opts.Name)
     local holder=mkPageItem(page,48)
     local b=btn(holder,opts.Name)
     b.Position=UDim2.fromOffset(9,6)
@@ -433,6 +523,7 @@ function W:CreateTab(name,icon)
     return {Set=function(self,val) if type(val)=="string" then b.Text=val end end}
   end
   function tab:CreateToggle(opts)
+    addKeyword(opts.Name)
     local holder=mkPageItem(page,50)
     local t=titleIn(holder,tostring(opts.Name or "Toggle"),11)
     t.Size=UDim2.new(1,-120,0,29)
@@ -461,6 +552,7 @@ function W:CreateTab(name,icon)
     return ref
   end
   function tab:CreateParagraph(opts)
+    addKeyword(opts.Title)
     local holder=mkPageItem(page,87)
     holder.BackgroundColor3=Color3.fromRGB(24,24,26)
     local a=titleIn(holder,tostring(opts.Title or "Information"),4)
@@ -482,6 +574,7 @@ function W:CreateTab(name,icon)
     return self:CreateParagraph({Title="NOTE",Content=tostring(value)})
   end
   function tab:CreateInput(opts)
+    addKeyword(opts.Name)
     local holder=mkPageItem(page,81)
     local a=titleIn(holder,tostring(opts.Name or "Input"),4)
     local input=el("TextBox",holder,"Field")
@@ -511,6 +604,7 @@ function W:CreateTab(name,icon)
     return ref
   end
   function tab:CreateSlider(opts)
+    addKeyword(opts.Name)
     local holder=mkPageItem(page,89)
     local minV=(opts.Range and tonumber(opts.Range[1])) or 0
     local maxV=(opts.Range and tonumber(opts.Range[2])) or 100
@@ -573,6 +667,7 @@ function W:CreateTab(name,icon)
     return ref
   end
   function tab:CreateDropdown(opts)
+    addKeyword(opts.Name)
     local holder=mkPageItem(page,78)
     local head=titleIn(holder,tostring(opts.Name or "Select"),4)
     local entries={}
@@ -644,6 +739,7 @@ function W:CreateTab(name,icon)
     return ref
   end
   function tab:CreateColorPicker(opts)
+    addKeyword(opts.Name)
     local colors={Color3.fromRGB(255,255,255),Color3.fromRGB(210,210,210),
       Color3.fromRGB(160,160,160),Color3.fromRGB(110,110,110),
       Color3.fromRGB(65,65,65),Color3.fromRGB(18,18,18)}
@@ -662,7 +758,6 @@ function W:CreateTab(name,icon)
     function ref:Set(c) if typeof(c)=="Color3" then call(opts.Callback,c) end end
     return ref
   end
-  if #tabs==1 then selectTab(tab) end
   return tab
 end
 return W
