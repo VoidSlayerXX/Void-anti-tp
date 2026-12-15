@@ -451,8 +451,128 @@ link(RunService.Heartbeat,function(dt)
     lastGrounded=root.CFrame
     lastGroundedAt=now
 end)
+-- TFK-style proximity shield.  It is a client-local visual bubble, plus a
+-- cooldown-limited carry/teleport repel attempt if the game allows it.
+-- Never promise invulnerability; skip while native movement recovery is busy.
+local tfkShieldOn=false
+local tfkShieldRadius=15
+local tfkShieldPush=4
+local tfkShieldBubble=nil
+local tfkShieldLastTarget={}
+local tfkShieldNextCheck=0
+local tfkShieldNextAttempt=0
+local tfkShieldBusy=false
+local tfkShieldButton=nil
+local tfkShieldStatus=nil
+local function tfkShieldInfo(message)
+    if tfkShieldStatus and tfkShieldStatus.Parent then
+        tfkShieldStatus.Text=message or ("Radius: "..tfkShieldRadius.." studs  |  Push: "..tfkShieldPush.." studs")
+    end
+end
+local function tfkShieldClearBubble()
+    if tfkShieldBubble then pcall(function() tfkShieldBubble:Destroy() end) end
+    tfkShieldBubble=nil
+end
+local function tfkShieldBubbleAt(root)
+    if tfkShieldBubble and tfkShieldBubble.Parent~=root then tfkShieldClearBubble() end
+    if not tfkShieldBubble then
+        local bubble=Instance.new("Part")
+        bubble.Name="V3TFKRepelShield"
+        bubble.Shape=Enum.PartType.Ball
+        bubble.Anchored=true
+        bubble.CanCollide=false
+        bubble.CanTouch=false
+        bubble.CanQuery=false
+        bubble.Material=Enum.Material.ForceField
+        bubble.Color=accent
+        bubble.Transparency=0.82
+        bubble.Parent=root
+        tfkShieldBubble=bubble
+    end
+    tfkShieldBubble.Size=Vector3.new(tfkShieldRadius*2,tfkShieldRadius*2,tfkShieldRadius*2)
+    tfkShieldBubble.CFrame=root.CFrame
+end
+local function tfkShieldSet(on)
+    tfkShieldOn=not not on
+    if not tfkShieldOn then tfkShieldClearBubble() end
+    if tfkShieldButton and tfkShieldButton.Parent then
+        tfkShieldButton.Text=tfkShieldOn and "TFK FORCE FIELD: ON" or "TFK FORCE FIELD: OFF"
+        tfkShieldButton.BackgroundColor3=tfkShieldOn and accent or tint
+        tfkShieldButton.TextColor3=tfkShieldOn and bg or white
+    end
+    tfkShieldInfo(tfkShieldOn and ("ACTIVE | "..tfkShieldRadius.." studs | Push +"..tfkShieldPush) or
+        ("OFF | "..tfkShieldRadius.." studs | Push +"..tfkShieldPush))
+end
+link(RunService.Heartbeat,function()
+    if not alive or not tfkShieldOn then return end
+    local char=me.Character
+    local root=char and char:FindFirstChild("HumanoidRootPart")
+    if not root then tfkShieldClearBubble(); return end
+    tfkShieldBubbleAt(root)
+    local now=os.clock()
+    if tfkShieldBusy or now<tfkShieldNextCheck or now<tfkShieldNextAttempt then return end
+    tfkShieldNextCheck=now+0.20
+    if nativeTeleportBusy(currentGui) then return end
+    local chosen,nearest=nil,math.huge
+    for _,other in ipairs(Players:GetPlayers()) do
+        if other~=me and other.Character
+            and not (me.Team and other.Team==me.Team)
+            and now-(tfkShieldLastTarget[other.UserId] or -math.huge)>=2.5 then
+            local otherRoot=other.Character:FindFirstChild("HumanoidRootPart")
+            local otherHum=other.Character:FindFirstChildOfClass("Humanoid")
+            if otherRoot and otherHum and otherHum.Health>0 then
+                local distance=(otherRoot.Position-root.Position).Magnitude
+                if distance<=tfkShieldRadius and distance<nearest then
+                    nearest=distance
+                    chosen=other
+                end
+            end
+        end
+    end
+    if not chosen then return end
+    tfkShieldLastTarget[chosen.UserId]=now
+    tfkShieldNextAttempt=now+0.75
+    tfkShieldBusy=true
+    task.spawn(function()
+        local success,reason=pcall(function()
+            local carry=ReplicatedStorage:FindFirstChild("CarryRequest")
+            local events=ReplicatedStorage:FindFirstChild("EventInviteSystem")
+            local event=events and events:FindFirstChild("EventTeleportEvent")
+            local stopCarry=ReplicatedStorage:FindFirstChild("StopCarry")
+            if not (carry and event and stopCarry) then
+                tfkShieldInfo("Shield visible; game repel remotes unavailable.")
+                return
+            end
+            if not alive or not tfkShieldOn or me.Character~=char
+                or nativeTeleportBusy(currentGui) then return end
+            local original=root.CFrame
+            local desired=root.Position+root.CFrame.LookVector*(tfkShieldRadius+tfkShieldPush)
+            local offset=Vector3.new(53.5,4,118.2)-desired
+            carry:FireServer(chosen,offset.X,offset.Y,offset.Z,0,0,0)
+            task.wait(0.05)
+            if not alive or not tfkShieldOn then return end
+            event:FireServer()
+            task.wait(0.05)
+            stopCarry:FireServer()
+            -- TFK restored the owner's pivot on every frame, causing jitter.
+            -- Restore only when the event actually displaced the owner.
+            if alive and tfkShieldOn and root.Parent
+                and me.Character==char and not nativeTeleportBusy(currentGui)
+                and (root.Position-original.Position).Magnitude>15 then
+                root.CFrame=original
+                root.AssemblyLinearVelocity=Vector3.new(0,-1,0)
+            end
+        end)
+        if not success then
+            warn("[VOID HUB V3 TFK SHIELD] "..tostring(reason))
+            tfkShieldInfo("Repel attempt failed; shield still visible.")
+        end
+        tfkShieldBusy=false
+    end)
+end,connections)
+
 local function mountDefense(page)
-    local frame=card(page,"V3UXNativeHitBackR1",350,"DEFENSE V4  /  HITBACK + HIT TP")
+    local frame=card(page,"V3UXNativeHitBackR1",583,"DEFENSE V4  /  HITBACK + HIT TP")
     hitStatus=uiText(frame,"HitBackStatus","HitBack: OFF",12,39,24,43,11,grey)
     hbBtn=uiButton(frame,"HitBackToggle","HITBACK MONITOR: OFF",
         UDim2.new(0,12,0,92),UDim2.new(0.5,-17,0,36),function()
@@ -484,6 +604,37 @@ local function mountDefense(page)
         "ANTI-GRAB V4: OFF | ANTI-RAGDOLL V4: OFF",12,292,24,47,11,grey)
     reportNativeDefense()
     drawHitStatus()
+    uiText(frame,"TFKShieldHeader","FORCE FIELD  /  TFK PROXIMITY SHIELD",12,348,24,26,12,white)
+    tfkShieldButton=uiButton(frame,"V3TFKShieldToggle","TFK FORCE FIELD: OFF",
+        UDim2.fromOffset(12,378),UDim2.new(1,-24,0,34),function()
+            tfkShieldSet(not tfkShieldOn)
+        end)
+    uiButton(frame,"V3TFKRadiusDown","RADIUS  -5",
+        UDim2.new(0,12,0,422),UDim2.new(0.5,-17,0,30),function()
+            tfkShieldRadius=math.clamp(tfkShieldRadius-5,5,50)
+            tfkShieldSet(tfkShieldOn)
+        end)
+    uiButton(frame,"V3TFKRadiusUp","RADIUS  +5",
+        UDim2.new(0.5,5,0,422),UDim2.new(0.5,-17,0,30),function()
+            tfkShieldRadius=math.clamp(tfkShieldRadius+5,5,50)
+            tfkShieldSet(tfkShieldOn)
+        end)
+    uiButton(frame,"V3TFKPushDown","PUSH  -1",
+        UDim2.new(0,12,0,461),UDim2.new(0.5,-17,0,30),function()
+            tfkShieldPush=math.clamp(tfkShieldPush-1,1,20)
+            tfkShieldSet(tfkShieldOn)
+        end)
+    uiButton(frame,"V3TFKPushUp","PUSH  +1",
+        UDim2.new(0.5,5,0,461),UDim2.new(0.5,-17,0,30),function()
+            tfkShieldPush=math.clamp(tfkShieldPush+1,1,20)
+            tfkShieldSet(tfkShieldOn)
+        end)
+    tfkShieldStatus=uiText(frame,"V3TFKShieldStatus","OFF | 15 studs | Push +4",
+        12,502,24,20,11,grey)
+    uiText(frame,"V3TFKShieldHint",
+        "Visible radius + cooldown-limited proximity repel attempts. Not guaranteed server protection. Pauses during God Mode, TP Walk and recoveries.",
+        12,526,24,49,10,grey)
+    tfkShieldSet(false)
     return frame
 end
 -- Part 2: exact original TFK R15 animation preset IDs. No external loader.
@@ -850,7 +1001,7 @@ local function installInMain(gui,content)
     mounted[gui]=owned
     syncNativeDefenseButtons(valid)
     for _,entry in ipairs(owned) do layoutNative(entry.page,entry.card) end
-    print("[VOID HUB V3.6 NATIVE] INSTALLED MAIN GUI: upgraded Anti-Grab/Anti-Ragdoll + HitBack/HitTP in Defense; Animation in Visual; Freeze stats in Monitor; Smooth TP Walk in Movement. ONE GUI.")
+    print("[VOID HUB V3.6 NATIVE] INSTALLED MAIN GUI: upgraded Anti-Grab/Anti-Ragdoll + HitBack/HitTP + TFK Force Field in Defense; Animation in Visual; Freeze stats in Monitor; Smooth TP Walk in Movement. ONE GUI.")
 end
 local nextLayout=0
 task.spawn(function()
@@ -884,6 +1035,8 @@ end)
 local function stop()
     if not alive then return end
     alive=false
+    tfkShieldSet(false)
+    tfkShieldClearBubble()
     hitGeneration+=1
     changeWalk(false)
     nativeRecoveryBusy=false
