@@ -1812,15 +1812,16 @@ local function installMovementDock(gui,main)
         if event and event:IsA("RemoteEvent") then return event end
         return nil
     end
+    local serviceReady=false
+    local acknowledgedCount=0
     local function paintOptIn()
         if not repeatEnabled then
             repeatOptIn.Text="REPEAT 60S: OFF"
-        elseif not reminderRemote() then
-            -- The ON state is remembered, but cannot send until the
-            -- game owner installs the opt-in server handler.
-            repeatOptIn.Text="REPEAT: WAITING"
+        elseif not serviceReady then
+            -- The server has not acknowledged delivery support yet.
+            repeatOptIn.Text="REPEAT: CONNECTING"
         else
-            repeatOptIn.Text="REPEAT 60S: ON"
+            repeatOptIn.Text="REPEAT ON | SENT "..acknowledgedCount
         end
         paint(repeatOptIn,repeatEnabled)
     end
@@ -1828,74 +1829,121 @@ local function installMovementDock(gui,main)
         repeatToken+=1
         local thisRun=repeatToken
         task.spawn(function()
-            local missingLogged=false
             while enabled and notifyArmed and repeatEnabled
                 and thisRun==repeatToken do
                 local event=reminderRemote()
                 if not event then
-                    if not missingLogged then
-                        warn("[VOID HUB V3 N15] Repeat is ON but waiting for the owned-game opt-in server service. No requests will be sent.")
-                        missingLogged=true
-                    end
+                    repeatEnabled=false
                     paintOptIn()
-                    -- Retry for the service without busy-waiting.
+                    warn("[VOID HUB V3 N16] No server reminder service. Requests cannot be delivered.")
+                    return
+                end
+                if not serviceReady then
+                    local ok,reason=pcall(function()
+                        event:FireServer("ping")
+                    end)
+                    if not ok then
+                        warn("[VOID HUB V3 N16] Server handshake failed: "..tostring(reason))
+                    end
                     for second=1,5 do
                         if not enabled or not notifyArmed or not repeatEnabled
                             or thisRun~=repeatToken then return end
+                        if serviceReady then break end
                         task.wait(1)
                     end
-                else
-                    missingLogged=false
-                    paintOptIn()
-                    local attempted=0
-                    for _,other in ipairs(Players:GetPlayers()) do
-                        if not enabled or not notifyArmed or not repeatEnabled
-                            or thisRun~=repeatToken then break end
-                        if other~=me and other.Parent==Players
-                            and other:GetAttribute("VoidHubOptInReminder")==true then
-                            local ok,why=pcall(function()
-                                event:FireServer("remind",other.UserId)
-                            end)
-                            if ok then attempted+=1
-                            else warn("[VOID HUB V3 N15] "..tostring(why)) end
-                            task.wait(1.1)
-                        end
+                    if not serviceReady then
+                        repeatEnabled=false
+                        paintOptIn()
+                        warn("[VOID HUB V3 N16] No server acknowledgment. Repeat disabled; no delivery was verified.")
+                        return
                     end
-                    print("[VOID HUB V3 N15] "..attempted
-                        .." consent-verified reminder attempts; delivery unconfirmed.")
-                    -- Repeat the same opted-in players on future rounds;
-                    -- wait 60 seconds between complete rounds.
-                    for second=1,60 do
-                        if not enabled or not notifyArmed or not repeatEnabled
-                            or thisRun~=repeatToken then return end
-                        task.wait(1)
+                end
+                local attempted=0
+                for _,other in ipairs(Players:GetPlayers()) do
+                    if not enabled or not notifyArmed or not repeatEnabled
+                        or thisRun~=repeatToken then break end
+                    -- The server independently checks a recipient's opt-in.
+                    if other~=me and other.Parent==Players
+                        and other:GetAttribute("VoidHubOptInReminder")==true then
+                        local ok,why=pcall(function()
+                            event:FireServer("remind",other.UserId)
+                        end)
+                        if ok then attempted+=1
+                        else warn("[VOID HUB V3 N16] "..tostring(why)) end
+                        task.wait(1.1)
                     end
+                end
+                print("[VOID HUB V3 N16] "..attempted
+                    .." reminder requests attempted; server-confirmed total "
+                    ..acknowledgedCount)
+                -- Revisit the same opted-in recipients in later rounds.
+                for second=1,60 do
+                    if not enabled or not notifyArmed or not repeatEnabled
+                        or thisRun~=repeatToken then return end
+                    task.wait(1)
                 end
             end
         end)
     end
     local receiver=reminderRemote()
     if receiver then
-        connect(receiver.OnClientEvent,function(action,senderName)
-            if not enabled or action~="reminder"
+        connect(receiver.OnClientEvent,function(action,value)
+            if not enabled then return end
+            if action=="service_ready" then
+                serviceReady=true
+                paintOptIn()
+                return
+            elseif action=="service_denied" then
+                repeatEnabled=false
+                repeatToken+=1
+                serviceReady=false
+                paintOptIn()
+                repeatOptIn.Text="REPEAT: NO PERMISSION"
+                warn("[VOID HUB V3 N16] Server rejected this sender. Only the place owner or Studio test can send.")
+                return
+            elseif action=="reminder_sent" then
+                if repeatEnabled and serviceReady then
+                    acknowledgedCount+=1
+                    paintOptIn()
+                    print("[VOID HUB V3 N16] Server forwarded reminder to user ID "..tostring(value))
+                end
+                return
+            end
+            if action~="reminder"
                 or me:GetAttribute("VoidHubOptInReminder")~=true then return end
             pcall(function()
                 game:GetService("StarterGui"):SetCore("SendNotification",{
                     Title="VoidHub V3 reminder",
-                    Text="Reminder from "..tostring(senderName),
-                    Duration=1
+                    Text="Reminder from "..tostring(value),
+                    Duration=4
                 })
             end)
         end)
     end
     connect(repeatOptIn.Activated,function()
         if not enabled then return end
-        -- Always let the button toggle. A missing server handler is shown
-        -- as WAITING rather than silently refusing to turn ON.
-        repeatEnabled=not repeatEnabled
-        repeatToken+=1
+        if repeatEnabled then
+            repeatEnabled=false
+            repeatToken+=1
+            serviceReady=false
+            paintOptIn()
+            return
+        end
+        if not notifyArmed then
+            warn("[VOID HUB V3 N16] Turn NOTIFY ON first.")
+            return
+        end
+        if not reminderRemote() then
+            repeatOptIn.Text="REPEAT: NO SERVER"
+            paint(repeatOptIn,false)
+            warn("[VOID HUB V3 N16] Server service is not installed in this Roblox experience. The client cannot install it.")
+            return
+        end
+        repeatEnabled=true
+        acknowledgedCount=0
+        serviceReady=false
         paintOptIn()
-        if repeatEnabled and notifyArmed then startOptInReminders() end
+        startOptInReminders()
     end)
     paintOptIn()
     connect(notify.Activated,function()
@@ -1906,6 +1954,8 @@ local function installMovementDock(gui,main)
             allRunning=false
             repeatEnabled=false
             repeatToken+=1
+            serviceReady=false
+            acknowledgedCount=0
             paintOptIn()
             sendAll.Text="SEND ALL ONCE"
         end
