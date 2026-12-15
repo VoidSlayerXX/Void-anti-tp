@@ -1525,8 +1525,10 @@ task.spawn(function()
     -- Explicit test recipients only. Add the UserIds of accounts you own
     -- or players who have agreed to receive repeated test notifications.
     local approvedTestUserIds = {
-        -- [123456789] = true,
-    }
+    [123456789] = true, -- Replace with your test account's UserId
+}
+
+   }
     local perRecipientCooldown=0.1
     local batchCooldown=0.1
     -- The visible toggle stays ON while the repeat worker waits between passes.
