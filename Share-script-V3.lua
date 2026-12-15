@@ -1497,7 +1497,7 @@ end)
 print("[VOID HUB V3 NOTIFY N23] Startup hook registered BEFORE V3 core.")
 -- V3 N24: mount Notify directly into the existing main GUI Movement page.
 -- Start the installer immediately BEFORE the busy packed core starts.
--- Only startup and visibility are changed; the request handler is untouched.
+-- Native GUI layout is preserved; Notify repeat is limited to approved test recipients.
 task.spawn(function()
     print("[VOID HUB V3 NOTIFY N26] Native test Notify repeats while ON / respects opt-in and cooldown / stable Movement layout.")
     local Players=game:GetService("Players")
