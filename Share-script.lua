@@ -603,6 +603,23 @@ local function resetSavedFreezeForThisLaunch()
     print("[VOID HUB FREEZE RESET] Freeze OFF for this launch; other toggles unchanged")
 end
 
+-- Fast boot: overlap the main download+compile with the existing
+-- Roblox-loaded wait (up to 12s), without removing any access checks.
+local _v2BootAt=os.clock()
+local nonce=tostring(os.time()).."-"..tostring(math.random(100000,999999))
+local mainRequest=mainURL.."?v367="..nonce
+local fallbackRequest=fixedURL.."?v367="..nonce
+local _v2PrefetchDone=false
+local _v2PrefetchedRun=nil
+task.spawn(function()
+    local ok,result=pcall(fetchCompiled,mainRequest,"early main V2")
+    if ok then
+        _v2PrefetchedRun=result
+    else
+        warn("[VOID HUB V2 FAST BOOT] Early HTTP/compiler error: "..tostring(result))
+    end
+    _v2PrefetchDone=true
+end)
 -- Autoexecute can start before Roblox has populated PlayerGui on mobile.
 if not game:IsLoaded() then
     local started=os.clock()
@@ -610,12 +627,17 @@ if not game:IsLoaded() then
         task.wait(0.25)
     end
 end
-
-local nonce=tostring(os.time()).."-"..tostring(math.random(100000,999999))
-local mainRequest=mainURL.."?v367="..nonce
-local fallbackRequest=fixedURL.."?v367="..nonce
 resetSavedFreezeForThisLaunch()
-local run=fetchCompiled(mainRequest,"fresh main V2")
+while not _v2PrefetchDone do
+    task.wait(0.05)
+end
+-- If early HTTP failed on a not-yet-loaded client, retry after readiness.
+local run=_v2PrefetchedRun
+if not run then
+    run=fetchCompiled(mainRequest,"fresh main V2 after readiness")
+end
+print(string.format("[VOID HUB V2 FAST BOOT] Main fetch+compile complete at %.2fs",
+    os.clock()-_v2BootAt))
 local usingFallback=false
 if not run then
     warn("[VOID HUB V367] Main V2 could not compile; trying V355 fallback.")
