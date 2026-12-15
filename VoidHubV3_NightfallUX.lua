@@ -1550,7 +1550,7 @@ local function installMovementDock(gui,main)
     caption.TextSize=12
     caption.TextXAlignment=Enum.TextXAlignment.Left
     caption.TextColor3=Color3.fromRGB(175,210,243)
-    caption.Text="06   NOTIFY"
+    caption.Text="06   NOTIFY / OPT-IN LOOP"
     caption.ZIndex=9
     caption.Parent=dock
     local function connect(signal,fn)
@@ -1685,6 +1685,17 @@ local function installMovementDock(gui,main)
         return btn
     end
     local repeatOptIn=addOptInButton("V3RepeatOptIn","REPEAT 60S: OFF",7)
+    -- V3 N18: existing Movement Notify uses a single action button and
+    -- the target username box; the old request/send/mode controls are hidden.
+    username.Parent=dock
+    username.Position=UDim2.fromOffset(9,35)
+    popup.Visible=false
+    send.Visible=false
+    mode.Visible=false
+    sendAll.Visible=false
+    repeatOptIn.Visible=false
+    notify.Text="NOTIFY LOOP: OFF"
+    print("[VOID HUB V3 NOTIFY N18] One-button opt-in recipient loop installed.")
     -- The native Movement organizer may finish adding Lock Emote AFTER
     -- Nightfall initializes. Re-measure native direct children and keep
     -- this utility card LAST, without moving any existing Movement item.
@@ -1738,18 +1749,18 @@ local function installMovementDock(gui,main)
         adjusting=true
         local ok,reason=pcall(function()
             local w=math.floor(math.max(190,pageWidth-24))
-            local h=notifyArmed and 238 or 78
+            local h=113
             dock.Size=UDim2.fromOffset(w,h)
-            notify.Position=UDim2.fromOffset(9,37)
+            username.Parent=dock
+            username.Position=UDim2.fromOffset(9,34)
+            username.Size=UDim2.fromOffset(w-18,29)
+            notify.Position=UDim2.fromOffset(9,72)
             notify.Size=UDim2.fromOffset(w-18,29)
-            popup.Visible=notifyArmed
-            popup.Position=UDim2.fromOffset(0,76)
-            popup.Size=UDim2.fromOffset(w,146)
-            mode.Size=UDim2.fromOffset(math.max(100,w-14),27)
-            sendAll.Size=UDim2.fromOffset(math.max(100,w-14),27)
-            repeatOptIn.Size=UDim2.fromOffset(math.max(100,w-14),27)
-            username.Size=UDim2.fromOffset(math.max(100,w-117),29)
-            send.Position=UDim2.fromOffset(w-106,10)
+            popup.Visible=false
+            send.Visible=false
+            mode.Visible=false
+            sendAll.Visible=false
+            repeatOptIn.Visible=false
             if layout then
                 -- Keep the new card AFTER Lock Emote, without modifying
                 -- any native card LayoutOrder or position.
@@ -1819,6 +1830,10 @@ local function installMovementDock(gui,main)
     local localTestMode=false
     local localTestCount=0
     local function paintOptIn()
+        -- One-button mode: reflect the actual supervisor state on Notify.
+        notifyArmed=repeatEnabled
+        notify.Text=repeatEnabled and "NOTIFY LOOP: ON" or "NOTIFY LOOP: OFF"
+        paint(notify,repeatEnabled)
         if not repeatEnabled then
             repeatOptIn.Text="REPEAT 60S: OFF"
         elseif localTestMode then
@@ -1864,24 +1879,32 @@ local function installMovementDock(gui,main)
                         return
                     end
                 end
-                local attempted=0
+                -- Re-check the one selected recipient on every round.
+                -- Never sweep all players or resend to non-opted-in players.
+                local selected=username.Text:lower():gsub("^%s+",""):gsub("%s+$","")
+                local target=nil
                 for _,other in ipairs(Players:GetPlayers()) do
-                    if not enabled or not notifyArmed or not repeatEnabled
-                        or thisRun~=repeatToken then break end
-                    -- The server independently checks a recipient's opt-in.
-                    if other~=me and other.Parent==Players
-                        and other:GetAttribute("VoidHubOptInReminder")==true then
-                        local ok,why=pcall(function()
-                            event:FireServer("remind",other.UserId)
-                        end)
-                        if ok then attempted+=1
-                        else warn("[VOID HUB V3 N16] "..tostring(why)) end
-                        task.wait(1.1)
+                    if other~=me and other.Name:lower()==selected then
+                        target=other;break
                     end
                 end
-                print("[VOID HUB V3 N16] "..attempted
-                    .." reminder requests attempted; server-confirmed total "
-                    ..acknowledgedCount)
+                if not target or target:GetAttribute("VoidHubOptInReminder")~=true then
+                    repeatEnabled=false
+                    paintOptIn()
+                    warn("[VOID HUB V3 N18] Target left or withdrew opt-in; reminder cycle stopped.")
+                    return
+                end
+                local ok,why=pcall(function()
+                    event:FireServer("remind",target.UserId)
+                end)
+                if not ok then
+                    repeatEnabled=false
+                    paintOptIn()
+                    warn("[VOID HUB V3 N18] Reminder attempt failed: "..tostring(why))
+                    return
+                end
+                print("[VOID HUB V3 N18] Opt-in reminder attempted for @"
+                    ..target.Name.."; server-verified count "..acknowledgedCount)
                 -- Revisit the same opted-in recipients in later rounds.
                 for second=1,60 do
                     if not enabled or not notifyArmed or not repeatEnabled
@@ -2004,29 +2027,49 @@ local function installMovementDock(gui,main)
     paintOptIn()
     connect(notify.Activated,function()
         if not enabled then return end
-        notifyArmed=not notifyArmed
-        if not notifyArmed then
-            allTicket+=1
-            allRunning=false
+        if repeatEnabled then
             repeatEnabled=false
+            notifyArmed=false
             repeatToken+=1
             localTestMode=false
-            localTestCount=0
             serviceReady=false
-            acknowledgedCount=0
             paintOptIn()
-            sendAll.Text="SEND ALL ONCE"
+            print("[VOID HUB V3 N18] Opt-in reminder cycle OFF.")
+            return
         end
-        notify.Text=notifyArmed and "NOTIFY: ON" or "NOTIFY: OFF"
-        paint(notify,notifyArmed)
-        popup.Visible=notifyArmed
-        queueReflow()
-        -- Arming Notify never sends to other players by itself.
-        -- One-recipient and all-recipient requests require an explicit click.
-        -- Consent-based reminders use their own 60-second supervisor.
-        if notifyArmed and repeatEnabled and not localTestMode then
-            startOptInReminders()
+        local selected=username.Text:lower():gsub("^%s+",""):gsub("%s+$","")
+        local recipient=nil
+        for _,candidate in ipairs(Players:GetPlayers()) do
+            if candidate~=me and candidate.Name:lower()==selected then
+                recipient=candidate;break
+            end
         end
+        if not recipient then
+            warn("[VOID HUB V3 N18] Enter the exact username of a player in your server.")
+            notify.Text="ENTER EXACT USERNAME"
+            task.delay(1.8,function() if enabled and not repeatEnabled then paintOptIn() end end)
+            return
+        end
+        if recipient:GetAttribute("VoidHubOptInReminder")~=true then
+            warn("[VOID HUB V3 N18] Recipient must opt in before reminders are sent.")
+            notify.Text="PLAYER NOT OPTED IN"
+            task.delay(1.8,function() if enabled and not repeatEnabled then paintOptIn() end end)
+            return
+        end
+        if not reminderRemote() then
+            warn("[VOID HUB V3 N18] Server reminder service missing. No popup loop can run.")
+            notify.Text="SERVER REMINDER UNAVAILABLE"
+            task.delay(2,function() if enabled and not repeatEnabled then paintOptIn() end end)
+            return
+        end
+        acknowledgedCount=0
+        serviceReady=false
+        localTestMode=false
+        notifyArmed=true
+        repeatEnabled=true
+        paintOptIn()
+        startOptInReminders()
+        print("[VOID HUB V3 N18] Single-target opt-in reminder supervisor ON for @"..recipient.Name)
     end)
     connect(mode.Activated,function()
         if enabled and notifyArmed then
