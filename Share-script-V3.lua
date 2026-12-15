@@ -1640,12 +1640,8 @@ task.spawn(function()
                             if not alive or not engaged or token~=generation then break end
                             if other.Parent==Players and approvedTestUserIds[other.UserId]==true then
                                 local ok,why=pcall(function()
-                                    remote:FireServer(
-                                        70932517024004,
-                                        "default",
-                                        other,
-                                        0, 3, 0, 0, 0, 0
-                                    )
+                                   local args = {70932517024004, CARRY_MESSAGE, targetPlayer, 0, 0.75, -1.5, 0, 0, 0}
+                                   pcall(function() CarryRemote:FireServer(unpack(args))
                                 end)
                                 perRecipient[other.UserId]=os.clock()
                                 attempted+=1
