@@ -1522,7 +1522,7 @@ task.spawn(function()
     local status=nil
     local remote=nil
     local buttonConn=nil
-    local batchCooldown=30
+    local batchCooldown=0.5
     local lastBatchAt=-math.huge
     local lastAttemptSummary=""
     local nativeOffBg=Color3.fromRGB(47,48,54)
