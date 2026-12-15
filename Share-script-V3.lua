@@ -1550,4 +1550,44 @@ task.defer(function()
         print("[VOID HUB V3.4] V4 tools installed; native V3 and V2 preserved.")
     end
 end)
+-- V3.5: main-GUI-only extension; no extra ScreenGui or tabs.
+-- Runs independently from optional V4 tools so one failing cannot hide the other.
+task.defer(function()
+    local nativeURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_NativeExtensions_R1.lua?rev=V35_NATIVE_R2_20261215"
+    local source,reason=nil,nil
+    local readers={env.request,env.http_request}
+    if type(env.syn)=="table" then readers[#readers+1]=env.syn.request end
+    if type(env.http)=="table" then readers[#readers+1]=env.http.request end
+    for _,fn in ipairs(readers) do
+        if type(fn)=="function" then
+            local ok,r=pcall(fn,{Url=nativeURL,Method="GET"})
+            if ok and type(r)=="table" then
+                local status=tonumber(r.StatusCode or r.Status)
+                local body=r.Body or r.body
+                if (not status or (status>=200 and status<300))
+                    and type(body)=="string" and #body>2000 then
+                    source=body
+                    break
+                end
+            end
+        end
+    end
+    if not source then
+        local ok,r=pcall(function() return game:HttpGet(nativeURL) end)
+        if ok and type(r)=="string" and #r>2000 then source=r
+        else reason=tostring(r) end
+    end
+    if not source then
+        warn("[VOID HUB V3.5 NATIVE] Download failed: "..tostring(reason))
+        return
+    end
+    local runAddon,err=loadstring(source)
+    if type(runAddon)~="function" then
+        warn("[VOID HUB V3.5 NATIVE] Compile failed: "..tostring(err))
+        return
+    end
+    local ok,why=pcall(runAddon)
+    if not ok then warn("[VOID HUB V3.5 NATIVE] Start failed: "..tostring(why))
+    else print("[VOID HUB V3.5 NATIVE] Module started; controls appear INSIDE Defense, Visual, Monitor.") end
+end)
 return result
