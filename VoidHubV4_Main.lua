@@ -21,6 +21,7 @@ local WHITELIST = {
     "Jay0halt",
     "ufb4idibrj8",
     "VoidSlayer88",
+    "kaximbojorge",
 }
 
 --🧪 TEST FLAGS
