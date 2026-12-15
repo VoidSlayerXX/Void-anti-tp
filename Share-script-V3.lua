@@ -1527,6 +1527,7 @@ task.spawn(function()
     -- Test UserIds: add consenting accounts here when needed.
     -- Empty by default; the old example UserId was not an actual account.
     local approvedTestUserIds = {}
+    [123456789] = true
     local perRecipientCooldown=0.1
     local batchCooldown=0.1
     -- The visible toggle stays ON while the repeat worker waits between passes.
