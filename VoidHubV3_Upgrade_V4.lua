@@ -6,6 +6,7 @@ local RunService=game:GetService("RunService")
 local ReplicatedStorage=game:GetService("ReplicatedStorage")
 local UserInputService=game:GetService("UserInputService")
 local LogService=game:GetService("LogService")
+local TweenService=game:GetService("TweenService")
 local me=Players.LocalPlayer
 if not me then return end
 local env=_G
@@ -18,7 +19,10 @@ local active=true
 local enabled={grab=false,ragdoll=false,labels=false}
 local prefs=env.__VOIDHUB_V3_V4_PREFS or {theme="Dark",scale=1,accentSync=false}
 env.__VOIDHUB_V3_V4_PREFS=prefs
+if prefs.effects==nil then prefs.effects=true end
+if prefs.lowPower==nil then prefs.lowPower=false end
 local selected,tags,rows,lastSent={},{},{},{}
+local rowConnections={}
 local history={}
 local counters={attempted=0,errors=0,skipped=0,recoveries=0}
 local notifyRunning=false
@@ -165,6 +169,13 @@ local header=frame(shell,"Header",UDim2.new(1,-12,0,42),UDim2.fromOffset(6,6),"p
 header.Active=true
 local headerTitle=label(header,"VOIDHUB   V3.4  /  UPGRADE CENTER",11,5,320,31,13,"text")
 headerTitle.Font=Enum.Font.GothamBold
+local accentStripe=frame(header,"AccentStripe",UDim2.new(1,-12,0,3),UDim2.new(0,6,1,-4),"accent")
+local effectTween=TweenService:Create(accentStripe,TweenInfo.new(1.6,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{BackgroundTransparency=0.7})
+local function updateEffects()
+    effectTween:Cancel()
+    accentStripe.BackgroundTransparency=0
+    if prefs.effects then effectTween:Play() end
+end
 button(header,"X",392,4,29,31,function() shell.Visible=false end)
 local tabbar=frame(shell,"Tabs",UDim2.new(1,-12,0,42),UDim2.fromOffset(6,53),"panel")
 local names={"Notify","Defense","Monitor","Mobile","Debug","Theme"}
@@ -436,6 +447,8 @@ end)
 label(mp,"Tap a player to select. Tag button cycles: none / friend / target.",10,394,402,40,11,"muted")
 mp.CanvasSize=UDim2.fromOffset(0,450)
 local function rebuildRows()
+    for _,con in ipairs(rowConnections) do pcall(function() con:Disconnect() end) end
+    table.clear(rowConnections)
     for id,r in pairs(rows) do
         if r.frame then r.frame:Destroy() end
         rows[id]=nil
@@ -449,12 +462,16 @@ local function rebuildRows()
             local id=p.UserId
             local row=frame(playerList,"Player_"..id,UDim2.new(1,-10,0,49),nil,"bg")
             row.LayoutOrder=count
-            local b=button(row,(selected[id] and "✓ " or "☐ ")..p.Name,4,6,176,26,function()
+            local b=button(row,(selected[id] and "✓ " or "☐ ")..p.Name,4,6,176,26,nil)
+            local tag=button(row,"TAG",186,6,61,26,nil)
+            rowConnections[#rowConnections+1]=b.Activated:Connect(function()
+                if not active then return end
                 selected[id]=not selected[id] or nil
                 updateNotify()
                 if rows[id] then rows[id].button.Text=(selected[id] and "✓ " or "☐ ")..p.Name end
             end)
-            local tag=button(row,"TAG",186,6,61,26,function()
+            rowConnections[#rowConnections+1]=tag.Activated:Connect(function()
+                if not active then return end
                 local old=tags[id]
                 tags[id]=(old==nil and "friend") or (old=="friend" and "target") or nil
                 if rows[id] then rows[id].tag.Text=tags[id] or "tag" end
@@ -486,7 +503,7 @@ local function updateMonitor()
         local dist=(rp and myRoot) and tostring(math.floor((rp.Position-myRoot.Position).Magnitude)).."st" or "?"
         r.info.Text="HP "..hp.."\n"..dist
         r.tag.Text=tags[id] or "tag"
-        if enabled.labels and rp and shown<15 then
+        if enabled.labels and not prefs.lowPower and rp and shown<15 then
             shown+=1
             local overlay=overlays[id]
             if not overlay then
@@ -495,7 +512,7 @@ local function updateMonitor()
                 overlay.Size=UDim2.fromOffset(135,30)
                 overlay.StudsOffset=Vector3.new(0,3.1,0)
                 overlay.AlwaysOnTop=true
-                overlay.Parent=gui
+                overlay.Parent=me.PlayerGui
                 local t=label(overlay,"",0,0,135,30,11,"text")
                 t.BackgroundTransparency=0.25
                 overlay.Adornee=rp
@@ -541,6 +558,16 @@ end)
 button(debug,"CLEAR LOG",143,381,117,36,function()
     table.clear(history);diagnostic="Log cleared.";updateNotify()
 end)
+local powerButton
+powerButton=button(debug,"LOW POWER: OFF",266,381,143,36,function()
+    prefs.lowPower=not prefs.lowPower
+    powerButton.Text=prefs.lowPower and "LOW POWER: ON" or "LOW POWER: OFF"
+    nextStatus=0
+    if prefs.lowPower then
+        for id,overlay in pairs(overlays) do overlay:Destroy();overlays[id]=nil end
+    end
+end)
+powerButton.Text=prefs.lowPower and "LOW POWER: ON" or "LOW POWER: OFF"
 local debugGuide=label(debug,"Reports local attempts, not recipient delivery. No outbound telemetry or webhook.",10,429,399,56,11,"muted")
 debug.CanvasSize=UDim2.fromOffset(0,505)
 bind(LogService.MessageOut,function(message,kind)
@@ -551,7 +578,7 @@ bind(LogService.MessageOut,function(message,kind)
     end
 end)
 bind(RunService.RenderStepped,function()
-    fpsFrames+=1
+    if not prefs.lowPower then fpsFrames+=1 end
 end)
 -- V4-only theme/accent. Sync to native V3 requires explicit opt-in.
 local tp=pages.Theme
@@ -566,20 +593,27 @@ for i,name in ipairs({"Dark","Rose","Mono","Contrast"}) do
     end)
     themeButtons[name]=b
 end
+local effectsButton
+effectsButton=button(tp,"VISUAL EFFECTS: ON",10,184,282,38,function()
+    prefs.effects=not prefs.effects
+    effectsButton.Text=prefs.effects and "VISUAL EFFECTS: ON" or "VISUAL EFFECTS: OFF"
+    updateEffects()
+end)
+effectsButton.Text=prefs.effects and "VISUAL EFFECTS: ON" or "VISUAL EFFECTS: OFF"
 local accentButton
-accentButton=button(tp,"SYNC V3 ACCENT: OFF",10,184,282,38,function()
+accentButton=button(tp,"SYNC V3 ACCENT: OFF",10,231,282,38,function()
     prefs.accentSync=not prefs.accentSync
     accentButton.Text=prefs.accentSync and "SYNC V3 ACCENT: ON" or "SYNC V3 ACCENT: OFF"
     applyTheme()
 end)
 accentButton.Text=prefs.accentSync and "SYNC V3 ACCENT: ON" or "SYNC V3 ACCENT: OFF"
-label(tp,"Syncing changes the V3 accent attribute, not card positions or sizes. Turn it off to keep native colors.",10,239,403,80,12,"muted")
-tp.CanvasSize=UDim2.fromOffset(0,345)
+label(tp,"Syncing changes the V3 accent attribute, not card positions or sizes. Turn it off to keep native colors.",10,284,403,80,12,"muted")
+tp.CanvasSize=UDim2.fromOffset(0,385)
 for key,tb in pairs(themeButtons) do tb.Text=(key==prefs.theme and "✓ " or "")..key end
 local nextStatus=0
 bind(RunService.Heartbeat,function()
     if not active or os.clock()<nextStatus then return end
-    nextStatus=os.clock()+2
+    nextStatus=os.clock()+(prefs.lowPower and 5 or 2)
     local now=os.clock()
     fps=math.floor(fpsFrames/math.max(0.1,now-fpsTime)+0.5)
     fpsFrames=0;fpsTime=now
@@ -587,7 +621,7 @@ bind(RunService.Heartbeat,function()
     local executor="Unknown"
     pcall(function() if type(identifyexecutor)=="function" then executor=tostring(identifyexecutor()) end end)
     debugStatus.Text=string.format("FPS: %d  |  Connections: %d\nExecutor: %s\nRequestPrompt: %s\nV4 recoveries: %d  |  Errors: %d\nNetwork: delivery cannot be confirmed locally.",
-        fps,#connections,executor:sub(1,38),((remote and remote:IsA("RemoteEvent")) and "Found" or "Missing"),
+        fps,#connections+ #rowConnections,executor:sub(1,38),((remote and remote:IsA("RemoteEvent")) and "Found" or "Missing"),
         counters.recoveries,counters.errors)
     debugLog.Text=(#history==0 and "No errors or events yet." or table.concat(history,"\n"))
     updateMonitor()
@@ -599,6 +633,8 @@ local function stop()
     notifyGeneration+=1
     notifyRunning=false
     for _,c in ipairs(charConnections) do pcall(function() c:Disconnect() end) end
+    for _,c in ipairs(rowConnections) do pcall(function() c:Disconnect() end) end
+    effectTween:Cancel()
     for _,c in ipairs(connections) do pcall(function() c:Disconnect() end) end
     for _,overlay in pairs(overlays) do pcall(function() overlay:Destroy() end) end
     if gui then pcall(function() gui:Destroy() end) end
@@ -606,6 +642,7 @@ local function stop()
 end
 env.__VOIDHUB_V3_V4_STOP=stop
 applyTheme()
+updateEffects()
 showTab("Notify")
 record("V4 ready. Open the V4 button to access 8 upgrade areas.")
 print("[VOID HUB V4] Ready: selected requests, grab/ragdoll local fallback, monitor, mobile, diagnostics, theme, managed cleanup.")
