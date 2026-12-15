@@ -1,5 +1,8 @@
 -- VoidHub V4 / new native monochrome GUI + preserved gameplay modules.
 -- Standalone V4 branch; V2/V3 remain untouched.
+-- V4_ECLIPSE_MONO_R2_20261216: legacy R4 loader compatibility marker.
+-- The actual UI is V4_FOUR_MAIN_TABS_R3_20261216; this comment prevents
+-- stale executor loader copies from incorrectly rejecting this newer build.
 -- The old hidden third-party chat admin is removed.
 --═══════════════════════════════════════════════════════════════════
 -- VoidHub V4 — WHITELIST GATE (Username version)
