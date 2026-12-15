@@ -47,6 +47,15 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 remote.OnServerEvent:Connect(function(sender,action,arg)
+    if action=="ping" then
+        -- Only the game server can acknowledge active delivery support.
+        if canSend(sender) then
+            remote:FireClient(sender,"service_ready")
+        else
+            remote:FireClient(sender,"service_denied")
+        end
+        return
+    end
     if action=="subscribe" then
         if type(arg)=="boolean" then setSubscribed(sender,arg) end
         return
@@ -63,4 +72,8 @@ remote.OnServerEvent:Connect(function(sender,action,arg)
     lastRecipient[target.UserId]=now
     lastSender[sender.UserId]=now
     remote:FireClient(target,"reminder",sender.DisplayName)
+    -- Server confirms forwarded messages; does not confirm display.
+    if sender.Parent==Players then
+        remote:FireClient(sender,"reminder_sent",target.UserId)
+    end
 end)
