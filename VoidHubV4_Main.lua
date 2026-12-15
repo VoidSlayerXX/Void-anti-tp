@@ -46,142 +46,205 @@ local function makeCorner(inst, r)
 end
 
 --═══════════════════════════════════════════════════════════════════
--- LOADING SCREEN
---═══════════════════════════════════════════════════════════════════
-local loadingGui = Instance.new("ScreenGui")
-loadingGui.Name = "VoidHub_LoadingGui"
-loadingGui.ResetOnSpawn = false
-loadingGui.IgnoreGuiInset = true
-loadingGui.DisplayOrder = 999
-loadingGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+-- VOIDHUB V4 / MONO INTRO + ACCESS GATE R2
+-- Both screens can be closed. Closing never grants whitelist access.
+local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+for _, oldName in ipairs({
+    "VoidHub_LoadingGui", "VoidHub_AccessDenied",
+    "VoidHubV4Intro", "VoidHubV4AccessDenied"
+}) do
+    local oldScreen = playerGui:FindFirstChild(oldName)
+    if oldScreen and oldScreen:IsA("ScreenGui") then
+        oldScreen:Destroy()
+    end
+end
+local function v4Ui(className, parent, name)
+    local element = Instance.new(className)
+    element.Name = name or className
+    if element:IsA("GuiObject") then element.BorderSizePixel = 0 end
+    element.Parent = parent
+    return element
+end
+local function v4Label(parent, body, size, bold, color)
+    local element = v4Ui("TextLabel", parent, "Text")
+    element.BackgroundTransparency = 1
+    element.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
+    element.Text = body
+    element.TextSize = size
+    element.TextColor3 = color or Color3.fromRGB(248, 248, 250)
+    element.TextXAlignment = Enum.TextXAlignment.Left
+    element.TextYAlignment = Enum.TextYAlignment.Center
+    element.TextWrapped = true
+    return element
+end
+local function v4Button(parent, body)
+    local element = v4Ui("TextButton", parent, "Button")
+    element.Text = body
+    element.Font = Enum.Font.GothamSemibold
+    element.TextSize = 12
+    element.TextColor3 = Color3.fromRGB(248, 248, 250)
+    element.BackgroundColor3 = Color3.fromRGB(39, 39, 42)
+    element.AutoButtonColor = true
+    makeCorner(element, 8)
+    return element
+end
+local function v4Stroke(parent, tone)
+    local edge = Instance.new("UIStroke")
+    edge.Color = tone or Color3.fromRGB(94, 94, 99)
+    edge.Thickness = 1
+    edge.Transparency = 0.24
+    edge.Parent = parent
+    return edge
+end
 
-local loadBg = Instance.new("Frame")
-loadBg.Size = UDim2.new(1, 0, 1, 0)
-loadBg.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-loadBg.BorderSizePixel = 0
-loadBg.Parent = loadingGui
+local isAllowed = isWhitelisted(LocalPlayer)
 
-local loadTitle = Instance.new("TextLabel")
-loadTitle.Size = UDim2.new(1, 0, 0, 60)
-loadTitle.Position = UDim2.new(0, 0, 0.5, -50)
-loadTitle.BackgroundTransparency = 1
-loadTitle.Text = "LOADING VOIDHUB V4..."
-loadTitle.TextColor3 = Color3.fromRGB(239, 239, 239)
-loadTitle.Font = Enum.Font.GothamBold
-loadTitle.TextScaled = true
-loadTitle.Parent = loadBg
+-- Intro screen: an elegant compact monochrome window. Skip works for everybody,
+-- but unauthorized accounts still receive the access-denied gate afterward.
+local introGui = v4Ui("ScreenGui", playerGui, "VoidHubV4Intro")
+introGui.ResetOnSpawn = false
+introGui.IgnoreGuiInset = true
+introGui.DisplayOrder = 999
+introGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+local introBackdrop = v4Ui("Frame", introGui, "Backdrop")
+introBackdrop.Size = UDim2.fromScale(1, 1)
+introBackdrop.BackgroundColor3 = Color3.fromRGB(6, 6, 7)
+introBackdrop.BackgroundTransparency = 0.1
+local introCard = v4Ui("Frame", introBackdrop, "IntroPanel")
+introCard.AnchorPoint = Vector2.new(0.5, 0.5)
+introCard.Position = UDim2.fromScale(0.5, 0.5)
+introCard.Size = UDim2.new(0.87, 0, 0, 260)
+introCard.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
+makeCorner(introCard, 13)
+v4Stroke(introCard)
+local introSize = Instance.new("UISizeConstraint")
+introSize.MaxSize = Vector2.new(540, 260)
+introSize.MinSize = Vector2.new(250, 260)
+introSize.Parent = introCard
 
-local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(0.4, 0, 0, 8)
-barBg.Position = UDim2.new(0.3, 0, 0.5, 20)
-barBg.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-barBg.BorderSizePixel = 0
-barBg.Parent = loadBg
-makeCorner(barBg, 4)
-
-local barFill = Instance.new("Frame")
-barFill.Size = UDim2.new(0, 0, 1, 0)
-barFill.BackgroundColor3 = Color3.fromRGB(239, 239, 239)
-barFill.BorderSizePixel = 0
-barFill.Parent = barBg
-makeCorner(barFill, 4)
-
-TweenService:Create(barFill, TweenInfo.new(SKIP_LOAD and 0.3 or 2.2, Enum.EasingStyle.Linear), {
-    Size = UDim2.new(1, 0, 1, 0)
+local introEyebrow = v4Label(introCard, "VOIDSLAYER  /  V4 RELEASE", 11, true, Color3.fromRGB(162, 162, 167))
+introEyebrow.Position = UDim2.fromOffset(24, 18)
+introEyebrow.Size = UDim2.new(1, -48, 0, 22)
+local introTitle = v4Label(introCard, "VOIDHUB", 37, true)
+introTitle.Position = UDim2.fromOffset(23, 47)
+introTitle.Size = UDim2.new(1, -115, 0, 51)
+local introV4 = v4Label(introCard, "V4", 18, true, Color3.fromRGB(11, 11, 12))
+introV4.BackgroundTransparency = 0
+introV4.BackgroundColor3 = Color3.fromRGB(246, 246, 248)
+introV4.TextXAlignment = Enum.TextXAlignment.Center
+introV4.Position = UDim2.new(1, -86, 0, 57)
+introV4.Size = UDim2.fromOffset(62, 33)
+makeCorner(introV4, 7)
+local introSubtitle = v4Label(introCard, "NIGHTFALL  /  BLACK & WHITE EDITION", 11, false, Color3.fromRGB(180, 180, 185))
+introSubtitle.Position = UDim2.fromOffset(24, 102)
+introSubtitle.Size = UDim2.new(1, -48, 0, 22)
+local line = v4Ui("Frame", introCard, "Divider")
+line.Position = UDim2.fromOffset(24, 145)
+line.Size = UDim2.new(1, -48, 0, 1)
+line.BackgroundColor3 = Color3.fromRGB(83, 83, 88)
+local introStatus = v4Label(introCard, "INITIALIZING  •  VERIFYING ACCESS", 11, true, Color3.fromRGB(201, 201, 205))
+introStatus.Position = UDim2.fromOffset(24, 157)
+introStatus.Size = UDim2.new(1, -48, 0, 25)
+local track = v4Ui("Frame", introCard, "LoadingTrack")
+track.Position = UDim2.fromOffset(24, 190)
+track.Size = UDim2.new(1, -48, 0, 5)
+track.BackgroundColor3 = Color3.fromRGB(57, 57, 61)
+makeCorner(track, 4)
+local fill = v4Ui("Frame", track, "LoadingFill")
+fill.Size = UDim2.fromScale(0, 1)
+fill.BackgroundColor3 = Color3.fromRGB(247, 247, 249)
+makeCorner(fill, 4)
+local introSkip = v4Button(introCard, "SKIP INTRO")
+introSkip.Name = "SkipIntro"
+introSkip.Size = UDim2.fromOffset(122, 30)
+introSkip.Position = UDim2.new(1, -146, 1, -44)
+local introHint = v4Label(introCard, "V4  /  SECURE ACCESS", 10, false, Color3.fromRGB(151, 151, 155))
+introHint.Position = UDim2.fromOffset(24, 220)
+introHint.Size = UDim2.new(1, -180, 0, 24)
+TweenService:Create(fill, TweenInfo.new(SKIP_LOAD and 0.25 or 1.4, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+    Size = UDim2.fromScale(1, 1)
 }):Play()
+local introSkipped = false
+introSkip.Activated:Connect(function() introSkipped = true end)
+local beganAt = os.clock()
+local endAt = beganAt + (SKIP_LOAD and 0.30 or 1.45)
+local stageUpdated = false
+while not introSkipped and os.clock() < endAt do
+    if not stageUpdated and os.clock() - beganAt >= 0.55 then
+        stageUpdated = true
+        introStatus.Text = isAllowed and "ACCESS VERIFIED  •  OPENING VOIDHUB"
+            or "ACCESS NOT GRANTED  •  CHECKING ACCOUNT"
+    end
+    task.wait(0.045)
+end
+if introGui.Parent then introGui:Destroy() end
 
-task.wait(2.0)
-loadingGui:Destroy()
-
---═══════════════════════════════════════════════════════════════════
--- GATE: non-whitelisted users see the denied GUI and the script STOPS
---═══════════════════════════════════════════════════════════════════
-if not isWhitelisted(LocalPlayer) then
-    local warnGui = Instance.new("ScreenGui")
-    warnGui.Name = "VoidHub_AccessDenied"
-    warnGui.ResetOnSpawn = false
-    warnGui.IgnoreGuiInset = true
-    warnGui.DisplayOrder = 999
-    warnGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-
-    local bg = Instance.new("Frame")
-    bg.Size = UDim2.new(1, 0, 1, 0)
-    bg.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-    bg.BackgroundTransparency = 0.3
-    bg.BorderSizePixel = 0
-    bg.Parent = warnGui
-
-    local main = Instance.new("Frame")
-    main.Size = UDim2.new(0, 520, 0, 260)
-    main.Position = UDim2.new(0.5, -260, 0.5, -130)
-    main.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-    main.BorderSizePixel = 0
-    main.Parent = bg
-    makeCorner(main, 12)
-
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(173, 173, 173)
-    stroke.Thickness = 2
-    stroke.Parent = main
-
-    local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -20, 0, 50)
-    title.Position = UDim2.new(0, 10, 0, 12)
-    title.BackgroundTransparency = 1
-    title.Text = "ACCESS DENIED"
-    title.TextColor3 = Color3.fromRGB(173, 173, 173)
-    title.Font = Enum.Font.GothamBlack
-    title.TextScaled = true
-    title.Parent = main
-
-    local msg = Instance.new("TextLabel")
-    msg.Size = UDim2.new(1, -40, 0, 90)
-    msg.Position = UDim2.new(0, 20, 0, 70)
-    msg.BackgroundTransparency = 1
-    msg.Text = "This account is not on the VoidHub V4 access list."
-    msg.TextColor3 = Color3.fromRGB(255, 255, 255)
-    msg.Font = Enum.Font.GothamBold
-    msg.TextScaled = true
-    msg.TextWrapped = true
-    msg.Parent = main
-
-    local sub = Instance.new("TextLabel")
-    sub.Size = UDim2.new(1, -40, 0, 28)
-    sub.Position = UDim2.new(0, 20, 0, 168)
-    sub.BackgroundTransparency = 1
-    sub.Text = "Your Username: " .. LocalPlayer.Name
-    sub.TextColor3 = Color3.fromRGB(180, 180, 180)
-    sub.Font = Enum.Font.Gotham
-    sub.TextScaled = true
-    sub.Parent = main
-
-    -- 🧪 Copy Username button (handy for asking to be whitelisted)
-    local copyBtn = Instance.new("TextButton")
-    copyBtn.Size = UDim2.new(0, 200, 0, 34)
-    copyBtn.Position = UDim2.new(0.5, -100, 1, -52)
-    copyBtn.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-    copyBtn.Text = "📋 Copy Username"
-    copyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    copyBtn.Font = Enum.Font.GothamBold
-    copyBtn.TextSize = 15
-    copyBtn.Parent = main
-    makeCorner(copyBtn, 6)
-
-    copyBtn.MouseButton1Click:Connect(function()
-        if setclipboard then
-            setclipboard(LocalPlayer.Name)
-            copyBtn.Text = "✅ Copied!"
-            task.delay(1.5, function()
-                if copyBtn.Parent then copyBtn.Text = "📋 Copy Username" end
-            end)
+-- Access denied has BOTH an X and a CLOSE button. Closing it only
+-- dismisses the overlay; the script never continues for unauthorized users.
+if not isAllowed then
+    local deniedGui = v4Ui("ScreenGui", playerGui, "VoidHubV4AccessDenied")
+    deniedGui.ResetOnSpawn = false
+    deniedGui.IgnoreGuiInset = true
+    deniedGui.DisplayOrder = 999
+    deniedGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    local backdrop = v4Ui("Frame", deniedGui, "Backdrop")
+    backdrop.BackgroundColor3 = Color3.fromRGB(8, 8, 9)
+    backdrop.BackgroundTransparency = 0.12
+    backdrop.Size = UDim2.fromScale(1, 1)
+    local panel = v4Ui("Frame", backdrop, "AccessPanel")
+    panel.AnchorPoint = Vector2.new(0.5, 0.5)
+    panel.Position = UDim2.fromScale(0.5, 0.5)
+    panel.Size = UDim2.new(0.88, 0, 0, 290)
+    panel.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
+    makeCorner(panel, 12)
+    v4Stroke(panel)
+    local sizeLimit = Instance.new("UISizeConstraint")
+    sizeLimit.MaxSize = Vector2.new(540, 290)
+    sizeLimit.MinSize = Vector2.new(250, 290)
+    sizeLimit.Parent = panel
+    local caption = v4Label(panel, "VOIDHUB V4  /  ACCESS CHECK", 11, true, Color3.fromRGB(166, 166, 171))
+    caption.Position = UDim2.fromOffset(22, 16)
+    caption.Size = UDim2.new(1, -85, 0, 25)
+    local xButton = v4Button(panel, "×")
+    xButton.Name = "CloseAccessX"
+    xButton.Position = UDim2.new(1, -51, 0, 12)
+    xButton.Size = UDim2.fromOffset(32, 30)
+    xButton.TextSize = 21
+    local heading = v4Label(panel, "ACCESS NOT GRANTED", 22, true)
+    heading.Position = UDim2.fromOffset(22, 52)
+    heading.Size = UDim2.new(1, -44, 0, 39)
+    local message = v4Label(panel,
+        "This Roblox username is not on the V4 whitelist. Contact the script owner to request access.",
+        12, false, Color3.fromRGB(204, 204, 208))
+    message.Position = UDim2.fromOffset(22, 100)
+    message.Size = UDim2.new(1, -44, 0, 55)
+    local userText = v4Label(panel, "YOUR USERNAME", 10, true, Color3.fromRGB(151, 151, 156))
+    userText.Position = UDim2.fromOffset(22, 161)
+    userText.Size = UDim2.new(1, -44, 0, 21)
+    local username = v4Label(panel, LocalPlayer.Name, 16, true)
+    username.Position = UDim2.fromOffset(22, 182)
+    username.Size = UDim2.new(1, -44, 0, 25)
+    local closeBtn = v4Button(panel, "CLOSE")
+    closeBtn.Name = "CloseAccess"
+    closeBtn.Size = UDim2.new(0.5, -27, 0, 36)
+    closeBtn.Position = UDim2.new(0, 22, 1, -55)
+    local copyBtn = v4Button(panel, "COPY USERNAME")
+    copyBtn.Name = "CopyUsername"
+    copyBtn.Size = UDim2.new(0.5, -28, 0, 36)
+    copyBtn.Position = UDim2.new(0.5, 5, 1, -55)
+    local function dismiss()
+        if deniedGui.Parent then deniedGui:Destroy() end
+    end
+    xButton.Activated:Connect(dismiss)
+    closeBtn.Activated:Connect(dismiss)
+    copyBtn.Activated:Connect(function()
+        if type(setclipboard)=="function" then
+            local ok = pcall(setclipboard, LocalPlayer.Name)
+            copyBtn.Text = ok and "COPIED" or "COPY UNAVAILABLE"
+        else
+            copyBtn.Text = "COPY UNAVAILABLE"
         end
     end)
-
-    TweenService:Create(title,
-        TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-        { TextTransparency = 0.4 }):Play()
-
-    -- 🚨 STOP the rest of the script from running
     return
 end
 
