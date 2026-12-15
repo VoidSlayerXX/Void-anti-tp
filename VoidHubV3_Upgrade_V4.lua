@@ -167,7 +167,7 @@ local scale=Instance.new("UIScale")
 scale.Parent=shell
 local header=frame(shell,"Header",UDim2.new(1,-12,0,42),UDim2.fromOffset(6,6),"panel")
 header.Active=true
-local headerTitle=label(header,"VOIDHUB   V3.4  /  UPGRADE CENTER",11,5,320,31,13,"text")
+local headerTitle=label(header,"VOIDHUB   V3.5  /  UPGRADE CENTER",11,5,320,31,13,"text")
 headerTitle.Font=Enum.Font.GothamBold
 local accentStripe=frame(header,"AccentStripe",UDim2.new(1,-12,0,3),UDim2.new(0,6,1,-4),"accent")
 local effectTween=TweenService:Create(accentStripe,TweenInfo.new(1.6,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{BackgroundTransparency=0.7})
@@ -178,7 +178,7 @@ local function updateEffects()
 end
 button(header,"X",392,4,29,31,function() shell.Visible=false end)
 local tabbar=frame(shell,"Tabs",UDim2.new(1,-12,0,42),UDim2.fromOffset(6,53),"panel")
-local names={"Notify","Defense","Monitor","Walk","Mobile","Debug","Theme"}
+local names={"Notify","Defense","Monitor","Walk","Mobile","Debug","Theme","Anim"}
 local pages,tabButtons={},{}
 local body=frame(shell,"Body",UDim2.new(1,-12,1,-106),UDim2.fromOffset(6,99),"bg")
 body.ClipsDescendants=true
@@ -188,7 +188,7 @@ local function showTab(name)
     if tabButtons[name] then tabButtons[name].BackgroundColor3=themes[prefs.theme].accent end
 end
 for i,name in ipairs(names) do
-    local tab=button(tabbar,name,3+(i-1)*60,5,58,32,function() showTab(name) end)
+    local tab=button(tabbar,name,3+(i-1)*52,5,50,32,function() showTab(name) end)
     tab.TextSize=10
     tabButtons[name]=tab
     local page=Instance.new("ScrollingFrame")
@@ -362,6 +362,120 @@ local function tryRecover(kind)
         recovering=false
     end)
 end
+-- V3.5 HITBACK: faithful TFK source behavior is damage detection only.
+-- Optional Cyber Hub Hit TP performs a bounded local dodge, never remote attacks.
+local hitMonitorEnabled=false
+local hitTpEnabled=false
+local hitCount=0
+local hitLastDamage=0
+local hitTpCount=0
+local hitLastAt=-math.huge
+local hitLastTp=-math.huge
+local hitDelay=0.45
+local hitTargetReturn=nil
+local hitTicket=0
+local hitStatus=label(dp,"HITBACK MONITOR: OFF | Hits: 0 | Last damage: 0",10,293,403,43,12,"text")
+local hitTpStatus=label(dp,"HIT TP: OFF | Dodges: 0 | Returns after 0.45s",10,427,403,53,12,"muted")
+local function updateHitStatus()
+    hitStatus.Text=string.format("HITBACK MONITOR: %s | Hits: %d | Last damage: %.1f",
+        hitMonitorEnabled and "ON" or "OFF",hitCount,hitLastDamage)
+    hitTpStatus.Text=string.format("HIT TP: %s | Dodges: %d | Return: %.2fs",
+        hitTpEnabled and "ON" or "OFF",hitTpCount,hitDelay)
+end
+local function nativeDefenseInControl()
+    local movement=env.__VOIDHUB_V3_NATIVE_MOVEMENT_PAGE
+    local nativeGui=movement and movement:FindFirstAncestorWhichIsA("ScreenGui")
+    if nativeGui and (nativeGui:GetAttribute("VoidGodModeTeleportActive")==true
+        or nativeGui:GetAttribute("AntiGrabRecovering")==true) then
+        return true
+    end
+    -- V4 defensive recovery and TP Walk must not fight this local dodge.
+    return recovering or enabled.grab or enabled.ragdoll
+        or env.__VOIDHUB_V3_V4_WALK_ACTIVE==true
+end
+local function attemptHitTP()
+    if not hitTpEnabled or nativeDefenseInControl() then return end
+    local now=os.clock()
+    if now-hitLastTp<1.5 then return end
+    local char=me.Character
+    local h=char and char:FindFirstChildOfClass("Humanoid")
+    local r=char and char:FindFirstChild("HumanoidRootPart")
+    if not h or not r or h.Health<=0 or h.PlatformStand or h.Sit or r.Anchored then return end
+    local state=h:GetState()
+    if state==Enum.HumanoidStateType.Ragdoll or state==Enum.HumanoidStateType.Physics then return end
+    if not safeCFrame or now-safeAt>0.75 or
+       (safeCFrame.Position-r.Position).Magnitude>14 then return end
+    local checkpoint=safeCFrame
+    local dodge=checkpoint.Position-checkpoint.LookVector*9+Vector3.new(0,3,0)
+    local displacement=dodge-r.Position
+    if displacement.Magnitude>16 then return end
+    local rp=RaycastParams.new()
+    rp.FilterType=Enum.RaycastFilterType.Exclude
+    rp.FilterDescendantsInstances={char}
+    local obstacle=workspace:Raycast(r.Position+Vector3.new(0,1,0),displacement,rp)
+    if obstacle and obstacle.Instance and obstacle.Instance.CanCollide then
+        record("Hit TP skipped: obstacle behind character.")
+        return
+    end
+    hitLastTp=now
+    hitTicket+=1
+    local ticket=hitTicket
+    local before=checkpoint
+    local to=CFrame.new(dodge)*r.CFrame.Rotation
+    local ok=pcall(function() r.CFrame=to end)
+    if not ok then return end
+    hitTpCount+=1
+    hitTargetReturn=to.Position
+    updateHitStatus()
+    record("Hit TP dodge: local reposition after health loss; return pending.")
+    task.delay(hitDelay,function()
+        if not active or not hitTpEnabled or ticket~=hitTicket
+            or char~=me.Character or not r.Parent or h.Health<=0 then return end
+        if nativeDefenseInControl() then return end
+        if (r.Position-to.Position).Magnitude>7 then return end
+        if h.MoveDirection.Magnitude>0.12 then return end
+        local back=before.Position-r.Position
+        local block=workspace:Raycast(r.Position+Vector3.new(0,1,0),back,rp)
+        if block and block.Instance and block.Instance.CanCollide then return end
+        pcall(function() r.CFrame=before end)
+        record("Hit TP returned to safe position.")
+    end)
+end
+local function observeDamage(delta)
+    if not hitMonitorEnabled and not hitTpEnabled then return end
+    hitCount+=1
+    hitLastDamage=delta
+    hitLastAt=os.clock()
+    updateHitStatus()
+    if hitTpEnabled then attemptHitTP() end
+end
+local hitMonitorButton
+hitMonitorButton=button(dp,"HITBACK MONITOR: OFF",10,338,195,39,function()
+    hitMonitorEnabled=not hitMonitorEnabled
+    hitMonitorButton.Text=hitMonitorEnabled and "HITBACK MONITOR: ON" or "HITBACK MONITOR: OFF"
+    updateHitStatus()
+end)
+local hitTpButton
+hitTpButton=button(dp,"HIT TP: OFF",213,338,196,39,function()
+    hitTpEnabled=not hitTpEnabled
+    hitTpButton.Text=hitTpEnabled and "HIT TP: ON" or "HIT TP: OFF"
+    hitTicket+=1
+    updateHitStatus()
+    if hitTpEnabled then
+        record("Hit TP enabled (damage-triggered, maximum 1 dodge/1.5s).")
+    end
+end)
+button(dp,"RETURN 0.35s",10,393,128,31,function()
+    hitDelay=0.35;updateHitStatus()
+end)
+button(dp,"RETURN 0.45s",145,393,126,31,function()
+    hitDelay=0.45;updateHitStatus()
+end)
+button(dp,"RETURN 0.75s",278,393,131,31,function()
+    hitDelay=0.75;updateHitStatus()
+end)
+label(dp,"HitBack from TFK records HP loss (it cannot identify an attacker). Hit TP is optional, skips during V4 recovery / God Mode movement and never fires remote requests.",10,493,404,80,11,"muted")
+dp.CanvasSize=UDim2.fromOffset(0,605)
 local function bindCharacter(char)
     for _,c in ipairs(charConnections) do pcall(function() c:Disconnect() end) end
     table.clear(charConnections)
@@ -373,6 +487,12 @@ local function bindCharacter(char)
     if not root or not humanoid then return end
     charConnections[#charConnections+1]=humanoid:GetPropertyChangedSignal("PlatformStand"):Connect(function()
         if enabled.grab and humanoid.PlatformStand then tryRecover("grab") end
+    end)
+    local previousHealth=humanoid.Health
+    charConnections[#charConnections+1]=humanoid.HealthChanged:Connect(function(newHealth)
+        if not active or character~=me.Character then return end
+        if newHealth<previousHealth then observeDamage(previousHealth-newHealth) end
+        previousHealth=newHealth
     end)
     charConnections[#charConnections+1]=humanoid.StateChanged:Connect(function(_,newState)
         if enabled.ragdoll and (newState==Enum.HumanoidStateType.Ragdoll or
@@ -393,7 +513,7 @@ if me.Character then startCharacter(me.Character) end
 bind(me.CharacterAdded,startCharacter)
 local accumulator=0
 bind(RunService.Heartbeat,function(dt)
-    if not active or not (enabled.grab or enabled.ragdoll) then return end
+    if not active or not (enabled.grab or enabled.ragdoll or hitTpEnabled) then return end
     accumulator+=math.min(dt,0.3)
     if accumulator<0.16 then return end
     accumulator=0
