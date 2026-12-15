@@ -1524,7 +1524,7 @@ task.spawn(function()
     local buttonConn=nil
     local lastBatchAt=-math.huge
     local lastAttemptSummary=""
-    local batchCooldown=30
+    local batchCooldown=0.8
     local nativeOffBg=Color3.fromRGB(47,48,54)
     local nativeOffText=Color3.fromRGB(245,246,249)
     local nativeOnBg=Color3.fromRGB(245,246,249)
@@ -1644,7 +1644,7 @@ task.spawn(function()
                             ..other.Name.." failed: "..tostring(why))
                     end
                     update()
-                    task.wait(0.1)
+                    task.wait(0.8)
                 end
             end
             if alive and token==generation then
