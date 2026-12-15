@@ -1526,7 +1526,7 @@ task.spawn(function()
     -- or players who have agreed to receive repeated test notifications.
     -- Test UserIds: add consenting accounts here when needed.
     -- Empty by default; the old example UserId was not an actual account.
-    local approvedTestUserIds = {}
+    approvedTestUserIds[other.UserId] == true
     -- Add authorized tester UserIds as entries inside this table.
     -- New tester-style automatic repeat, paced for approved test accounts.
     -- An eligible test recipient receives at most one request every 60 seconds.
