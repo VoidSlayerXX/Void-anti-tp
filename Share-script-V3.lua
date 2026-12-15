@@ -1630,7 +1630,7 @@ task.defer(function()
                             ..other.Name.." failed: "..tostring(why))
                     end
                     update()
-                    task.wait(1)
+                    task.wait(0.1)
                 end
             end
             if alive and token==generation then
