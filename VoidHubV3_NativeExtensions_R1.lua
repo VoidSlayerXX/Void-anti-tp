@@ -153,6 +153,7 @@ local function layoutNative(page,section)
         page.CanvasSize=UDim2.new(page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,0,total)
     end
 end
+local nativeRecoveryBusy=false
 local function nativeTeleportBusy(gui)
     if not gui then return true end
     if gui:GetAttribute("VoidGodModeTeleportActive")==true
@@ -171,7 +172,6 @@ local function nativeTeleportBusy(gui)
     return false
 end
 -- Part 1: HitBack really is a health-loss monitor in the provided TFK source.
-local nativeRecoveryBusy=false
 local nativeRecoveryHits=0
 local nativeRecoveryLast=-math.huge
 local nativeDefenseStates={grab=false,ragdoll=false}
