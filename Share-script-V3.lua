@@ -1507,4 +1507,47 @@ if not success then
 end
 print("[VOID HUB V3 BOOT R4] Core returned successfully")
 print(string.format("[VOID HUB V3 FAST BOOT] Core returned at %.2fs (GUI may initialize independently)",os.clock()-_v3StartupTime))
+-- V3.4: optional independent V4 tools layer. Never blocks the existing core.
+-- Sidecar owns its listeners/UI and removes a prior instance on re-execute.
+task.defer(function()
+    local addonURL="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Upgrade_V4.lua?rev=V4_R1_20261215"
+    local response,reason=nil,nil
+    local candidates={env.request,env.http_request}
+    if type(env.syn)=="table" then candidates[#candidates+1]=env.syn.request end
+    if type(env.http)=="table" then candidates[#candidates+1]=env.http.request end
+    for _,fn in ipairs(candidates) do
+        if type(fn)=="function" then
+            local ok,r=pcall(fn,{Url=addonURL,Method="GET"})
+            if ok and type(r)=="table" then
+                local status=tonumber(r.StatusCode or r.Status)
+                local body=r.Body or r.body
+                if (not status or (status>=200 and status<300))
+                    and type(body)=="string" and #body>2000 then
+                    response=body
+                    break
+                end
+            end
+        end
+    end
+    if not response then
+        local ok,r=pcall(function() return game:HttpGet(addonURL) end)
+        if ok and type(r)=="string" and #r>2000 then response=r
+        else reason=tostring(r) end
+    end
+    if not response then
+        warn("[VOID HUB V3.4] V4 module fetch failed; core remains active: "..tostring(reason))
+        return
+    end
+    local compiled,err=loadstring(response)
+    if type(compiled)~="function" then
+        warn("[VOID HUB V3.4] V4 failed to compile: "..tostring(err))
+        return
+    end
+    local ok,r=pcall(compiled)
+    if not ok then
+        warn("[VOID HUB V3.4] V4 module failed to initialize: "..tostring(r))
+    else
+        print("[VOID HUB V3.4] V4 tools installed; native V3 and V2 preserved.")
+    end
+end)
 return result
