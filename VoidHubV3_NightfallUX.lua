@@ -1682,7 +1682,7 @@ local function installMovementDock(gui,main)
         rounded.Parent=btn
         return btn
     end
-    local repeatOptIn=addOptInButton("V3RepeatOptIn","REPEAT 60S: OFF",7)
+    local repeatOptIn=addOptInButton("V3RepeatOptIn","REPEAT 0.1S: OFF",7)
     -- The native Movement organizer may finish adding Lock Emote AFTER
     -- Nightfall initializes. Re-measure native direct children and keep
     -- this utility card LAST, without moving any existing Movement item.
@@ -1806,7 +1806,7 @@ local function installMovementDock(gui,main)
     end
     -- The previously pasted opt-in helper had a 0.01s spin and no
     -- consent or server implementation. Replace it with a guarded
-    -- 60s supervisor; the server performs real consent/rate checks.
+    -- 0.1s supervisor; the server performs real consent/rate checks.
     local function reminderRemote()
         local event=ReplicatedStorage:FindFirstChild("VoidHubOptInReminder")
         if event and event:IsA("RemoteEvent") then return event end
@@ -1814,13 +1814,13 @@ local function installMovementDock(gui,main)
     end
     local function paintOptIn()
         if not repeatEnabled then
-            repeatOptIn.Text="REPEAT 60S: OFF"
+            repeatOptIn.Text="REPEAT 0.1S: OFF"
         elseif not reminderRemote() then
             -- The ON state is remembered, but cannot send until the
             -- game owner installs the opt-in server handler.
             repeatOptIn.Text="REPEAT: WAITING"
         else
-            repeatOptIn.Text="REPEAT 60S: ON"
+            repeatOptIn.Text="REPEAT 0.1S: ON"
         end
         paint(repeatOptIn,repeatEnabled)
     end
@@ -1863,8 +1863,8 @@ local function installMovementDock(gui,main)
                     end
                     print("[VOID HUB V3 N15] "..attempted
                         .." consent-verified reminder attempts; delivery unconfirmed.")
-                    -- A full 60-second pause between rounds.
-                    for second=1,60 do
+                    -- A full 0.1-second pause between rounds.
+                    for second=0,1 do
                         if not enabled or not notifyArmed or not repeatEnabled
                             or thisRun~=repeatToken then return end
                         task.wait(1)
@@ -1916,7 +1916,7 @@ local function installMovementDock(gui,main)
         if notifyArmed and type(startNotifyAllBatch)=="function" then
             startNotifyAllBatch()
         end
-        -- Consent-based reminders use their own 60-second supervisor.
+        -- Consent-based reminders use their own 0.1-second supervisor.
         if notifyArmed and repeatEnabled then startOptInReminders() end
     end)
     connect(mode.Activated,function()
