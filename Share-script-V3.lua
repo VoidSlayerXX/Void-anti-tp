@@ -1533,15 +1533,43 @@ task.spawn(function()
     end
     local lastBatchAt=-math.huge
     local lastAttemptSummary=""
+    -- N33: follow the SAME live GUI theme as Lock Emote and native buttons.
+    -- Do not rely on a fixed dark blue card or invert a random toggle's colors.
     local nativeOffBg=Color3.fromRGB(47,48,54)
     local nativeOffText=Color3.fromRGB(245,246,249)
     local nativeOnBg=Color3.fromRGB(245,246,249)
-    local nativeOnText=Color3.fromRGB(47,48,54)
+    local nativeOnText=Color3.fromRGB(19,21,26)
     local function copyMovementPalette()
-        if not movement or not movement.Parent then return end
-        local sample=movement:FindFirstChild("TPWalkToggle",true)
+        if not gui or not gui.Parent or not dock or not dock.Parent then return end
+        local main=gui:FindFirstChild("Main",true)
+        local bg=(main and main:IsA("GuiObject")) and main.BackgroundColor3
+            or Color3.fromRGB(22,23,27)
+        local light=(bg.R*0.22+bg.G*0.70+bg.B*0.08)>0.48
+        local fg=light and Color3.fromRGB(28,29,32)
+            or Color3.fromRGB(243,244,247)
+        local accent=gui:GetAttribute("V188ThemeAccent")
+        if typeof(accent)~="Color3" then accent=fg end
+        local edge=gui:GetAttribute("V188ThemeEdge")
+        if typeof(edge)~="Color3" then edge=accent end
+        local bright=(accent.R*0.2126+accent.G*0.7152+accent.B*0.0722)>0.54
+        local onFg=bright and Color3.fromRGB(18,19,21)
+            or Color3.fromRGB(250,250,251)
+        nativeOffBg=bg:Lerp(fg,light and 0.12 or 0.19)
+        nativeOffText=fg
+        nativeOnBg=accent
+        nativeOnText=onFg
+        dock.BackgroundColor3=bg:Lerp(accent,light and 0.055 or 0.085)
+        local stroke=dock:FindFirstChildOfClass("UIStroke")
+        if stroke then stroke.Color=edge end
+        local header=dock:FindFirstChild("NativeNotifyTitle")
+        if header and header:IsA("TextLabel") then header.TextColor3=fg end
+        if status and status.Parent then
+            status.TextColor3=light and Color3.fromRGB(72,74,79)
+                or Color3.fromRGB(176,178,185)
+        end
+        local sample=movement and movement:FindFirstChild("TPWalkToggle",true)
         if not (sample and sample:IsA("TextButton")) then
-            for _,item in ipairs(movement:GetDescendants()) do
+            for _,item in ipairs(movement and movement:GetDescendants() or {}) do
                 if item:IsA("TextButton") and item~=toggle
                     and not item:IsDescendantOf(dock)
                     and item.Text:lower():find("off",1,true) then
@@ -1550,16 +1578,10 @@ task.spawn(function()
                 end
             end
         end
-        if sample and sample:IsA("TextButton") then
-            nativeOffBg=sample.BackgroundColor3
-            nativeOffText=sample.TextColor3
-            nativeOnBg=nativeOffText
-            nativeOnText=nativeOffBg
-            if toggle and toggle.Parent then
-                toggle.Font=sample.Font
-                toggle.TextSize=sample.TextSize
-                toggle.BackgroundTransparency=sample.BackgroundTransparency
-            end
+        if sample and sample:IsA("TextButton") and toggle and toggle.Parent then
+            toggle.Font=sample.Font
+            toggle.TextSize=sample.TextSize
+            toggle.BackgroundTransparency=sample.BackgroundTransparency
         end
     end
     local function update()
@@ -1774,36 +1796,61 @@ task.spawn(function()
                 movement.CanvasSize=UDim2.fromOffset(0,needed)
             end
         else
-            -- N25: anchor ONLY after Lock Emote or the native Smooth Walk card.
-            -- Never measure every GUI child: temporary overlays and section
-            -- spacers previously caused runaway gaps and scrolling height.
+            -- N33: anchor AFTER the final REAL native Movement control,
+            -- including commands/cards added after Lock Emote. The old
+            -- LockEmote/SmoothWalk-only anchor could cover later buttons.
+            -- Ignore old Notify copies, full-page overlays and giant spacers:
+            -- this prevents the previously reported 3-row blank gap.
             local bottom=nil
+            local knownTail=0
+            local excluded={
+                V3N20NotifyAllDock=true,
+                V3MovementUtilityDockN8=true,
+                V3MovementUtilityDockN7=true,
+                V3NotifyMovementCard=true,
+                V3InvisibleMovementCard=true
+            }
             for _,name in ipairs({"V314LockEmote","V3UXNativeSmoothWalkV4"}) do
                 local card=movement:FindFirstChild(name)
                 if card and card:IsA("GuiObject") and card.Visible
                     and card.Position.Y.Scale==0 then
-                    local h=card.Size.Y.Scale==0
+                    local height=card.Size.Y.Scale==0
                         and card.Size.Y.Offset or card.AbsoluteSize.Y
-                    if h>0 and h<450 then
-                        bottom=math.max(bottom or 0,card.Position.Y.Offset+h)
+                    if height>0 and height<=450 then
+                        knownTail=math.max(knownTail,card.Position.Y.Offset+height)
                     end
                 end
             end
-            if not bottom then
-                local lastY=0
-                for _,node in ipairs(movement:GetChildren()) do
-                    if node:IsA("TextLabel") and node.Name=="V1SectionTitle"
-                        and node.Position.Y.Scale==0 then
-                        lastY=math.max(lastY,node.Position.Y.Offset+29)
+            -- Include actual native buttons/cards after that tail, but not
+            -- arbitrary distant placeholders that inflate scroll height.
+            local lastTitle=0
+            for _,node in ipairs(movement:GetChildren()) do
+                if node:IsA("TextLabel") and node.Name=="V1SectionTitle"
+                    and node.Visible and node.Position.Y.Scale==0 then
+                    lastTitle=math.max(lastTitle,node.Position.Y.Offset+29)
+                end
+            end
+            local baseline=math.max(100,knownTail,lastTitle)
+            bottom=baseline
+            for _,node in ipairs(movement:GetChildren()) do
+                if node~=dock and node:IsA("GuiObject")
+                    and node.Visible and not excluded[node.Name]
+                    and node.Position.Y.Scale==0 then
+                    local y=node.Position.Y.Offset
+                    local height=node.Size.Y.Scale==0
+                        and node.Size.Y.Offset or node.AbsoluteSize.Y
+                    if height>0 and height<=350
+                        and y>=baseline-120
+                        and y<=baseline+380 then
+                        bottom=math.max(bottom,y+height)
                     end
                 end
-                bottom=math.max(100,lastY)
             end
             dock.Position=UDim2.fromOffset(9,math.ceil(bottom+12))
-            local required=math.ceil(math.max(
-                movement.AbsoluteSize.Y,dock.Position.Y.Offset+79+20))
-            if movement.CanvasSize.Y.Scale~=0
-                or math.abs(movement.CanvasSize.Y.Offset-required)>2 then
+            -- Never shrink native scroll height; the native emote/layout
+            -- installer may still be adding its own final sections.
+            local required=math.ceil(dock.Position.Y.Offset+79+22)
+            if movement.CanvasSize.Y.Offset<required then
                 movement.CanvasSize=UDim2.new(
                     movement.CanvasSize.X.Scale,movement.CanvasSize.X.Offset,
                     0,required)
@@ -1830,8 +1877,15 @@ task.spawn(function()
         end
         local frame=Instance.new("Frame")
         frame.Name="V3N20NotifyAllDock"
-        frame.BackgroundColor3=Color3.fromRGB(15,23,38)
+        frame.BackgroundColor3=Color3.fromRGB(22,23,27)
         frame.BorderSizePixel=0
+        frame.ZIndex=1
+        -- Native card border, recolored with GUI theme on each restyle.
+        local edge=Instance.new("UIStroke")
+        edge.Name="NotifyThemeStroke"
+        edge.Thickness=1
+        edge.Transparency=0.46
+        edge.Parent=frame
         frame.Size=UDim2.new(1,-18,0,79)
         frame.Parent=page
         local round=Instance.new("UICorner")
@@ -1842,8 +1896,8 @@ task.spawn(function()
         header.BackgroundTransparency=1
         header.Position=UDim2.fromOffset(8,3)
         header.Size=UDim2.new(1,-16,0,24)
-        header.Text="06   NOTIFY  •  REPEAT 30s / 80s"
-        header.TextColor3=Color3.fromRGB(166,207,249)
+        header.Text="06   NOTIFY"
+        header.TextColor3=Color3.fromRGB(243,244,247)
         header.TextSize=11
         header.Font=Enum.Font.GothamBold
         header.TextXAlignment=Enum.TextXAlignment.Left
@@ -1861,7 +1915,7 @@ task.spawn(function()
         local info=Instance.new("TextLabel")
         info.Name="NativeNotifyInfo"
         info.BackgroundTransparency=1
-        info.TextColor3=Color3.fromRGB(171,194,219)
+        info.TextColor3=Color3.fromRGB(176,178,185)
         info.Font=Enum.Font.Gotham
         info.TextSize=10
         info.TextXAlignment=Enum.TextXAlignment.Left
