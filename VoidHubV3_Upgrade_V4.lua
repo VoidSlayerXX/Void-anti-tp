@@ -178,7 +178,7 @@ local function updateEffects()
 end
 button(header,"X",392,4,29,31,function() shell.Visible=false end)
 local tabbar=frame(shell,"Tabs",UDim2.new(1,-12,0,42),UDim2.fromOffset(6,53),"panel")
-local names={"Notify","Defense","Monitor","Mobile","Debug","Theme"}
+local names={"Notify","Defense","Monitor","Walk","Mobile","Debug","Theme"}
 local pages,tabButtons={},{}
 local body=frame(shell,"Body",UDim2.new(1,-12,1,-106),UDim2.fromOffset(6,99),"bg")
 body.ClipsDescendants=true
@@ -188,7 +188,7 @@ local function showTab(name)
     if tabButtons[name] then tabButtons[name].BackgroundColor3=themes[prefs.theme].accent end
 end
 for i,name in ipairs(names) do
-    local tab=button(tabbar,name,3+(i-1)*71,5,69,32,function() showTab(name) end)
+    local tab=button(tabbar,name,3+(i-1)*60,5,58,32,function() showTab(name) end)
     tab.TextSize=10
     tabButtons[name]=tab
     local page=Instance.new("ScrollingFrame")
@@ -526,6 +526,157 @@ local function updateMonitor()
         end
     end
 end
+-- Smooth TP Walk V4: Angelicious frame-time TranslateBy + Cyber Hub input movement.
+-- Explicitly optional: avoids fighting the original V3 native TP Walk toggle.
+local walk=pages.Walk
+local walkActive=false
+local walkExtra=tonumber(prefs.walkExtra) or 10
+local walkConnection=nil
+local walkVelocity=Vector3.zero
+local lastWalkAt=nil
+local lastRootPosition=nil
+local walkPauseUntil=0
+local nativeWalkButton=nil
+label(walk,"SMOOTH TP WALK V4   /   FPS-INDEPENDENT",10,4,406,30,13,"text")
+label(walk,"Adds smooth walking speed using MoveDirection and delta time. Works with keyboard and touch joystick.",10,39,408,54,12,"muted")
+local walkSpeedLabel=label(walk,"Additional speed: +10 studs/sec",10,154,403,35,12,"text")
+local walkStatus=label(walk,"OFF. Turn the original V3 TP Walk OFF before using this mode.",10,231,403,88,12,"muted")
+local function nativeWalkEnabled()
+    if nativeWalkButton and nativeWalkButton.Parent then
+        return nativeWalkButton.Text:upper():find("TP WALK: ON",1,true)~=nil
+    end
+    nativeWalkButton=nil
+    local roots={me:FindFirstChildOfClass("PlayerGui")}
+    pcall(function() roots[#roots+1]=game:GetService("CoreGui") end)
+    pcall(function() if type(gethui)=="function" then roots[#roots+1]=gethui() end end)
+    for _,parentGui in ipairs(roots) do
+        if parentGui then
+            local node=parentGui:FindFirstChild("TPWalkToggle",true)
+            if node and node:IsA("TextButton") then
+                nativeWalkButton=node
+                return node.Text:upper():find("TP WALK: ON",1,true)~=nil
+            end
+        end
+    end
+    return false
+end
+local walkButton
+local function setWalk(value,reason)
+    if value and nativeWalkEnabled() then
+        walkStatus.Text="Native TP WALK is ON. Turn it OFF in V3 Movement first, to prevent conflicting movement."
+        record("Smooth TP Walk not enabled: native V3 TP Walk is currently ON.")
+        value=false
+    end
+    if walkActive==value then return end
+    walkActive=value
+    env.__VOIDHUB_V3_V4_WALK_ACTIVE=value
+    walkButton.Text=value and "SMOOTH WALK: ON" or "SMOOTH WALK: OFF"
+    walkVelocity=Vector3.zero
+    lastRootPosition=nil
+    lastWalkAt=nil
+    if walkConnection then walkConnection:Disconnect();walkConnection=nil end
+    if value then
+        walkStatus.Text="ON. Moves with WASD/joystick. Stops during ragdoll, seating, recovery or large teleports."
+        local cachedNativeCheck=0
+        local sampledNative=false
+        walkConnection=RunService.Heartbeat:Connect(function(delta)
+            if not active or not walkActive then return end
+            local now=os.clock()
+            if now-cachedNativeCheck>=1 then
+                cachedNativeCheck=now
+                sampledNative=nativeWalkEnabled()
+                if sampledNative then
+                    setWalk(false)
+                    walkStatus.Text="Disabled: original V3 TP Walk was enabled."
+                    return
+                end
+            end
+            local char=me.Character
+            local h=char and char:FindFirstChildOfClass("Humanoid")
+            local r=char and char:FindFirstChild("HumanoidRootPart")
+            if not h or not r or h.Health<=0 or r.Anchored or h.Sit or h.PlatformStand then
+                walkVelocity=Vector3.zero;lastRootPosition=nil;return
+            end
+            local state=h:GetState()
+            if state==Enum.HumanoidStateType.Physics
+                or state==Enum.HumanoidStateType.Ragdoll
+                or state==Enum.HumanoidStateType.FallingDown then
+                walkVelocity=Vector3.zero;lastRootPosition=nil;return
+            end
+            if lastRootPosition and (r.Position-lastRootPosition).Magnitude>32 then
+                walkPauseUntil=now+0.4
+                walkVelocity=Vector3.zero
+            end
+            lastRootPosition=r.Position
+            if now<walkPauseUntil then return end
+            -- Existing V3 teleport/counter features keep exclusive control.
+            local v3=env.__VOIDHUB_V3_NATIVE_MOVEMENT_PAGE
+            local screen=v3 and v3:FindFirstAncestorWhichIsA("ScreenGui")
+            if screen and (screen:GetAttribute("VoidGodModeTeleportActive")==true
+                or screen:GetAttribute("AntiGrabRecovering")==true) then
+                walkVelocity=Vector3.zero
+                return
+            end
+            local d=h.MoveDirection
+            local horizontal=Vector3.new(d.X,0,d.Z)
+            if horizontal.Magnitude<=0.05 then
+                walkVelocity=Vector3.zero
+                return
+            end
+            local direction=horizontal.Unit
+            local dt=math.clamp(tonumber(delta) or 0,0,0.05)
+            if dt<=0 then return end
+            -- Smooth changes in heading; no long sliding after input stops.
+            walkVelocity=walkVelocity:Lerp(direction,math.clamp(dt*18,0,1))
+            if walkVelocity.Magnitude<0.025 then return end
+            local displacement=walkVelocity.Unit*walkExtra*dt
+            -- Do not force motion through walls or other physical obstacles.
+            local params=RaycastParams.new()
+            params.FilterType=Enum.RaycastFilterType.Exclude
+            params.FilterDescendantsInstances={char}
+            local origin=r.Position+Vector3.new(0,1.25,0)
+            local hit=workspace:Raycast(origin,displacement.Unit*(displacement.Magnitude+1.7),params)
+            if hit and hit.Instance and hit.Instance.CanCollide then return end
+            local moved,err=pcall(function() char:TranslateBy(displacement) end)
+            if not moved then
+                record("Smooth TP Walk step failed: "..tostring(err):sub(1,70))
+                setWalk(false)
+                return
+            end
+            lastRootPosition=r.Position
+        end)
+    else
+        walkStatus.Text=reason or "OFF. Original V3 TP Walk is still available in Movement."
+    end
+    record("Smooth TP Walk V4 "..(value and "ON" or "OFF").."; +"..tostring(walkExtra).." studs/s.")
+end
+walkButton=button(walk,"SMOOTH WALK: OFF",10,102,401,40,function()
+    setWalk(not walkActive)
+end)
+local function speedText()
+    walkSpeedLabel.Text=string.format("Additional speed: +%.1f studs/sec (normal Roblox walk stays active)",walkExtra)
+    prefs.walkExtra=walkExtra
+end
+button(walk,"SLOWER",10,194,129,36,function()
+    walkExtra=math.max(2,walkExtra-2)
+    speedText()
+end)
+button(walk,"DEFAULT",145,194,125,36,function()
+    walkExtra=10
+    speedText()
+end)
+button(walk,"FASTER",276,194,135,36,function()
+    walkExtra=math.min(50,walkExtra+2)
+    speedText()
+end)
+speedText()
+label(walk,"Original V3 toggle and speed controls are unchanged. Keep them OFF while Smooth Walk is ON.",10,321,400,72,11,"muted")
+walk.CanvasSize=UDim2.fromOffset(0,415)
+bind(me.CharacterAdded,function()
+    walkVelocity=Vector3.zero
+    lastRootPosition=nil
+    walkPauseUntil=os.clock()+0.8
+end)
 -- Mobile V4 scaling; no mutation of original V3 frames.
 local mobile=pages.Mobile
 label(mobile,"V4 panel only: preserves your native V3 dimensions.",10,4,405,36,12,"text")
@@ -632,6 +783,9 @@ local function stop()
     active=false
     notifyGeneration+=1
     notifyRunning=false
+    if walkConnection then walkConnection:Disconnect();walkConnection=nil end
+    walkActive=false
+    env.__VOIDHUB_V3_V4_WALK_ACTIVE=false
     for _,c in ipairs(charConnections) do pcall(function() c:Disconnect() end) end
     for _,c in ipairs(rowConnections) do pcall(function() c:Disconnect() end) end
     effectTween:Cancel()
@@ -645,4 +799,4 @@ applyTheme()
 updateEffects()
 showTab("Notify")
 record("V4 ready. Open the V4 button to access 8 upgrade areas.")
-print("[VOID HUB V4] Ready: selected requests, grab/ragdoll local fallback, monitor, mobile, diagnostics, theme, managed cleanup.")
+print("[VOID HUB V4] Ready: selected requests, grab/ragdoll local fallback, monitor, smooth TP Walk, mobile, diagnostics, theme, managed cleanup.")
