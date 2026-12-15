@@ -302,7 +302,7 @@ local localPlayer = players.LocalPlayer
 
 -- Native V4 GUI replaces Rayfield entirely.
 local ok2, result2 = pcall(function()
-  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_ECLIPSE_MONO_R2_20261216"
+  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_FOUR_MAIN_TABS_R3_20261216"
   local source=game:HttpGet(url)
   if type(source)~="string" or #source<9000 then error("V4 GUI source incomplete") end
   local init,err=loadstring(source)
