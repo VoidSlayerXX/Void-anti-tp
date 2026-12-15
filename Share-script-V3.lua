@@ -1495,10 +1495,11 @@ end)
 
 -- V3 N23: schedule Notify BEFORE the packed core; some builds never return from its UI loop.
 print("[VOID HUB V3 NOTIFY N23] Startup hook registered BEFORE V3 core.")
--- V3 N20: GUARANTEED native Movement Notify, installed by the actual
--- Share-script-V3 loader. No second ScreenGui, username selector or UI kit.
--- One-pass RequestPrompt sender using original uploaded payload. Rate-limited; no repeated popup flood.
-task.defer(function()
+-- V3 N24: mount Notify directly into the existing main GUI Movement page.
+-- Start the installer immediately BEFORE the busy packed core starts.
+-- Only startup and visibility are changed; the request handler is untouched.
+task.spawn(function()
+    print("[VOID HUB V3 NOTIFY N24] Installer thread started.")
     local Players=game:GetService("Players")
     local ReplicatedStorage=game:GetService("ReplicatedStorage")
     local plr=Players.LocalPlayer
@@ -1665,9 +1666,10 @@ task.defer(function()
                             local content=node:FindFirstChild("Content",true)
                             local p=content and content:FindFirstChild("Movement",true)
                             local defense=content and content:FindFirstChild("Defense",true)
-                            local monitor=content and content:FindFirstChild("Monitor",true)
+                            local attack=content and content:FindFirstChild("Attack",true)
+                            -- Monitor can mount after the native Movement page.
                             if main and p and p:IsA("ScrollingFrame")
-                                and defense and monitor then
+                                and (defense or attack) then
                                 if node:GetAttribute("V3NativeCombatLayout")==true then
                                     return node,p
                                 end
@@ -1809,7 +1811,7 @@ task.defer(function()
                 else
                     searchAttempts+=1
                     if searchAttempts==12 then
-                        warn("[VOID HUB V3 NOTIFY N20] Still waiting for the V3 Main/Movement GUI. No separate GUI created.")
+                        warn("[VOID HUB V3 NOTIFY N24] Still looking for native V3 Main/Movement. No separate GUI created.")
                     end
                 end
             end
