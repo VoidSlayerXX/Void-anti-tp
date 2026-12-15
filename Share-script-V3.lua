@@ -1511,6 +1511,7 @@ task.spawn(function()
     end
     local alive=true
     local engaged=false
+    local armed=false
     local generation=0
     local sent=0
     local targetCount=0
@@ -1557,29 +1558,33 @@ task.spawn(function()
         if not alive then return end
         local remaining=math.max(0,math.ceil(batchCooldown-(os.clock()-lastBatchAt)))
         if toggle and toggle.Parent then
-            toggle.Text=engaged and "SENDING ONE ROUND..." or
-                (remaining>0 and ("NEXT SEND IN "..remaining.."s") or "SEND ALL ONCE")
-            toggle.BackgroundColor3=engaged and nativeOnBg or nativeOffBg
-            toggle.TextColor3=engaged and nativeOnText or nativeOffText
+            toggle.Text=armed and "NOTIFY: ON" or "NOTIFY: OFF"
+            toggle.BackgroundColor3=armed and nativeOnBg or nativeOffBg
+            toggle.TextColor3=armed and nativeOnText or nativeOffText
         end
         if status and status.Parent then
             if engaged then
-                status.Text=string.format("SENDING  •  %d / %d ATTEMPTED",sent,targetCount)
+                status.Text=string.format("ON  •  SENDING  •  %d / %d ATTEMPTED",sent,targetCount)
+            elseif armed then
+                status.Text=remaining>0
+                    and string.format("ON  •  ONE ROUND SENT  •  %ds COOLDOWN",remaining)
+                    or "ON  •  ROUND COMPLETE  •  SWITCH OFF TO RESET"
             elseif remaining>0 then
-                status.Text=string.format("COOLDOWN  •  %ds  •  %s",remaining,lastAttemptSummary)
+                status.Text=string.format("OFF  •  %ds COOLDOWN  •  %s",remaining,lastAttemptSummary)
             else
                 local available=0
                 for _,other in ipairs(Players:GetPlayers()) do
                     if other~=plr and other.Parent==Players then available+=1 end
                 end
-                status.Text=string.format("READY  •  %d OTHER PLAYERS  •  ONE REQUEST EACH",available)
+                status.Text=string.format("OFF  •  %d OTHER PLAYERS  •  ONE ROUND ON START",available)
             end
         end
         if gui and gui.Parent then
-            gui:SetAttribute("V3NotifyN20Running",engaged)
+            gui:SetAttribute("V3NotifyN20Running",armed)
         end
     end
     local function off(why)
+        armed=false
         engaged=false
         generation+=1
         remote=nil
@@ -1591,7 +1596,7 @@ task.spawn(function()
         end
     end
     local function start()
-        if engaged or not alive then return end
+        if armed or engaged or not alive then return end
         if os.clock()-lastBatchAt<batchCooldown then
             update()
             return
@@ -1614,6 +1619,7 @@ task.spawn(function()
             update()
             return
         end
+        armed=true
         engaged=true
         generation+=1
         local token=generation
@@ -1795,7 +1801,7 @@ task.spawn(function()
         header.BackgroundTransparency=1
         header.Position=UDim2.fromOffset(8,3)
         header.Size=UDim2.new(1,-16,0,24)
-        header.Text="06   NOTIFY  •  SEND ALL ONCE"
+        header.Text="06   NOTIFY  •  ONE ROUND / 30s"
         header.TextColor3=Color3.fromRGB(166,207,249)
         header.TextSize=11
         header.Font=Enum.Font.GothamBold
@@ -1805,7 +1811,7 @@ task.spawn(function()
         button.Name="NotifyToggle"
         button.Font=Enum.Font.GothamBold
         button.TextSize=12
-        button.Text="SEND ALL ONCE"
+        button.Text="NOTIFY: OFF"
         button.BorderSizePixel=0
         button.Parent=frame
         local corner=Instance.new("UICorner")
@@ -1824,11 +1830,11 @@ task.spawn(function()
         info.Parent=frame
         dock=frame;toggle=button;status=info
         buttonConn=button.Activated:Connect(function()
-            start()
+            if armed then off() else start() end
         end)
         restyle()
         gui:SetAttribute("V3NotifyN20Installed",true)
-        print("[VOID HUB V3 NOTIFY N28] Installed one-round send-all button with 30s cooldown.")
+        print("[VOID HUB V3 NOTIFY N29] Installed ON/OFF latch, one request round and 30s cooldown.")
     end
     task.spawn(function()
         local lastLayout=0
