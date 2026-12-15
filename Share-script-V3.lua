@@ -1500,7 +1500,7 @@ print("[VOID HUB V3 NOTIFY N23] Startup hook registered BEFORE V3 core.")
 -- Native Movement layout remains unchanged. One normal request per player when switched ON.
 -- OFF cancels a pending round; 30-second cooldown prevents accidental repeated rounds.
 task.spawn(function()
-    print("[VOID HUB V3 NOTIFY N31] One request per other player; ON/OFF and 30s manual cooldown.")
+    print("[VOID HUB V3 NOTIFY N31] Normal one-shot request to other players; ON/OFF and 30s cooldown.")
     local Players=game:GetService("Players")
     local ReplicatedStorage=game:GetService("ReplicatedStorage")
     local plr=Players.LocalPlayer
@@ -1522,7 +1522,7 @@ task.spawn(function()
     local status=nil
     local remote=nil
     local buttonConn=nil
-    local batchCooldown=1
+    local batchCooldown=30
     local lastBatchAt=-math.huge
     local lastAttemptSummary=""
     local nativeOffBg=Color3.fromRGB(47,48,54)
