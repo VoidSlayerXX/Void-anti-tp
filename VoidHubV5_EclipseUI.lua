@@ -379,10 +379,27 @@ local function styleHub(gui)
     if not alive or not gui.Parent or not belongsToHub(gui) or gui==overlay then return end
     local main=gui:FindFirstChild("Main",true)
     if not (main and main:IsA("Frame")) then
-        if isDenial(gui) then
-            setPhase("denied")
+        local denied=isDenial(gui)
+        if denied then setPhase("denied") end
+        for _,node in ipairs(gui:GetDescendants()) do
+            styleText(node)
+            if denied then
+                if node:IsA("Frame") and node.BackgroundTransparency<0.9 then
+                    node.BackgroundColor3=C.panel
+                    if node.Size.Y.Offset>75 then
+                        rounded(node,11)
+                        outlined(node,C.border,0.34)
+                    end
+                elseif node:IsA("TextLabel") then
+                    node.TextColor3=C.white
+                    node.Font=Enum.Font.GothamSemibold
+                elseif node:IsA("TextButton") then
+                    node.BackgroundColor3=C.layer
+                    node.TextColor3=C.white
+                    rounded(node,8)
+                end
+            end
         end
-        for _,node in ipairs(gui:GetDescendants()) do styleText(node) end
         return
     end
     detectedMain=gui
