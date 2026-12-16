@@ -425,6 +425,11 @@ end)
 
 local function sectionFrame(page,name,height)
   local block=el("Frame",page,name or "Control")
+  -- Monotonic layout order: headings/toggles remain in the exact order they
+  -- were authored, instead of overlapping or sorting by duplicate names.
+  local nextOrder=(page:GetAttribute("V4ControlOrder") or 0)+1
+  page:SetAttribute("V4ControlOrder",nextOrder)
+  block.LayoutOrder=nextOrder*10
   block.Size=UDim2.new(1,0,0,height)
   block.BackgroundColor3=PANEL
   corner(block,9)
@@ -480,7 +485,6 @@ local aliasToCategory={
   ["Combat & Defense"]="Defense",
   ["Movement"]="Movement",
   ["Farming Tools"]="PVP",
-  ["V3 Defense Engine"]="Defense",
   ["Animations & HitBack"]="PVP",
   ["Utility Defense"]="Defense",
   ["Player Lists"]="Defense",
