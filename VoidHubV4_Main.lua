@@ -918,7 +918,7 @@ local priorityDefenseTab=window:CreateTab("Combat & Defense","shield")
 do -- V4 native defense module locals are scoped; avoids Luau 200-register startup limits.
 local function loadV4NativeModule(file,minimum)
   local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/"..file
-      .."?rev=V4_NATIVE_DEFENSE_APPROVED_ALL_R8_20261216"
+      .."?rev=V4_NATIVE_DEFENSE_V3G26_QUEUE_R9_20261216"
   local ok,source=pcall(function() return game:HttpGet(url) end)
   if not ok or type(source)~="string" or #source<(minimum or 1000) then
     warn("[VOIDHUB V4 R6] Native module unavailable: "..file.." "..tostring(source))
