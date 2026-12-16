@@ -6,6 +6,15 @@ local RunService=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
 local Player=Players.LocalPlayer
 if not Player then return nil end
+local env=_G
+pcall(function()
+    if type(getgenv)=="function" and type(getgenv())=="table" then
+        env=getgenv()
+    end
+end)
+if type(env.__VOIDHUB_V4_FREEZE_STOP)=="function" then
+    pcall(env.__VOIDHUB_V4_FREEZE_STOP)
+end
 local Gui=Player:FindFirstChildOfClass("PlayerGui")
     and Player.PlayerGui:FindFirstChild("VoidHubV4Main")
 local State={Blacklist={}}
@@ -292,11 +301,24 @@ function API.Stop()
 end
 function API.IsEnabled() return started end
 function API.Target() return chosen and chosen.Name or "NONE" end
-Players.PlayerRemoving:Connect(function(other)
+local removing=Players.PlayerRemoving:Connect(function(other)
     if chosen==other then
         StopAutoSendAccept()
         table.clear(State.Blacklist)
         chosen=nil
     end
 end)
+function API.Unload()
+    StopAutoSendAccept()
+    if removing then
+        pcall(function() removing:Disconnect() end)
+        removing=nil
+    end
+    table.clear(State.Blacklist)
+    chosen=nil
+    if env.__VOIDHUB_V4_FREEZE_STOP==API.Unload then
+        env.__VOIDHUB_V4_FREEZE_STOP=nil
+    end
+end
+env.__VOIDHUB_V4_FREEZE_STOP=API.Unload
 return API
