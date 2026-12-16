@@ -921,7 +921,7 @@ local v4DeathTPStop=nil
 do -- V4 native defense module locals are scoped; avoids Luau 200-register startup limits.
 local function loadV4NativeModule(file,minimum)
   local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/"..file
-      .."?rev=V4_NATIVE_FREEZE_RANGE1000_R11_20261216"
+      .."?rev=V4_NATIVE_FREEZE_HEARTBEAT_STATUS_R12_20261216"
   local ok,source=pcall(function() return game:HttpGet(url) end)
   if not ok or type(source)~="string" or #source<(minimum or 1000) then
     warn("[VOIDHUB V4 R6] Native module unavailable: "..file.." "..tostring(source))
@@ -1006,9 +1006,25 @@ do
       f3t("V4 Auto Decline",on and "Incoming carry defense ON" or "OFF",2)
     end
   })
+  tab:CreateButton({
+    Name="Freeze Range / Heartbeat Status",
+    Callback=function()
+      if not v4Freeze or type(v4Freeze.GetStatus)~="function" then
+        f3t("V4 Freeze","Status unavailable (F9).",3)
+        return
+      end
+      local status=v4Freeze.GetStatus()
+      f3t("V4 Freeze Status",
+        (status.enabled and "ON" or "OFF")
+          .." | "..tostring(status.inRange).." eligible within "
+          ..tostring(status.range).." studs"
+          .." | Events: "..tostring(status.receivedPrompts)
+          .." | Requests: "..tostring(status.sentRequests),6)
+    end,
+  })
   tab:CreateParagraph({
     Title="Freeze mode  /  V4 adaptation (not identical to V3)",
-    Content="This V4 Freeze uses a 1000-stud range and Heartbeat. Enter an exact username for single-target mode. All affects only pre-approved targets in a private test server (enter their names above). It does NOT perform V3 public-server All freezing. Request rates remain limited."
+    Content="Heartbeat scans eligible players within 1000 studs and incoming carry events set target priority. The status button shows how many eligible players are in range. Enter a username for individual targeting; All only applies to pre-approved private test players. Outgoing requests remain rate-limited."
   })
 end
 do
