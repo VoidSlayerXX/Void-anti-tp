@@ -320,6 +320,18 @@ end
 --═══════════════════════════════════════════════════════════════════
 -- ✅ WHITELISTED — VoidHub V4 CONTINUES BELOW
 --═══════════════════════════════════════════════════════════════════
+-- V4 SESSION R7: stop the previous V4 instance before a re-execute.
+local v4SessionEnv=_G
+pcall(function()
+  if type(getgenv)=="function" and type(getgenv())=="table" then
+    v4SessionEnv=getgenv()
+  end
+end)
+if type(v4SessionEnv.__VOIDHUB_V4_UNLOAD)=="function" then
+  pcall(v4SessionEnv.__VOIDHUB_V4_UNLOAD)
+end
+local v4SessionAlive=true
+local originalFallenPartsDestroyHeight=workspace.FallenPartsDestroyHeight
 print("[VOIDHUB V4] Whitelist passed for " .. LocalPlayer.Name .. " — loading hub...")
 --═══════════════════════════════════════════════════════════════════
 print("[VOIDHUB V4] Whitelist passed for " .. LocalPlayer.Name .. " (" .. LocalPlayer.UserId .. ") — loading hub...")
@@ -341,7 +353,7 @@ local localPlayer = players.LocalPlayer
 
 -- Native V4 GUI replaces Rayfield entirely.
 local ok2, result2 = pcall(function()
-  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_FUTURISTIC_MINIV_R6_20261216"
+  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_LCTRL_BOTTOM_DRAG_UNLOAD_R7_20261216"
   local source=game:HttpGet(url)
   if type(source)~="string" or #source<9000 then error("V4 GUI source incomplete") end
   local init,err=loadstring(source)
@@ -388,7 +400,7 @@ end
 
 starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
 task.spawn(function()
-  while true do
+  while v4SessionAlive do
     if not starterGui:GetCoreGuiEnabled(Enum.CoreGuiType.Backpack) then
       starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
     end
@@ -893,7 +905,7 @@ local window = result2:CreateWindow({
   LoadingSubtitle = "by VoidHub!",
   ShowText = "VoidHub",
   Theme = "Default",
-  ToggleUIKeybind = "K",
+  ToggleUIKeybind = "LeftControl",
   ConfigurationSaving = { Enabled = true, FolderName = "VoidHubHub", FileName = "VoidHubConfig" },
   KeySystem = false,
 })
@@ -1154,6 +1166,56 @@ do
   })
 end
 end -- end native defense module scope
+
+-- V4 R7 UNLOAD: toggle callbacks turn off active features first, then
+-- remove this session's workers, module listeners and temporary settings.
+local function unloadV4()
+  if type(window.Unload)=="function" then window:Unload() end
+end
+if type(window.SetUnloadHandler)=="function" then
+  window:SetUnloadHandler(function()
+    if not v4SessionAlive then return end
+    v4SessionAlive=false
+    spamCarryEnabled=false
+    killAuraEnabled=false
+    stopCarryEnabled=false
+    if CONFIG then
+      CONFIG.ShieldEnabled=false
+      CONFIG.GymBanEnabled=false
+    end
+    for _,flag in ipairs({
+      "tpWalkEnabled","followEnabled","orbitEnabled","hitTPEnabled",
+      "autoBlockEnabled","autoClickerEnabled","hitboxAuraEnabled",
+      "rushEnabled","autoKillTPEnabled","rgbEnabled","blackWhiteEnabled"
+    }) do
+      if v2t then v2t[flag]=false end
+    end
+    local threads={spamCarryThread,killAuraThread,stopCarryThread}
+    for _,worker in ipairs(threads) do
+      if type(worker)=="thread" and coroutine.running()~=worker then
+        pcall(task.cancel,worker)
+      end
+    end
+    local function stopModule(flag)
+      local fn=v4SessionEnv[flag]
+      if type(fn)=="function" then pcall(fn) end
+    end
+    stopModule("__VOIDHUB_V4_FREEZE_STOP")
+    stopModule("__VOIDHUB_V4_AUTO_DECLINE_STOP")
+    stopModule("__VOIDHUB_V4_SELF_DEFENSE_STOP")
+    stopModule("__VOIDHUB_V4_PERFORMANCE_STOP")
+    pcall(function() workspace.FallenPartsDestroyHeight=originalFallenPartsDestroyHeight end)
+    pcall(function()
+      if type(f2t)=="function" then f2t() end
+      if type(f5t)=="function" then f5t() end
+    end)
+    if v4SessionEnv.__VOIDHUB_V4_UNLOAD==unloadV4 then
+      v4SessionEnv.__VOIDHUB_V4_UNLOAD=nil
+    end
+    print("[VOIDHUB V4 R7] Unload requested; V4-managed modules and GUI stopped.")
+  end)
+end
+v4SessionEnv.__VOIDHUB_V4_UNLOAD=unloadV4
 
 -- The original red Rayfield recoloring has been removed.
 
@@ -1772,7 +1834,7 @@ do -- Combat & Defense Tab
 
   -- Backup Checker
   task.spawn(function()
-      while true do
+      while v4SessionAlive do
           task.wait(0.2) 
           if isFarming then
               local grabPower = localPlayer:GetAttribute("GrabPower") or 0
@@ -1814,7 +1876,7 @@ do -- Combat & Defense Tab
   })
 
   task.spawn(function()
-      while true do
+      while v4SessionAlive do
           task.wait(0.5)
           if farmerStatusLabel and farmerStatusLabel.Set then
               pcall(function() farmerStatusLabel:Set({ Title = "Live Status", Content = statusText }) end)
@@ -4449,6 +4511,16 @@ do -- Settings Tab
     end,
   })
   settingsTab:CreateSection("Utilities")
+  settingsTab:CreateParagraph({
+    Title="V4 WINDOW CONTROLS",
+    Content="Press LEFT CTRL to open or close the GUI. Drag the top or bottom bar to move it. SIZE cycles between 100%, 80%, and 65%. The floating V launcher stays available."
+  })
+  settingsTab:CreateButton({
+    Name="UNLOAD SCRIPT  /  STOP VOIDHUB V4",
+    Callback=function()
+      unloadV4()
+    end,
+  })
   settingsTab:CreateButton({
     Name = "🔄 Rejoin Game",
     Callback = function()
@@ -4466,7 +4538,7 @@ end
 
 result2:Notify({
   Title = "Loaded VoidHub V4",
-  Content = "V4 loaded. Press K to toggle the UI.",
+  Content = "V4 loaded. Press LEFT CTRL or use the floating V button.",
   Duration = 6,
   Image = 4579527842,
 })
