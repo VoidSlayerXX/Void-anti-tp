@@ -114,7 +114,7 @@ local function resetSavedFreezeForThisLaunch()
     for _,env in ipairs(environments) do
         if type(env)=="table" then
             disableFreezeToggle(env.__VOIDHUB_SAVE_V2_TEST)
-            disableFreezeToggle(env.__VOIDHUB_SAVE_V3_TEST)
+            disableFreezeToggle(env.__VOIDHUB_SAVE_V5_TEST)
         end
     end
 
@@ -123,7 +123,7 @@ local function resetSavedFreezeForThisLaunch()
         local http=game:GetService("HttpService")
         local names={
             "VoidHubV2_Test_Settings_"..tostring(user.UserId)..".json",
-            "VoidHubV3_Test_Settings_"..tostring(user.UserId)..".json"
+            "VoidHubV5_Test_Settings_"..tostring(user.UserId)..".json"
         }
         for _,path in ipairs(names) do
             local ok,raw=pcall(readfile,path)
@@ -796,7 +796,7 @@ local function startV5MobileAuraV384()
             if item:IsA("TextButton") and item.Name~="VoidHubV5MobileKillAuraV384"
                 and tostring(item.Text):upper():find("KILL AURA:",1,true) then
                 local screen=item:FindFirstAncestorOfClass("ScreenGui")
-                if screen and screen.Name~="VoidHubV3LoadError" then
+                if screen and screen.Name~="VoidHubV5LoadError" then
                     addToCard(item)
                 end
             end
@@ -1400,7 +1400,7 @@ do
     end
 end
 
-print(string.format("[VOID HUB V5 FAST BOOT] Executing main core at %.2fs",os.clock()-_v5StartupTime))
+print(string.format("[VOID HUB V5 ECLIPSE] Executing V5 core at %.2fs",os.clock()-_v5StartupTime))
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
 -- watcher which replaced the new detector while the core was starting.
