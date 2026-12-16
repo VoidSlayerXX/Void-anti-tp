@@ -47,7 +47,7 @@ local function makeCorner(inst, r)
 end
 
 --═══════════════════════════════════════════════════════════════════
--- VOIDHUB V4 / ECLIPSE CINEMATIC INTRO R4 / PRIVATE ACCESS R4
+-- VOIDHUB V4 / ECLIPSE CINEMATIC INTRO R6 / PRIVATE ACCESS R6
 -- Inspired by the original V3 "V 3 . 0" cinematic introduction.
 -- UI only: Never allow the close/skip buttons to bypass the access gate.
 local playerGui=LocalPlayer:WaitForChild("PlayerGui")
@@ -125,6 +125,11 @@ local function backdrop(gui)
         ColorSequenceKeypoint.new(1,Color3.fromRGB(5,5,7))
     })
     g.Parent=full
+    pcall(function()
+        TweenService:Create(g,
+            TweenInfo.new(6.2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),
+            {Offset=Vector2.new(0.32,0)}):Play()
+    end)
     return full
 end
 local function panel(parent,name,height,maxWidth)
@@ -134,7 +139,22 @@ local function panel(parent,name,height,maxWidth)
     p.Size=UDim2.new(0.91,0,0,height)
     p.BackgroundColor3=Color3.fromRGB(16,16,19)
     round(p,14)
-    edge(p,Color3.fromRGB(153,153,159),0.28)
+    edge(p,Color3.fromRGB(188,188,198),0.2)
+    local eclipse=Instance.new("UIGradient")
+    eclipse.Rotation=22
+    eclipse.Color=ColorSequence.new({
+        ColorSequenceKeypoint.new(0,Color3.fromRGB(31,31,36)),
+        ColorSequenceKeypoint.new(0.45,Color3.fromRGB(14,14,17)),
+        ColorSequenceKeypoint.new(1,Color3.fromRGB(25,25,29))
+    })
+    eclipse.Parent=p
+    local appear=Instance.new("UIScale")
+    appear.Scale=0.94
+    appear.Parent=p
+    pcall(function()
+        TweenService:Create(appear,TweenInfo.new(0.43,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),
+            {Scale=1}):Play()
+    end)
     local limit=Instance.new("UISizeConstraint")
     limit.MinSize=Vector2.new(260,height)
     limit.MaxSize=Vector2.new(maxWidth or 560,height)
@@ -144,11 +164,21 @@ local function panel(parent,name,height,maxWidth)
     strip.Position=UDim2.fromOffset(13,0)
     strip.BackgroundColor3=Color3.fromRGB(225,225,231)
     round(strip,2)
+    local scan=visual("Frame",p,"SilverScanLine")
+    scan.Position=UDim2.fromOffset(14,10)
+    scan.Size=UDim2.new(0,1,1,-20)
+    scan.BackgroundColor3=Color3.fromRGB(246,246,250)
+    scan.BackgroundTransparency=0.88
+    pcall(function()
+        TweenService:Create(scan,
+            TweenInfo.new(4.0,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),
+            {Position=UDim2.new(1,-15,0,10)}):Play()
+    end)
     return p
 end
 
 local isAllowed=isWhitelisted(LocalPlayer)
-print("[VOIDHUB V4 INTRO R4] @"..tostring(LocalPlayer.Name)
+print("[VOIDHUB V4 INTRO R6] @"..tostring(LocalPlayer.Name)
     .." / "..tostring(LocalPlayer.DisplayName)
     .." | authorized="..tostring(isAllowed))
 
@@ -163,6 +193,12 @@ header.Size=UDim2.new(1,-44,0,22)
 local brand=label(shell,"Brand","VOIDHUB",39,Color3.fromRGB(249,249,252),true)
 brand.Position=UDim2.fromOffset(20,54)
 brand.Size=UDim2.new(1,-150,0,61)
+brand.TextTransparency=1
+local wordGlow=Instance.new("UIStroke")
+wordGlow.Color=Color3.fromRGB(232,232,245)
+wordGlow.Thickness=0.5
+wordGlow.Transparency=0.77
+wordGlow.Parent=brand
 local version=label(shell,"Version","V 4 . 0",16,Color3.fromRGB(11,11,13),true)
 version.BackgroundTransparency=0
 version.BackgroundColor3=Color3.fromRGB(247,247,250)
@@ -305,7 +341,7 @@ local localPlayer = players.LocalPlayer
 
 -- Native V4 GUI replaces Rayfield entirely.
 local ok2, result2 = pcall(function()
-  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_FOUR_MAIN_TABS_R3_20261216"
+  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_FUTURISTIC_MINIV_R6_20261216"
   local source=game:HttpGet(url)
   if type(source)~="string" or #source<9000 then error("V4 GUI source incomplete") end
   local init,err=loadstring(source)
