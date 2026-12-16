@@ -353,7 +353,7 @@ local localPlayer = players.LocalPlayer
 
 -- Native V4 GUI replaces Rayfield entirely.
 local ok2, result2 = pcall(function()
-  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_LCTRL_BOTTOM_DRAG_UNLOAD_R7_20261216"
+  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_V3STYLE_COMPACT_R10_20261216"
   local source=game:HttpGet(url)
   if type(source)~="string" or #source<9000 then error("V4 GUI source incomplete") end
   local init,err=loadstring(source)
@@ -915,10 +915,13 @@ local window = result2:CreateWindow({
 -- Server-authoritative gameplay may override client defenses.
 local priorityPVPTab=window:CreateTab("PVP & Requests",nil)
 local priorityDefenseTab=window:CreateTab("Combat & Defense","shield")
+local v4HeadMini=nil
+local v4MoveSpeedStop=nil
+local v4DeathTPStop=nil
 do -- V4 native defense module locals are scoped; avoids Luau 200-register startup limits.
 local function loadV4NativeModule(file,minimum)
   local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/"..file
-      .."?rev=V4_NATIVE_DEFENSE_V3G26_QUEUE_R9_20261216"
+      .."?rev=V4_NATIVE_HEADMINI_COMPACT_R10_20261216"
   local ok,source=pcall(function() return game:HttpGet(url) end)
   if not ok or type(source)~="string" or #source<(minimum or 1000) then
     warn("[VOIDHUB V4 R6] Native module unavailable: "..file.." "..tostring(source))
@@ -939,6 +942,7 @@ end
 local v4Freeze=loadV4NativeModule("VoidHubV4_FreezeCore.lua",9000)
 local v4Decline=loadV4NativeModule("VoidHubV4_AutoDeclineCore.lua",12000)
 local v4Defense=loadV4NativeModule("VoidHubV4_SelfDefense.lua",4000)
+v4HeadMini=loadV4NativeModule("VoidHubV4_HeadMini.lua",9000)
 do
   local tab=priorityPVPTab
   tab:CreateSection("V3 Freeze  /  Auto Decline+")
@@ -1099,6 +1103,62 @@ do
     Callback = function(v) antiGrabDelay = v end,
   })
 
+  -- Respawn return to a recent safe local position (V4 native Death TP).
+  -- Requires the game to permit the client's own position change.
+  do
+    local enabled=false
+    local safeCFrame=nil
+    local tickAt=0
+    local links={}
+    local respawnToken=0
+    links[#links+1]=runService.Heartbeat:Connect(function()
+      if not v4SessionAlive or not enabled then return end
+      local now=os.clock()
+      if now-tickAt<0.35 then return end
+      tickAt=now
+      local char=localPlayer.Character
+      local humanoid=char and char:FindFirstChildOfClass("Humanoid")
+      local root=char and char:FindFirstChild("HumanoidRootPart")
+      if humanoid and root and humanoid.Health>0
+        and not humanoid.SeatPart and not root.Anchored then
+        safeCFrame=root.CFrame
+      end
+    end)
+    links[#links+1]=localPlayer.CharacterAdded:Connect(function(char)
+      respawnToken+=1
+      local token=respawnToken
+      if not enabled or not safeCFrame then return end
+      local checkpoint=safeCFrame
+      task.spawn(function()
+        local root=char:WaitForChild("HumanoidRootPart",8)
+        if not root then return end
+        task.wait(0.22)
+        if v4SessionAlive and enabled and token==respawnToken
+          and char==localPlayer.Character then
+          pcall(function()
+            root.CFrame=checkpoint
+            root.AssemblyLinearVelocity=Vector3.zero
+          end)
+        end
+      end)
+    end)
+    combatDefenseTab:CreateToggle({
+      Name="Death TP (Return After Respawn)",
+      CurrentValue=false,
+      Callback=function(on)
+        enabled=on
+        if not on then safeCFrame=nil end
+        f3t("Death TP",on and "Respawn return checkpoint ON" or "OFF",2)
+      end,
+    })
+    v4DeathTPStop=function()
+      enabled=false
+      for _,c in ipairs(links) do pcall(function()c:Disconnect()end)end
+      table.clear(links)
+      v4DeathTPStop=nil
+    end
+  end
+
   combatDefenseTab:CreateToggle({
     Name = "Auto Block",
     CurrentValue = false,
@@ -1218,6 +1278,9 @@ if type(window.SetUnloadHandler)=="function" then
     stopModule("__VOIDHUB_V4_AUTO_DECLINE_STOP")
     stopModule("__VOIDHUB_V4_SELF_DEFENSE_STOP")
     stopModule("__VOIDHUB_V4_PERFORMANCE_STOP")
+    stopModule("__VOIDHUB_V4_HEAD_MINI_STOP")
+    if type(v4MoveSpeedStop)=="function" then pcall(v4MoveSpeedStop) end
+    if type(v4DeathTPStop)=="function" then pcall(v4DeathTPStop) end
     pcall(function() workspace.FallenPartsDestroyHeight=originalFallenPartsDestroyHeight end)
     pcall(function()
       if type(f2t)=="function" then f2t() end
@@ -2471,6 +2534,58 @@ end
 
 do -- Movement & Anti Hit Tab
   local tab2m = window:CreateTab("Movement", "move")
+  tab2m:CreateSection("MOVEMENT SPEED  /  V3 STYLE")
+  do
+    local enabled=false
+    local desiredSpeed=32
+    local originalSpeeds=setmetatable({}, {__mode="k"})
+    local links={}
+    local function apply()
+      if not enabled or not v4SessionAlive then return end
+      local character=localPlayer.Character
+      local hum=character and character:FindFirstChildOfClass("Humanoid")
+      if not hum or hum.Health<=0 then return end
+      if originalSpeeds[hum]==nil then originalSpeeds[hum]=hum.WalkSpeed end
+      if hum.WalkSpeed~=desiredSpeed then hum.WalkSpeed=desiredSpeed end
+    end
+    links[#links+1]=runService.Heartbeat:Connect(function()
+      if enabled then apply() end
+    end)
+    links[#links+1]=localPlayer.CharacterAdded:Connect(function()
+      if enabled then task.delay(0.4,apply) end
+    end)
+    local function stop()
+      enabled=false
+      for hum,speed in pairs(originalSpeeds) do
+        if hum and hum.Parent then pcall(function() hum.WalkSpeed=speed end) end
+        originalSpeeds[hum]=nil
+      end
+    end
+    tab2m:CreateSlider({
+      Name="Movement Speed",
+      Range={16,100},Increment=1,Suffix=" WalkSpeed",
+      CurrentValue=32,
+      Callback=function(v)
+        desiredSpeed=math.clamp(tonumber(v) or 32,16,100)
+        apply()
+      end,
+    })
+    tab2m:CreateToggle({
+      Name="Movement Speed ON / OFF",
+      CurrentValue=false,
+      Callback=function(on)
+        enabled=on
+        if on then apply() else stop() end
+        f3t("Movement Speed",on and ("WalkSpeed "..desiredSpeed) or "Restored",2)
+      end,
+    })
+    v4MoveSpeedStop=function()
+      stop()
+      for _,c in ipairs(links) do pcall(function()c:Disconnect()end)end
+      table.clear(links)
+      v4MoveSpeedStop=nil
+    end
+  end
   tab2m:CreateSection("TP Walk")
   tab2m:CreateSlider({
     Name = "TP Walk Step", Range = { 0.1, 5 }, Increment = 0.1, Suffix = " studs/frame",
@@ -2683,49 +2798,7 @@ do -- Movement & Anti Hit Tab
   })
 end
 
-do -- Kill Farming Bot Tab
-  local tab3 = window:CreateTab("Farming Tools", "bot")
-  tab3:CreateSection("Rush (Player Target)")
-  tab3:CreateInput({
-    Name = "Player Target", PlaceholderText = "Player username or display name",
-    CurrentValue = "", RemoveTextAfterFocusLost = false,
-    Callback = function(value37) v2t.rushTarget = value37 end,
-  })
-  tab3:CreateToggle({
-    Name = "Rush", CurrentValue = false,
-    Callback = function(value38)
-      v2t.rushEnabled = value38
-      if value38 then
-        v2t.autoKillTPEnabled = false; v2t.tpWalkEnabled = false
-        v2t.followEnabled = false; v2t.orbitEnabled = false
-      end
-      f3t("Rush", value38 and "Rush started." or "Stopped.")
-    end,
-  })
-
-  tab3:CreateSection("Auto Farm Position (Player Target)")
-  tab3:CreateInput({
-    Name = "Player Target", PlaceholderText = "Player username or display name",
-    CurrentValue = "", RemoveTextAfterFocusLost = false,
-    Callback = function(value39) v2t.autoKillTarget = value39 end,
-  })
-  tab3:CreateDropdown({
-    Name = "Auto Farm Position", Options = { "Front", "Above" },
-    CurrentOption = { "Front" }, MultipleOptions = false,
-    Callback = function(value40)
-      if typeof(value40) == "table" then v2t.autoFarmPosition = value40[1] or "Front"
-      else v2t.autoFarmPosition = value40 end
-    end,
-  })
-  tab3:CreateToggle({
-    Name = "Kill Farm Bot", CurrentValue = false,
-    Callback = function(value41)
-      v2t.autoKillTPEnabled = value41
-      if value41 then v2t.rushEnabled = false end
-      f3t("Auto Farm", value41 and "Moving." or "Disabled.")
-    end,
-  })
-end
+-- V4 compact: Farming Tools removed at user request.
 
 --═══════════════════════════════════════════════════════════════════
 -- VoidHub MAIN LOOP
@@ -2903,471 +2976,9 @@ makeTextLabel2()
 
 -- V4: retired obsolete V3 Defense Engine page. V4 now uses its own modules.
 
-do -- Animation Changer & Hitback Tab
-  local function makeTextButton2()
-    local localPlayer5 = players.LocalPlayer
-    local playerGui = localPlayer5:WaitForChild("PlayerGui")
+-- V4 compact: Animations & HitBack removed at user request.
 
-    local list5 = {
-      {"Astronaut", "891621366", "891633237", "891636393", "891636393", "891627522", "891617961", "891609353", "891639666", "891663592"},
-      {"Bubbly", "910004836", "910009958", "910034870", "910025107", "910016857", "910001910", "909997997", "910028158", "910030921"},
-      {"Cartoony", "742637151", "742638445", "742640026", "742638842", "742637942", "742637544", "742636889", "742639220", "742639812"},
-      {"Elder", "845398858", "845400520", "845403856", "845386501", "845403127", "845397899", "845392038", "845396048", "845401742"},
-      {"Knight", "657557095", "657568135", "657552124", "657564596", "658409194", "657595757", "658360781", "657600338", "657560551"},
-      {"Levitation", "616006778", "616008087", "616013216", "616010382", "616008936", "616005863", "616003713", "616011509", "616012453"},
-      {"Mage", "707853694", "707855907", "707897309", "707861613", "707894699", "707742142", "707826056", "707829716", "707876443"},
-      {"Ninja", "656117400", "656118341", "656121766", "656118852", "656117878", "656115606", "656114359", "656119721", "656121397"},
-      {"Pirate", "750782230", "750782770", "750785693", "750783738", "750781874", "750780242", "750779899", "750784579", "750785176"},
-      {"Robot", "616088211", "616089559", "616095330", "616091570", "616090535", "616087089", "616086039", "616092998", "616094091"},
-      {"Rthro", "2510197830", "2510197257", "2510202577", "2510198475", "2510201162", "2510195892", "2510192778", "2510199791", "2510196951"},
-      {"Stylish", "616139451", "616138447", "616146177", "616140816", "616136790", "616134815", "616133594", "616143378", "616144772"},
-      {"Superhero", "616115533", "616113536", "616122287", "616117076", "616111295", "616108001", "616104706", "616119360", "616120861"},
-      {"Toy", "782847020", "782845736", "782843345", "782842708", "782841498", "782846423", "782843869", "782844582", "782845186"},
-      {"Vampire", "1083455352", "1083450166", "1083473930", "1083462077", "1083445855", "1083443587", "1083439238", "1083464683", "1083467779"},
-      {"Werewolf", "1083218792", "1083214717", "1083178339", "1083216690", "1083195517", "1083189019", "1083182000", "1083222527", "1083225406"},
-      {"Zombie", "616161997", "616160636", "616168032", "616163682", "616158929", "616157476", "616156119", "616165109", "616166655"},
-    }
-
-    local animationHub = playerGui:FindFirstChild("AnimationHub")
-    if animationHub then animationHub:Destroy() end
-
-    local animationHub2 = Instance.new("ScreenGui")
-    animationHub2.Name = "AnimationHub"
-    animationHub2.ResetOnSpawn = false
-    animationHub2.DisplayOrder = 20
-    animationHub2.Parent = playerGui
-
-    local frame7 = Instance.new("Frame")
-    frame7.Size = UDim2.fromOffset(290, 390)
-    frame7.Position = UDim2.new(0.5, -145, 0.5, -195)
-    frame7.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-    frame7.BorderSizePixel = 0
-    frame7.Parent = animationHub2
-    Instance.new("UICorner", frame7).CornerRadius = UDim.new(0, 10)
-    local stroke7 = Instance.new("UIStroke", frame7)
-    stroke7.Color = Color3.fromRGB(173, 173, 173)
-
-    local frame8 = Instance.new("Frame")
-    frame8.Size = UDim2.new(1, 0, 0, 42)
-    frame8.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-    frame8.BorderSizePixel = 0
-    frame8.Active = true
-    frame8.Parent = frame7
-    Instance.new("UICorner", frame8).CornerRadius = UDim.new(0, 10)
-
-    local textLabel9 = Instance.new("TextLabel")
-    textLabel9.Size = UDim2.new(1, -48, 1, 0)
-    textLabel9.Position = UDim2.fromOffset(12, 0)
-    textLabel9.BackgroundTransparency = 1
-    textLabel9.Text = "ANIMATION CHANGER"
-    textLabel9.TextColor3 = Color3.fromRGB(239, 239, 239)
-    textLabel9.Font = Enum.Font.GothamBold
-    textLabel9.TextSize = 14
-    textLabel9.TextXAlignment = Enum.TextXAlignment.Left
-    textLabel9.Parent = frame8
-
-    local textButton3 = Instance.new("TextButton")
-    textButton3.Size = UDim2.fromOffset(30, 28)
-    textButton3.Position = UDim2.new(1, -36, 0, 7)
-    textButton3.BackgroundColor3 = Color3.fromRGB(75, 75, 75)
-    textButton3.Text = "X"
-    textButton3.TextColor3 = Color3.new(1, 1, 1)
-    textButton3.Font = Enum.Font.GothamBold
-    textButton3.TextSize = 14
-    textButton3.Parent = frame8
-    Instance.new("UICorner", textButton3).CornerRadius = UDim.new(0, 6)
-    textButton3.Activated:Connect(function() animationHub2:Destroy() end)
-
-    local textBox2 = Instance.new("TextBox")
-    textBox2.Position = UDim2.fromOffset(10, 52)
-    textBox2.Size = UDim2.new(1, -20, 0, 34)
-    textBox2.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-    textBox2.BorderSizePixel = 0
-    textBox2.PlaceholderText = "Search animation packs..."
-    textBox2.PlaceholderColor3 = Color3.fromRGB(239, 239, 239)
-    textBox2.Text = ""
-    textBox2.TextColor3 = Color3.new(1, 1, 1)
-    textBox2.Font = Enum.Font.Gotham
-    textBox2.TextSize = 12
-    textBox2.ClearTextOnFocus = false
-    textBox2.Parent = frame7
-    Instance.new("UICorner", textBox2).CornerRadius = UDim.new(0, 7)
-
-    local scrollingFrame7 = Instance.new("ScrollingFrame")
-    scrollingFrame7.Position = UDim2.fromOffset(10, 96)
-    scrollingFrame7.Size = UDim2.new(1, -20, 1, -132)
-    scrollingFrame7.BackgroundTransparency = 1
-    scrollingFrame7.BorderSizePixel = 0
-    scrollingFrame7.ScrollBarThickness = 3
-    scrollingFrame7.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    scrollingFrame7.CanvasSize = UDim2.new()
-    scrollingFrame7.Parent = frame7
-
-    local uiListLayout = Instance.new("UIListLayout")
-    uiListLayout.Padding = UDim.new(0, 6)
-    uiListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    uiListLayout.Parent = scrollingFrame7
-
-    local textLabel10 = Instance.new("TextLabel")
-    textLabel10.Position = UDim2.new(0, 10, 1, -29)
-    textLabel10.Size = UDim2.new(1, -20, 0, 19)
-    textLabel10.BackgroundTransparency = 1
-    textLabel10.Text = #list5 .. " animation packs"
-    textLabel10.TextColor3 = Color3.fromRGB(239, 239, 239)
-    textLabel10.Font = Enum.Font.Gotham
-    textLabel10.TextSize = 11
-    textLabel10.TextXAlignment = Enum.TextXAlignment.Left
-    textLabel10.Parent = frame7
-
-    local function getFindFirstChild(animate, list6)
-      local findFirstChild2 = animate
-      for _, value62 in ipairs(list6) do
-        findFirstChild2 = findFirstChild2:FindFirstChild(value62)
-        if not findFirstChild2 then return nil end
-      end
-      if findFirstChild2:IsA("Animation") then return findFirstChild2 end
-      return nil
-    end
-
-    local map5 = {
-      [4] = { "walk", "WalkAnim" }, [5] = { "run", "RunAnim" },
-      [6] = { "jump", "JumpAnim" }, [7] = { "fall", "FallAnim" },
-      [8] = { "climb", "ClimbAnim" }, [9] = { "swim", "Swim" },
-      [10] = { "swimidle", "SwimIdle" },
-    }
-
-    local function f41(text11)
-      local character9 = localPlayer5.Character
-      if not character9 then textLabel10.Text = "Character not loaded"; return end
-      local humanoid8 = character9:FindFirstChildOfClass("Humanoid")
-      local v53 = not humanoid8
-      local animate2 = character9:FindFirstChild("Animate")
-      if v53 or not animate2 then textLabel10.Text = "Animate script not found"; return end
-      if humanoid8.RigType ~= Enum.HumanoidRigType.R15 then textLabel10.Text = "R15 avatar required"; return end
-      local animator2 = humanoid8:FindFirstChildOfClass("Animator")
-      if animator2 then
-        for _, value63 in ipairs(animator2:GetPlayingAnimationTracks()) do value63:Stop(0) end
-      end
-      local count = 0
-      local idle = animate2:FindFirstChild("idle")
-      if idle then
-        local animation1 = idle:FindFirstChild("Animation1")
-        local animation2 = idle:FindFirstChild("Animation2")
-        if animation1 and animation1:IsA("Animation") then
-          animation1.AnimationId = "rbxassetid://" .. text11[2]; count = count + 1
-        end
-        if animation2 and animation2:IsA("Animation") then
-          animation2.AnimationId = "rbxassetid://" .. text11[3]; count = count + 1
-        end
-      end
-      for key10, value64 in pairs(map5) do
-        local findFirstChild3 = getFindFirstChild(animate2, value64)
-        if findFirstChild3 then
-          findFirstChild3.AnimationId = "rbxassetid://" .. text11[key10]
-          count = count + 1
-        end
-      end
-      local enabled = animate2.Enabled
-      animate2.Enabled = false
-      task.wait(0.15)
-      if animate2.Parent then animate2.Enabled = enabled end
-      textLabel10.Text = text11[1] .. " applied (" .. count .. " slots)"
-    end
-
-    local v54 = {}
-    for index, value65 in ipairs(list5) do
-      local frame9 = Instance.new("Frame")
-      frame9.Name = value65[1]
-      frame9.Size = UDim2.new(1, -4, 0, 52)
-      frame9.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-      frame9.BorderSizePixel = 0
-      frame9.LayoutOrder = index
-      frame9.Parent = scrollingFrame7
-      Instance.new("UICorner", frame9).CornerRadius = UDim.new(0, 7)
-
-      local textLabel11 = Instance.new("TextLabel")
-      textLabel11.Position = UDim2.fromOffset(10, 0)
-      textLabel11.Size = UDim2.new(1, -88, 1, 0)
-      textLabel11.BackgroundTransparency = 1
-      textLabel11.Text = value65[1]
-      textLabel11.TextColor3 = Color3.fromRGB(239, 239, 239)
-      textLabel11.Font = Enum.Font.GothamBold
-      textLabel11.TextSize = 13
-      textLabel11.TextXAlignment = Enum.TextXAlignment.Left
-      textLabel11.Parent = frame9
-
-      local textButton4 = Instance.new("TextButton")
-      textButton4.Size = UDim2.fromOffset(64, 29)
-      textButton4.Position = UDim2.new(1, -72, 0.5, -14)
-      textButton4.BackgroundColor3 = Color3.fromRGB(173, 173, 173)
-      textButton4.Text = "Apply"
-      textButton4.TextColor3 = Color3.new(1, 1, 1)
-      textButton4.Font = Enum.Font.GothamBold
-      textButton4.TextSize = 12
-      textButton4.Parent = frame9
-      Instance.new("UICorner", textButton4).CornerRadius = UDim.new(0, 6)
-      textButton4.Activated:Connect(function() f41(value65) end)
-      v54[index] = frame9
-    end
-
-    textBox2:GetPropertyChangedSignal("Text"):Connect(function()
-      local lower6 = string.lower(textBox2.Text)
-      local count2 = 0
-      for index2, value66 in ipairs(list5) do
-        local visible = string.find(string.lower(value66[1]), lower6, 1, true) ~= nil
-        v54[index2].Visible = visible
-        if visible then count2 = count2 + 1 end
-      end
-      textLabel10.Text = count2 .. " packs found"
-    end)
-
-    local flag10 = false
-    local position3, position4
-    frame8.InputBegan:Connect(function(input2)
-      if input2.UserInputType == Enum.UserInputType.MouseButton1
-        or input2.UserInputType == Enum.UserInputType.Touch then
-        flag10 = true
-        position3 = input2.Position
-        position4 = frame7.Position
-        input2.Changed:Connect(function()
-          if input2.UserInputState == Enum.UserInputState.End then flag10 = false end
-        end)
-      end
-    end)
-    local connect3
-    connect3 = userInputService.InputChanged:Connect(function(input3)
-      if not animationHub2.Parent then
-        if connect3 then connect3:Disconnect() end
-        return
-      end
-      if flag10 and (input3.UserInputType == Enum.UserInputType.MouseMovement
-        or input3.UserInputType == Enum.UserInputType.Touch) then
-        local v55 = input3.Position - position3
-        frame7.Position = UDim2.new(
-          position4.X.Scale, position4.X.Offset + v55.X,
-          position4.Y.Scale, position4.Y.Offset + v55.Y
-        )
-      end
-    end)
-    animationHub2.Destroying:Connect(function()
-      if connect3 then connect3:Disconnect() end
-    end)
-  end
-
-  local flag11 = true
-  local map6 = {}
-  local instance8, connect4, connect5, connect6
-
-  local function makeTextButton3()
-    if instance8 and instance8.Parent then
-      instance8.Enabled = true
-      local mainFrame2 = instance8:FindFirstChild("MainFrame")
-      if mainFrame2 then mainFrame2.Visible = true end
-      return
-    end
-
-    local VoidHubHitBack = Instance.new("ScreenGui")
-    VoidHubHitBack.Name = "VoidHubHitBack"
-    VoidHubHitBack.ResetOnSpawn = false
-    VoidHubHitBack.DisplayOrder = 20
-    VoidHubHitBack.Parent = localPlayer:WaitForChild("PlayerGui")
-    instance8 = VoidHubHitBack
-
-    local mainFrame3 = Instance.new("Frame")
-    mainFrame3.Name = "MainFrame"
-    mainFrame3.Size = UDim2.fromOffset(290, 285)
-    mainFrame3.Position = UDim2.new(0, 25, 0.35, 0)
-    mainFrame3.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-    mainFrame3.BorderSizePixel = 0
-    mainFrame3.Active = true
-    mainFrame3.Draggable = true
-    mainFrame3.Parent = VoidHubHitBack
-    Instance.new("UICorner", mainFrame3).CornerRadius = UDim.new(0, 10)
-
-    local uiStroke3 = Instance.new("UIStroke")
-    uiStroke3.Color = Color3.fromRGB(173, 173, 173)
-    uiStroke3.Thickness = 1.5
-    uiStroke3.Parent = mainFrame3
-
-    local function makeTextLabel8(text12, p22, p23)
-      local textLabel12 = Instance.new("TextLabel")
-      textLabel12.Position = UDim2.fromOffset(12, p22)
-      textLabel12.Size = UDim2.new(1, -24, 0, p23)
-      textLabel12.BackgroundTransparency = 1
-      textLabel12.Text = text12
-      textLabel12.TextColor3 = Color3.new(1, 1, 1)
-      textLabel12.TextSize = 13
-      textLabel12.Font = Enum.Font.GothamBold
-      textLabel12.TextXAlignment = Enum.TextXAlignment.Left
-      textLabel12.TextWrapped = true
-      textLabel12.Parent = mainFrame3
-      return textLabel12
-    end
-
-    local function makeTextButton4(text13, p24)
-      local textButton5 = Instance.new("TextButton")
-      textButton5.Position = UDim2.fromOffset(12, p24)
-      textButton5.Size = UDim2.new(1, -24, 0, 32)
-      textButton5.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-      textButton5.TextColor3 = Color3.new(1, 1, 1)
-      textButton5.Text = text13
-      textButton5.TextSize = 12
-      textButton5.Font = Enum.Font.GothamBold
-      textButton5.Parent = mainFrame3
-      Instance.new("UICorner", textButton5).CornerRadius = UDim.new(0, 6)
-      return textButton5
-    end
-
-    makeTextLabel8("VoidHub V4 | HITBACK", 10, 25)
-    local textLabel13 = makeTextLabel8("Status: ON", 40, 20)
-    local textLabel14 = makeTextLabel8("Health: --", 62, 20)
-    local textLabel15 = makeTextLabel8("Damage monitor: READY", 84, 20)
-    local textButton6 = makeTextButton4("HitBack Monitor: ON / OFF", 112)
-
-    local textBox3 = Instance.new("TextBox")
-    textBox3.Position = UDim2.fromOffset(12, 153)
-    textBox3.Size = UDim2.new(1, -24, 0, 30)
-    textBox3.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
-    textBox3.TextColor3 = Color3.new(1, 1, 1)
-    textBox3.PlaceholderText = "Username / Displayname"
-    textBox3.Text = ""
-    textBox3.TextSize = 12
-    textBox3.Font = Enum.Font.Gotham
-    textBox3.ClearTextOnFocus = false
-    textBox3.Parent = mainFrame3
-    Instance.new("UICorner", textBox3).CornerRadius = UDim.new(0, 6)
-
-    local textButton7 = makeTextButton4("Whitelist hinzufügen", 191)
-    local textButton8 = makeTextButton4("Whitelist entfernen", 229)
-    local textLabel16 = makeTextLabel8("Whitelist: leer", 263, 18)
-
-    local function f42(text14)
-      local lower7 = string.lower(text14 or "")
-      for _, value67 in ipairs(players:GetPlayers()) do
-        if string.lower(value67.Name) == lower7 or string.lower(value67.DisplayName) == lower7 then
-          return value67
-        end
-      end
-      return nil
-    end
-
-    local function f43()
-      local list7 = {}
-      for _, value68 in pairs(map6) do table.insert(list7, value68) end
-      table.sort(list7)
-      textLabel16.Text = #list7 > 0 and "Whitelist: " .. table.concat(list7, ", ") or "Whitelist: leer"
-    end
-
-    textButton7.Activated:Connect(function()
-      local v56 = f42(textBox3.Text)
-      if not v56 then textLabel13.Text = "Spieler nicht gefunden"; return end
-      map6[v56.UserId] = v56.Name
-      f43()
-      textLabel13.Text = v56.Name .. " hinzugefügt"
-    end)
-
-    textButton8.Activated:Connect(function()
-      local v57 = f42(textBox3.Text)
-      if not v57 then textLabel13.Text = "Spieler nicht gefunden"; return end
-      map6[v57.UserId] = nil
-      f43()
-      textLabel13.Text = v57.Name .. " entfernt"
-    end)
-
-    local function f44(instance9)
-      if connect4 then connect4:Disconnect(); connect4 = nil end
-      local humanoid9 = instance9:WaitForChild("Humanoid")
-      local health2 = humanoid9.Health
-      textLabel14.Text = "Health: " .. math.floor(health2)
-      connect4 = humanoid9.HealthChanged:Connect(function(text15)
-        local v58 = text15 < health2
-        health2 = text15
-        textLabel14.Text = "Health: " .. math.floor(text15)
-        if v58 and flag11 then
-          textLabel15.Text = "Damage detected"
-          textLabel13.Text = "Status: Damage detected"
-        end
-      end)
-    end
-
-    if localPlayer.Character then task.spawn(f44, localPlayer.Character) end
-    if connect5 then connect5:Disconnect() end
-    connect5 = localPlayer.CharacterAdded:Connect(f44)
-
-    textButton6.Activated:Connect(function()
-      flag11 = not flag11
-      textButton6.Text = flag11 and "HitBack Monitor: ON / OFF" or "HitBack Monitor: OFF / ON"
-      textLabel13.Text = flag11 and "Status: ON" or "Status: OFF"
-      if not flag11 then textLabel15.Text = "Damage monitor: PAUSED" end
-    end)
-
-    connect6 = userInputService.InputBegan:Connect(function(input4, p25)
-      if not p25 and input4.KeyCode == Enum.KeyCode.RightShift and VoidHubHitBack.Parent then
-        mainFrame3.Visible = not mainFrame3.Visible
-      end
-    end)
-
-    VoidHubHitBack.Destroying:Connect(function()
-      if connect4 then connect4:Disconnect(); connect4 = nil end
-      if connect5 then connect5:Disconnect(); connect5 = nil end
-      if connect6 then connect6:Disconnect(); connect6 = nil end
-    end)
-  end
-
-  local tab4 = window:CreateTab("Animations & HitBack", "person-standing")
-  tab4:CreateSection("Animation Packs")
-  tab4:CreateButton({
-    Name = "Open Animation Changer GUI",
-    Callback = function()
-      local ok5, result5 = pcall(makeTextButton2)
-      if not ok5 then
-        warn("VoidHub Animation Changer GUI failed:", result5)
-        result2:Notify({ Title = "Animation Changer", Content = "Could not open GUI.", Duration = 4 })
-      end
-    end,
-  })
-  tab4:CreateSection("HitBack")
-  tab4:CreateButton({
-    Name = "Open HitBack GUI",
-    Callback = function()
-      local ok6, result6 = pcall(makeTextButton3)
-      if not ok6 then
-        warn("[VoidHub V4] HitBack GUI failed:", result6)
-        result2:Notify({ Title = "HitBack GUI", Content = "Could not open GUI.", Duration = 4 })
-      end
-    end,
-  })
-end
-
-do -- Invisibilities Tab
-  local invisibilitiesTab = window:CreateTab("Utility Defense", nil)
-  -- External orbit loaders removed; the built-in Orbit remains in Movement.
-  invisibilitiesTab:CreateSection("Death TP & No Slow")
-  DeathTPToggle = invisibilitiesTab:CreateToggle({
-    Name = "Death TP", CurrentValue = false, Flag = "DeathTP",
-    Callback = function(value25)
-      deathTpEnabled = value25
-      if not value25 then lastDeathPos = nil end
-    end,
-  })
-  local connect6b
-  NoSlowToggle = invisibilitiesTab:CreateToggle({
-    Name = "No Slow", CurrentValue = false, Flag = "NoSlow",
-    Callback = function(value26)
-      noSlowEnabled = value26
-      if noSlowEnabled then
-        connect6b = runService.Heartbeat:Connect(function()
-          local character14 = localPlayer.Character
-          local humanoid7 = character14 and character14:FindFirstChildOfClass("Humanoid")
-          if humanoid7 and humanoid7.WalkSpeed < 16 then humanoid7.WalkSpeed = 16 end
-        end)
-      elseif connect6b then
-        connect6b:Disconnect()
-        connect6b = nil
-      end
-    end,
-  })
-end
+-- Death TP and No Slow are now grouped with Anti Grab at the top of Defense.
 
 do -- Whitelist Tab
   local whitelistTab = window:CreateTab("Player Lists", "list")
@@ -4522,6 +4133,46 @@ do -- Settings Tab
     Callback = function(value46)
       _G.CarrySpeed = value46
       result2:Notify({ Title = "Carry Speed", Content = "Set to " .. value46 .. "%", Duration = 1 })
+    end,
+  })
+  settingsTab:CreateSection("V3 HEAD UI  /  MINI GUI")
+  settingsTab:CreateParagraph({
+    Title="Overhead selector",
+    Content="V3-style client-only head labels and player mini monitor. Tap a head label or press E near a player. Includes HP, distance, view player, remove head UI, and open V4."
+  })
+  local v4HeadToggle
+  v4HeadToggle=settingsTab:CreateToggle({
+    Name="Head UI (Player Labels)",
+    CurrentValue=true,
+    Callback=function(on)
+      if v4HeadMini then v4HeadMini.SetHeadUI(on) end
+      f3t("V4 Head UI",on and "ON  /  Tap player or press E" or "OFF",2)
+    end,
+  })
+  settingsTab:CreateToggle({
+    Name="Mini GUI ON / OFF",
+    CurrentValue=true,
+    Callback=function(on)
+      if v4HeadMini then v4HeadMini.SetMiniUI(on) end
+      f3t("V4 Mini GUI",on and "ON" or "OFF",2)
+    end,
+  })
+  settingsTab:CreateButton({
+    Name="Open Mini GUI (Nearest Player)",
+    Callback=function()
+      if not v4HeadMini or not v4HeadMini.OpenMini() then
+        f3t("V4 Mini GUI","No nearby player or module unavailable.",3)
+      end
+    end,
+  })
+  settingsTab:CreateButton({
+    Name="Remove All Head UI",
+    Callback=function()
+      if v4HeadToggle and type(v4HeadToggle.Set)=="function" then
+        v4HeadToggle:Set(false)
+      elseif v4HeadMini then
+        v4HeadMini.RemoveAllHeads()
+      end
     end,
   })
   settingsTab:CreateSection("Utilities")
