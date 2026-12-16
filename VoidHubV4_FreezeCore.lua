@@ -4,6 +4,8 @@
 local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
+local TextChatService=game:GetService("TextChatService")
+local RunService=game:GetService("RunService")
 local Player=Players.LocalPlayer
 if not Player then return nil end
 local env=_G
@@ -26,13 +28,60 @@ local SharedTeleportOwner=nil
 local SharedTeleportCooldownUntil=0
 local DeathTPIsEscaping=false
 local chosen=nil
+local selectedAll=false
+local optedIn={}
+local consentConnections={}
 local started=false
+local function inPrivateTest()
+    local ok,privateId=pcall(function() return game.PrivateServerId end)
+    return ok and type(privateId)=="string" and #privateId>0
+end
+local function updateConsenting(player,enabled)
+    if not player or player==Player or player.Parent~=Players then return end
+    if enabled then
+        optedIn[player.UserId]=true
+        if selectedAll then State.Blacklist[player]=true end
+    else
+        optedIn[player.UserId]=nil
+        State.Blacklist[player]=nil
+    end
+end
+local function countConsenting()
+    local count=0
+    for _,player in ipairs(Players:GetPlayers()) do
+        if player~=Player and optedIn[player.UserId] then count+=1 end
+    end
+    return count
+end
+local function consentChat(userId,message)
+    if not inPrivateTest() then return end
+    local who=Players:GetPlayerByUserId(userId)
+    if not who or who==Player then return end
+    local cleaned=tostring(message or ""):lower():gsub("^%s+",""):gsub("%s+$","")
+    if cleaned=="!v4freeze on" then
+        updateConsenting(who,true)
+        print("[VOIDHUB V4 FREEZE] @"..who.Name.." opted in to private test.")
+    elseif cleaned=="!v4freeze off" then
+        updateConsenting(who,false)
+        print("[VOIDHUB V4 FREEZE] @"..who.Name.." opted out of private test.")
+    end
+end
+consentConnections[#consentConnections+1]=
+    TextChatService.MessageReceived:Connect(function(message)
+        if message and message.TextSource then
+            consentChat(message.TextSource.UserId,message.Text)
+        end
+    end)
 local function isManualGrabWindow()
     local char=Player.Character
     local hum=char and char:FindFirstChildOfClass("Humanoid")
     return hum and hum:GetAttribute("Grabbing")==true or false
 end
 local function shouldFreezeTarget(other)
+    if selectedAll then
+        return inPrivateTest() and other and other~=Player
+            and optedIn[other.UserId]==true and State.Blacklist[other]==true
+    end
     return other and chosen and other==chosen and State.Blacklist[other]==true
 end
 local function StopAutoSendAccept()
@@ -53,8 +102,8 @@ local function StartAutoSendAccept()
     -- respawns while preserving a fair, bounded remote-request budget.
     -- Server authority decides if a remote actually applies a freeze.
     -- Tiny configured intervals cannot exceed the Heartbeat frequency.
-    local FREEZE_MAX_TRACKED_TARGETS = 1 -- tracking ceiling only
-    local FREEZE_BATCH_INTERVAL = 0.50 -- user-requested threshold; Heartbeat limited
+    local FREEZE_MAX_TRACKED_TARGETS = selectedAll and 12 or 1 -- opt-in private tests only
+    local FREEZE_BATCH_INTERVAL = selectedAll and 0.75 or 0.50 -- bounded
     local FREEZE_MAX_REQUESTS_PER_BATCH = 1 -- existing network ceiling preserved
     local MAX_PRIORITY_QUEUE = 64
     local PRIORITY_REQUEUE_GAP = 0.08
@@ -258,12 +307,31 @@ end
 local API={}
 function API.SetTarget(name)
     name=tostring(name or ""):gsub("^%s+",""):gsub("%s+$","")
+    if started then StopAutoSendAccept() end
     if name=="" then
         chosen=nil
+        selectedAll=false
         table.clear(State.Blacklist)
-        StopAutoSendAccept()
-        return false,"Enter a player username first."
+        return false,"Enter an exact username or All."
     end
+    if name:lower()=="all" then
+        if not inPrivateTest() then
+            chosen=nil
+            selectedAll=false
+            table.clear(State.Blacklist)
+            return false,"All is restricted to private test servers with player opt-in."
+        end
+        chosen=nil
+        selectedAll=true
+        table.clear(State.Blacklist)
+        for _,player in ipairs(Players:GetPlayers()) do
+            if player~=Player and optedIn[player.UserId] then
+                State.Blacklist[player]=true
+            end
+        end
+        return true,"All test mode: "..countConsenting().." opted-in players."
+    end
+    selectedAll=false
     local found=nil
     for _,candidate in ipairs(Players:GetPlayers()) do
         if candidate~=Player and candidate.Name:lower()==name:lower() then
@@ -279,7 +347,13 @@ function API.SetTarget(name)
 end
 function API.Start()
     if started then return true,"Already enabled" end
-    if not chosen or not chosen.Parent then return false,"Choose a player first" end
+    if selectedAll then
+        if not inPrivateTest() then
+            return false,"All is only available in a private test server."
+        end
+    elseif not chosen or not chosen.Parent then
+        return false,"Choose a player first"
+    end
     if not Gui or not Gui.Parent then
         return false,"V4 GUI not available"
     end
@@ -293,6 +367,9 @@ function API.Start()
         return false,tostring(why)
     end
     started=true
+    if selectedAll then
+        return true,"Private All armed ("..countConsenting().." opt-ins). Each tester must type !v4freeze on; !v4freeze off to revoke."
+    end
     return true,"V3 Freeze port active on "..chosen.Name.." (one request/0.5s max)"
 end
 function API.Stop()
@@ -300,8 +377,13 @@ function API.Stop()
     return true,"Freeze stopped"
 end
 function API.IsEnabled() return started end
-function API.Target() return chosen and chosen.Name or "NONE" end
+function API.Target()
+    if selectedAll then return "ALL TEST ("..countConsenting().." opted in)" end
+    return chosen and chosen.Name or "NONE"
+end
 local removing=Players.PlayerRemoving:Connect(function(other)
+    optedIn[other.UserId]=nil
+    State.Blacklist[other]=nil
     if chosen==other then
         StopAutoSendAccept()
         table.clear(State.Blacklist)
@@ -315,7 +397,13 @@ function API.Unload()
         removing=nil
     end
     table.clear(State.Blacklist)
+    table.clear(optedIn)
     chosen=nil
+    selectedAll=false
+    for _,link in ipairs(consentConnections) do
+        pcall(function() link:Disconnect() end)
+    end
+    table.clear(consentConnections)
     if env.__VOIDHUB_V4_FREEZE_STOP==API.Unload then
         env.__VOIDHUB_V4_FREEZE_STOP=nil
     end
