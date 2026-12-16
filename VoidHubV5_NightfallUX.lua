@@ -151,9 +151,8 @@ local function cleanup()
 end
 env.__VOIDHUB_V5_UX_STOP=cleanup
 local function color(gui)
-    local a=gui:GetAttribute("V188ThemeAccent")
-    if typeof(a)=="Color3" then return a end
-    return Color3.fromRGB(149,202,255)
+    -- V5 Eclipse: consistent silver accent without reconfiguring V3 native buttons.
+    return Color3.fromRGB(235,238,245)
 end
 local function light(rgb)
     return rgb.R*0.2126+rgb.G*0.7152+rgb.B*0.0722>0.5
@@ -232,27 +231,27 @@ local function decorateIntro(gui)
     if previous then previous:Destroy() end
     local main=gui:FindFirstChild("Blackout",true)
     if main and main:IsA("GuiObject") then
-        main.BackgroundColor3=Color3.fromRGB(5,8,15)
+        main.BackgroundColor3=Color3.fromRGB(7,8,11)
     end
     local badge=Instance.new("Frame")
     badge.Name="V3UXIntroIdentity"
     badge.AnchorPoint=Vector2.new(1,1)
     badge.Position=UDim2.new(1,-32,1,-28)
     badge.Size=UDim2.fromOffset(250,34)
-    badge.BackgroundColor3=Color3.fromRGB(12,19,30)
+    badge.BackgroundColor3=Color3.fromRGB(18,19,25)
     badge.BackgroundTransparency=0.12
     badge.BorderSizePixel=0
     badge.Active=false
     badge.ZIndex=200
     badge.Parent=gui
     corner(badge,9)
-    stroke(badge,"V3UXIntroStroke",Color3.fromRGB(159,209,255),1,0.28)
+    stroke(badge,"V3UXIntroStroke",Color3.fromRGB(213,216,225),1,0.28)
     local t=label(badge,"V3UXBuild","VOIDHUB   /   V5 ECLIPSE",14,3,225,28,12)
-    t.TextColor3=Color3.fromRGB(229,241,255)
+    t.TextColor3=Color3.fromRGB(243,244,248)
     t.ZIndex=201
     for _,d in ipairs(gui:GetDescendants()) do
         if d:IsA("TextLabel") and (d.Name=="Version" or d.Name=="Edition") then
-            d.TextColor3=Color3.fromRGB(185,220,255)
+            d.TextColor3=Color3.fromRGB(228,229,235)
         end
     end
 end
@@ -401,7 +400,7 @@ local function styleV3Scene(gui,main)
     local accent=color(gui)
     if skinned[main] == accent then return end
     skinned[main]=accent
-    main.BackgroundColor3=Color3.fromRGB(9,13,24)
+    main.BackgroundColor3=Color3.fromRGB(9,10,13)
     main.BackgroundTransparency=0
     corner(main,17)
     stroke(main,"V3UXMainEdge",accent,1.9,0.10)
@@ -413,9 +412,9 @@ local function styleV3Scene(gui,main)
         gradient.Parent=main
     end
     gradient.Color=ColorSequence.new({
-        ColorSequenceKeypoint.new(0,Color3.fromRGB(9,13,24)),
-        ColorSequenceKeypoint.new(0.5,Color3.fromRGB(21,26,44)),
-        ColorSequenceKeypoint.new(1,Color3.fromRGB(7,10,18))
+        ColorSequenceKeypoint.new(0,Color3.fromRGB(9,10,13)),
+        ColorSequenceKeypoint.new(0.5,Color3.fromRGB(22,23,28)),
+        ColorSequenceKeypoint.new(1,Color3.fromRGB(8,9,12))
     })
     local top=main:FindFirstChild("V3UXLightBeam")
     if not top then
@@ -432,9 +431,9 @@ local function styleV3Scene(gui,main)
         corner(top,3)
         local beam=Instance.new("UIGradient")
         beam.Color=ColorSequence.new({
-            ColorSequenceKeypoint.new(0,Color3.fromRGB(110,95,230)),
-            ColorSequenceKeypoint.new(0.5,Color3.fromRGB(95,214,255)),
-            ColorSequenceKeypoint.new(1,Color3.fromRGB(196,114,255))
+            ColorSequenceKeypoint.new(0,Color3.fromRGB(100,104,114)),
+            ColorSequenceKeypoint.new(0.5,Color3.fromRGB(234,237,244)),
+            ColorSequenceKeypoint.new(1,Color3.fromRGB(140,144,155))
         })
         beam.Parent=top
     end
@@ -445,13 +444,13 @@ local function styleV3Scene(gui,main)
             if node:IsA("ScrollingFrame") then
                 node.ScrollBarImageColor3=accent
                 if node.BackgroundTransparency<0.95 then
-                    node.BackgroundColor3=Color3.fromRGB(13,18,30)
+                    node.BackgroundColor3=Color3.fromRGB(15,16,20)
                 end
                 corner(node,12)
             elseif node:IsA("Frame") and node.Parent and
                 (node.Parent:IsA("ScrollingFrame") or node.Parent.Name=="Content")
                 and node.Size.Y.Offset>=64 and node.Size.X.Offset>=150 then
-                node.BackgroundColor3=Color3.fromRGB(21,28,43)
+                node.BackgroundColor3=Color3.fromRGB(24,25,29)
                 corner(node,12)
                 stroke(node,"V3UXPanelEdge",accent,0.85,0.78)
                 local g=node:FindFirstChild("V3UXPanelGradient")
@@ -461,7 +460,7 @@ local function styleV3Scene(gui,main)
                     g.Rotation=90
                     g.Parent=node
                 end
-                g.Color=ColorSequence.new(Color3.fromRGB(24,34,52),Color3.fromRGB(14,19,31))
+                g.Color=ColorSequence.new(Color3.fromRGB(30,31,36),Color3.fromRGB(15,16,20))
             elseif node:IsA("TextLabel") and node.Name=="V1SectionTitle" then
                 node.Font=Enum.Font.GothamBold
                 node.TextColor3=accent
@@ -475,8 +474,8 @@ local function styleV3Scene(gui,main)
                 if navigation and node.Size.Y.Offset>=20 then
                     corner(node,9)
                     node.Font=Enum.Font.GothamBold
-                    node.BackgroundColor3=Color3.fromRGB(29,40,60)
-                    node.TextColor3=Color3.fromRGB(232,244,255)
+                    node.BackgroundColor3=Color3.fromRGB(32,34,39)
+                    node.TextColor3=Color3.fromRGB(246,247,250)
                     stroke(node,"V3UXNavStroke",accent,1,0.54)
                 elseif node.Size.Y.Offset>=26 and node.Size.Y.Offset<=56 then
                     -- Individual actions stay in place and retain their state colours.
@@ -490,7 +489,7 @@ end
 local function styleDock(dock,gui)
     if not dock or not dock.Parent then return end
     local a=color(gui)
-    local base=Color3.fromRGB(13,20,30)
+    local base=Color3.fromRGB(14,15,19)
     dock.BackgroundColor3=base
     dock.BackgroundTransparency=0.035
     corner(dock,12)
@@ -522,7 +521,7 @@ local function styleHead(popup,gui)
     end
     popup.Size=UDim2.fromOffset(326,220)
     shell.Size=UDim2.fromOffset(326,220)
-    shell.BackgroundColor3=Color3.fromRGB(11,16,28)
+    shell.BackgroundColor3=Color3.fromRGB(12,13,17)
     shell.BackgroundTransparency=0.015
     corner(shell,15)
     stroke(shell,"V3UXHeadEdge",a,1.6,0.12)
@@ -551,8 +550,8 @@ local function styleHead(popup,gui)
         if node:IsA("TextButton") and node.Visible then
             corner(node,9)
             if not node:GetAttribute("V3UXStyled") then
-                node.BackgroundColor3=Color3.fromRGB(31,43,64)
-                node.TextColor3=Color3.fromRGB(242,247,255)
+                node.BackgroundColor3=Color3.fromRGB(32,34,39)
+                node.TextColor3=Color3.fromRGB(246,247,250)
                 node.Font=Enum.Font.GothamBold
                 node:SetAttribute("V3UXStyled",true)
             end
@@ -563,7 +562,7 @@ local function styleHead(popup,gui)
                 node.TextColor3=Color3.fromRGB(247,251,255)
                 node.TextSize=16
             elseif node.Name=="Info" then
-                node.TextColor3=Color3.fromRGB(153,215,247)
+                node.TextColor3=Color3.fromRGB(211,215,223)
             elseif options.contrast then
                 node.TextColor3=Color3.fromRGB(217,234,250)
             end
@@ -1054,13 +1053,13 @@ local function settingsAddon(gui,main)
     stroke(card,"V3UXCardEdge",a,1.4,0.25)
     local h=label(card,"V3UXTitle","ECLIPSE   //   CONTROL CENTER",15,10,610,24,15)
     h.TextColor3=Color3.fromRGB(239,247,255)
-    local sub=label(card,"V3UXCaption","New interface • Clean player HUD • Memory monitor • Your V3 functions stay intact.",15,36,680,22,11)
+    local sub=label(card,"V3UXCaption","Eclipse redesign • Clean player HUD • Native V5 tools retained.",15,36,680,22,11)
     sub.TextColor3=Color3.fromRGB(165,190,215)
     local focus=button(card,"V3UXFocus","FOCUS UI",15,68,148,38)
     local contrast=button(card,"V3UXContrast","CONTRAST",174,68,148,38)
     local head=button(card,"V3UXHeadClean","HEAD DETAILS",333,68,148,38)
     local perf=button(card,"V3UXPerf","CHECK MEMORY",492,68,166,38)
-    local info=label(card,"V3UXStatus","ECLIPSE R2  •  Native V3 actions preserved",15,123,645,39,11)
+    local info=label(card,"V3UXStatus","ECLIPSE V5  •  Migrated V3 functionality preserved",15,123,645,39,11)
     info.TextWrapped=true
     info.TextColor3=Color3.fromRGB(179,206,235)
     local carryHeading=label(card,"V3UXCarryHeading",
@@ -1519,7 +1518,7 @@ local function install(gui)
     if appliedGui~=gui then
         appliedGui=gui
         decorated=setmetatable({}, {__mode="k"})
-        print("[VOID HUB V5 NIGHTFALL] Applying refreshed V3 UI to "..gui.Name)
+        print("[VOID HUB V5 NIGHTFALL] Applying refreshed V5 UI to "..gui.Name)
     end
     local a=color(gui)
     styleV3Scene(gui,main)
