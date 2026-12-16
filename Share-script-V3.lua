@@ -1137,8 +1137,8 @@ task.spawn(function()
     end
     local function start()
         if not alive or armed then return end
-        --[[ Original Notify loop kept for reference; deliberately Active.
-        if flag6 then
+        -- Original Notify loop kept for reference; deliberately Active.
+       if flag6 then
           task.spawn(function()
             while flag6 do
               local text13 = textBox3.Text ~= "" and textBox3.Text or "default"
@@ -1152,7 +1152,7 @@ task.spawn(function()
               task.wait(0.1)
             end
           end)
-        ]]
+
         armed=true
         update()
     end
