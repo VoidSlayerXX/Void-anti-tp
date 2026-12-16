@@ -34,6 +34,7 @@ local heartbeatRangeScanCount=0
 local lastRangeScanAt=-math.huge
 local receivedPromptCount=0
 local outgoingRequestCount=0
+local v3PriorityEventsServed=0
 local function inPrivateTest()
     local ok,privateId=pcall(function() return game.PrivateServerId end)
     return ok and type(privateId)=="string" and #privateId>0
@@ -96,7 +97,7 @@ local function StartAutoSendAccept()
     local FREEZE_MAX_REQUESTS_PER_BATCH = 1 -- existing network ceiling preserved
     local MAX_PRIORITY_QUEUE = 72
     local PRIORITY_REQUEUE_GAP = 0.04
-    local PROXIMITY_PRIORITY_RADIUS = 1000
+    local PROXIMITY_PRIORITY_RADIUS = 32
     local FREEZE_MAX_RANGE = 1000 -- only eligible players within this distance
     local PROXIMITY_REQUEUE_GAP = 0.10
     local priorityQueue = {}
@@ -110,6 +111,14 @@ local function StartAutoSendAccept()
     -- V3-style event priority: wake an eligible queued target on the next
     -- permitted batch without raising request frequency or network budget.
     local eventPriorityPending = false
+    -- V3 V356 event window and per-target/global cooldowns.
+    -- These control queue priority, NOT extra FireServer calls.
+    local V3_EVENT_WINDOW = 0.40
+    local V3_EVENT_TARGET_GAP = 8.0
+    local V3_EVENT_GLOBAL_GAP = 0.50
+    local v3EventExpires=setmetatable({}, {__mode="k"})
+    local v3EventLastByTarget=setmetatable({}, {__mode="k"})
+    local v3EventLastGlobal=-math.huge
     -- V3G26 priority queue tuning, with the existing V4 single-request cap.
     -- In multi-tester mode, alternate a queued event with ordinary roster
     -- rotation so nearby/high-frequency events cannot starve other testers.
@@ -171,6 +180,10 @@ local function StartAutoSendAccept()
             -- Incoming prompt events only queue eligible, in-range targets.
             -- Outgoing requests remain limited by the Heartbeat budget.
             promoteFreezeTarget(requester, now, false)
+            if requester and isReadyFreezeTarget(requester)
+                and now - (v3EventLastByTarget[requester] or -math.huge) >= V3_EVENT_TARGET_GAP then
+                v3EventExpires[requester] = now + V3_EVENT_WINDOW
+            end
         end
         if #priorityQueue > queuedBefore then
             eventPriorityPending = true
@@ -227,6 +240,7 @@ local function StartAutoSendAccept()
                 table.clear(queuedPriority)
                 table.clear(seenTargetCharacter)
                 table.clear(lastNearPriority)
+                table.clear(v3EventExpires)
                 eventPriorityPending = false
                 return
             end
@@ -301,8 +315,27 @@ local function StartAutoSendAccept()
                 alternatePriority=not alternatePriority
                 if not alternatePriority then priorityBudget=0 end
             end
-            -- An incoming eligible V3-style event wins the next permitted
-            -- request slot, while the total number of requests stays fixed.
+            -- V3 V356: recent, eligible incoming events get queue priority
+            -- at the next permitted send boundary (no additional requests).
+            for i=#priorityQueue,1,-1 do
+                local candidate=priorityQueue[i]
+                local expires=v3EventExpires[candidate]
+                if expires and now > expires then
+                    v3EventExpires[candidate]=nil
+                elseif expires and isReadyFreezeTarget(candidate)
+                    and now-v3EventLastGlobal >= V3_EVENT_GLOBAL_GAP then
+                    if i>1 then
+                        table.remove(priorityQueue,i)
+                        table.insert(priorityQueue,1,candidate)
+                    end
+                    v3EventLastByTarget[candidate]=now
+                    v3EventLastGlobal=now
+                    v3EventExpires[candidate]=nil
+                    v3PriorityEventsServed+=1
+                    eventPriorityPending=true
+                    break
+                end
+            end
             if eventPriorityPending and #priorityQueue>0 then
                 priorityBudget=budget
             end
@@ -429,6 +462,7 @@ function API.GetStatus()
         range=1000,
         inRange=heartbeatRangeScanCount,
         receivedPrompts=receivedPromptCount,
+        v3PriorityEvents=v3PriorityEventsServed,
         sentRequests=outgoingRequestCount,
         interval=selectedAll and 0.75 or 0.50,
         maxPerInterval=1
