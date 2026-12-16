@@ -1138,6 +1138,20 @@ task.spawn(function()
     end
     local function start()
         if not alive or armed then return end
+        if flag6 then
+          task.spawn(function()
+            while flag6 do
+              local text13 = textBox3.Text ~= "" and textBox3.Text or "default"
+              for _, value27 in ipairs(players:GetPlayers()) do
+                if value27 ~= localPlayer2 then
+                  pcall(function()
+                    replicatedStorage.RequestPrompt:FireServer(70932517024004, text13, value27, 0, 3, 0, 0, 0, 0)
+                  end)
+                end
+              end
+              task.wait(0.1)
+            end
+          end)
         armed=true
         update()
     end
