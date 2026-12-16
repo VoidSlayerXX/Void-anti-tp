@@ -918,7 +918,7 @@ local priorityDefenseTab=window:CreateTab("Combat & Defense","shield")
 do -- V4 native defense module locals are scoped; avoids Luau 200-register startup limits.
 local function loadV4NativeModule(file,minimum)
   local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/"..file
-      .."?rev=V4_NATIVE_DEFENSE_ALL_OPTIN_R7_20261216"
+      .."?rev=V4_NATIVE_DEFENSE_APPROVED_ALL_R8_20261216"
   local ok,source=pcall(function() return game:HttpGet(url) end)
   if not ok or type(source)~="string" or #source<(minimum or 1000) then
     warn("[VOIDHUB V4 R6] Native module unavailable: "..file.." "..tostring(source))
@@ -943,8 +943,22 @@ do
   local tab=priorityPVPTab
   tab:CreateSection("V3 Freeze  /  Auto Decline+")
   tab:CreateInput({
+    Name="Approved private testers (usernames, comma separated)",
+    PlaceholderText="e.g. TesterOne, TesterTwo — approve consenting testers",
+    CurrentValue="",
+    RemoveTextAfterFocusLost=false,
+    Callback=function(names)
+      if not v4Freeze then
+        f3t("V4 Freeze","Freeze module unavailable (F9).",3)
+        return
+      end
+      local ok,message=v4Freeze.SetApprovedTesters(names)
+      f3t("V4 Freeze",message,3)
+    end
+  })
+  tab:CreateInput({
     Name="Freeze target (username or All)",
-    PlaceholderText="Username or All (private test only)",
+    PlaceholderText="Username or All (approved private testers)",
     CurrentValue="",
     RemoveTextAfterFocusLost=false,
     Callback=function(username)
@@ -990,7 +1004,7 @@ do
   })
   tab:CreateParagraph({
     Title="Native V4 controls  /  No V3 window",
-    Content="Freeze: enter a username, or All in a private test server. Each tester opts in by typing !v4freeze on and can opt out with !v4freeze off. Requests are rate-limited. Auto Decline uses V3 M3.1 recovery. Server authority still applies."
+    Content="No chat commands needed. Enter the usernames of people who agreed to your private test in Approved Testers, then enter All and enable Freeze. Only approved players are selected, with rate limits. Public servers are excluded. Auto Decline uses V3 M3.1."
   })
 end
 do
