@@ -212,9 +212,12 @@ local function makeOverlay()
     constraint.MaxSize=Vector2.new(580,306)
     constraint.Parent=shell
     local scale=Instance.new("UIScale")
-    scale.Scale=0.94
+    local camera=workspace.CurrentCamera
+    local viewport=camera and camera.ViewportSize
+    local targetScale=viewport and math.clamp((viewport.Y-20)/306,0.58,1) or 1
+    scale.Scale=targetScale*0.94
     scale.Parent=shell
-    TweenService:Create(scale,TweenInfo.new(0.45,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),{Scale=1}):Play()
+    TweenService:Create(scale,TweenInfo.new(0.45,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),{Scale=targetScale}):Play()
     local function lbl(name,value,y,h,size,color,bold)
         local t=Instance.new("TextLabel")
         t.Name=name
@@ -284,6 +287,94 @@ local function showVerification()
         end)
     end
 end
+-- Native Settings utility: same GUI, no independent window and no game remote spam.
+local function installRejoin(gui)
+    local main=gui:FindFirstChild("Main",true)
+    local content=main and main:FindFirstChild("Content",true)
+    local page=content and content:FindFirstChild("Settings",true)
+    if not (page and page:IsA("ScrollingFrame")) then return end
+
+    local card=page:FindFirstChild("VoidHubV5RejoinCard")
+    if not card then
+        card=Instance.new("Frame")
+        card.Name="VoidHubV5RejoinCard"
+        card.Size=UDim2.new(1,-18,0,90)
+        card.BorderSizePixel=0
+        card.BackgroundColor3=C.layer
+        card.Parent=page
+        rounded(card,9)
+        outlined(card,C.border,0.28)
+        card.LayoutOrder=99999
+
+        local label=Instance.new("TextLabel")
+        label.Name="V5SessionHeading"
+        label.Text="V5  /  SESSION RECOVERY"
+        label.Font=Enum.Font.GothamBold
+        label.TextSize=12
+        label.TextColor3=C.white
+        label.TextXAlignment=Enum.TextXAlignment.Left
+        label.BackgroundTransparency=1
+        label.Position=UDim2.fromOffset(9,3)
+        label.Size=UDim2.new(1,-18,0,26)
+        label.Parent=card
+
+        local button=Instance.new("TextButton")
+        button.Name="V5RejoinExperience"
+        button.Text="REJOIN EXPERIENCE"
+        button.Font=Enum.Font.GothamBold
+        button.TextSize=12
+        button.BorderSizePixel=0
+        button.BackgroundColor3=C.white
+        button.TextColor3=C.black
+        button.Position=UDim2.fromOffset(9,33)
+        button.Size=UDim2.new(0.52,-13,0,33)
+        button.Parent=card
+        rounded(button,7)
+
+        local hint=Instance.new("TextLabel")
+        hint.Name="V5RejoinInfo"
+        hint.Text="Server may change"
+        hint.Font=Enum.Font.Gotham
+        hint.TextSize=10
+        hint.TextColor3=C.muted
+        hint.BackgroundTransparency=1
+        hint.TextXAlignment=Enum.TextXAlignment.Center
+        hint.Position=UDim2.new(0.54,0,0,34)
+        hint.Size=UDim2.new(0.44,-10,0,31)
+        hint.Parent=card
+
+        signal(button.Activated,function()
+            if not alive then return end
+            hint.Text="Rejoining..."
+            task.spawn(function()
+                local ok,err=pcall(function()
+                    game:GetService("TeleportService"):Teleport(game.PlaceId,player)
+                end)
+                if not ok and hint.Parent then
+                    hint.Text="Rejoin failed (F9)"
+                    warn("[VOIDHUB V5] Rejoin failed: "..tostring(err))
+                end
+            end)
+        end)
+    end
+    if page:FindFirstChildOfClass("UIListLayout") then
+        page.AutomaticCanvasSize=Enum.AutomaticSize.Y
+        return
+    end
+    local bottom=0
+    for _,node in ipairs(page:GetChildren()) do
+        if node~=card and node:IsA("GuiObject") and node.Visible
+            and node.Position.Y.Scale==0 and node.Size.Y.Scale==0 then
+            bottom=math.max(bottom,node.Position.Y.Offset+node.Size.Y.Offset)
+        end
+    end
+    card.Position=UDim2.fromOffset(9,math.ceil(bottom+14))
+    local needed=card.Position.Y.Offset+card.Size.Y.Offset+18
+    if page.CanvasSize.Y.Offset<needed then
+        page.CanvasSize=UDim2.new(page.CanvasSize.X.Scale,page.CanvasSize.X.Offset,0,needed)
+    end
+end
+
 local function styleHub(gui)
     if not alive or not gui.Parent or not belongsToHub(gui) or gui==overlay then return end
     local main=gui:FindFirstChild("Main",true)
@@ -295,6 +386,7 @@ local function styleHub(gui)
         return
     end
     detectedMain=gui
+    pcall(installRejoin,gui)
     main.BackgroundColor3=C.black
     main.BackgroundTransparency=0
     rounded(main,15)
