@@ -281,9 +281,9 @@ corner(footer,7)
 local footerLabel=label(footer,"⋮⋮  DRAG HERE TO MOVE WINDOW   •   LEFT CTRL = OPEN / CLOSE",10,MUTED,true)
 footerLabel.Position=UDim2.fromOffset(9,0)
 footerLabel.Size=UDim2.new(1,-18,1,0)
-footer.Active=false
 footer.Name="BottomDragHandle"
 footer.Active=true
+footerLabel.Active=true
 local tabs={}
 local categoryTabs={}
 local current=nil
@@ -373,6 +373,7 @@ local function bindWindowDrag(handle)
 end
 bindWindowDrag(top)
 bindWindowDrag(footer)
+bindWindowDrag(footerLabel)
 trackSignal(UIS.InputChanged,function(input)
   if not gui.Parent or not dragging or not dragStart or not dragPosition then return end
   if dragInputType==Enum.UserInputType.Touch then
