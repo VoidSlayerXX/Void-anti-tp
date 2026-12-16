@@ -92,7 +92,8 @@ local function StartAutoSendAccept()
     local FREEZE_MAX_REQUESTS_PER_BATCH = 1 -- existing network ceiling preserved
     local MAX_PRIORITY_QUEUE = 72
     local PRIORITY_REQUEUE_GAP = 0.04
-    local PROXIMITY_PRIORITY_RADIUS = 32
+    local PROXIMITY_PRIORITY_RADIUS = 1000
+    local FREEZE_MAX_RANGE = 1000 -- only eligible players within this distance
     local PROXIMITY_REQUEUE_GAP = 0.10
     local priorityQueue = {}
     local queuedPriority = setmetatable({}, {__mode = "k"})
@@ -108,10 +109,16 @@ local function StartAutoSendAccept()
     local alternatePriority=false
 
     local function isReadyFreezeTarget(other)
-        -- Remote players may be streamed out of local physics view.
-        -- Their Player objects remain in Players:GetPlayers().
-        return other ~= nil and other ~= Player and other.Parent == Players
-            and shouldFreezeTarget(other)
+        if other==nil or other==Player or other.Parent~=Players
+            or not shouldFreezeTarget(other) then return false end
+        -- Range is measured from our current root to the candidate's root,
+        -- not from the mere presence of Player objects in Players.
+        local myChar=Player.Character
+        local theirChar=other.Character
+        local myRoot=myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local theirRoot=theirChar and theirChar:FindFirstChild("HumanoidRootPart")
+        if not myRoot or not theirRoot then return false end
+        return (theirRoot.Position-myRoot.Position).Magnitude <= FREEZE_MAX_RANGE
     end
 
     -- Versions of the game can send Player, character, a body part,
