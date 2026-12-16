@@ -918,7 +918,7 @@ local priorityDefenseTab=window:CreateTab("Combat & Defense","shield")
 do -- V4 native defense module locals are scoped; avoids Luau 200-register startup limits.
 local function loadV4NativeModule(file,minimum)
   local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/"..file
-      .."?rev=V4_NATIVE_DEFENSE_R6_20261216"
+      .."?rev=V4_NATIVE_DEFENSE_ALL_OPTIN_R7_20261216"
   local ok,source=pcall(function() return game:HttpGet(url) end)
   if not ok or type(source)~="string" or #source<(minimum or 1000) then
     warn("[VOIDHUB V4 R6] Native module unavailable: "..file.." "..tostring(source))
@@ -943,8 +943,8 @@ do
   local tab=priorityPVPTab
   tab:CreateSection("V3 Freeze  /  Auto Decline+")
   tab:CreateInput({
-    Name="Freeze target (exact username)",
-    PlaceholderText="Enter online username — no all-player loop",
+    Name="Freeze target (username or All)",
+    PlaceholderText="Username or All (private test only)",
     CurrentValue="",
     RemoveTextAfterFocusLost=false,
     Callback=function(username)
@@ -958,7 +958,7 @@ do
   })
   local freezeToggle
   freezeToggle=tab:CreateToggle({
-    Name="Freeze V3 Port",
+    Name="Freeze V3 Port (Single / All Test)",
     CurrentValue=false,
     Callback=function(on)
       if not v4Freeze then
@@ -990,7 +990,7 @@ do
   })
   tab:CreateParagraph({
     Title="Native V4 controls  /  No V3 window",
-    Content="Freeze uses the original V3 V6 targeting routine, adapted to one selected target and a lower remote rate. Auto Decline uses the real V3 M3.1 event/lock recovery. Neither can override server authority."
+    Content="Freeze: enter a username, or All in a private test server. Each tester opts in by typing !v4freeze on and can opt out with !v4freeze off. Requests are rate-limited. Auto Decline uses V3 M3.1 recovery. Server authority still applies."
   })
 end
 do
