@@ -1135,7 +1135,20 @@ task.spawn(function()
         armed=false
         update()
     end
-    local function start()
+    local function start()  
+        if not alive or armed then return end
+     
+        armed = true
+        update()
+        
+        print("Notify switched ON")
+     end
+       local function off()
+           armed = false
+           update()
+
+            print("Notify switched OFF")
+        end
         if not alive or armed then return end
         -- Original Notify loop kept for reference; deliberately Active.
        if flag6 then
