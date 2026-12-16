@@ -107,6 +107,9 @@ local function StartAutoSendAccept()
     local batchElapsed = FREEZE_BATCH_INTERVAL
     local nextTargetIndex = 1
     local lastFreezeErrorAt = -math.huge
+    -- V3-style event priority: wake an eligible queued target on the next
+    -- permitted batch without raising request frequency or network budget.
+    local eventPriorityPending = false
     -- V3G26 priority queue tuning, with the existing V4 single-request cap.
     -- In multi-tester mode, alternate a queued event with ordinary roster
     -- rotation so nearby/high-frequency events cannot starve other testers.
@@ -162,11 +165,15 @@ local function StartAutoSendAccept()
     local function queueFreezePriority(...)
         local now = os.clock()
         receivedPromptCount+=1
+        local queuedBefore = #priorityQueue
         for i = 1, select("#", ...) do
             local requester = playerFromIncoming(select(i, ...))
             -- Incoming prompt events only queue eligible, in-range targets.
             -- Outgoing requests remain limited by the Heartbeat budget.
             promoteFreezeTarget(requester, now, false)
+        end
+        if #priorityQueue > queuedBefore then
+            eventPriorityPending = true
         end
     end
 
@@ -220,6 +227,7 @@ local function StartAutoSendAccept()
                 table.clear(queuedPriority)
                 table.clear(seenTargetCharacter)
                 table.clear(lastNearPriority)
+                eventPriorityPending = false
                 return
             end
             -- Bring, Forcefield, Anti Grab and Death TP are also users of
@@ -246,6 +254,11 @@ local function StartAutoSendAccept()
             batchElapsed += math.clamp(tonumber(dt) or 0, 0, 0.25)
             if batchElapsed < FREEZE_BATCH_INTERVAL then return end
             batchElapsed = 0
+            -- Keep the same one-request-per-batch budget; queued V3 events
+            -- take priority at this permitted send boundary.
+            if eventPriorityPending and #priorityQueue > 0 then
+                eventPriorityPending = false
+            end
 
             local now = os.clock()
             local targets = {}
