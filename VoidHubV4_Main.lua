@@ -947,7 +947,7 @@ do
   local tab=priorityPVPTab
   tab:CreateSection("V3 Freeze  /  Auto Decline+")
   tab:CreateInput({
-    Name="Approved private testers (usernames, comma separated)",
+    Name="Approved All targets (usernames, comma separated)",
     PlaceholderText="e.g. TesterOne, TesterTwo — approve consenting testers",
     CurrentValue="",
     RemoveTextAfterFocusLost=false,
@@ -962,7 +962,7 @@ do
   })
   tab:CreateInput({
     Name="Freeze target (username or All)",
-    PlaceholderText="Username or All (approved private testers)",
+    PlaceholderText="Exact username, or All for approved private-server targets",
     CurrentValue="",
     RemoveTextAfterFocusLost=false,
     Callback=function(username)
@@ -976,7 +976,7 @@ do
   })
   local freezeToggle
   freezeToggle=tab:CreateToggle({
-    Name="Freeze V3 Port (Single / All Test)",
+    Name="Freeze (1000 Studs / Approved All)",
     CurrentValue=false,
     Callback=function(on)
       if not v4Freeze then
@@ -1007,8 +1007,8 @@ do
     end
   })
   tab:CreateParagraph({
-    Title="Native V4 controls  /  No V3 window",
-    Content="No chat commands needed. Enter the usernames of people who agreed to your private test in Approved Testers, then enter All and enable Freeze. Only approved players are selected, with rate limits. Public servers are excluded. Auto Decline uses V3 M3.1."
+    Title="Freeze mode  /  V4 adaptation (not identical to V3)",
+    Content="This V4 Freeze uses a 1000-stud range and Heartbeat. Enter an exact username for single-target mode. All affects only pre-approved targets in a private test server (enter their names above). It does NOT perform V3 public-server All freezing. Request rates remain limited."
   })
 end
 do
