@@ -99,11 +99,12 @@ shellGradient.Color=ColorSequence.new({
 })
 shellGradient.Parent=container
 local scale=el("UIScale",container,"ResponsiveScale")
+local userScale=1
 local function responsive()
   local camera=workspace.CurrentCamera
   if not camera then return end
   local size=camera.ViewportSize
-  scale.Scale=math.clamp(math.min((size.X-18)/880,(size.Y-28)/570,1),0.30,1)
+  scale.Scale=math.clamp(math.min((size.X-18)/880,(size.Y-28)/570,1),0.30,1)*userScale
 end
 responsive()
 local camera=workspace.CurrentCamera
@@ -120,6 +121,13 @@ upperAccent.Position=UDim2.fromOffset(16,1)
 upperAccent.Size=UDim2.new(1,-32,0,2)
 upperAccent.BackgroundColor3=Color3.fromRGB(210,210,218)
 corner(upperAccent,2)
+local glow=Instance.new("UIGradient")
+glow.Color=ColorSequence.new(Color3.fromRGB(90,90,98),Color3.fromRGB(246,246,253))
+glow.Offset=Vector2.new(-1,0)
+glow.Parent=upperAccent
+pcall(function()
+  TweenService:Create(glow,TweenInfo.new(4,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{Offset=Vector2.new(1,0)}):Play()
+end)
 local logo=btn(top,"V")
 logo.Name="VoidHubLogo"
 logo.Position=UDim2.fromOffset(15,16)
@@ -137,6 +145,18 @@ local build=label(top,"●  V4  /  NIGHTFALL",10,WHITE,true)
 build.Position=UDim2.new(1,-325,0,20)
 build.Size=UDim2.fromOffset(185,27)
 build.TextXAlignment=Enum.TextXAlignment.Right
+local resize=btn(top,"SIZE")
+resize.Name="CompactSize"
+resize.Position=UDim2.new(1,-155,0,17)
+resize.Size=UDim2.fromOffset(59,32)
+resize.TextSize=10
+resize.Activated:Connect(function()
+  if userScale>0.9 then userScale=0.80
+  elseif userScale>0.70 then userScale=0.65
+  else userScale=1 end
+  responsive()
+  resize.Text=userScale==1 and "SIZE" or (tostring(math.floor(userScale*100)).."%")
+end)
 local minimize=btn(top,"—")
 minimize.Name="MinimizeWindow"
 minimize.Position=UDim2.new(1,-87,0,17)
@@ -333,35 +353,73 @@ local function setMinimized(state)
   minimize.Text=state and "+" or "—"
 end
 minimize.Activated:Connect(function() setMinimized(not minimized) end)
-local restore=btn(gui,"V4")
-restore.Name="MobileReopen"
-restore.Size=UDim2.fromOffset(48,38)
+-- Persistent, draggable V dock. A tap opens/closes the window;
+-- dragging it does not change the toggle state.
+local restore=btn(gui,"V")
+restore.Name="VoidHubV4FloatingLauncher"
+restore.Size=UDim2.fromOffset(46,46)
 restore.AnchorPoint=Vector2.new(1,1)
 restore.Position=UDim2.new(1,-12,1,-12)
 restore.BackgroundColor3=WHITE
 restore.TextColor3=BLACK
-restore.TextSize=14
+restore.TextSize=23
 restore.ZIndex=100
-restore.Visible=false
+restore.Visible=true
+corner(restore,12)
+local floatRing=Instance.new("UIStroke")
+floatRing.Thickness=1.5
+floatRing.Color=Color3.fromRGB(183,183,195)
+floatRing.Transparency=0.1
+floatRing.Parent=restore
+local dragV=false
+local draggedV=false
+local started=nil
+local positionBefore=nil
+restore.InputBegan:Connect(function(input)
+  if input.UserInputType==Enum.UserInputType.MouseButton1
+    or input.UserInputType==Enum.UserInputType.Touch then
+    dragV=true
+    draggedV=false
+    started=input.Position
+    positionBefore=restore.Position
+  end
+end)
+UIS.InputChanged:Connect(function(input)
+  if not gui.Parent or not dragV or not started then return end
+  if input.UserInputType~=Enum.UserInputType.MouseMovement
+    and input.UserInputType~=Enum.UserInputType.Touch then return end
+  local d=input.Position-started
+  if d.Magnitude>8 then draggedV=true end
+  if draggedV then
+    restore.Position=UDim2.new(positionBefore.X.Scale,positionBefore.X.Offset+d.X,
+      positionBefore.Y.Scale,positionBefore.Y.Offset+d.Y)
+  end
+end)
+UIS.InputEnded:Connect(function(input)
+  if input.UserInputType==Enum.UserInputType.MouseButton1
+    or input.UserInputType==Enum.UserInputType.Touch then
+    dragV=false
+  end
+end)
+local function toggleMain(visible)
+  container.Visible=visible
+  if visible and minimized then setMinimized(false) end
+end
 close.Activated:Connect(function()
-  container.Visible=false
-  restore.Visible=true
+  toggleMain(false)
 end)
 restore.Activated:Connect(function()
-  container.Visible=true
-  restore.Visible=false
-  if minimized then setMinimized(false) end
+  if draggedV then draggedV=false; return end
+  toggleMain(not container.Visible)
 end)
+
 logo.Activated:Connect(function()
   if tabs[1] then selectTab(tabs[1]) end
 end)
 UIS.InputBegan:Connect(function(input,processed)
   if processed or not gui.Parent then return end
   if input.KeyCode==Enum.KeyCode.K and not UIS:GetFocusedTextBox() then
-    local show=not container.Visible
-    container.Visible=show
-    restore.Visible=not show
-    if show and minimized then setMinimized(false) end
+    toggleMain(not container.Visible)
   end
 end)
 
@@ -410,7 +468,7 @@ end
 function W:CreateWindow(opts)
   if type(opts)=="table" and type(opts.Name)=="string" then
     title.Text="VOIDHUB"
-    version.Text="V4  /  BLACK & WHITE"
+    version.Text="V 4 . 0  /  ECLIPSE NEO"
   end
   return W
 end
