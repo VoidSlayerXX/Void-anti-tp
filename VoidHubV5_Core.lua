@@ -433,20 +433,20 @@ if type(_env)=="table" then
     -- Reuse only this release. Start UI hooks before the core's entry point.
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
-    local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
+    local priorRevision=_env.__VOIDHUB_V5_COMPILER_REVISION
     -- V3 R5: use the same release key for cache reads and writes.
     -- Older builds compared V3G29 here but stored V3R4 at compile time,
     -- forcing a full 1.49 MB decode and patch pass on EVERY re-execution.
     -- Command Me has been retired, so old Follow/Aura bridge flags must
     -- no longer invalidate the current core's cache.
-    local currentRevision="V3R6_N25_LAYOUT_20261215"
+    local currentRevision="V5R1_ECLIPSE_20261216"
     if priorRevision~=currentRevision then
-        _env.__VOIDHUB_V2_V314_COMPILED=nil
-        _env.__VOIDHUB_V2_BUILD_CACHE=nil
+        _env.__VOIDHUB_V5_V314_COMPILED=nil
+        _env.__VOIDHUB_V5_BUILD_CACHE=nil
         print("[VOID HUB V5 R5] New release: rebuilt core cache once")
     end
     if priorRevision==currentRevision
-        and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
+        and type(_env.__VOIDHUB_V5_V314_COMPILED)=="function" then
         print("[VOID HUB V5 R5] Reusing cached core; refreshing GUI")
         -- The cached V3 fast-path skips normal add-on boots. Reload the
         -- V3-only M3 decline guard here too, replacing any older R6 instance.
@@ -477,7 +477,7 @@ if type(_env)=="table" then
             local startup=_env[key]
             if type(startup)=="function" then task.defer(startup) end
         end
-        return _env.__VOIDHUB_V2_V314_COMPILED()
+        return _env.__VOIDHUB_V5_V314_COMPILED()
     end
 end
 local _v3CoreDecodeStarted=os.clock()
@@ -507,12 +507,21 @@ end
 local _source=string.sub(table.concat(_out),1,1490614)
 if #_source~=1490614 then error("V2 package integrity check failed") end
 print(string.format("[VOID HUB %s FAST BOOT] Payload decoded in %.2fs",
-    "V3", os.clock()-_v3CoreDecodeStarted))
+    "V5", os.clock()-_v3CoreDecodeStarted))
 -- V3 R4: retain pre-patch compile candidates. Snapshots are only syntax-tested
 -- when a later source transformation breaks compilation.
 local _v3RecoveryStages={{name="decoded base",source=_source}}
 local function _v3SaveStage(name)
     _v3RecoveryStages[#_v3RecoveryStages+1]={name=name,source=_source}
+end
+
+-- V5 migration: isolate persisted V3 settings when their identifiers appear
+-- in the decoded package, without modifying the game-related feature logic.
+do
+    local oldName="VoidHubV3_Test_Settings_"
+    local oldEnv="__VOIDHUB_SAVE_V3_TEST"
+    _source=_source:gsub(oldName,"VoidHubV5_Test_Settings_")
+    _source=_source:gsub(oldEnv,"__VOIDHUB_SAVE_V5_TEST")
 end
 
 -- V3-only presentation correction in the decoded source, before nested compilation.
@@ -540,19 +549,19 @@ do
                     if nextLabel==clean then break end
                     clean=nextLabel
                 end
-                title.Text=clean.." V3"
+                title.Text=clean.." V5"
             end]====],
-        "single V3 GUI title"
+        "single V5 GUI title"
     )
     replaceV3SourceOnce(
         [====[UDim2.fromOffset(75,22),"V 2 . 0",]====],
-        [====[UDim2.fromOffset(75,22),"V 3 . 0",]====],
-        "futuristic intro 3.0"
+        [====[UDim2.fromOffset(75,22),"V 5 . 0",]====],
+        "futuristic intro 5.0"
     )
     replaceV3SourceOnce(
         [====["VOIDHUBV2   /   PRIVATE ACCESS"]====],
-        [====["VOIDHUBV3   /   PRIVATE ACCESS"]====],
-        "whitelist intro V3 label"
+        [====["VOIDHUBV5   /   PRIVATE ACCESS"]====],
+        "whitelist intro V5 label"
     )
 end
 
@@ -3902,8 +3911,8 @@ if type(_fn)~="function" then
     error("V3 package compilation failed in all recovery stages: "..tostring(_err))
 end
 if type(_env)=="table" then
-    _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R6_N25_LAYOUT_20261215"
+    _env.__VOIDHUB_V5_V314_COMPILED=_fn
+    _env.__VOIDHUB_V5_COMPILER_REVISION="V5R1_ECLIPSE_20261216"
     _env.__VOIDHUB_V5_LAST_RECOVERY_STAGE=_v3RecoveredFrom
     print("[VOID HUB V5 R5] Core compiled; GUI installer starting"..(_v3RecoveredFrom and " (recovered)" or ""))
 end
