@@ -90,21 +90,21 @@ local function mkList(parent,pad)
   p.PaddingBottom=UDim.new(0,12)
   return list
 end
--- V4 R10 NIGHTFALL: compact V3-style monochrome shell, clear navigation and small controls.
+-- V4 ECLIPSE R11: redesigned monochrome shell, polished spacing and clear navigation.
 -- Full version is separate from V3's existing ScreenGui and gameplay scripts.
 local container=el("Frame",gui,"Window")
 container.AnchorPoint=Vector2.new(0.5,0.5)
 container.Position=UDim2.fromScale(0.5,0.5)
 container.Size=UDim2.fromOffset(790,535)
-container.BackgroundColor3=BLACK
+container.BackgroundColor3=Color3.fromRGB(9,10,12)
 corner(container,15)
-stroke(container,Color3.fromRGB(178,178,185),1.5)
+stroke(container,Color3.fromRGB(183,187,198),1.25)
 local shellGradient=Instance.new("UIGradient")
 shellGradient.Rotation=18
 shellGradient.Color=ColorSequence.new({
-  ColorSequenceKeypoint.new(0,Color3.fromRGB(18,18,21)),
-  ColorSequenceKeypoint.new(0.52,Color3.fromRGB(11,11,13)),
-  ColorSequenceKeypoint.new(1,Color3.fromRGB(21,21,24))
+  ColorSequenceKeypoint.new(0,Color3.fromRGB(20,21,27)),
+  ColorSequenceKeypoint.new(0.52,Color3.fromRGB(9,10,13)),
+  ColorSequenceKeypoint.new(1,Color3.fromRGB(17,18,23))
 })
 shellGradient.Parent=container
 local scale=el("UIScale",container,"ResponsiveScale")
@@ -169,15 +169,15 @@ logo.Size=UDim2.fromOffset(35,35)
 logo.BackgroundColor3=WHITE
 logo.TextColor3=BLACK
 logo.TextSize=18
-local title=label(top,"VOID HUB",19,WHITE,true)
+local title=label(top,"VOIDHUB",19,WHITE,true)
 title.Position=UDim2.fromOffset(61,13)
 title.Size=UDim2.fromOffset(200,27)
-local version=label(top,"V 4 . 0   /   V3 NIGHTFALL LAYOUT",10,MUTED,true)
+local version=label(top,"V 4 . 0    /    E C L I P S E",10,MUTED,true)
 version.Position=UDim2.fromOffset(62,37)
-version.Size=UDim2.fromOffset(260,18)
-local build=label(top,"●  V4  /  COMPACT",10,WHITE,true)
-build.Position=UDim2.new(1,-325,0,20)
-build.Size=UDim2.fromOffset(185,27)
+version.Size=UDim2.fromOffset(265,18)
+local build=label(top,"●  PRIVATE  /  V4",10,WHITE,true)
+build.Position=UDim2.new(1,-346,0,20)
+build.Size=UDim2.fromOffset(104,27)
 build.TextXAlignment=Enum.TextXAlignment.Right
 local resize=btn(top,"SIZE")
 resize.Name="CompactSize"
@@ -257,7 +257,7 @@ local navList=mkList(side,6)
 local navFooter=label(nav,"PVP  •  DEFENSE  •  MOVE  •  VISUALS",9,MUTED,true)
 navFooter.Position=UDim2.new(0,13,1,-26)
 navFooter.Size=UDim2.new(1,-26,0,18)
-navFooter.Text="V4  •  LEFT CTRL  •  V"
+navFooter.Text="V4   •   LEFT CTRL  TO TOGGLE"
 
 local content=el("Frame",container,"Content")
 content.Position=UDim2.fromOffset(193,125)
@@ -288,7 +288,7 @@ banner.Size=UDim2.new(1,0,0,49)
 banner.BackgroundColor3=Color3.fromRGB(29,29,33)
 corner(banner,9)
 stroke(banner,BORDER,0.7)
-local bannerLabel=label(banner,"V4   /   OVERVIEW",14,WHITE,true)
+local bannerLabel=label(banner,"V4   /   CONTROL CENTER",14,WHITE,true)
 bannerLabel.Position=UDim2.fromOffset(13,6)
 bannerLabel.Size=UDim2.new(1,-24,0,25)
 local bannerInfo=label(banner,"SELECT A SECTION  /  VOIDHUB V4",10,MUTED)
@@ -299,7 +299,7 @@ footer.Position=UDim2.new(0,12,1,-34)
 footer.Size=UDim2.new(1,-24,0,24)
 footer.BackgroundColor3=Color3.fromRGB(23,23,27)
 corner(footer,7)
-local footerLabel=label(footer,"⋮⋮  V4 NIGHTFALL   •   DRAG TO MOVE   •   LEFT CTRL  /  V",10,MUTED,true)
+local footerLabel=label(footer,"⋮⋮  V4 ECLIPSE   •   DRAG TO MOVE   •   LEFT CTRL",10,MUTED,true)
 footerLabel.Position=UDim2.fromOffset(9,0)
 footerLabel.Size=UDim2.new(1,-18,1,0)
 footer.Name="BottomDragHandle"
@@ -331,7 +331,7 @@ local function selectTab(tab)
   tab.page.Visible=true
   bannerLabel.Text=string.upper(tab.title)
   bannerInfo.Text="VOIDHUB V4  /  "..tostring(#tab.page:GetChildren()).." CONTROLS & SECTIONS"
-  footerLabel.Text="⋮⋮  V4  /  "..string.upper(tab.title).."   •   DRAG  /  LEFT CTRL"
+  footerLabel.Text="⋮⋮  V4 ECLIPSE  /  "..string.upper(tab.title).."   •   LEFT CTRL"
   paintNavigation()
 end
 local function selectByName(name)
@@ -577,7 +577,7 @@ end
 function W:CreateWindow(opts)
   if type(opts)=="table" and type(opts.Name)=="string" then
     title.Text="VOIDHUB"
-    version.Text="V 4 . 0   /   V3 NIGHTFALL LAYOUT"
+    version.Text="V 4 . 0    /    E C L I P S E"
   end
   return W
 end
@@ -611,6 +611,12 @@ function W:CreateTab(name,icon)
     button.TextWrapped=false
     button.Name="Tab_"..category
     button.LayoutOrder=categoryOrder[category]
+    local activeRail=el("Frame",button,"ActiveRail")
+    activeRail.Position=UDim2.fromOffset(2,7)
+    activeRail.Size=UDim2.fromOffset(3,24)
+    activeRail.BackgroundColor3=BORDER
+    corner(activeRail,3)
+    rootTab.leftIndicator=activeRail
     rootTab.button=button
     local rootPage=el("ScrollingFrame",content,"Page_"..category)
     rootPage.Size=UDim2.new(1,0,1,-56)
