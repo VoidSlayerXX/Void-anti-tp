@@ -1,0 +1,299 @@
+-- VoidHub V4 / V3 Freeze V6 port.
+-- Original V3 targeting/priority/carry function with a deliberately reduced
+-- request rate and one explicitly selected target. No automatic server-wide spam.
+local Players=game:GetService("Players")
+local RunService=game:GetService("RunService")
+local RS=game:GetService("ReplicatedStorage")
+local Player=Players.LocalPlayer
+if not Player then return nil end
+local Gui=Player:FindFirstChildOfClass("PlayerGui")
+    and Player.PlayerGui:FindFirstChild("VoidHubV4Main")
+local State={Blacklist={}}
+local autoSendAcceptConnections={}
+local CarryRequest=RS:FindFirstChild("CarryRequest",true)
+local SendRequestGui=RS:FindFirstChild("SendRequestGui",true)
+local CarryStarted=RS:FindFirstChild("CarryStarted",true)
+local SharedTeleportOwner=nil
+local SharedTeleportCooldownUntil=0
+local DeathTPIsEscaping=false
+local chosen=nil
+local started=false
+local function isManualGrabWindow()
+    local char=Player.Character
+    local hum=char and char:FindFirstChildOfClass("Humanoid")
+    return hum and hum:GetAttribute("Grabbing")==true or false
+end
+local function shouldFreezeTarget(other)
+    return other and chosen and other==chosen and State.Blacklist[other]==true
+end
+local function StopAutoSendAccept()
+    for key,link in pairs(autoSendAcceptConnections) do
+        if link then pcall(function() link:Disconnect() end) end
+        autoSendAcceptConnections[key]=nil
+    end
+    started=false
+end
+
+local function StartAutoSendAccept()
+    for key, conn in pairs(autoSendAcceptConnections) do
+        if conn then pcall(function() conn:Disconnect() end) end
+        autoSendAcceptConnections[key] = nil
+    end
+
+    -- FREEZE V6: react to close blacklist targets, input events and
+    -- respawns while preserving a fair, bounded remote-request budget.
+    -- Server authority decides if a remote actually applies a freeze.
+    -- Tiny configured intervals cannot exceed the Heartbeat frequency.
+    local FREEZE_MAX_TRACKED_TARGETS = 1 -- tracking ceiling only
+    local FREEZE_BATCH_INTERVAL = 0.50 -- user-requested threshold; Heartbeat limited
+    local FREEZE_MAX_REQUESTS_PER_BATCH = 1 -- existing network ceiling preserved
+    local MAX_PRIORITY_QUEUE = 64
+    local PRIORITY_REQUEUE_GAP = 0.08
+    local PROXIMITY_PRIORITY_RADIUS = 24
+    local PROXIMITY_REQUEUE_GAP = 0.22
+    local priorityQueue = {}
+    local queuedPriority = setmetatable({}, {__mode = "k"})
+    local lastQueuedPriority = setmetatable({}, {__mode = "k"})
+    local lastNearPriority = setmetatable({}, {__mode = "k"})
+    local seenTargetCharacter = setmetatable({}, {__mode = "k"})
+    local batchElapsed = FREEZE_BATCH_INTERVAL
+    local nextTargetIndex = 1
+    local lastFreezeErrorAt = -math.huge
+
+    local function isReadyFreezeTarget(other)
+        -- Remote players may be streamed out of local physics view.
+        -- Their Player objects remain in Players:GetPlayers().
+        return other ~= nil and other ~= Player and other.Parent == Players
+            and shouldFreezeTarget(other)
+    end
+
+    -- Versions of the game can send Player, character, a body part,
+    -- UserId, or an exact username in incoming carry notifications.
+    local function playerFromIncoming(value)
+        local kind = typeof(value)
+        if kind == "number" and value > 0 then
+            return Players:GetPlayerByUserId(math.floor(value))
+        end
+        if kind == "string" and value ~= "" then
+            return Players:FindFirstChild(value)
+        end
+        if kind ~= "Instance" then return nil end
+        if value:IsA("Player") then return value end
+        if value:IsA("Model") then
+            return Players:GetPlayerFromCharacter(value)
+        end
+        if value:IsA("BasePart") then
+            local model = value:FindFirstAncestorOfClass("Model")
+            return model and Players:GetPlayerFromCharacter(model) or nil
+        end
+        return nil
+    end
+
+    local function promoteFreezeTarget(target, now, ignoreGap)
+        if not target or not isReadyFreezeTarget(target)
+            or queuedPriority[target] or #priorityQueue >= MAX_PRIORITY_QUEUE then
+            return
+        end
+        if not ignoreGap and now - (lastQueuedPriority[target] or -math.huge)
+            < PRIORITY_REQUEUE_GAP then return end
+        priorityQueue[#priorityQueue + 1] = target
+        queuedPriority[target] = true
+        lastQueuedPriority[target] = now
+    end
+
+    local function queueFreezePriority(...)
+        local now = os.clock()
+        for i = 1, select("#", ...) do
+            local requester = playerFromIncoming(select(i, ...))
+            -- Received carry/invite notifications get the next available
+            -- priority slot, but no more than one request per target/batch.
+            promoteFreezeTarget(requester, now, false)
+        end
+    end
+
+    local function sendFreezeRequest(target)
+        -- Mark the exact outgoing target before sending, so Anti-Grab can
+        -- distinguish its own outgoing echo from a hostile incoming grab.
+        local now = os.clock()
+        Gui:SetAttribute("FreezeOutgoingUntil", now + 0.16)
+        Gui:SetAttribute("FreezeOutboundAnyUntil", now + 0.16)
+        Gui:SetAttribute("FreezeOutboundUntil_" .. tostring(target.UserId), now + 0.38)
+        local ok, err = pcall(function()
+            CarryRequest:FireServer(target, 1, 0, 1, 0, 180, 0)
+        end)
+        if not ok and os.clock() - lastFreezeErrorAt > 2 then
+            lastFreezeErrorAt = os.clock()
+            warn("[VOID HUB Freeze] CarryRequest failed: " .. tostring(err))
+        end
+        return ok
+    end
+
+    autoSendAcceptConnections.acceptIncoming =
+        SendRequestGui.OnClientEvent:Connect(queueFreezePriority)
+    autoSendAcceptConnections.carryIncoming =
+        CarryStarted.OnClientEvent:Connect(queueFreezePriority)
+
+    autoSendAcceptConnections.megaSpamLoop =
+        RunService.Heartbeat:Connect(function(dt)
+            if isManualGrabWindow() or not next(State.Blacklist) then
+                batchElapsed = FREEZE_BATCH_INTERVAL
+                table.clear(priorityQueue)
+                table.clear(queuedPriority)
+                table.clear(seenTargetCharacter)
+                table.clear(lastNearPriority)
+                return
+            end
+            -- Bring, Forcefield, Anti Grab and Death TP are also users of
+            -- CarryRequest. Freeze yields during their teleport sequences,
+            -- preventing multiple remotes from moving our own avatar.
+            -- Anti-Grab ON / recovering flags must not stop Freeze.
+            -- Only pause while physically held or another teleport owns
+            -- the local character. This avoids self-Classroom feedback.
+            local myChar = Player.Character
+            local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+            local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+            local actuallyHeld = Gui:GetAttribute("ClassicAntiGrabEnabled") == true
+                and myHum and myRoot
+                and (myRoot.Anchored or myHum.PlatformStand
+                    or (myHum.Sit and myHum.SeatPart == nil))
+            if DeathTPIsEscaping
+                or (SharedTeleportOwner ~= nil
+                    and SharedTeleportOwner ~= "AntiGrab")
+                or actuallyHeld
+                or os.clock() < SharedTeleportCooldownUntil then
+                batchElapsed = FREEZE_BATCH_INTERVAL
+                return
+            end
+            batchElapsed += math.clamp(tonumber(dt) or 0, 0, 0.25)
+            if batchElapsed < FREEZE_BATCH_INTERVAL then return end
+            batchElapsed = 0
+
+            local now = os.clock()
+            local targets = {}
+            local myChar = Player.Character
+            local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+            for _, candidate in Players:GetPlayers() do
+                if isReadyFreezeTarget(candidate) then
+                    targets[#targets + 1] = candidate
+                    if seenTargetCharacter[candidate] ~= candidate.Character then
+                        seenTargetCharacter[candidate] = candidate.Character
+                        -- Prioritize a newly ready respawn immediately.
+                        promoteFreezeTarget(candidate, now, true)
+                    elseif myRoot and candidate.Character then
+                        local theirRoot = candidate.Character:FindFirstChild("HumanoidRootPart")
+                        if theirRoot and
+                            (theirRoot.Position - myRoot.Position).Magnitude
+                                <= PROXIMITY_PRIORITY_RADIUS
+                            and now - (lastNearPriority[candidate] or -math.huge)
+                                >= PROXIMITY_REQUEUE_GAP then
+                            -- Near targets are served promptly, but at least
+                            -- one slot remains for other targets each batch.
+                            promoteFreezeTarget(candidate, now, false)
+                            lastNearPriority[candidate] = now
+                        end
+                    end
+                    if #targets >= FREEZE_MAX_TRACKED_TARGETS then break end
+                else
+                    seenTargetCharacter[candidate] = nil
+                    lastNearPriority[candidate] = nil
+                end
+            end
+            if #targets == 0 then
+                table.clear(priorityQueue)
+                table.clear(queuedPriority)
+                return
+            end
+
+            -- One request per distinct target in this batch. Leave one
+            -- slot for round-robin when there are multiple candidates,
+            -- so constant incoming signals cannot starve other targets.
+            local budget = math.min(FREEZE_MAX_REQUESTS_PER_BATCH, #targets)
+            local sent, served = 0, {}
+            local priorityBudget = budget >= 2 and budget - 1 or budget
+            while #priorityQueue > 0 and sent < priorityBudget do
+                local player = table.remove(priorityQueue, 1)
+                queuedPriority[player] = nil
+                if isReadyFreezeTarget(player) then
+                    local ok = sendFreezeRequest(player)
+                    served[player] = true
+                    sent += 1
+                    if not ok then
+                        -- Try a different target in the next batch rather than
+                        -- retrying the same failed remote in this frame.
+                        lastQueuedPriority[player] = os.clock()
+                    end
+                end
+            end
+            local checked = 0
+            while sent < budget and checked < #targets do
+                if nextTargetIndex > #targets then nextTargetIndex = 1 end
+                local target = targets[nextTargetIndex]
+                nextTargetIndex += 1
+                checked += 1
+                if target and not served[target] and isReadyFreezeTarget(target) then
+                    local ok = sendFreezeRequest(target)
+                    served[target] = true
+                    sent += 1
+                    if not ok then lastQueuedPriority[target] = os.clock() end
+                end
+            end
+        end)
+end
+
+
+
+local API={}
+function API.SetTarget(name)
+    name=tostring(name or ""):gsub("^%s+",""):gsub("%s+$","")
+    if name=="" then
+        chosen=nil
+        table.clear(State.Blacklist)
+        StopAutoSendAccept()
+        return false,"Enter a player username first."
+    end
+    local found=nil
+    for _,candidate in ipairs(Players:GetPlayers()) do
+        if candidate~=Player and candidate.Name:lower()==name:lower() then
+            found=candidate
+            break
+        end
+    end
+    if not found then return false,"Player not online: "..name end
+    table.clear(State.Blacklist)
+    State.Blacklist[found]=true
+    chosen=found
+    return true,"Selected "..found.Name
+end
+function API.Start()
+    if started then return true,"Already enabled" end
+    if not chosen or not chosen.Parent then return false,"Choose a player first" end
+    if not Gui or not Gui.Parent then
+        return false,"V4 GUI not available"
+    end
+    if not (CarryRequest and CarryRequest:IsA("RemoteEvent")
+      and SendRequestGui and SendRequestGui:IsA("RemoteEvent")
+      and CarryStarted and CarryStarted:IsA("RemoteEvent")) then
+        return false,"Game carry remotes unavailable"
+    end
+    local ok,why=pcall(StartAutoSendAccept)
+    if not ok then
+        StopAutoSendAccept()
+        return false,tostring(why)
+    end
+    started=true
+    return true,"V3 Freeze port active on "..chosen.Name.." (one request/0.5s max)"
+end
+function API.Stop()
+    StopAutoSendAccept()
+    return true,"Freeze stopped"
+end
+function API.IsEnabled() return started end
+function API.Target() return chosen and chosen.Name or "NONE" end
+Players.PlayerRemoving:Connect(function(other)
+    if chosen==other then
+        StopAutoSendAccept()
+        table.clear(State.Blacklist)
+        chosen=nil
+    end
+end)
+return API
