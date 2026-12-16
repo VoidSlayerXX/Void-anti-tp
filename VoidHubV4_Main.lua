@@ -390,7 +390,7 @@ local localPlayer = players.LocalPlayer
 
 -- Native V4 GUI replaces Rayfield entirely.
 local ok2, result2 = pcall(function()
-  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_V3STYLE_COMPACT_R10_20261216"
+  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/VoidHubV4_GUI.lua?rev=V4_ECLIPSE_VISUAL_R11_20261216"
   local source=game:HttpGet(url)
   if type(source)~="string" or #source<9000 then error("V4 GUI source incomplete") end
   local init,err=loadstring(source)
@@ -1085,7 +1085,7 @@ do
   })
   combatDefenseTab:CreateParagraph({
     Title="Self-defense status",
-    Content="Anti Farm and God Mode run inside V4. They respond to confirmed HP-loss events and use brief local recovery. These are V4 adaptations, not the original packed V3 implementations."
+    Content="Anti Farm and God Mode run inside V4. They respond to confirmed HP-loss events and use brief local recovery. These are native V4 adaptations designed for the Eclipse edition."
   })
   combatDefenseTab:CreateSection("ANTI GRAB  /  AUTO BLOCK  /  ANTI RAGDOLL")
   combatDefenseTab:CreateSection("Game-System Switches")
