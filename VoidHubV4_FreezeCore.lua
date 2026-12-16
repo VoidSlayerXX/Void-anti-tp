@@ -1,4 +1,5 @@
 -- VoidHub V4 / V3 Freeze V6 port.
+-- V3G26 event-priority queue tuning; V4 request cap unchanged.
 -- Original V3 targeting/priority/carry function with a bounded rate.
 -- All is allowed only for a pre-approved roster in private test servers.
 local Players=game:GetService("Players")
@@ -89,10 +90,10 @@ local function StartAutoSendAccept()
     local FREEZE_MAX_TRACKED_TARGETS = selectedAll and 12 or 1 -- opt-in private tests only
     local FREEZE_BATCH_INTERVAL = selectedAll and 0.75 or 0.50 -- bounded
     local FREEZE_MAX_REQUESTS_PER_BATCH = 1 -- existing network ceiling preserved
-    local MAX_PRIORITY_QUEUE = 64
-    local PRIORITY_REQUEUE_GAP = 0.08
-    local PROXIMITY_PRIORITY_RADIUS = 24
-    local PROXIMITY_REQUEUE_GAP = 0.22
+    local MAX_PRIORITY_QUEUE = 72
+    local PRIORITY_REQUEUE_GAP = 0.04
+    local PROXIMITY_PRIORITY_RADIUS = 32
+    local PROXIMITY_REQUEUE_GAP = 0.10
     local priorityQueue = {}
     local queuedPriority = setmetatable({}, {__mode = "k"})
     local lastQueuedPriority = setmetatable({}, {__mode = "k"})
@@ -101,6 +102,10 @@ local function StartAutoSendAccept()
     local batchElapsed = FREEZE_BATCH_INTERVAL
     local nextTargetIndex = 1
     local lastFreezeErrorAt = -math.huge
+    -- V3G26 priority queue tuning, with the existing V4 single-request cap.
+    -- In multi-tester mode, alternate a queued event with ordinary roster
+    -- rotation so nearby/high-frequency events cannot starve other testers.
+    local alternatePriority=false
 
     local function isReadyFreezeTarget(other)
         -- Remote players may be streamed out of local physics view.
@@ -256,6 +261,10 @@ local function StartAutoSendAccept()
             local budget = math.min(FREEZE_MAX_REQUESTS_PER_BATCH, #targets)
             local sent, served = 0, {}
             local priorityBudget = budget >= 2 and budget - 1 or budget
+            if selectedAll and #targets>1 and budget==1 then
+                alternatePriority=not alternatePriority
+                if not alternatePriority then priorityBudget=0 end
+            end
             while #priorityQueue > 0 and sent < priorityBudget do
                 local player = table.remove(priorityQueue, 1)
                 queuedPriority[player] = nil
