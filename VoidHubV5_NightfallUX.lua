@@ -224,36 +224,12 @@ local function isIntro(gui)
         or n:find("whitelistintro",1,true)~=nil
         or n:find("privateintro",1,true)~=nil
 end
-local function decorateIntro(gui)
-    if not alive or introDone[gui] or not gui.Parent then return end
-    introDone[gui]=true
-    local previous=gui:FindFirstChild("V3UXIntroIdentity")
-    if previous then previous:Destroy() end
-    local main=gui:FindFirstChild("Blackout",true)
-    if main and main:IsA("GuiObject") then
-        main.BackgroundColor3=Color3.fromRGB(7,8,11)
-    end
-    local badge=Instance.new("Frame")
-    badge.Name="V3UXIntroIdentity"
-    badge.AnchorPoint=Vector2.new(1,1)
-    badge.Position=UDim2.new(1,-32,1,-28)
-    badge.Size=UDim2.fromOffset(250,34)
-    badge.BackgroundColor3=Color3.fromRGB(18,19,25)
-    badge.BackgroundTransparency=0.12
-    badge.BorderSizePixel=0
-    badge.Active=false
-    badge.ZIndex=200
-    badge.Parent=gui
-    corner(badge,9)
-    stroke(badge,"V3UXIntroStroke",Color3.fromRGB(213,216,225),1,0.28)
-    local t=label(badge,"V3UXBuild","VOIDHUB   /   V5 ECLIPSE",14,3,225,28,12)
-    t.TextColor3=Color3.fromRGB(243,244,248)
-    t.ZIndex=201
-    for _,d in ipairs(gui:GetDescendants()) do
-        if d:IsA("TextLabel") and (d.Name=="Version" or d.Name=="Edition") then
-            d.TextColor3=Color3.fromRGB(228,229,235)
-        end
-    end
+-- Keep the original built-in intro and whitelist flow unchanged.
+-- The extra V5 Eclipse identity overlay is retired; clean up copies from older launches.
+local function removeAddedIntroBadge(gui)
+    if not gui or not gui.Parent then return end
+    local badge=gui:FindFirstChild("V3UXIntroIdentity")
+    if badge then badge:Destroy() end
 end
 local function pageList(gui)
     local content=gui:FindFirstChild("Content",true)
@@ -1616,7 +1592,7 @@ local function sweep()
     local score=-1
     local function consider(node)
         if not node:IsA("ScreenGui") then return end
-        if isIntro(node) then decorateIntro(node) end
+        if isIntro(node) then removeAddedIntroBadge(node) end
         if isV3Hub(node) then
             local main=node:FindFirstChild("Main",true)
             local n=(main.Visible and 10 or 0)+(node.Enabled and 5 or 0)
