@@ -1137,7 +1137,7 @@ task.spawn(function()
     end
     local function start()
         if not alive or armed then return end
-        --[[ Pasted Notify loop preserved verbatim for reference, not executed.
+      
         if flag6 then
           task.spawn(function()
             while flag6 do
