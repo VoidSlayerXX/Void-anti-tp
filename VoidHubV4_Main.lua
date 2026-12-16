@@ -862,6 +862,261 @@ local window = result2:CreateWindow({
   KeySystem = false,
 })
 
+-- V4 CORE DEFENSE R6: actual V3 Freeze V6 and Auto Decline M3.1
+-- moved to V4-only code, not by opening/loading the V3 UI.
+-- Server-authoritative gameplay may override client defenses.
+local priorityPVPTab=window:CreateTab("PVP & Requests",nil)
+local priorityDefenseTab=window:CreateTab("Combat & Defense","shield")
+local function loadV4NativeModule(file,minimum)
+  local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/"..file
+      .."?rev=V4_NATIVE_DEFENSE_R6_20261216"
+  local ok,source=pcall(function() return game:HttpGet(url) end)
+  if not ok or type(source)~="string" or #source<(minimum or 1000) then
+    warn("[VOIDHUB V4 R6] Native module unavailable: "..file.." "..tostring(source))
+    return nil
+  end
+  local compile,why=loadstring(source)
+  if type(compile)~="function" then
+    warn("[VOIDHUB V4 R6] Native module compile failed: "..file.." / "..tostring(why))
+    return nil
+  end
+  local worked,api=pcall(compile)
+  if not worked or type(api)~="table" then
+    warn("[VOIDHUB V4 R6] Native module startup failed: "..file.." / "..tostring(api))
+    return nil
+  end
+  return api
+end
+local v4Freeze=loadV4NativeModule("VoidHubV4_FreezeCore.lua",9000)
+local v4Decline=loadV4NativeModule("VoidHubV4_AutoDeclineCore.lua",12000)
+local v4Defense=loadV4NativeModule("VoidHubV4_SelfDefense.lua",4000)
+do
+  local tab=priorityPVPTab
+  tab:CreateSection("V3 Freeze  /  Auto Decline+")
+  tab:CreateInput({
+    Name="Freeze target (exact username)",
+    PlaceholderText="Enter online username — no all-player loop",
+    CurrentValue="",
+    RemoveTextAfterFocusLost=false,
+    Callback=function(username)
+      if v4Freeze then
+        local ok,message=v4Freeze.SetTarget(username)
+        f3t("V4 Freeze",message,3)
+      else
+        f3t("V4 Freeze","V4 Freeze module unavailable (F9).",3)
+      end
+    end
+  })
+  local freezeToggle
+  freezeToggle=tab:CreateToggle({
+    Name="Freeze V3 Port",
+    CurrentValue=false,
+    Callback=function(on)
+      if not v4Freeze then
+        f3t("V4 Freeze","Freeze module unavailable (F9).",3)
+        if on then freezeToggle:Set(false) end
+        return
+      end
+      if on then
+        local ok,message=v4Freeze.Start()
+        f3t("V3 Freeze",message,3)
+        if not ok then freezeToggle:Set(false) end
+      else
+        v4Freeze.Stop()
+        f3t("V3 Freeze","OFF",2)
+      end
+    end
+  })
+  tab:CreateToggle({
+    Name="Auto Decline+  (V3 M3.1)",
+    CurrentValue=false,
+    Callback=function(on)
+      if not v4Decline then
+        f3t("V4 Auto Decline","V3 M3.1 module unavailable (F9).",3)
+        return
+      end
+      v4Decline.SetEnabled(on)
+      f3t("V4 Auto Decline",on and "Incoming carry defense ON" or "OFF",2)
+    end
+  })
+  tab:CreateParagraph({
+    Title="Native V4 controls  /  No V3 window",
+    Content="Freeze uses the original V3 V6 targeting routine, adapted to one selected target and a lower remote rate. Auto Decline uses the real V3 M3.1 event/lock recovery. Neither can override server authority."
+  })
+end
+do
+  local combatDefenseTab=priorityDefenseTab
+  combatDefenseTab:CreateSection("TOP DEFENSE  /  HITS & RECOVERY")
+  combatDefenseTab:CreateToggle({
+    Name="Anti Farm (Self Recovery)",
+    CurrentValue=false,
+    Callback=function(on)
+      if v4Defense then v4Defense.SetAntiFarm(on) end
+      f3t("Anti Farm",on and "Confirmed-hit return monitoring ON" or "OFF",2)
+    end
+  })
+  combatDefenseTab:CreateToggle({
+    Name="God Mode (Hit Dodge)",
+    CurrentValue=false,
+    Callback=function(on)
+      if v4Defense then v4Defense.SetGodMode(on) end
+      f3t("God Mode",on and "Hit-triggered self dodge ON" or "OFF",2)
+    end
+  })
+  combatDefenseTab:CreateParagraph({
+    Title="Self-defense status",
+    Content="Anti Farm and God Mode run inside V4. They respond to confirmed HP-loss events and use brief local recovery. These are V4 adaptations, not the original packed V3 implementations."
+  })
+  combatDefenseTab:CreateSection("ANTI GRAB  /  AUTO BLOCK  /  ANTI RAGDOLL")
+  combatDefenseTab:CreateSection("Game-System Switches")
+
+  local antiGrabEnabled = false
+  local antiGrabDelay = 0.2
+  local antiGrabCooldown = false
+
+  local EventSystem = replicatedStorage:FindFirstChild("EventInviteSystem")
+  local EventTeleportEvent = EventSystem and EventSystem:FindFirstChild("EventTeleportEvent")
+
+  local function setupAntiGrab(character)
+    local hum = character:WaitForChild("Humanoid", 10)
+    local hrp = character:WaitForChild("HumanoidRootPart", 10)
+    if not hum or not hrp then return end
+
+    hum:GetPropertyChangedSignal("PlatformStand"):Connect(function()
+      if not antiGrabEnabled or antiGrabCooldown then return end
+      if not hum.PlatformStand then return end
+
+      antiGrabCooldown = true
+      local savedPos = hrp.Position
+      local savedCFrame = hrp.CFrame
+
+      pcall(function()
+        if EventTeleportEvent then
+          EventTeleportEvent:FireServer()
+        end
+      end)
+
+      task.delay(antiGrabDelay, function()
+        local currentHrp = localPlayer.Character
+          and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if currentHrp then
+          pcall(function()
+            currentHrp.CFrame = savedCFrame
+            currentHrp.AssemblyLinearVelocity = Vector3.new(0, -1, 0)
+            currentHrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+          end)
+        end
+        antiGrabCooldown = false
+      end)
+    end)
+  end
+
+  localPlayer.CharacterAdded:Connect(function(char) task.spawn(setupAntiGrab, char) end)
+  if localPlayer.Character then task.spawn(setupAntiGrab, localPlayer.Character) end
+
+  combatDefenseTab:CreateToggle({
+    Name = "Anti Grab",
+    CurrentValue = false,
+    Callback = function(on)
+      antiGrabEnabled = on
+      result2:Notify({
+        Title = "Anti Grab",
+        Content = on and "Enabled (Event TP + Snap Back)" or "Disabled",
+        Duration = 3,
+      })
+    end,
+  })
+
+  combatDefenseTab:CreateSlider({
+    Name = "Anti Grab Delay",
+    Range = { 0, 2 },
+    Increment = 0.05,
+    Suffix = " sec",
+    CurrentValue = 0.2,
+    Callback = function(v) antiGrabDelay = v end,
+  })
+
+  combatDefenseTab:CreateToggle({
+    Name = "Auto Block",
+    CurrentValue = false,
+    Callback = function(value19)
+      v2t.autoBlockEnabled = value19
+      if value19 then
+        task.spawn(function()
+          -- V4 fix: stop on OFF and never spawn an infinite idle worker.
+          while v2t.autoBlockEnabled do
+            pcall(function()
+              local package=replicatedStorage:FindFirstChild("Packages")
+              local knit=package and package:FindFirstChild("Knit")
+              local services=knit and knit:FindFirstChild("Services")
+              local combat=services and services:FindFirstChild("CombatService")
+              local rf=combat and combat:FindFirstChild("RF")
+              local action=rf and rf:FindFirstChild("y")
+              if action and action:IsA("RemoteFunction") then action:InvokeServer(true) end
+            end)
+            task.wait(1)
+          end
+        end)
+      end
+      f3t("Auto Block", value19 and "Enabled." or "Disabled.", 4)
+    end,
+  })
+
+  combatDefenseTab:CreateToggle({
+    Name = "No Slow",
+    CurrentValue = false,
+    Callback = function(value21) v2t.noSlowEnabled = value21; f3t("No Slow", value21 and "Enabled." or "Disabled.", 3) end,
+  })
+
+-- ═══════════════════════════════════════════════════════════════
+  -- ANTI RAGDOLL
+  -- ═══════════════════════════════════════════════════════════════
+  combatDefenseTab:CreateSection("Anti Ragdoll")
+
+  local antiRagdollEnabled = false
+  local antiRagdollConnection = nil
+
+  combatDefenseTab:CreateToggle({
+      Name = "Anti Ragdoll",
+      CurrentValue = false,
+      Callback = function(state)
+          antiRagdollEnabled = state
+          
+          if antiRagdollEnabled then
+              if antiRagdollConnection then antiRagdollConnection:Disconnect() end
+              
+              antiRagdollConnection = runService.Heartbeat:Connect(function()
+                  local char = localPlayer.Character
+                  if not char then return end
+                  
+                  local hum = char:FindFirstChildOfClass("Humanoid")
+                  if not hum then return end
+                  
+                  -- If we are ragdolled, force us out of it
+                  if hum.PlatformStand or hum:GetState() == Enum.HumanoidStateType.Physics or hum:GetState() == Enum.HumanoidStateType.Ragdoll then
+                      
+                      -- 1. Disable platform stand
+                      hum.PlatformStand = false
+                      
+                      -- 2. Force the Humanoid to get back up
+                      if hum:GetState() ~= Enum.HumanoidStateType.GettingUp then
+                          hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                      end
+                  end
+              end)
+              
+              f3t("Anti Ragdoll", "Enabled.", 3)
+          else
+              if antiRagdollConnection then
+                  antiRagdollConnection:Disconnect()
+                  antiRagdollConnection = nil
+              end
+              f3t("Anti Ragdoll", "Disabled.", 3)
+          end
+      end,
+  })
+end
+
 -- The original red Rayfield recoloring has been removed.
 
 -- SCOPED TABS (To prevent "Out of local registers" error)
@@ -923,7 +1178,7 @@ do -- Titles & HP Bar Tab
 end
 
 do -- PVP & Carry Spam Tab
-  local tab2 = window:CreateTab("PVP & Requests", nil)
+  local tab2 = priorityPVPTab
   tab2:CreateSection("Combat controls")
   toxicMessages = {
     "Pov: I was literally playing with one hand there | VoidHubV4", "You are actually so ez it is funny | VoidHubV4",
@@ -1176,7 +1431,7 @@ do -- PVP & Carry Spam Tab
 end
 
 do -- Combat & Defense Tab
-  local combatDefenseTab = window:CreateTab("Combat & Defense", "shield")
+  local combatDefenseTab = priorityDefenseTab
 
   combatDefenseTab:CreateSection("Void / Bring")
 
@@ -2097,144 +2352,7 @@ combatDefenseTab:CreateSection("Hitbox")
     hitboxRestore(plr)
   end)
 
-  combatDefenseTab:CreateSection("Game-System Switches")
 
-  local antiGrabEnabled = false
-  local antiGrabDelay = 0.2
-  local antiGrabCooldown = false
-
-  local EventSystem = replicatedStorage:FindFirstChild("EventInviteSystem")
-  local EventTeleportEvent = EventSystem and EventSystem:FindFirstChild("EventTeleportEvent")
-
-  local function setupAntiGrab(character)
-    local hum = character:WaitForChild("Humanoid", 10)
-    local hrp = character:WaitForChild("HumanoidRootPart", 10)
-    if not hum or not hrp then return end
-
-    hum:GetPropertyChangedSignal("PlatformStand"):Connect(function()
-      if not antiGrabEnabled or antiGrabCooldown then return end
-      if not hum.PlatformStand then return end
-
-      antiGrabCooldown = true
-      local savedPos = hrp.Position
-      local savedCFrame = hrp.CFrame
-
-      pcall(function()
-        if EventTeleportEvent then
-          EventTeleportEvent:FireServer()
-        end
-      end)
-
-      task.delay(antiGrabDelay, function()
-        local currentHrp = localPlayer.Character
-          and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-        if currentHrp then
-          pcall(function()
-            currentHrp.CFrame = savedCFrame
-            currentHrp.AssemblyLinearVelocity = Vector3.new(0, -1, 0)
-            currentHrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-          end)
-        end
-        antiGrabCooldown = false
-      end)
-    end)
-  end
-
-  localPlayer.CharacterAdded:Connect(function(char) task.spawn(setupAntiGrab, char) end)
-  if localPlayer.Character then task.spawn(setupAntiGrab, localPlayer.Character) end
-
-  combatDefenseTab:CreateToggle({
-    Name = "Anti Grab",
-    CurrentValue = false,
-    Callback = function(on)
-      antiGrabEnabled = on
-      result2:Notify({
-        Title = "Anti Grab",
-        Content = on and "Enabled (Event TP + Snap Back)" or "Disabled",
-        Duration = 3,
-      })
-    end,
-  })
-
-  combatDefenseTab:CreateSlider({
-    Name = "Anti Grab Delay",
-    Range = { 0, 2 },
-    Increment = 0.05,
-    Suffix = " sec",
-    CurrentValue = 0.2,
-    Callback = function(v) antiGrabDelay = v end,
-  })
-
-  combatDefenseTab:CreateToggle({
-    Name = "Auto Block",
-    CurrentValue = false,
-    Callback = function(value19)
-      v2t.autoBlockEnabled = value19
-      task.spawn(function()
-        while true do
-          pcall(function()
-            replicatedStorage.Packages.Knit.Services.CombatService.RF.y:InvokeServer(true)
-          end)
-          task.wait(1)
-        end
-      end)
-      f3t("Auto Block", value19 and "Enabled." or "Disabled.", 4)
-    end,
-  })
-
-  combatDefenseTab:CreateToggle({
-    Name = "No Slow",
-    CurrentValue = false,
-    Callback = function(value21) v2t.noSlowEnabled = value21; f3t("No Slow", value21 and "Enabled." or "Disabled.", 3) end,
-  })
-
--- ═══════════════════════════════════════════════════════════════
-  -- ANTI RAGDOLL
-  -- ═══════════════════════════════════════════════════════════════
-  combatDefenseTab:CreateSection("Anti Ragdoll")
-
-  local antiRagdollEnabled = false
-  local antiRagdollConnection = nil
-
-  combatDefenseTab:CreateToggle({
-      Name = "Anti Ragdoll",
-      CurrentValue = false,
-      Callback = function(state)
-          antiRagdollEnabled = state
-          
-          if antiRagdollEnabled then
-              if antiRagdollConnection then antiRagdollConnection:Disconnect() end
-              
-              antiRagdollConnection = runService.Heartbeat:Connect(function()
-                  local char = localPlayer.Character
-                  if not char then return end
-                  
-                  local hum = char:FindFirstChildOfClass("Humanoid")
-                  if not hum then return end
-                  
-                  -- If we are ragdolled, force us out of it
-                  if hum.PlatformStand or hum:GetState() == Enum.HumanoidStateType.Physics or hum:GetState() == Enum.HumanoidStateType.Ragdoll then
-                      
-                      -- 1. Disable platform stand
-                      hum.PlatformStand = false
-                      
-                      -- 2. Force the Humanoid to get back up
-                      if hum:GetState() ~= Enum.HumanoidStateType.GettingUp then
-                          hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-                      end
-                  end
-              end)
-              
-              f3t("Anti Ragdoll", "Enabled.", 3)
-          else
-              if antiRagdollConnection then
-                  antiRagdollConnection:Disconnect()
-                  antiRagdollConnection = nil
-              end
-              f3t("Anti Ragdoll", "Disabled.", 3)
-          end
-      end,
-  })
 end
 
 do -- Movement & Anti Hit Tab
@@ -2669,120 +2787,7 @@ end)
 makeTextLabel()
 makeTextLabel2()
 
-do -- V4 / real VoidHub V3 defense engine rather than the old freeze implementation
-  local engineTab=window:CreateTab("V3 Defense Engine","shield")
-  engineTab:CreateSection("Original VoidHub V3 defense")
-  engineTab:CreateParagraph({
-    Title="V3 modules — unchanged",
-    Content="Freeze, Auto Decline, Anti Farm and God Mode use the actual VoidHub V3 engine. Tap a feature to open its original controls. The old third-party Freeze GUI is removed."
-  })
-  local engineBusy=false
-  local function findV3()
-    local roots={localPlayer:FindFirstChildOfClass("PlayerGui")}
-    pcall(function() roots[#roots+1]=coreGui end)
-    pcall(function() if type(gethui)=="function" then roots[#roots+1]=gethui() end end)
-    for _,root in ipairs(roots) do
-      if root then
-        for _,node in ipairs(root:GetDescendants()) do
-          if node:IsA("ScreenGui") and node.Parent
-            and node:GetAttribute("V3NativeCombatLayout")==true
-            and node.Name:lower():find("voidhub",1,true)
-            and not node.Name:lower():find("v2",1,true)
-            and node:FindFirstChild("Main",true) then
-            return node
-          end
-        end
-      end
-    end
-    return nil
-  end
-  local function showOriginal(feature,term)
-    local gui=findV3()
-    if not gui then
-      result2:Notify({Title="VoidHub V4",Content="V3 original GUI is not ready. Try again or check F9.",Duration=5})
-      return
-    end
-    gui.Enabled=true
-    local main=gui:FindFirstChild("Main",true)
-    if main and main:IsA("GuiObject") then main.Visible=true end
-    local content=gui:FindFirstChild("Content",true)
-    local page,button=nil,nil
-    if content then
-      for _,child in ipairs(content:GetDescendants()) do
-        if child:IsA("TextButton") then
-          local txt=tostring(child.Text):lower()
-          if txt:find(term,1,true) then
-            button=child
-            page=child.Parent
-            while page and page~=content and not page:IsA("ScrollingFrame") do
-              page=page.Parent
-            end
-            if page and page:IsA("ScrollingFrame") then break end
-          end
-        end
-      end
-    end
-    if page and page:IsA("ScrollingFrame") then
-      for _,p in ipairs(content:GetChildren()) do
-        if p:IsA("ScrollingFrame") then p.Visible=(p==page) end
-      end
-      page.Visible=true
-      if button then
-        task.defer(function()
-          if page.Parent and button.Parent then
-            local y=button.AbsolutePosition.Y-page.AbsolutePosition.Y+page.CanvasPosition.Y
-            page.CanvasPosition=Vector2.new(0,math.max(0,y-66))
-          end
-        end)
-      end
-    end
-    result2:Notify({
-      Title="VoidHub V4",
-      Content="Original V3 "..feature.." is open. Its native controls remain in charge.",
-      Duration=5
-    })
-  end
-  local function useV3(feature,term)
-    if findV3() then showOriginal(feature,term); return end
-    if engineBusy then
-      result2:Notify({Title="VoidHub V4",Content="The V3 defense engine is already starting.",Duration=4})
-      return
-    end
-    engineBusy=true
-    result2:Notify({Title="VoidHub V4",Content="Loading the real V3 defense engine.",Duration=4})
-    task.spawn(function()
-      local ok,err=pcall(function()
-        local source=game:HttpGet("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/Share-script-V3.lua")
-        if type(source)~="string" or #source<5000 then error("V3 source unavailable") end
-        local run,why=loadstring(source)
-        if type(run)~="function" then error("V3 source compile error: "..tostring(why)) end
-        run()
-      end)
-      if not ok then
-        warn("[VoidHub V4 V3 engine] "..tostring(err))
-        result2:Notify({Title="VoidHub V4",Content="V3 engine startup error. See F9.",Duration=5})
-      else
-        local ready=false
-        for attempt=1,28 do
-          if findV3() then ready=true; break end
-          task.wait(0.5)
-        end
-        if ready then showOriginal(feature,term)
-        else result2:Notify({Title="VoidHub V4",Content="V3 started but its defense UI wasn't found.",Duration=5}) end
-      end
-      engineBusy=false
-    end)
-  end
-  engineTab:CreateButton({Name="Open V3 Freeze",Callback=function() useV3("Freeze","freeze") end})
-  engineTab:CreateButton({Name="Open V3 Auto Decline",Callback=function() useV3("Auto Decline","auto decline") end})
-  engineTab:CreateButton({Name="Open V3 Anti Farm",Callback=function() useV3("Anti Farm","anti farm") end})
-  engineTab:CreateButton({Name="Open V3 God Mode",Callback=function() useV3("God Mode","god mode") end})
-  engineTab:CreateButton({Name="Hide V3 defense window",Callback=function()
-    local native=findV3()
-    if native then native.Enabled=false end
-    result2:Notify({Title="VoidHub V4",Content="V3 window hidden; V4 controls remain available.",Duration=3})
-  end})
-end
+-- V4: retired obsolete V3 Defense Engine page. V4 now uses its own modules.
 
 do -- Animation Changer & Hitback Tab
   local function makeTextButton2()
