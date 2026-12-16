@@ -47,7 +47,7 @@ local function makeCorner(inst, r)
 end
 
 --═══════════════════════════════════════════════════════════════════
--- VOIDHUB V4 / ECLIPSE CINEMATIC INTRO R6 / PRIVATE ACCESS R6
+-- VOIDHUB V4 / ECLIPSE CINEMATIC INTRO R11 / PRIVATE ACCESS R11
 -- Inspired by the original V3 "V 3 . 0" cinematic introduction.
 -- UI only: Never allow the close/skip buttons to bypass the access gate.
 local playerGui=LocalPlayer:WaitForChild("PlayerGui")
@@ -186,7 +186,7 @@ local intro=screen("VoidHubV4Cinematic")
 local scene=backdrop(intro)
 local shell=panel(scene,"NightfallIntro",305,610)
 shell.BackgroundTransparency=0.12
-local header=label(shell,"PrivateHeader","V O I D H U B     /     PRIVATE EDITION",10,
+local header=label(shell,"PrivateHeader","V O I D H U B     /     PRIVATE ACCESS",10,
     Color3.fromRGB(168,168,174),true)
 header.Position=UDim2.fromOffset(22,24)
 header.Size=UDim2.new(1,-44,0,22)
@@ -206,7 +206,7 @@ version.TextXAlignment=Enum.TextXAlignment.Center
 version.Position=UDim2.new(1,-135,0,68)
 version.Size=UDim2.fromOffset(109,35)
 round(version,8)
-local strap=label(shell,"Strapline","N I G H T F A L L   /   M O N O C H R O M E",11,
+local strap=label(shell,"Strapline","E C L I P S E     /     M O N O C H R O M E",11,
     Color3.fromRGB(195,195,200),false)
 strap.Position=UDim2.fromOffset(22,122)
 strap.Size=UDim2.new(1,-44,0,25)
@@ -234,7 +234,7 @@ round(fill,4)
 local skip=action(shell,"SkipIntro","SKIP")
 skip.Position=UDim2.new(1,-95,1,-45)
 skip.Size=UDim2.fromOffset(73,29)
-local foot=label(shell,"Footer","VOIDHUB V4    •    PRIVATE ACCESS",9,
+local foot=label(shell,"Footer","VOIDHUB V4    •    ECLIPSE EDITION",9,
     Color3.fromRGB(145,145,151),false)
 foot.Position=UDim2.fromOffset(22,264)
 foot.Size=UDim2.new(1,-118,0,25)
@@ -249,8 +249,8 @@ TweenService:Create(brand,TweenInfo.new(0.42,Enum.EasingStyle.Quint,Enum.EasingD
 while intro.Parent and not skipped and os.clock()-began<duration do
     local elapsed=os.clock()-began
     if elapsed>0.68 and elapsed<=1.35 then
-        stage.Text="02   /   BUILDING INTERFACE"
-        progressText.Text="PREPARING V4 CONTROLS"
+        stage.Text="02   /   PREPARING CONTROL CENTER"
+        progressText.Text="LOADING YOUR PRIVATE WORKSPACE"
     elseif elapsed>1.35 then
         stage.Text=isAllowed and "03   /   ACCESS VERIFIED"
             or "03   /   PRIVATE ACCESS REQUIRED"
@@ -266,7 +266,7 @@ if not isAllowed then
     local denied=screen("VoidHubV4PrivateAccess")
     local bg=backdrop(denied)
     local card=panel(bg,"PrivateAccessPanel",325,565)
-    local eyebrow=label(card,"PrivateAccessTitle","VOIDHUBV4   /   PRIVATE ACCESS",11,
+    local eyebrow=label(card,"PrivateAccessTitle","VOIDHUB V4    /    PRIVATE ACCESS",11,
         Color3.fromRGB(178,178,185),true)
     eyebrow.Position=UDim2.fromOffset(22,22)
     eyebrow.Size=UDim2.new(1,-80,0,26)
@@ -282,12 +282,12 @@ if not isAllowed then
     badge.Position=UDim2.fromOffset(22,66)
     badge.Size=UDim2.fromOffset(155,30)
     round(badge,7)
-    local headline=label(card,"Headline","ACCESS NOT GRANTED",23,
+    local headline=label(card,"Headline","PRIVATE ACCESS REQUIRED",23,
         Color3.fromRGB(248,248,251),true)
     headline.Position=UDim2.fromOffset(22,107)
     headline.Size=UDim2.new(1,-44,0,34)
     local explain=label(card,"Explanation",
-        "This account is not authorized for VoidHub V4. Ask the script owner to whitelist your Roblox username.",
+        "This Roblox account is not on the VoidHub V4 access list. Ask the script owner to authorize your username.",
         12,Color3.fromRGB(190,190,197),false)
     explain.Position=UDim2.fromOffset(22,147)
     explain.Size=UDim2.new(1,-44,0,52)
@@ -315,6 +315,43 @@ if not isAllowed then
         copy.Text=ok and "COPIED" or "COPY UNAVAILABLE"
     end)
     return
+end
+
+-- V4 ECLIPSE R11: separate, brief verified-access identity intro.
+-- Only shown after the whitelist gate succeeds. It never grants access.
+do
+    local verified=screen("VoidHubV4AccessVerified")
+    local verifiedBackdrop=backdrop(verified)
+    local accessCard=panel(verifiedBackdrop,"VerifiedAccessPanel",197,515)
+    local state=label(accessCard,"State","ACCESS VERIFIED    /    V4",11,
+        Color3.fromRGB(173,225,197),true)
+    state.Position=UDim2.fromOffset(22,18)
+    state.Size=UDim2.new(1,-44,0,25)
+    local identity=label(accessCard,"Identity","WELCOME BACK",29,
+        Color3.fromRGB(249,249,252),true)
+    identity.Position=UDim2.fromOffset(21,50)
+    identity.Size=UDim2.new(1,-42,0,45)
+    local user=label(accessCard,"Player",
+        "@"..tostring(LocalPlayer.Name).."   /   VOIDHUB V4 PRIVATE",
+        12,Color3.fromRGB(187,187,197),false)
+    user.Position=UDim2.fromOffset(22,106)
+    user.Size=UDim2.new(1,-44,0,26)
+    local line=visual("Frame",accessCard,"VerifiedProgressTrack")
+    line.Position=UDim2.fromOffset(22,151)
+    line.Size=UDim2.new(1,-44,0,4)
+    line.BackgroundColor3=Color3.fromRGB(55,55,62)
+    round(line,4)
+    local progress=visual("Frame",line,"VerifiedProgress")
+    progress.Size=UDim2.fromScale(0,1)
+    progress.BackgroundColor3=Color3.fromRGB(232,236,243)
+    round(progress,4)
+    pcall(function()
+        TweenService:Create(progress,
+            TweenInfo.new(0.65,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),
+            {Size=UDim2.fromScale(1,1)}):Play()
+    end)
+    task.wait(0.7)
+    if verified.Parent then verified:Destroy() end
 end
 
 --═══════════════════════════════════════════════════════════════════
@@ -945,7 +982,7 @@ local v4Defense=loadV4NativeModule("VoidHubV4_SelfDefense.lua",4000)
 v4HeadMini=loadV4NativeModule("VoidHubV4_HeadMini.lua",9000)
 do
   local tab=priorityPVPTab
-  tab:CreateSection("V3 Freeze  /  Auto Decline+")
+  tab:CreateSection("V4 Freeze  /  Auto Decline+")
   tab:CreateInput({
     Name="Approved All targets (usernames, comma separated)",
     PlaceholderText="e.g. TesterOne, TesterTwo — approve consenting testers",
@@ -986,20 +1023,20 @@ do
       end
       if on then
         local ok,message=v4Freeze.Start()
-        f3t("V3 Freeze",message,3)
+        f3t("V4 Freeze",message,3)
         if not ok then freezeToggle:Set(false) end
       else
         v4Freeze.Stop()
-        f3t("V3 Freeze","OFF",2)
+        f3t("V4 Freeze","OFF",2)
       end
     end
   })
   tab:CreateToggle({
-    Name="Auto Decline+  (V3 M3.1)",
+    Name="Auto Decline+  (V4)",
     CurrentValue=false,
     Callback=function(on)
       if not v4Decline then
-        f3t("V4 Auto Decline","V3 M3.1 module unavailable (F9).",3)
+        f3t("V4 Auto Decline","Auto Decline module unavailable (F9).",3)
         return
       end
       v4Decline.SetEnabled(on)
@@ -1023,7 +1060,7 @@ do
     end,
   })
   tab:CreateParagraph({
-    Title="Freeze mode  /  V4 adaptation (not identical to V3)",
+    Title="V4 Freeze  /  Range & Status",
     Content="Heartbeat scans eligible players within 1000 studs and incoming carry events set target priority. The status button shows how many eligible players are in range. Enter a username for individual targeting; All only applies to pre-approved private test players. Outgoing requests remain rate-limited."
   })
 end
@@ -2550,7 +2587,7 @@ end
 
 do -- Movement & Anti Hit Tab
   local tab2m = window:CreateTab("Movement", "move")
-  tab2m:CreateSection("MOVEMENT SPEED  /  V3 STYLE")
+  tab2m:CreateSection("MOVEMENT SPEED  /  V4")
   do
     local enabled=false
     local desiredSpeed=32
@@ -3855,7 +3892,11 @@ do -- Bot Killer Tab
   end
 
   botKillerTab:CreateSection("Kill all bots on you :D")
-  botKillerTab:CreateButton({ Name = "Kill Bot (if there is any bots on you)", Callback = f34c })
+  botKillerTab:CreateButton({ Name = "EXPERIMENTAL BOT ESCAPE  /  DEEP TELEPORT", Callback = f34c })
+  botKillerTab:CreateParagraph({
+    Title="Experimental movement tool",
+    Content="Teleports your own character far below the map, then tries to return. Does not detect or kill bots; may cause death or failed return."
+  })
   botKillerTab:CreateToggle({
     Name = "Enable Hotkey for Bot Kill", CurrentValue = false,
     Callback = function(value42) v45 = value42; f35c() end,
@@ -4151,10 +4192,10 @@ do -- Settings Tab
       result2:Notify({ Title = "Carry Speed", Content = "Set to " .. value46 .. "%", Duration = 1 })
     end,
   })
-  settingsTab:CreateSection("V3 HEAD UI  /  MINI GUI")
+  settingsTab:CreateSection("V4 HEAD UI  /  MINI GUI")
   settingsTab:CreateParagraph({
     Title="Overhead selector",
-    Content="V3-style client-only head labels and player mini monitor. Tap a head label or press E near a player. Includes HP, distance, view player, remove head UI, and open V4."
+    Content="V4 player labels and compact mini monitor. Tap a head label or press E near a player to view HP, distance, and player controls."
   })
   local v4HeadToggle
   v4HeadToggle=settingsTab:CreateToggle({
@@ -4203,11 +4244,25 @@ do -- Settings Tab
     end,
   })
   settingsTab:CreateButton({
-    Name = "🔄 Rejoin Game",
+    Name = "REJOIN EXPERIENCE  /  RECOVER SESSION",
     Callback = function()
-      result2:Notify({ Title = "Rejoining", Content = "Teleporting to same game...", Duration = 2 })
-      wait(1)
-      teleportService:Teleport(game.PlaceId)
+      result2:Notify({
+        Title = "V4  /  Rejoin",
+        Content = "Rejoining this experience (server may change)...",
+        Duration = 2,
+      })
+      task.wait(0.7)
+      local ok,err=pcall(function()
+        teleportService:Teleport(game.PlaceId, localPlayer)
+      end)
+      if not ok then
+        warn("[VOIDHUB V4 REJOIN] "..tostring(err))
+        result2:Notify({
+          Title = "V4  /  Rejoin failed",
+          Content = tostring(err),
+          Duration = 4,
+        })
+      end
     end,
   })
 end
@@ -4218,8 +4273,8 @@ end
 -- V4 startup: do not send unsolicited loading messages to public chat.
 
 result2:Notify({
-  Title = "Loaded VoidHub V4",
-  Content = "V4 loaded. Press LEFT CTRL or use the floating V button.",
+  Title = "VoidHub V4  /  Ready",
+  Content = "Eclipse ready. Press LEFT CTRL to open or close your V4 controls.",
   Duration = 6,
   Image = 4579527842,
 })
