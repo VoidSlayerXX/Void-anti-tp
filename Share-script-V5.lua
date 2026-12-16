@@ -57,7 +57,7 @@ for _,method in ipairs(methods) do
     warn("[VOID HUB V5 BOOT] Fetch failed: "..lastError)
 end
 if not source then
-    warn("[VOID HUB V5 BOOT] Cannot download V3. Last failure: "..tostring(lastError))
+    warn("[VOID HUB V5 BOOT] Cannot download V5. Last failure: "..tostring(lastError))
     return
 end
 print("[VOID HUB V5 BOOT] Downloaded "..#source.." bytes using "..used)
@@ -75,7 +75,7 @@ if type(run)~="function" then
     warn("[VOID HUB V5 BOOT R4] Source could not compile: "..tostring(compileError or run))
     return
 end
-print("[VOID HUB V5 BOOT R4] Compiled; starting V3 core")
+print("[VOID HUB V5 BOOT R4] Compiled; starting V5 core")
 print(string.format("[VOID HUB V5 FAST BOOT] Launcher compiled at %.2fs",os.clock()-_v5StartupTime))
 
 
@@ -248,7 +248,7 @@ end)
 resetSavedFreezeForThisLaunch()
 -- V3 V384: mobile-only NewAura dual-touch autoclicker in the native Kill Aura card.
 -- The PC Aura engine remains unchanged, and no mouse events are sent on mobile.
-local function startV3MobileAuraV384()
+local function startV5MobileAuraV384()
     local Players=game:GetService("Players")
     local UIS=game:GetService("UserInputService")
     local RunService=game:GetService("RunService")
@@ -860,13 +860,13 @@ local function startV3MobileAuraV384()
 end
 
 task.spawn(function()
-    local ok,err=pcall(startV3MobileAuraV384)
+    local ok,err=pcall(startV5MobileAuraV384)
     if not ok then warn("[VOID HUB V5 V384] Mobile Aura installer: "..tostring(err)) end
 end)
 
 -- V3 I2: restore original LOCAL avatar appearance when Invisible is turned OFF.
 -- This only watches Invisible controls; no movement, camera, server calls, or Notify edits.
-local function startV3InvisibleRestoreI2()
+local function startV5InvisibleRestoreI2()
     local Players=game:GetService("Players")
     local me=Players.LocalPlayer
     if not me then return end
@@ -1043,7 +1043,7 @@ local function startV3InvisibleRestoreI2()
 end
 
 task.spawn(function()
-    local ok,err=pcall(startV3InvisibleRestoreI2)
+    local ok,err=pcall(startV5InvisibleRestoreI2)
     if not ok then warn("[VOID HUB V5 I2] Invisible restore installer: "..tostring(err)) end
 end)
 
@@ -1153,7 +1153,7 @@ task.spawn(function()
     end
     scope.__VOIDHUB_V5_N20_STOP=stop
     local weakSearches=0
-    local function findV3()
+    local function findV5()
         weakSearches+=1
         local fallback={}
         local seenGui={}
@@ -1365,14 +1365,14 @@ task.spawn(function()
                 end
             else
                 if armed then off() end
-                local found,page=findV3()
+                local found,page=findV5()
                 if found then
                     local ok,err=pcall(install,found,page)
                     if not ok then warn("[VOID HUB V5 NOTIFY N20] Install error: "..tostring(err)) end
                 else
                     searchAttempts+=1
                     if searchAttempts==12 then
-                        warn("[VOID HUB V5 NOTIFY N24] Still looking for native V3 Main/Movement. No separate GUI created.")
+                        warn("[VOID HUB V5 NOTIFY N24] Still looking for native V5 Main/Movement. No separate GUI created.")
                     end
                 end
             end
