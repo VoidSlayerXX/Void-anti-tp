@@ -90,12 +90,12 @@ local function mkList(parent,pad)
   p.PaddingBottom=UDim.new(0,12)
   return list
 end
--- V4 ECLIPSE MONO R2: familiar V3 compact tabs with a clearer main window.
+-- V4 R10 NIGHTFALL: compact V3-style monochrome shell, clear navigation and small controls.
 -- Full version is separate from V3's existing ScreenGui and gameplay scripts.
 local container=el("Frame",gui,"Window")
 container.AnchorPoint=Vector2.new(0.5,0.5)
 container.Position=UDim2.fromScale(0.5,0.5)
-container.Size=UDim2.fromOffset(880,570)
+container.Size=UDim2.fromOffset(790,535)
 container.BackgroundColor3=BLACK
 corner(container,15)
 stroke(container,Color3.fromRGB(178,178,185),1.5)
@@ -114,7 +114,7 @@ local function responsive()
   local camera=workspace.CurrentCamera
   if not camera then return end
   local size=camera.ViewportSize
-  scale.Scale=math.clamp(math.min((size.X-18)/880,(size.Y-28)/570,1),0.30,1)*userScale
+  scale.Scale=math.clamp(math.min((size.X-18)/790,(size.Y-28)/535,1),0.30,1)*userScale
   if clampToScreen then clampToScreen() end
 end
 -- Center-anchored bounds: always keep the top and bottom drag handles reachable,
@@ -169,13 +169,13 @@ logo.Size=UDim2.fromOffset(35,35)
 logo.BackgroundColor3=WHITE
 logo.TextColor3=BLACK
 logo.TextSize=18
-local title=label(top,"VOIDHUB",20,WHITE,true)
+local title=label(top,"VOID HUB",19,WHITE,true)
 title.Position=UDim2.fromOffset(61,13)
 title.Size=UDim2.fromOffset(200,27)
-local version=label(top,"V 4 . 0    /    ECLIPSE MONO",10,MUTED,true)
+local version=label(top,"V 4 . 0   /   V3 NIGHTFALL LAYOUT",10,MUTED,true)
 version.Position=UDim2.fromOffset(62,37)
 version.Size=UDim2.fromOffset(260,18)
-local build=label(top,"●  V4  /  NIGHTFALL",10,WHITE,true)
+local build=label(top,"●  V4  /  COMPACT",10,WHITE,true)
 build.Position=UDim2.new(1,-325,0,20)
 build.Size=UDim2.fromOffset(185,27)
 build.TextXAlignment=Enum.TextXAlignment.Right
@@ -224,11 +224,11 @@ end
 
 local nav=el("Frame",container,"NavigationDock")
 nav.Position=UDim2.fromOffset(12,125)
-nav.Size=UDim2.new(0,203,1,-166)
+nav.Size=UDim2.new(0,173,1,-166)
 nav.BackgroundColor3=Color3.fromRGB(21,21,24)
 corner(nav,9)
 stroke(nav,BORDER,0.7)
-local navigationHeading=label(nav,"4 MAIN TABS",11,WHITE,true)
+local navigationHeading=label(nav,"SECTIONS  /  SEARCH",11,WHITE,true)
 navigationHeading.Position=UDim2.fromOffset(13,9)
 navigationHeading.Size=UDim2.new(1,-26,0,21)
 local navSearch=el("TextBox",nav,"FindSection")
@@ -237,7 +237,7 @@ navSearch.Size=UDim2.new(1,-18,0,33)
 navSearch.BackgroundColor3=Color3.fromRGB(34,34,37)
 navSearch.TextColor3=WHITE
 navSearch.PlaceholderColor3=MUTED
-navSearch.PlaceholderText="Find a feature..."
+navSearch.PlaceholderText="Search controls..."
 navSearch.Text=""
 navSearch.ClearTextOnFocus=false
 navSearch.TextSize=11
@@ -257,17 +257,37 @@ local navList=mkList(side,6)
 local navFooter=label(nav,"PVP  •  DEFENSE  •  MOVE  •  VISUALS",9,MUTED,true)
 navFooter.Position=UDim2.new(0,13,1,-26)
 navFooter.Size=UDim2.new(1,-26,0,18)
+navFooter.Text="V4  •  LEFT CTRL  •  V"
 
 local content=el("Frame",container,"Content")
-content.Position=UDim2.fromOffset(225,125)
-content.Size=UDim2.new(1,-237,1,-166)
+content.Position=UDim2.fromOffset(193,125)
+content.Size=UDim2.new(1,-205,1,-166)
 content.BackgroundTransparency=1
+local navExpanded=true
+local navToggle=btn(top,"☰ NAV")
+navToggle.Name="ToggleSidebar"
+navToggle.Position=UDim2.new(1,-237,0,17)
+navToggle.Size=UDim2.fromOffset(65,32)
+navToggle.TextSize=11
+local function setNavigation(on)
+  navExpanded=on==true
+  nav.Visible=navExpanded and not minimized
+  navToggle.Text=navExpanded and "☰ NAV" or "☰ OPEN"
+  if navExpanded then
+    content.Position=UDim2.fromOffset(193,125)
+    content.Size=UDim2.new(1,-205,1,-166)
+  else
+    content.Position=UDim2.fromOffset(12,125)
+    content.Size=UDim2.new(1,-24,1,-166)
+  end
+end
+navToggle.Activated:Connect(function() setNavigation(not navExpanded) end)
 local banner=el("Frame",content,"CurrentTab")
 banner.Size=UDim2.new(1,0,0,49)
 banner.BackgroundColor3=Color3.fromRGB(29,29,33)
 corner(banner,9)
 stroke(banner,BORDER,0.7)
-local bannerLabel=label(banner,"OVERVIEW",15,WHITE,true)
+local bannerLabel=label(banner,"V4   /   OVERVIEW",14,WHITE,true)
 bannerLabel.Position=UDim2.fromOffset(13,6)
 bannerLabel.Size=UDim2.new(1,-24,0,25)
 local bannerInfo=label(banner,"SELECT A SECTION  /  VOIDHUB V4",10,MUTED)
@@ -278,7 +298,7 @@ footer.Position=UDim2.new(0,12,1,-34)
 footer.Size=UDim2.new(1,-24,0,24)
 footer.BackgroundColor3=Color3.fromRGB(23,23,27)
 corner(footer,7)
-local footerLabel=label(footer,"⋮⋮  DRAG HERE TO MOVE WINDOW   •   LEFT CTRL = OPEN / CLOSE",10,MUTED,true)
+local footerLabel=label(footer,"⋮⋮  V4 NIGHTFALL   •   DRAG TO MOVE   •   LEFT CTRL  /  V",10,MUTED,true)
 footerLabel.Position=UDim2.fromOffset(9,0)
 footerLabel.Size=UDim2.new(1,-18,1,0)
 footer.Name="BottomDragHandle"
@@ -311,7 +331,7 @@ local function selectTab(tab)
   tab.page.Visible=true
   bannerLabel.Text=string.upper(tab.title)
   bannerInfo.Text="VOIDHUB V4  /  "..tostring(#tab.page:GetChildren()).." CONTROLS & SECTIONS"
-  footerLabel.Text="⋮⋮  DRAG FROM BOTTOM  •  "..string.upper(tab.title).."  •  LEFT CTRL"
+  footerLabel.Text="⋮⋮  V4  /  "..string.upper(tab.title).."   •   DRAG  /  LEFT CTRL"
   paintNavigation()
 end
 local function selectByName(name)
@@ -399,11 +419,11 @@ trackSignal(UIS.InputEnded,function(input)
 end)
 local function setMinimized(state)
   minimized=state
-  nav.Visible=not state
+  nav.Visible=navExpanded and not state
   content.Visible=not state
   quick.Visible=not state
   footer.Visible=not state
-  container.Size=state and UDim2.fromOffset(880,67) or UDim2.fromOffset(880,570)
+  container.Size=state and UDim2.fromOffset(790,67) or UDim2.fromOffset(790,535)
   minimize.Text=state and "+" or "—"
   task.defer(clampToScreen)
 end
@@ -557,7 +577,7 @@ end
 function W:CreateWindow(opts)
   if type(opts)=="table" and type(opts.Name)=="string" then
     title.Text="VOIDHUB"
-    version.Text="V 4 . 0  /  ECLIPSE NEO"
+    version.Text="V 4 . 0   /   V3 NIGHTFALL LAYOUT"
   end
   return W
 end
@@ -568,9 +588,6 @@ local aliasToCategory={
   ["PVP & Requests"]="PVP",
   ["Combat & Defense"]="Defense",
   ["Movement"]="Movement",
-  ["Farming Tools"]="PVP",
-  ["Animations & HitBack"]="PVP",
-  ["Utility Defense"]="Defense",
   ["Player Lists"]="Defense",
   ["Keybinds"]="Visuals",
   ["Chat Commands"]="PVP",
