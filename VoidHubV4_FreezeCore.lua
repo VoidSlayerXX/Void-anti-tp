@@ -254,11 +254,6 @@ local function StartAutoSendAccept()
             batchElapsed += math.clamp(tonumber(dt) or 0, 0, 0.25)
             if batchElapsed < FREEZE_BATCH_INTERVAL then return end
             batchElapsed = 0
-            -- Keep the same one-request-per-batch budget; queued V3 events
-            -- take priority at this permitted send boundary.
-            if eventPriorityPending and #priorityQueue > 0 then
-                eventPriorityPending = false
-            end
 
             local now = os.clock()
             local targets = {}
@@ -306,6 +301,12 @@ local function StartAutoSendAccept()
                 alternatePriority=not alternatePriority
                 if not alternatePriority then priorityBudget=0 end
             end
+            -- An incoming eligible V3-style event wins the next permitted
+            -- request slot, while the total number of requests stays fixed.
+            if eventPriorityPending and #priorityQueue>0 then
+                priorityBudget=budget
+            end
+            eventPriorityPending=false
             while #priorityQueue > 0 and sent < priorityBudget do
                 local player = table.remove(priorityQueue, 1)
                 queuedPriority[player] = nil
