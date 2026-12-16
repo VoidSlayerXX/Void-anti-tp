@@ -130,8 +130,12 @@ local function StartAutoSendAccept()
 
     autoSendAcceptConnections.acceptIncoming =
         SendRequestGui.OnClientEvent:Connect(queueFreezePriority)
-    autoSendAcceptConnections.carryIncoming =
-        CarryStarted.OnClientEvent:Connect(queueFreezePriority)
+    -- Some servers do not expose CarryStarted; the prompt listener remains
+    -- sufficient for selected-target requeueing.
+    if CarryStarted and CarryStarted:IsA("RemoteEvent") then
+        autoSendAcceptConnections.carryIncoming =
+            CarryStarted.OnClientEvent:Connect(queueFreezePriority)
+    end
 
     autoSendAcceptConnections.megaSpamLoop =
         RunService.Heartbeat:Connect(function(dt)
@@ -271,8 +275,7 @@ function API.Start()
         return false,"V4 GUI not available"
     end
     if not (CarryRequest and CarryRequest:IsA("RemoteEvent")
-      and SendRequestGui and SendRequestGui:IsA("RemoteEvent")
-      and CarryStarted and CarryStarted:IsA("RemoteEvent")) then
+      and SendRequestGui and SendRequestGui:IsA("RemoteEvent")) then
         return false,"Game carry remotes unavailable"
     end
     local ok,why=pcall(StartAutoSendAccept)
