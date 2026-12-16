@@ -674,7 +674,7 @@ local function startV2MobileAuraV377()
         connections[#connections+1]=conn
         return conn
     end
-    -- V386: a faster, capped 40-CPS mobile touch autoclicker (no mouse).
+    -- V386: a faster, capped 100-CPS mobile touch autoclicker (no mouse).
     -- Numeric UserInputState values are mandatory for SendTouchEvent.
     local vim
     pcall(function() vim=game:GetService("VirtualInputManager") end)
@@ -860,12 +860,12 @@ local function startV2MobileAuraV377()
             card.Size=UDim2.new(card.Size.X.Scale,card.Size.X.Offset,
                 card.Size.Y.Scale,card.Size.Y.Offset+addedHeight)
         end
-        -- V386: use the existing mobile Aura design: 40 CPS, 15-stud gate,
+        -- V386: use the existing mobile Aura design: 100 CPS, 15-stud gate,
         -- 25-stud locally expanded HRP, then normal game input (no damage remote).
         local enabled=false
         local active=true
         local last=0
-        local mobileCps=40
+        local mobileCps=100
         local combatTarget=nil
         local clickThread=nil
         local mobileRange=15
@@ -1014,7 +1014,7 @@ local function startV2MobileAuraV377()
         end
         render()
         -- Independent mobile autoclicker. The Heartbeat below ONLY tracks
-        -- targets/hitboxes. This thread attempts one touch cycle every 1/40 s.
+        -- targets/hitboxes. This thread attempts one touch cycle every 1/100 s.
         local function stopAutoClicker()
             enabled=false
             combatTarget=nil
@@ -1048,7 +1048,7 @@ local function startV2MobileAuraV377()
                             end
                         elseif button:GetAttribute("V381Method")~=method then
                             button:SetAttribute("V381Method",method)
-                            print("[VOID HUB V386] 40 CPS touch autoclicker: "
+                            print("[VOID HUB V386] 100 CPS touch autoclicker: "
                                 ..tostring(method).." (damage not confirmed)")
                         end
                     end
