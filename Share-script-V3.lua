@@ -227,453 +227,7 @@ end
 -- V3 N1: controlled, manual RequestPrompt panel.
 -- This is NOT the recovered SpamNotify broadcast loop: it never iterates
 -- recipients automatically and never sends repeated requests in a timer.
-local function installControlledNotifyV3(movementProvided)
-    local Players=game:GetService("Players")
-    local ReplicatedStorage=game:GetService("ReplicatedStorage")
-    local me=Players.LocalPlayer
-    if not me then return end
-    local uiParent=me:WaitForChild("PlayerGui",12)
-    if not uiParent then return end
-    -- N6: defer teardown until we have a verified native Movement page.
-    -- On renamed/executor-mounted GUIs, the Nightfall module now supplies
-    -- the exact page it already knows, rather than relying on guessing.
-    
-    -- Movement N4: the GUI can be renamed and Content may be a sibling
-    -- rather than a descendant of Main. Search by the real native page
-    -- hierarchy, same approach used by the working Mobile Aura installer.
-    local function findNativeMovement()
-        local roots={uiParent}
-        pcall(function() roots[#roots+1]=game:GetService("CoreGui") end)
-        if type(gethui)=="function" then
-            pcall(function()
-                local root=gethui()
-                if root then roots[#roots+1]=root end
-            end)
-        end
-        local best,bestScore=nil,-math.huge
-        local inspected={}
-        local function inspect(page)
-            if not page or not page:IsA("ScrollingFrame")
-                or page.Name~="Movement" or not page.Parent then return end
-            local screen=page:FindFirstAncestorOfClass("ScreenGui")
-            if not screen or screen.Name:lower():find("intro",1,true) then
-                return
-            end
-            local main=screen:FindFirstChild("Main",true)
-            -- Do not require Content to live inside Main or require exact
-            -- parent folder names. These assumptions prevented installation.
-            local content=screen:FindFirstChild("Content",true)
-            local attack=screen:FindFirstChild("Attack",true)
-            local defense=screen:FindFirstChild("Defense",true)
-            if not (main and main:IsA("GuiObject") and
-                attack and attack:IsA("ScrollingFrame") and
-                defense and defense:IsA("ScrollingFrame")) then return end
-            local score=(screen.Enabled and 20 or 0)
-                +(main.Visible and 20 or 0)
-                +(page.Visible and 6 or 0)
-                +(content and page:IsDescendantOf(content) and 12 or 0)
-            if score>bestScore then
-                best=page
-                bestScore=score
-            end
-        end
-        for _,root in ipairs(roots) do
-            if root and not inspected[root] then
-                inspected[root]=true
-                -- Some executors restrict CoreGui descendants, so a failed
-                -- optional UI root must not abort the entire Movement install.
-                local ok,descendants=pcall(function()
-                    return root:GetDescendants()
-                end)
-                if ok and type(descendants)=="table" then
-                    for _,node in ipairs(descendants) do
-                        if node.Name=="Movement" and
-                            node:IsA("ScrollingFrame") then
-                            pcall(inspect,node)
-                        end
-                    end
-                end
-            end
-        end
-        return best
-    end
-    local movement=nil
-    if typeof(movementProvided)=="Instance" and
-        movementProvided:IsA("ScrollingFrame") and
-        movementProvided.Name=="Movement" and movementProvided.Parent then
-        movement=movementProvided
-    end
-    if not movement then
-        for attempt=1,120 do
-            -- Nightfall passes the actual Movement instance as soon as its
-            -- GUI is ready; this also works if the standalone search fails.
-            local fromNightfall=env.__VOIDHUB_V3_NATIVE_MOVEMENT_PAGE
-            if typeof(fromNightfall)=="Instance" and
-                fromNightfall:IsA("ScrollingFrame") and
-                fromNightfall.Name=="Movement" and fromNightfall.Parent then
-                movement=fromNightfall
-            else
-                movement=findNativeMovement()
-            end
-            if movement then break end
-            task.wait(0.5)
-        end
-    end
-    if not movement or not movement.Parent then
-        warn("[VOID HUB V3 MOVEMENT N6] Missing native Movement tab; no controls changed.")
-        return
-    end
-    if movement:FindFirstChild("V3InvisibleMovementCard")
-        and movement:FindFirstChild("V3NotifyMovementCard") then
-        return
-    end
-    local busyPage=env.__VOIDHUB_V3_MOVEMENT_EXTRAS_BUILD_PAGE
-    local busySince=env.__VOIDHUB_V3_MOVEMENT_EXTRAS_BUILD_AT or -math.huge
-    if busyPage==movement and os.clock()-busySince<8 then return end
-    env.__VOIDHUB_V3_MOVEMENT_EXTRAS_BUILD_PAGE=movement
-    env.__VOIDHUB_V3_MOVEMENT_EXTRAS_BUILD_AT=os.clock()
-    -- Clean older add-ons only after a replacement parent is confirmed.
-    local previous=env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP
-    if type(previous)=="function" then pcall(previous) end
-    for _,ui in ipairs(uiParent:GetChildren()) do
-        if ui.Name=="VoidHubV3NotifyControlled" then
-            pcall(function() ui:Destroy() end)
-        end
-    end
-    for _,name in ipairs({"V3InvisibleMovementCard","V3NotifyMovementCard"}) do
-        local oldCard=movement:FindFirstChild(name)
-        if oldCard then pcall(function() oldCard:Destroy() end) end
-    end
-    print("[VOID HUB V3 MOVEMENT N6] Attaching to real page: "..movement:GetFullName())
-    local connections={}
-    local alive=true
-    local armed=false
-    local lastSentAt=-math.huge
-    local lastPlayerSent={}
-    local globalCooldown=0.8
-    local perPlayerCooldown=0.8
-    local function connect(signal,fn)
-        local c=signal:Connect(fn)
-        connections[#connections+1]=c
-        return c
-    end
-    local invisibleCard=Instance.new("Frame")
-    invisibleCard.Name="V3InvisibleMovementCard"
-    invisibleCard.Size=UDim2.new(1,-20,0,112)
-    invisibleCard.Position=UDim2.fromOffset(10,0)
-    invisibleCard.BackgroundColor3=Color3.fromRGB(20,23,29)
-    invisibleCard.BorderSizePixel=0
-    invisibleCard.ClipsDescendants=true
-    invisibleCard.Parent=movement
-    local gui=Instance.new("Frame")
-    gui.Name="V3NotifyMovementCard"
-    gui.Size=UDim2.new(1,-20,0,237)
-    gui.Position=UDim2.fromOffset(10,0)
-    gui.BackgroundColor3=Color3.fromRGB(20,23,29)
-    gui.BorderSizePixel=0
-    gui.ClipsDescendants=true
-    gui.Parent=movement
-    -- Fixed-position Movement pages require an explicit last-row position;
-    -- list-layout pages instead use LayoutOrder. No detached floating popup.
-    local function placeNotifyAtBottom()
-        if not alive or not gui.Parent or not invisibleCard.Parent
-            or not movement.Parent then return end
-        local layout=movement:FindFirstChildOfClass("UIListLayout")
-        movement.ScrollingEnabled=true
-        local highestOrder=0
-        local bottom=0
-        for _,child in ipairs(movement:GetChildren()) do
-            if child~=gui and child~=invisibleCard and child:IsA("GuiObject") then
-                highestOrder=math.max(highestOrder,child.LayoutOrder)
-                if child.Visible and child.Position.Y.Scale==0
-                    and child.Size.Y.Scale<0.6
-                    and child.Size.Y.Offset<800 then
-                    bottom=math.max(bottom,child.Position.Y.Offset+
-                        math.max(child.Size.Y.Offset,child.AbsoluteSize.Y))
-                end
-            end
-        end
-        invisibleCard.LayoutOrder=highestOrder+20
-        gui.LayoutOrder=highestOrder+30
-        invisibleCard.Position=UDim2.fromOffset(10,math.ceil(bottom+18))
-        gui.Position=UDim2.fromOffset(10,
-            math.ceil(bottom+18+invisibleCard.Size.Y.Offset+14))
-        local last=bottom+18+invisibleCard.Size.Y.Offset+
-            14+gui.Size.Y.Offset+24
-        local height=layout and math.max(layout.AbsoluteContentSize.Y+40,last)
-            or last
-        if height>movement.CanvasSize.Y.Offset then
-            movement.CanvasSize=UDim2.new(movement.CanvasSize.X.Scale,
-                movement.CanvasSize.X.Offset,movement.CanvasSize.Y.Scale,
-                math.ceil(height))
-        end
-    end
-    -- N5: native Movement and Lock Emote loaders can rebuild CanvasSize
-    -- after our cards are added. Reapply only the end-of-list positions
-    -- and scroll extent; NEVER move native Movement controls.
-    local placementPending=false
-    local function queuePlacement()
-        if not alive or placementPending or not movement.Parent then return end
-        placementPending=true
-        task.defer(function()
-            placementPending=false
-            if alive and movement.Parent and gui.Parent
-                and invisibleCard.Parent then
-                pcall(placeNotifyAtBottom)
-            end
-        end)
-    end
-    task.defer(queuePlacement)
-    connect(movement.ChildAdded,function(child)
-        if child~=gui and child~=invisibleCard and child:IsA("GuiObject") then
-            task.delay(0.35,queuePlacement)
-        end
-    end)
-    connect(movement:GetPropertyChangedSignal("CanvasSize"),queuePlacement)
-    connect(movement:GetPropertyChangedSignal("AbsoluteSize"),queuePlacement)
-    task.delay(2,queuePlacement)
-    task.delay(5,queuePlacement)
-    task.delay(12,queuePlacement)
-    local function round(parent,px)
-        local c=Instance.new("UICorner")
-        c.CornerRadius=UDim.new(0,px)
-        c.Parent=parent
-    end
-    local function makeButton(parent,name,label,pos,size,color)
-        local b=Instance.new("TextButton")
-        b.Name=name
-        b.Size=size
-        b.Position=pos
-        b.Font=Enum.Font.GothamSemibold
-        b.TextSize=12
-        b.Text=label
-        b.TextColor3=Color3.fromRGB(245,248,252)
-        b.BackgroundColor3=color or Color3.fromRGB(40,44,54)
-        b.BorderSizePixel=0
-        b.Parent=parent
-        round(b,7)
-        return b
-    end
-    local function makeLabel(parent,name,label,pos,size,color)
-        local b=Instance.new("TextLabel")
-        b.Name=name
-        b.Size=size
-        b.Position=pos
-        b.BackgroundTransparency=1
-        b.BorderSizePixel=0
-        b.Font=Enum.Font.Gotham
-        b.TextSize=12
-        b.TextWrapped=true
-        b.TextXAlignment=Enum.TextXAlignment.Left
-        b.TextYAlignment=Enum.TextYAlignment.Center
-        b.TextColor3=color or Color3.fromRGB(210,218,230)
-        b.Text=label
-        b.Parent=parent
-        return b
-    end
-    -- V3 I1: reversible LOCAL invisibility. The recovered VM clone swap
-    -- is incomplete and could break movement/camera or cause server desync.
-    -- LocalTransparencyModifier affects the local rendering only, not the
-    -- appearance other players see. No CFrame, camera or remote changes.
-    round(invisibleCard,10)
-    local invisibleBorder=Instance.new("UIStroke")
-    invisibleBorder.Color=Color3.fromRGB(83,96,118)
-    invisibleBorder.Thickness=1
-    invisibleBorder.Parent=invisibleCard
-    makeLabel(invisibleCard,"InvisibleTitle",
-        "MOVEMENT  /  INVISIBLE (LOCAL)",UDim2.fromOffset(12,7),
-        UDim2.new(1,-24,0,26),Color3.fromRGB(245,246,250))
-    local invisButton=makeButton(invisibleCard,"InvisibleToggle",
-        "INVISIBLE: OFF",UDim2.fromOffset(12,38),
-        UDim2.fromOffset(154,30),Color3.fromRGB(58,64,75))
-    makeLabel(invisibleCard,"InvisibleNote",
-        "Local visual only; other players may still see you.",
-        UDim2.fromOffset(12,75),UDim2.new(1,-24,0,26),
-        Color3.fromRGB(150,165,181))
-    local invisibleEnabled=false
-    local concealed=setmetatable({}, {__mode="k"})
-    local characterDescConn=nil
-    local function concealOne(obj)
-        if not invisibleEnabled or not obj.Parent then return end
-        if obj:IsA("BasePart") then
-            if not concealed[obj] then
-                concealed[obj]={type="part",value=obj.LocalTransparencyModifier}
-            end
-            obj.LocalTransparencyModifier=1
-        elseif obj:IsA("Decal") or obj:IsA("Texture") then
-            if not concealed[obj] then
-                concealed[obj]={type="decal",value=obj.Transparency}
-            end
-            obj.Transparency=1
-        end
-    end
-    local function restoreVisibility()
-        if characterDescConn then
-            pcall(function() characterDescConn:Disconnect() end)
-            characterDescConn=nil
-        end
-        for obj,previous in pairs(concealed) do
-            if obj.Parent then
-                pcall(function()
-                    if previous.type=="part" then
-                        obj.LocalTransparencyModifier=previous.value
-                    else
-                        obj.Transparency=previous.value
-                    end
-                end)
-            end
-        end
-        table.clear(concealed)
-    end
-    local function applyInvisible(character)
-        if not invisibleEnabled or not character then return end
-        if characterDescConn then
-            pcall(function() characterDescConn:Disconnect() end)
-            characterDescConn=nil
-        end
-        for _,obj in ipairs(character:GetDescendants()) do
-            pcall(concealOne,obj)
-        end
-        characterDescConn=character.DescendantAdded:Connect(function(obj)
-            if invisibleEnabled then pcall(concealOne,obj) end
-        end)
-    end
-    local function setInvisible(on)
-        invisibleEnabled=on==true
-        if not invisibleEnabled then restoreVisibility()
-        else applyInvisible(me.Character) end
-        invisButton.Text=invisibleEnabled and "INVISIBLE: ON" or "INVISIBLE: OFF"
-        invisButton.BackgroundColor3=invisibleEnabled
-            and Color3.fromRGB(34,105,90) or Color3.fromRGB(58,64,75)
-    end
-    connect(invisButton.Activated,function()
-        if alive then setInvisible(not invisibleEnabled) end
-    end)
-    connect(me.CharacterAdded,function(character)
-        if invisibleEnabled then
-            task.defer(function()
-                if alive and invisibleEnabled then applyInvisible(character) end
-            end)
-        end
-    end)
-
-    round(gui,10)
-    local stroke=Instance.new("UIStroke")
-    stroke.Color=Color3.fromRGB(83,96,118)
-    stroke.Thickness=1
-    stroke.Parent=gui
-    local panel=Instance.new("Frame")
-    panel.Name="NotifySection"
-    panel.Size=UDim2.new(1,0,1,0)
-    panel.Position=UDim2.fromOffset(0,0)
-    panel.BackgroundTransparency=1
-    panel.BorderSizePixel=0
-    panel.Visible=true
-    panel.Parent=gui
-    makeLabel(panel,"Title","MOVEMENT  /  NOTIFY  •  MANUAL",UDim2.fromOffset(12,8),
-        UDim2.new(1,-24,0,28),Color3.fromRGB(245,246,250))
-    local armedButton=makeButton(panel,"Armed","NOTIFY: OFF",
-        UDim2.fromOffset(12,42),UDim2.fromOffset(148,30),
-        Color3.fromRGB(58,64,75))
-    local targetBox=Instance.new("TextBox")
-    targetBox.Name="RecipientUsername"
-    targetBox.Size=UDim2.fromOffset(207,30)
-    targetBox.Position=UDim2.fromOffset(12,84)
-    targetBox.BackgroundColor3=Color3.fromRGB(36,40,51)
-    targetBox.TextColor3=Color3.fromRGB(255,255,255)
-    targetBox.PlaceholderColor3=Color3.fromRGB(152,158,170)
-    targetBox.PlaceholderText="Player username (one recipient)"
-    targetBox.Text=""
-    targetBox.ClearTextOnFocus=false
-    targetBox.Font=Enum.Font.Gotham
-    targetBox.TextSize=12
-    targetBox.BorderSizePixel=0
-    targetBox.Parent=panel
-    round(targetBox,7)
-    local send=makeButton(panel,"SendOnce","SEND ONE REQUEST",
-        UDim2.fromOffset(12,126),UDim2.fromOffset(172,30),
-        Color3.fromRGB(51,91,114))
-    local status=makeLabel(panel,"Status","OFF • Select one player and enable Notify.",
-        UDim2.fromOffset(12,168),UDim2.fromOffset(242,35))
-    makeLabel(panel,"RateLimit","30s global cooldown • 60s per player",
-        UDim2.fromOffset(12,206),UDim2.fromOffset(242,24),
-        Color3.fromRGB(143,155,170))
-    local function feedback(message)
-        if alive and status.Parent then status.Text=tostring(message) end
-    end
-    connect(armedButton.Activated,function()
-        armed=not armed
-        armedButton.Text=armed and "NOTIFY: ON" or "NOTIFY: OFF"
-        armedButton.BackgroundColor3=armed
-            and Color3.fromRGB(34,105,90) or Color3.fromRGB(58,64,75)
-        feedback(armed and "Ready • sends only when pressed."
-            or "OFF • No requests can be sent.")
-    end)
-    local function findOnePlayer(raw)
-        local query=tostring(raw or ""):lower():gsub("^%s+",""):gsub("%s+$","")
-        if query=="" then return nil,"Enter a username." end
-        local exact,partial=nil,{}
-        for _,user in ipairs(Players:GetPlayers()) do
-            if user~=me then
-                if user.Name:lower()==query then
-                    exact=user
-                    break
-                elseif user.Name:lower():sub(1,#query)==query then
-                    partial[#partial+1]=user
-                end
-            end
-        end
-        if exact then return exact end
-        if #partial==1 then return partial[1] end
-        if #partial>1 then return nil,"Several matches: type full username." end
-        return nil,"Player not found in this server."
-    end
-    connect(send.Activated,function()
-        if not alive or not armed then
-            feedback("Turn Notify ON before sending.")
-            return
-        end
-        local target,lookupError=findOnePlayer(targetBox.Text)
-        if not target then feedback(lookupError);return end
-        local now=os.clock()
-        local globalRemaining=globalCooldown-(now-lastSentAt)
-        if globalRemaining>0 then
-            feedback("Cooldown: "..math.ceil(globalRemaining).." seconds.")
-            return
-        end
-        local playerRemaining=perPlayerCooldown-(now-(lastPlayerSent[target.UserId] or -math.huge))
-        if playerRemaining>0 then
-            feedback("Recipient cooldown: "..math.ceil(playerRemaining).."s.")
-            return
-        end
-        local remote=ReplicatedStorage:FindFirstChild("RequestPrompt",true)
-        if not remote or not remote:IsA("RemoteEvent") then
-            feedback("RequestPrompt RemoteEvent not found.")
-            return
-        end
-        local ok,why=pcall(function()
-            remote:FireServer(70932517024004,"default",target,0,3,0,0,0,0)
-        end)
-        if not ok then
-            feedback("Could not send: "..tostring(why):sub(1,80))
-            return
-        end
-        lastSentAt=now
-        lastPlayerSent[target.UserId]=now
-        feedback("Attempted 1 request to @"..target.Name.."; delivery unconfirmed.")
-        print("[VOID HUB V3 NOTIFY N1] One manual request attempt sent to @"..target.Name)
-    end)
-    env.__VOIDHUB_V3_NOTIFY_SAFE_CLEANUP=function()
-        alive=false
-        armed=false
-        setInvisible(false)
-        for _,c in ipairs(connections) do pcall(function() c:Disconnect() end) end
-        if invisibleCard then pcall(function() invisibleCard:Destroy() end) end
-        if gui then pcall(function() gui:Destroy() end) end
-    end
-    movement:SetAttribute("V3MovementExtras","N6-READY")
-    print("[VOID HUB V3 MOVEMENT N6] Invisible and Notify ON/OFF buttons installed in "..movement:GetFullName())
-end
+-- Retired Notify installer removed; cleanup stays active.
 pcall(removeRetiredNotify)
 -- N7: the native Nightfall UI module owns the visible Movement dock.
 -- Disable the older N3-N6 bottom-of-scroll card installer so it cannot
@@ -1493,16 +1047,11 @@ task.spawn(function()
     if not ok then warn("[VOID HUB V3 I2] Invisible restore installer: "..tostring(err)) end
 end)
 
--- V3 N23: schedule Notify BEFORE the packed core; some builds never return from its UI loop.
-print("[VOID HUB V3 NOTIFY N23] Startup hook registered BEFORE V3 core.")
--- V3 N24: mount Notify directly into the existing main GUI Movement page.
--- Start the installer immediately BEFORE the busy packed core starts.
--- Native Movement layout remains unchanged. One normal request per player when switched ON.
--- While ON, consenting recipients may receive repeats on a 30s scan / 80s cooldown.
+-- V3 N34: keep the native Movement Notify control as a visual-only ON/OFF switch.
+-- No request sending, recipient scans, or background Notify actions.
 task.spawn(function()
-    print("[VOID HUB V3 NOTIFY N31] Normal one-shot request to other players; ON/OFF and 30s cooldown.")
+    print("[VOID HUB V3 NOTIFY N34] Visual-only ON/OFF button.")
     local Players=game:GetService("Players")
-    local ReplicatedStorage=game:GetService("ReplicatedStorage")
     local plr=Players.LocalPlayer
     if not plr then return end
     local scope=env or _G
@@ -1510,29 +1059,13 @@ task.spawn(function()
         pcall(scope.__VOIDHUB_V3_N20_STOP)
     end
     local alive=true
-    local engaged=false
     local armed=false
-    local generation=0
-    local sent=0
-    local targetCount=0
     local gui=nil
     local movement=nil
     local dock=nil
     local toggle=nil
     local status=nil
-    local remote=nil
     local buttonConn=nil
-    local batchCooldown=1.5
-    local repeatScanInterval=0.5
-    local samePlayerCooldown=1
-    local lastRequestAt={}
-    local optInIds=scope.__VOIDHUB_V3_NOTIFY_CONSENT_USERIDS
-    if type(optInIds)~="table" then
-        optInIds={}
-        scope.__VOIDHUB_V3_NOTIFY_CONSENT_USERIDS=optInIds
-    end
-    local lastBatchAt=-math.huge
-    local lastAttemptSummary=""
     -- N33: follow the SAME live GUI theme as Lock Emote and native buttons.
     -- Do not rely on a fixed dark blue card or invert a random toggle's colors.
     local nativeOffBg=Color3.fromRGB(47,48,54)
@@ -1593,131 +1126,20 @@ task.spawn(function()
             toggle.TextColor3=armed and nativeOnText or nativeOffText
         end
         if status and status.Parent then
-            if engaged then
-                status.Text=string.format("ON • REQUESTS %d/%d ATTEMPTED",sent,targetCount)
-            elseif armed then
-                status.Text="ON • REPEAT CHECK 30s • OPT-IN COOLDOWN 80s"
-            elseif remaining>0 then
-                status.Text=string.format("OFF • NEXT ROUND IN %ds",remaining)
-            elseif lastAttemptSummary~="" then
-                status.Text=lastAttemptSummary
-            else
-                local available=0
-                for _,other in ipairs(Players:GetPlayers()) do
-                    if other~=plr and other.Parent==Players then available+=1 end
-                end
-                status.Text=string.format("OFF • READY • %d OTHER PLAYERS",available)
-            end
+            status.Text=armed and "ON • VISUAL ONLY" or "OFF • VISUAL ONLY"
         end
         if gui and gui.Parent then
             gui:SetAttribute("V3NotifyN20Running",armed)
         end
     end
-    local function off(why)
+    local function off()
         armed=false
-        engaged=false
-        generation+=1
-        remote=nil
         update()
-        if why then
-            warn("[VOID HUB V3 NOTIFY N31] "..why)
-        else
-            print("[VOID HUB V3 NOTIFY N31] OFF")
-        end
     end
     local function start()
-        if not alive or armed or engaged then return end
-        local remaining=batchCooldown-(os.clock()-lastBatchAt)
-        if remaining>0 then
-            lastAttemptSummary=string.format("WAIT %ds BEFORE NEXT ROUND",math.ceil(remaining))
-            update()
-            return
-        end
-        remote=ReplicatedStorage:FindFirstChild("RequestPrompt",true)
-        if not remote or not remote:IsA("RemoteEvent") then
-            lastAttemptSummary="REQUESTPROMPT REMOTE NOT FOUND"
-            warn("[VOID HUB V3 NOTIFY N31] RequestPrompt RemoteEvent not found.")
-            update()
-            return
-        end
-        local recipients={}
-        for _,other in ipairs(Players:GetPlayers()) do
-            if other~=plr and other.Parent==Players then
-                recipients[#recipients+1]=other
-            end
-        end
-        if #recipients==0 then
-            lastAttemptSummary="NO OTHER PLAYERS ONLINE"
-            update()
-            return
-        end
+        if not alive or armed then return end
         armed=true
-        engaged=true
-        generation+=1
-        local token=generation
-        sent=0
-        targetCount=#recipients
-        lastBatchAt=os.clock()
-        lastAttemptSummary=""
         update()
-        task.spawn(function()
-            for _,other in ipairs(recipients) do
-                if not alive or not engaged or token~=generation then break end
-                if other.Parent==Players then
-                    local ok,why=pcall(function()
-                        -- RAWSHARE "Request Everyone Once" argument format (lines 1534-1561).
-                        remote:FireServer(
-                            70932517024004, "TFKCarry", other,
-                            0, 0.75, -1.5, 0, 0, 0
-                        )
-                    end)
-                    sent+=1
-                    lastRequestAt[other.UserId]=os.clock()
-                    if not ok then
-                        warn("[VOID HUB V3 NOTIFY N31] Request to @"
-                            ..other.Name.." failed: "..tostring(why))
-                    end
-                    update()
-                    task.wait(0.8)
-                end
-            end
-            if alive and token==generation then
-                engaged=false
-                lastAttemptSummary=string.format(
-                    "%d/%d INITIAL REQUESTS ATTEMPTED (DELIVERY UNCONFIRMED)",sent,targetCount)
-                update()
-                print("[VOID HUB V3 NOTIFY N32] "..lastAttemptSummary)
-            end
-            -- Keep ON after the first normal request round. Subsequent rounds are
-            -- only for player UserIds explicitly marked as consenting.
-            local nextScan=os.clock()+repeatScanInterval
-            while alive and armed and token==generation do
-                if os.clock()<nextScan then
-                    task.wait(math.min(1,nextScan-os.clock()))
-                else
-                    nextScan=os.clock()+repeatScanInterval
-                    for _,other in ipairs(Players:GetPlayers()) do
-                        if not alive or not armed or token~=generation then break end
-                        if other~=plr and other.Parent==Players
-                            and optInIds[other.UserId]==true
-                            and os.clock()-(lastRequestAt[other.UserId] or -math.huge)>=samePlayerCooldown then
-                            lastRequestAt[other.UserId]=os.clock()
-                            local ok,why=pcall(function()
-                                remote:FireServer(
-                                    70932517024004, "TFKCarry", other,
-                                    0, 0.75, -1.5, 0, 0, 0
-                                )
-                            end)
-                            if not ok then
-                                warn("[VOID HUB V3 NOTIFY N32] Consenting repeat to @"
-                                    ..other.Name.." failed: "..tostring(why))
-                            end
-                            task.wait(0.1)
-                        end
-                    end
-                end
-            end
-        end)
     end
     local function stop()
         if not alive then return end
@@ -1929,7 +1351,7 @@ task.spawn(function()
         end)
         restyle()
         gui:SetAttribute("V3NotifyN20Installed",true)
-        print("[VOID HUB V3 NOTIFY N32] Installed ON/OFF initial request and opt-in repeat 30s/80s.")
+        print("[VOID HUB V3 NOTIFY N34] Installed visual-only ON/OFF toggle.")
     end
     task.spawn(function()
         local lastLayout=0
@@ -1941,7 +1363,7 @@ task.spawn(function()
                     pcall(restyle)
                 end
             else
-                if engaged then off("Native GUI replaced; stopped old reminder cycle.") end
+                if armed then off() end
                 local found,page=findV3()
                 if found then
                     local ok,err=pcall(install,found,page)
@@ -1956,7 +1378,7 @@ task.spawn(function()
             task.wait(1)
         end
     end)
-    print("[VOID HUB V3 NOTIFY N21] Loader patch active; searching for original V3 Movement.")
+    print("[VOID HUB V3 NOTIFY N34] Visual-only toggle installer ready.")
 end)
 
 print(string.format("[VOID HUB V3 FAST BOOT] Executing main core at %.2fs",os.clock()-_v3StartupTime))
