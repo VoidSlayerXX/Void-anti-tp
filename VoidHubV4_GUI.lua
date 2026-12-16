@@ -4,6 +4,15 @@ local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
 local TweenService=game:GetService("TweenService")
 local player=Players.LocalPlayer
+local guiConnections={}
+local activeToggles={}
+local unloading=false
+local unloadHandler=nil
+local function trackSignal(signal,cb)
+  local con=signal:Connect(cb)
+  guiConnections[#guiConnections+1]=con
+  return con
+end
 local old=player.PlayerGui:FindFirstChild("VoidHubV4Main")
 if old then old:Destroy() end
 local BLACK=Color3.fromRGB(12,12,13)
@@ -100,16 +109,41 @@ shellGradient.Color=ColorSequence.new({
 shellGradient.Parent=container
 local scale=el("UIScale",container,"ResponsiveScale")
 local userScale=1
+local clampToScreen
 local function responsive()
   local camera=workspace.CurrentCamera
   if not camera then return end
   local size=camera.ViewportSize
   scale.Scale=math.clamp(math.min((size.X-18)/880,(size.Y-28)/570,1),0.30,1)*userScale
+  if clampToScreen then clampToScreen() end
+end
+-- Center-anchored bounds: always keep the top and bottom drag handles reachable,
+-- even after a resize or a previous offscreen placement.
+clampToScreen=function()
+  local cam=workspace.CurrentCamera
+  if not cam then return end
+  local view=cam.ViewportSize
+  if view.X<20 or view.Y<20 then return end
+  local sx=container.Size.X.Offset*scale.Scale
+  local sy=container.Size.Y.Offset*scale.Scale
+  local maxHalfX=math.max(0,(view.X-18)/2)
+  local maxHalfY=math.max(0,(view.Y-40)/2)
+  local halfX=math.min(sx*0.5,maxHalfX)
+  local halfY=math.min(sy*0.5,maxHalfY)
+  local left=halfX+8
+  local right=math.max(left,view.X-halfX-8)
+  local topEdge=halfY+24
+  local bottom=math.max(topEdge,view.Y-halfY-8)
+  local pos=container.Position
+  local x=pos.X.Scale*view.X+pos.X.Offset
+  local y=pos.Y.Scale*view.Y+pos.Y.Offset
+  container.Position=UDim2.fromOffset(
+    math.clamp(x,left,right),math.clamp(y,topEdge,bottom))
 end
 responsive()
 local camera=workspace.CurrentCamera
 if camera then
-  camera:GetPropertyChangedSignal("ViewportSize"):Connect(responsive)
+  trackSignal(camera:GetPropertyChangedSignal("ViewportSize"),responsive)
 end
 
 local top=el("Frame",container,"Topbar")
@@ -244,9 +278,12 @@ footer.Position=UDim2.new(0,12,1,-34)
 footer.Size=UDim2.new(1,-24,0,24)
 footer.BackgroundColor3=Color3.fromRGB(23,23,27)
 corner(footer,7)
-local footerLabel=label(footer,"VOIDHUB V4  •  K TO TOGGLE  •  TAP A TAB TO OPEN",10,MUTED,true)
+local footerLabel=label(footer,"⋮⋮  DRAG HERE TO MOVE WINDOW   •   LEFT CTRL = OPEN / CLOSE",10,MUTED,true)
 footerLabel.Position=UDim2.fromOffset(9,0)
 footerLabel.Size=UDim2.new(1,-18,1,0)
+footer.Active=false
+footer.Name="BottomDragHandle"
+footer.Active=true
 local tabs={}
 local categoryTabs={}
 local current=nil
@@ -274,7 +311,7 @@ local function selectTab(tab)
   tab.page.Visible=true
   bannerLabel.Text=string.upper(tab.title)
   bannerInfo.Text="VOIDHUB V4  /  "..tostring(#tab.page:GetChildren()).." CONTROLS & SECTIONS"
-  footerLabel.Text="V4  •  "..string.upper(tab.title).."  •  K TO TOGGLE"
+  footerLabel.Text="⋮⋮  DRAG FROM BOTTOM  •  "..string.upper(tab.title).."  •  LEFT CTRL"
   paintNavigation()
 end
 local function selectByName(name)
@@ -320,28 +357,44 @@ navSearch:GetPropertyChangedSignal("Text"):Connect(function()
   end)
 end)
 
-top.InputBegan:Connect(function(input)
-  if input.UserInputType==Enum.UserInputType.MouseButton1
-    or input.UserInputType==Enum.UserInputType.Touch then
-    dragging=true
-    dragStart=input.Position
-    dragPosition=container.Position
+local dragInputType=nil
+local function bindWindowDrag(handle)
+  handle.Active=true
+  handle.InputBegan:Connect(function(input)
+    if unloading then return end
+    if input.UserInputType==Enum.UserInputType.MouseButton1
+      or input.UserInputType==Enum.UserInputType.Touch then
+      dragging=true
+      dragInputType=input.UserInputType
+      dragStart=input.Position
+      dragPosition=container.Position
+    end
+  end)
+end
+bindWindowDrag(top)
+bindWindowDrag(footer)
+trackSignal(UIS.InputChanged,function(input)
+  if not gui.Parent or not dragging or not dragStart or not dragPosition then return end
+  if dragInputType==Enum.UserInputType.Touch then
+    if input.UserInputType~=Enum.UserInputType.Touch then return end
+  elseif input.UserInputType~=Enum.UserInputType.MouseMovement then
+    return
   end
+  local dx=input.Position.X-dragStart.X
+  local dy=input.Position.Y-dragStart.Y
+  container.Position=UDim2.new(
+    dragPosition.X.Scale,dragPosition.X.Offset+dx,
+    dragPosition.Y.Scale,dragPosition.Y.Offset+dy)
+  clampToScreen()
 end)
-UIS.InputChanged:Connect(function(input)
-  if gui.Parent and dragging and dragStart and dragPosition
-    and (input.UserInputType==Enum.UserInputType.MouseMovement
-      or input.UserInputType==Enum.UserInputType.Touch) then
-    local dx=input.Position.X-dragStart.X
-    local dy=input.Position.Y-dragStart.Y
-    container.Position=UDim2.new(
-      dragPosition.X.Scale,dragPosition.X.Offset+dx,
-      dragPosition.Y.Scale,dragPosition.Y.Offset+dy)
+trackSignal(UIS.InputEnded,function(input)
+  if dragging and (input.UserInputType==dragInputType
+    or (dragInputType==Enum.UserInputType.MouseButton1
+      and input.UserInputType==Enum.UserInputType.MouseButton1)) then
+    dragging=false
+    dragInputType=nil
+    clampToScreen()
   end
-end)
-UIS.InputEnded:Connect(function(input)
-  if input.UserInputType==Enum.UserInputType.MouseButton1
-    or input.UserInputType==Enum.UserInputType.Touch then dragging=false end
 end)
 local function setMinimized(state)
   minimized=state
@@ -351,6 +404,7 @@ local function setMinimized(state)
   footer.Visible=not state
   container.Size=state and UDim2.fromOffset(880,67) or UDim2.fromOffset(880,570)
   minimize.Text=state and "+" or "—"
+  task.defer(clampToScreen)
 end
 minimize.Activated:Connect(function() setMinimized(not minimized) end)
 -- Persistent, draggable V dock. A tap opens/closes the window;
@@ -384,7 +438,7 @@ restore.InputBegan:Connect(function(input)
     positionBefore=restore.Position
   end
 end)
-UIS.InputChanged:Connect(function(input)
+trackSignal(UIS.InputChanged,function(input)
   if not gui.Parent or not dragV or not started then return end
   if input.UserInputType~=Enum.UserInputType.MouseMovement
     and input.UserInputType~=Enum.UserInputType.Touch then return end
@@ -395,7 +449,7 @@ UIS.InputChanged:Connect(function(input)
       positionBefore.Y.Scale,positionBefore.Y.Offset+d.Y)
   end
 end)
-UIS.InputEnded:Connect(function(input)
+trackSignal(UIS.InputEnded,function(input)
   if input.UserInputType==Enum.UserInputType.MouseButton1
     or input.UserInputType==Enum.UserInputType.Touch then
     dragV=false
@@ -404,6 +458,7 @@ end)
 local function toggleMain(visible)
   container.Visible=visible
   if visible and minimized then setMinimized(false) end
+  if visible then task.defer(clampToScreen) end
 end
 close.Activated:Connect(function()
   toggleMain(false)
@@ -416,9 +471,9 @@ end)
 logo.Activated:Connect(function()
   if tabs[1] then selectTab(tabs[1]) end
 end)
-UIS.InputBegan:Connect(function(input,processed)
-  if processed or not gui.Parent then return end
-  if input.KeyCode==Enum.KeyCode.K and not UIS:GetFocusedTextBox() then
+trackSignal(UIS.InputBegan,function(input,processed)
+  if processed or not gui.Parent or unloading then return end
+  if input.KeyCode==Enum.KeyCode.LeftControl and not UIS:GetFocusedTextBox() then
     toggleMain(not container.Visible)
   end
 end)
@@ -451,7 +506,35 @@ local function titleIn(block,titleText,topY)
   return a
 end
 local W={}
+function W:SetUnloadHandler(fn)
+  if type(fn)=="function" then unloadHandler=fn end
+end
+-- This stops V4-native modules and active GUI toggles before removing the
+-- window; it also disconnects all keyboard/drag/slider listeners.
+function W:Unload()
+  if unloading then return end
+  unloading=true
+  for i=#activeToggles,1,-1 do
+    local item=activeToggles[i]
+    if item and type(item.Get)=="function" and type(item.Set)=="function" then
+      local ok,isOn=pcall(function() return item:Get() end)
+      if ok and isOn then pcall(function() item:Set(false) end) end
+    end
+  end
+  if type(unloadHandler)=="function" then
+    local ok,reason=pcall(unloadHandler)
+    if not ok then warn("[VOIDHUB V4 UNLOAD] Session cleanup: "..tostring(reason)) end
+  end
+  for _,link in ipairs(guiConnections) do
+    pcall(function() link:Disconnect() end)
+  end
+  table.clear(guiConnections)
+  table.clear(activeToggles)
+  if gui.Parent then gui:Destroy() end
+  print("[VOIDHUB V4] Unload finished. Run original V4 loader to restart.")
+end
 function W:Notify(arg)
+  if unloading or not gui.Parent then return end
   arg=type(arg)=="table" and arg or {Title="VoidHub V4",Content=tostring(arg)}
   local toast=el("Frame",gui,"Toast")
   toast.AnchorPoint=Vector2.new(1,1)
@@ -611,6 +694,7 @@ function W:CreateTab(name,icon)
     function ref:Get() return state end
     b.Activated:Connect(function() ref:Set(not state) end)
     paint()
+    activeToggles[#activeToggles+1]=ref
     return ref
   end
   function tab:CreateParagraph(opts)
@@ -712,13 +796,13 @@ function W:CreateTab(name,icon)
         fromPoint(input.Position)
       end
     end)
-    UIS.InputChanged:Connect(function(input)
+    trackSignal(UIS.InputChanged,function(input)
       if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement
         or input.UserInputType==Enum.UserInputType.Touch) then
         fromPoint(input.Position)
       end
     end)
-    UIS.InputEnded:Connect(function(input)
+    trackSignal(UIS.InputEnded,function(input)
       if input.UserInputType==Enum.UserInputType.MouseButton1
         or input.UserInputType==Enum.UserInputType.Touch then dragging=false end
     end)
