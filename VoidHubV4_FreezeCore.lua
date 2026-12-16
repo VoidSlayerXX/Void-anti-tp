@@ -30,6 +30,10 @@ local chosen=nil
 local selectedAll=false
 local approvedUsernames={}
 local started=false
+local heartbeatRangeScanCount=0
+local lastRangeScanAt=-math.huge
+local receivedPromptCount=0
+local outgoingRequestCount=0
 local function inPrivateTest()
     local ok,privateId=pcall(function() return game.PrivateServerId end)
     return ok and type(privateId)=="string" and #privateId>0
@@ -157,10 +161,11 @@ local function StartAutoSendAccept()
 
     local function queueFreezePriority(...)
         local now = os.clock()
+        receivedPromptCount+=1
         for i = 1, select("#", ...) do
             local requester = playerFromIncoming(select(i, ...))
-            -- Received carry/invite notifications get the next available
-            -- priority slot, but no more than one request per target/batch.
+            -- Incoming prompt events only queue eligible, in-range targets.
+            -- Outgoing requests remain limited by the Heartbeat budget.
             promoteFreezeTarget(requester, now, false)
         end
     end
@@ -175,6 +180,7 @@ local function StartAutoSendAccept()
         local ok, err = pcall(function()
             CarryRequest:FireServer(target, 1, 0, 1, 0, 180, 0)
         end)
+        if ok then outgoingRequestCount+=1 end
         if not ok and os.clock() - lastFreezeErrorAt > 2 then
             lastFreezeErrorAt = os.clock()
             warn("[VOID HUB Freeze] CarryRequest failed: " .. tostring(err))
@@ -191,8 +197,23 @@ local function StartAutoSendAccept()
             CarryStarted.OnClientEvent:Connect(queueFreezePriority)
     end
 
+    -- Read-only range discovery runs from Heartbeat without sending requests.
+    -- This adapts the supplied all-player scan, but never mass-fires remotes.
+    local function refreshHeartbeatRange()
+        local count=0
+        for _,candidate in ipairs(Players:GetPlayers()) do
+            if isReadyFreezeTarget(candidate) then count+=1 end
+        end
+        heartbeatRangeScanCount=count
+    end
+
     autoSendAcceptConnections.megaSpamLoop =
         RunService.Heartbeat:Connect(function(dt)
+            local now=os.clock()
+            if now-lastRangeScanAt>=0.10 then
+                lastRangeScanAt=now
+                refreshHeartbeatRange()
+            end
             if isManualGrabWindow() or not next(State.Blacklist) then
                 batchElapsed = FREEZE_BATCH_INTERVAL
                 table.clear(priorityQueue)
@@ -386,6 +407,19 @@ function API.Stop()
     return true,"Freeze stopped"
 end
 function API.IsEnabled() return started end
+function API.GetStatus()
+    return {
+        enabled=started,
+        target=selectedAll and "ALL (approved private testers)"
+            or (chosen and chosen.Name or "NONE"),
+        range=1000,
+        inRange=heartbeatRangeScanCount,
+        receivedPrompts=receivedPromptCount,
+        sentRequests=outgoingRequestCount,
+        interval=selectedAll and 0.75 or 0.50,
+        maxPerInterval=1
+    }
+end
 function API.Target()
     if selectedAll then return "ALL TEST ("..countApproved().." approved)" end
     return chosen and chosen.Name or "NONE"
@@ -415,6 +449,7 @@ function API.Unload()
     end
     table.clear(State.Blacklist)
     table.clear(approvedUsernames)
+    heartbeatRangeScanCount=0
     chosen=nil
     selectedAll=false
     if env.__VOIDHUB_V4_FREEZE_STOP==API.Unload then
