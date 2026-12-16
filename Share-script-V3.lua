@@ -1119,7 +1119,6 @@ task.spawn(function()
     end
     local function update()
         if not alive then return end
-        local remaining=math.max(0,math.ceil(batchCooldown-(os.clock()-lastBatchAt)))
         if toggle and toggle.Parent then
             toggle.Text=armed and "NOTIFY: ON" or "NOTIFY: OFF"
             toggle.BackgroundColor3=armed and nativeOnBg or nativeOffBg
@@ -1137,7 +1136,8 @@ task.spawn(function()
         update()
     end
     local function start()
-    if not alive or armed then return end
+        if not alive or armed then return end
+        --[[ Pasted Notify loop preserved verbatim for reference, not executed.
         if flag6 then
           task.spawn(function()
             while flag6 do
@@ -1152,6 +1152,7 @@ task.spawn(function()
               task.wait(0.1)
             end
           end)
+        ]]
         armed=true
         update()
     end
