@@ -903,6 +903,7 @@ local window = result2:CreateWindow({
 -- Server-authoritative gameplay may override client defenses.
 local priorityPVPTab=window:CreateTab("PVP & Requests",nil)
 local priorityDefenseTab=window:CreateTab("Combat & Defense","shield")
+do -- V4 native defense module locals are scoped; avoids Luau 200-register startup limits.
 local function loadV4NativeModule(file,minimum)
   local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v4/"..file
       .."?rev=V4_NATIVE_DEFENSE_R6_20261216"
@@ -1152,6 +1153,7 @@ do
       end,
   })
 end
+end -- end native defense module scope
 
 -- The original red Rayfield recoloring has been removed.
 
