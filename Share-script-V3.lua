@@ -1136,8 +1136,8 @@ task.spawn(function()
         update()
     end
     local function start()
-        if not alive or armed then return end
-      
+        if not alive or armed then return 
+         end
         if flag6 then
           task.spawn(function()
             while flag6 do
