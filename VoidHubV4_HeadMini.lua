@@ -178,12 +178,14 @@ local function makeMarker(plr)
     badge.StudsOffsetWorldSpace=Vector3.new(0,2.7,0)
     badge.Adornee=head
     badge.AlwaysOnTop=true
+    badge.Active=true
     badge.MaxDistance=90
     badge.LightInfluence=0
     badge.ResetOnSpawn=false
     badge.Parent=pg
     local press=Instance.new("TextButton")
     press.Name="TapToOpenMini"
+    press.Active=true
     press.Size=UDim2.fromScale(1,1)
     press.BackgroundColor3=Color3.fromRGB(21,22,27)
     press.BackgroundTransparency=0.14
