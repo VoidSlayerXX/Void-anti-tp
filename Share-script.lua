@@ -102,14 +102,36 @@ local function _v376ShowFailure(stage,reason)
         warn("[VOID HUB V376] Error display unavailable: "..tostring(why))
     end
 end
+-- V384: detect the real V2 UI by the same theme controls used by the
+-- V2 Settings observer, not only by an old ScreenGui name.
+-- This is detection-only: no V2 features, whitelist, or V3 code are changed.
 local function _v376GuiExists()
     local players=game:GetService("Players")
     local user=players.LocalPlayer
     local pg=user and user:FindFirstChildOfClass("PlayerGui")
     local function find(root)
         if not root then return false end
-        return root:FindFirstChild("VoidHubV2",true)~=nil
-            or root:FindFirstChild("VoidHubV1",true)~=nil
+        local ok,found=pcall(function()
+            -- Preserve recognition of original GUI names.
+            if root:FindFirstChild("VoidHubV2",true)~=nil
+                or root:FindFirstChild("VoidHubV1",true)~=nil then
+                return true
+            end
+            -- V2's own Settings installer identifies its active GUI
+            -- using V188ThemePanel and sibling V188ThemeSettings.
+            for _,node in ipairs(root:GetDescendants()) do
+                if node:IsA("Frame") and node.Name=="V188ThemePanel" then
+                    local main=node.Parent
+                    local settings=main and main:FindFirstChild("V188ThemeSettings")
+                    local screen=node:FindFirstAncestorOfClass("ScreenGui")
+                    if screen and settings and settings:IsA("GuiButton") then
+                        return true
+                    end
+                end
+            end
+            return false
+        end)
+        return ok and found==true
     end
     if find(pg) then return true end
     local ok,core=pcall(function() return game:GetService("CoreGui") end)
