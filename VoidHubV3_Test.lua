@@ -3878,6 +3878,67 @@ end
     end
 end
 
+-- V3 PC200: set the native manual PC Kill Aura to a 200 CPS target.
+-- Apply in the final decoded GUI source before compilation; the V3 Mobile Aura
+-- and Command Me's separate temporary click-rate override are unchanged.
+do
+    local outerMarker='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local outerAt=string.find(_source,outerMarker,1,true)
+    local patch=[========[
+-- V3 PC200: native manual PC Aura target = 200 CPS.
+do
+    local heading="-- ATTACK: KILL AURA (360 SCAN / OPTIONAL PC AURA / NO AVATAR TURN)"
+    local a=string.find(_body,heading,1,true)
+    local b=a and (string.find(_body,"\n-- DEFENSE:",a+#heading,true)
+        or string.find(_body,"\n-- ATTACK:",a+#heading,true))
+    if a and b and not string.find(_body,heading,a+#heading,true) then
+        local section=string.sub(_body,a,b-1)
+        local needle="        rangeBox.FocusLost:Connect(readSettings)"
+        local x,y=string.find(section,needle,1,true)
+        if x and not string.find(section,needle,y+1,true) then
+            local replacement=[==[
+        -- PC-only manual Aura speed. Existing PC toggle/range remain unchanged.
+        if not game:GetService("UserInputService").TouchEnabled
+            or game:GetService("UserInputService").KeyboardEnabled then
+            intervalBox.Text="200"
+            readSettings()
+            hitSpeed=200
+        end
+        rangeBox.FocusLost:Connect(readSettings)
+]==]
+            section=string.sub(section,1,x-1)..replacement..string.sub(section,y+1)
+            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)
+            local compiled,reason=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V3 PC200] Native PC Kill Aura set to 200 CPS target")
+            else
+                warn("[VOID HUB V3 PC200] Compile rejected; prior Aura retained: "..tostring(reason))
+            end
+        else
+            warn("[VOID HUB V3 PC200] Native PC Aura settings anchor missing/ambiguous")
+        end
+    else
+        warn("[VOID HUB V3 PC200] Native Aura section missing/ambiguous")
+    end
+end
+]========]
+    if outerAt and not string.find(_source,outerMarker,outerAt+#outerMarker,true) then
+        local installer=
+            "do\n"
+            .."    local marker=\"local _compiled, _compileErr = loadstring(_body)\"\n"
+            .."    local pos=string.find(_source,marker,1,true)\n"
+            .."    if pos and not string.find(_source,marker,pos+#marker,true) then\n"
+            .."        _source=string.sub(_source,1,pos-1).."
+            ..string.format("%q",patch).."..string.sub(_source,pos)\n"
+            .."    else warn('[VOID HUB V3 PC200] Inner compiler boundary missing/ambiguous') end\n"
+            .."end\n"
+        _source=string.sub(_source,1,outerAt-1)..installer..string.sub(_source,outerAt)
+    else
+        warn("[VOID HUB V3 PC200] Outer compiler boundary missing/ambiguous")
+    end
+end
+
 -- V3 R4: recover from malformed generated installer strings on executors.
 -- Use the latest intact source stage; never execute a failed compilation.
 local _fn,_err=loadstring(_source)
