@@ -264,12 +264,8 @@ local function startV3MobileAuraV384()
     local cleanupActions={}
     local installed=setmetatable({}, {__mode="k"})
     local mobile=UIS.TouchEnabled and not UIS.KeyboardEnabled
-    -- V3R8: PC uses the ORIGINAL native Aura speed box (200) and toggle.
-    -- Do not install a second PC autoclicker or mobile-only card on desktop.
-    if not mobile then
-        print("[VOID HUB V3R8] PC: using native Kill Aura / 200 CPS, no duplicate booster")
-        return
-    end
+    -- Keep the original PC 200-CPS Aura separate. On desktop the
+    -- mobile-only control is visible but cannot start touch input.
     local function bind(signal,callback)
         local conn=signal:Connect(callback)
         connections[#connections+1]=conn
@@ -471,7 +467,7 @@ local function startV3MobileAuraV384()
         title.TextSize=12
         title.TextXAlignment=Enum.TextXAlignment.Left
         title.TextColor3=Color3.fromRGB(176,210,243)
-        title.Text=mobile and "MOBILE KILL AURA / TOUCH" or "PC KILL AURA / 200 CPS BOOST"
+        title.Text=mobile and "MOBILE KILL AURA / TOUCH" or "MOBILE KILL AURA / MOBILE ONLY"
         title.Parent=mobileCard
         local button=pcToggle:Clone()
         button.Name="VoidHubV3MobileKillAuraV384"
@@ -485,11 +481,30 @@ local function startV3MobileAuraV384()
         button.ZIndex=pcToggle.ZIndex+1
         if button:IsA("TextButton") then
             button.Text=mobile and "MOBILE KILL AURA: OFF [200]"
-                or "MOBILE ONLY"
+                or "MOBILE KILL AURA: MOBILE ONLY"
             button.TextSize=11
             button.TextTruncate=Enum.TextTruncate.AtEnd
         end
         button.Parent=mobileCard
+        -- Restore an immediately visible 200-CPS mobile toggle IN the original
+        -- Kill Aura card as well. No resizing or moving existing native cards.
+        local inlineMobile=nil
+        if mobile then
+            local stale=card:FindFirstChild("VoidHubV3MobileInline200")
+            if stale then stale:Destroy() end
+            inlineMobile=pcToggle:Clone()
+            inlineMobile.Name="VoidHubV3MobileInline200"
+            inlineMobile.Visible=true
+            inlineMobile.Active=true
+            inlineMobile.AutoButtonColor=true
+            inlineMobile.Position=pcToggle.Position
+            inlineMobile.Size=pcToggle.Size
+            inlineMobile.AnchorPoint=pcToggle.AnchorPoint
+            inlineMobile.ZIndex=pcToggle.ZIndex+2
+            inlineMobile.Text="MOBILE KILL AURA: OFF [200]"
+            inlineMobile.Parent=card
+            print("[VOID HUB V3 MOBILE UI] Restored 200-CPS button inside original Kill Aura card")
+        end
         local info=Instance.new("TextLabel")
         info.Name="MobileAuraInfo"
         info.BackgroundTransparency=1
@@ -501,7 +516,7 @@ local function startV3MobileAuraV384()
         info.TextSize=11
         info.TextWrapped=true
         info.Text=mobile and "Dual-touch auto click • 200 CPS target (device-limited)"
-            or "PC Aura 200 CPS input boost (device/server limited)"
+            or "Mobile touch only; PC Kill Aura is separate"
         info.Parent=mobileCard
 
         local function placeMobileAura()
@@ -547,6 +562,7 @@ local function startV3MobileAuraV384()
         end)
         cleanupActions[#cleanupActions+1]=function()
             if mobileCard and mobileCard.Parent then mobileCard:Destroy() end
+            if inlineMobile and inlineMobile.Parent then inlineMobile:Destroy() end
         end
         -- V379: use the uploaded PC Aura design: 200 CPS target, 15-stud gate,
         -- 25-stud locally expanded HRP, then normal game input (no damage remote).
@@ -700,6 +716,10 @@ local function startV3MobileAuraV384()
                     and Color3.fromRGB(32,114,89)
                     or pcToggle.BackgroundColor3
             end
+            if inlineMobile and inlineMobile.Parent then
+                inlineMobile.Text=button.Text
+                inlineMobile.BackgroundColor3=button.BackgroundColor3
+            end
         end
         render()
         -- Independent mobile autoclicker. The Heartbeat below ONLY tracks
@@ -768,7 +788,7 @@ local function startV3MobileAuraV384()
                 clickThread=nil
             end)
         end
-        bind(button.MouseButton1Click,function()
+        local function toggleMobile200()
             if not live or not active or not mobile then return end
             if enabled then
                 stopAutoClicker()
@@ -780,29 +800,12 @@ local function startV3MobileAuraV384()
                 startAutoClicker()
                 print("[VOID HUB V3 V384] Mobile autoclicker ON; No Hit Animations active (movement preserved)")
             end
-        end)
+        end
+        bind(button.MouseButton1Click,toggleMobile200)
+        if inlineMobile then bind(inlineMobile.MouseButton1Click,toggleMobile200) end
         -- The native PC toggle still owns ON/OFF and its original handler.
         -- Only mirror that state to a separate 200-CPS input attempt scheduler.
-        if not mobile then
-            local function syncPCAura()
-                if not live or not active or not pcToggle.Parent then return end
-                local label=tostring(pcToggle.Text):upper()
-                if label:find("KILL AURA: ON",1,true) then
-                    if not pcEnabled then
-                        pcEnabled=true
-                        startAutoClicker()
-                        print("[VOID HUB V3 KA200] PC boost ON / 200 CPS target")
-                    end
-                elseif label:find("KILL AURA: OFF",1,true) then
-                    if pcEnabled then
-                        stopAutoClicker()
-                        print("[VOID HUB V3 KA200] PC boost OFF")
-                    end
-                end
-            end
-            bind(pcToggle:GetPropertyChangedSignal("Text"),syncPCAura)
-            task.defer(syncPCAura)
-        end
+        -- PC native Kill Aura keeps its own 200-CPS engine; no duplicate PC input loop.
         bind(RunService.Heartbeat,function()
             if not live or not active or not button.Parent or not card.Parent then
                 stopAutoClicker()
@@ -864,11 +867,22 @@ local function startV3MobileAuraV384()
         bind(Players.PlayerRemoving,function(other) restoreOne(other) end)
         print("[VOID HUB V3 KA200] Mobile touch engine and PC 200-CPS input booster installed; server hits unverified")
     end
+    local function isNativeAuraButton(item)
+        if not item:IsA("TextButton") then return false end
+        if item.Name=="VoidHubV3MobileKillAuraV384"
+            or item.Name=="VoidHubV3MobileInline200" then return false end
+        if item.Name=="KillAuraToggle" or item.Name=="MobileKillAuraToggle" then
+            return true
+        end
+        local label=tostring(item.Text):upper()
+        return item.Parent and item.Parent.Name=="AttackKillAuraTest"
+            and (label:find("KILL AURA:",1,true)
+                or label:find("MOBILE AURA:",1,true))
+    end
     local function scan(root)
         if not live or not root then return end
         for _,item in ipairs(root:GetDescendants()) do
-            if item:IsA("TextButton") and item.Name~="VoidHubV3MobileKillAuraV384"
-                and tostring(item.Text):upper():find("KILL AURA:",1,true) then
+            if isNativeAuraButton(item) then
                 local screen=item:FindFirstAncestorOfClass("ScreenGui")
                 if screen and screen.Name~="VoidHubV3LoadError" then
                     addToCard(item)
@@ -896,10 +910,11 @@ local function startV3MobileAuraV384()
     local textWatched=setmetatable({}, {__mode="k"})
     local function checkNew(item)
         if not live or not item:IsA("TextButton")
-            or item.Name=="VoidHubV3MobileKillAuraV384" then return end
+            or item.Name=="VoidHubV3MobileKillAuraV384"
+            or item.Name=="VoidHubV3MobileInline200" then return end
         local function checkText()
             if not live or not item.Parent then return end
-            if tostring(item.Text):upper():find("KILL AURA:",1,true) then
+            if isNativeAuraButton(item) then
                 task.defer(function()
                     if live and item.Parent then addToCard(item) end
                 end)
