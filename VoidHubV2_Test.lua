@@ -464,12 +464,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V374" then
+    if priorRevision~="V377_PC_KA200" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V374"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V377_PC_KA200"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -2693,11 +2693,32 @@ end
     end
 end
 
+-- V2R8: install original-PC-Aura 200-CPS source fix at the FINAL native compilation stage.
+do
+    local pcPatch="-- V2R8: upgrade the ORIGINAL native Kill Aura PC speed box and runtime to 200.\n-- This runs after V85/source-patching and before compiling the final body.\ndo\n    local heading=\"-- ATTACK: KILL AURA (360 SCAN / OPTIONAL PC AURA / NO AVATAR TURN)\"\n    local a=string.find(_body,heading,1,true)\n    local b=a and (string.find(_body,\"\\n-- ATTACK:\",a+#heading,true)\n        or string.find(_body,\"\\n-- DEFENSE:\",a+#heading,true))\n    if not a or not b or string.find(_body,heading,a+#heading,true) then\n        warn(\"[VOID HUB V2R8 PC KA200] Native Kill Aura boundaries unavailable\")\n    else\n        local section=string.sub(_body,a,b-1)\n        local changes={\n            {\"Click speed (1-100 / sec)\",\"Click speed (1-200 / sec)\"},\n            {'makeBox(\"KillAuraInterval\", \"100\", 453, 172)',\n             'makeBox(\"KillAuraInterval\", \"200\", 453, 172)'},\n            {\"local radius, hitSpeed = 15, 100\",\n             \"local radius, hitSpeed = 15, 200\"},\n            {\"hitboxExpanded = false, cps = 100,\",\n             \"hitboxExpanded = false, cps = 200,\"},\n            {\"requestedSpeed = 100\",\n             \"requestedSpeed = 200\"},\n            {\"hitSpeed = math.clamp(math.floor(requestedSpeed * 10 + 0.5) / 10, 1, 100)\",\n             \"hitSpeed = math.clamp(math.floor(requestedSpeed * 10 + 0.5) / 10, 1, 200)\"}\n        }\n        local all=true\n        for index,pair in ipairs(changes) do\n            local x,y=string.find(section,pair[1],1,true)\n            if not x or string.find(section,pair[1],(y or 0)+1,true) then\n                warn(\"[VOID HUB V2R8 PC KA200] Unexpected native anchor \"..tostring(index))\n                all=false\n                break\n            end\n            section=string.sub(section,1,x-1)..pair[2]..string.sub(section,y+1)\n        end\n        if all then\n            local candidate=string.sub(_body,1,a-1)..section..string.sub(_body,b)\n            local ok,compiled=pcall(loadstring,candidate)\n            if ok and type(compiled)==\"function\" then\n                _body=candidate\n                print(\"[VOID HUB V2R8 PC KA200] NATIVE Kill Aura: speed box 200, runtime 200, cap 200\")\n            else\n                warn(\"[VOID HUB V2R8 PC KA200] Native source did not compile: \"..tostring(compiled))\n            end\n        end\n    end\nend\n"
+    local installer =
+        "do\n"
+        .."    local marker="..string.format("%q",'-- V86: EXACT EARLIEST V1 TP WALK RESTORATION (V2 ONLY)').."\n"
+        .."    local at=string.find(_source,marker,1,true)\n"
+        .."    if at and not string.find(_source,marker,at+#marker,true) then\n"
+        .."        _source=string.sub(_source,1,at-1).."..string.format("%q",pcPatch).."..'\\n'..string.sub(_source,at)\n"
+        .."        print('[VOID HUB V2R8] Native PC Aura patch installed before final core compilation')\n"
+        .."    else warn('[VOID HUB V2R8] Native PC Aura compilation anchor missing/ambiguous') end\n"
+        .."end\n"
+    local outerMarker='local _fn,_err\nif type(_cacheEntry)=="table"'
+    local at=string.find(_source,outerMarker,1,true)
+    if at and not string.find(_source,outerMarker,at+#outerMarker,true) then
+        _source=string.sub(_source,1,at-1)..installer..string.sub(_source,at)
+    else
+        warn("[VOID HUB V2R8] Native PC Aura outer builder anchor missing/ambiguous")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V374"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V377_PC_KA200"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
