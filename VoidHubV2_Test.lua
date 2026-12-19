@@ -464,12 +464,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V377_PC_KA200" then
+    if priorRevision~="V378_MOBILE_KA_RESTORE" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V377_PC_KA200"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V378_MOBILE_KA_RESTORE"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -2718,7 +2718,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V377_PC_KA200"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V378_MOBILE_KA_RESTORE"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
