@@ -1051,7 +1051,7 @@ local function startV2MobileAuraV377()
         local function render()
             if button:IsA("TextButton") then
                 button.Text=mobile and (enabled
-                    and "MOBILE KILL AURA: ON [200]" or "MOBILE KILL AURA: OFF")
+                    and "MOBILE KILL AURA: ON [200]" or "MOBILE KILL AURA: OFF [200]")
                     or "MOBILE KILL AURA: MOBILE ONLY"
                 button.BackgroundColor3=enabled
                     and Color3.fromRGB(32,114,89)
@@ -1219,7 +1219,7 @@ local function startV2MobileAuraV377()
             restoreAll()
         end)
         bind(Players.PlayerRemoving,function(other) restoreOne(other) end)
-        print("[VOID HUB V383] Mobile touch autoclicker with instant No Hit Anim suppression; PC aura unchanged")
+        print("[VOID HUB V2 KA200] Mobile touch engine and PC 200-CPS input booster installed; server hits unverified")
     end
     local function scan(root)
         if not live or not root then return end
