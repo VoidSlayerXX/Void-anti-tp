@@ -3,7 +3,7 @@
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 local _v3StartupTime=os.clock()
 print("[VOID HUB V3 FH2] Loader started: rigid 4-stud Follow + Head UI ON/OFF")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3_KA200_20261219_"..tostring(os.time()).."_"..tostring(math.random(100000,999999))
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R7_NATIVE_PC_KA200_20261219_"..tostring(os.time()).."_"..tostring(math.random(100000,999999))
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
@@ -264,6 +264,12 @@ local function startV3MobileAuraV384()
     local cleanupActions={}
     local installed=setmetatable({}, {__mode="k"})
     local mobile=UIS.TouchEnabled and not UIS.KeyboardEnabled
+    -- V3R7: PC uses the ORIGINAL native Aura speed box (200) and toggle.
+    -- Do not install a second PC autoclicker or mobile-only card on desktop.
+    if not mobile then
+        print("[VOID HUB V3R7] PC: using native Kill Aura / 200 CPS, no duplicate booster")
+        return
+    end
     local function bind(signal,callback)
         local conn=signal:Connect(callback)
         connections[#connections+1]=conn
