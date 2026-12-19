@@ -865,8 +865,8 @@ local function startV2MobileAuraV377()
         local button=pcToggle:Clone()
         button.Name="VoidHubV2MobileKillAuraV377"
         button.Visible=true
-        button.Active=true
-        button.AutoButtonColor=true
+        button.Active=mobile
+        button.AutoButtonColor=mobile
         button.ZIndex=pcToggle.ZIndex
         if button:IsA("TextButton") then
             button.Text=mobile and "MOBILE KILL AURA: OFF [200]"
@@ -876,7 +876,13 @@ local function startV2MobileAuraV377()
         -- button has an independent OFF/ON state from PC Kill Aura.
         local layout=card:FindFirstChildOfClass("UIListLayout")
         local gap=8
-        if layout then
+        if mobile then
+            -- The 200-CPS mobile button replaces the hidden desktop switch
+            -- in the same visible location, not below the clipped card.
+            button.AnchorPoint=pcToggle.AnchorPoint
+            button.Position=pcToggle.Position
+            button.Size=pcToggle.Size
+        elseif layout then
             local highest=0
             for _,child in ipairs(card:GetChildren()) do
                 if child:IsA("GuiObject") then
@@ -900,7 +906,8 @@ local function startV2MobileAuraV377()
                 pcToggle.Position.X.Offset,0,newY)
         end
         button.Parent=card
-        if card.AutomaticSize==Enum.AutomaticSize.None then
+        if mobile then print("[VOID HUB V2 MOBILE UI] Restored 200-CPS button at original Kill Aura toggle") end
+        if not mobile and card.AutomaticSize==Enum.AutomaticSize.None then
             local addedHeight=math.max(button.AbsoluteSize.Y,32)+gap
             card.Size=UDim2.new(card.Size.X.Scale,card.Size.X.Offset,
                 card.Size.Y.Scale,card.Size.Y.Offset+addedHeight)
@@ -1221,11 +1228,22 @@ local function startV2MobileAuraV377()
         bind(Players.PlayerRemoving,function(other) restoreOne(other) end)
         print("[VOID HUB V2 KA200] Mobile touch engine and PC 200-CPS input booster installed; server hits unverified")
     end
+    local function isNativeAuraButton(item)
+        if not item:IsA("TextButton") or item.Name=="VoidHubV2MobileKillAuraV377" then
+            return false
+        end
+        if item.Name=="KillAuraToggle" or item.Name=="MobileKillAuraToggle" then
+            return true
+        end
+        local label=tostring(item.Text):upper()
+        return item.Parent and item.Parent.Name=="AttackKillAuraTest"
+            and (label:find("KILL AURA:",1,true)
+                or label:find("MOBILE AURA:",1,true))
+    end
     local function scan(root)
         if not live or not root then return end
         for _,item in ipairs(root:GetDescendants()) do
-            if item:IsA("TextButton") and item.Name~="VoidHubV2MobileKillAuraV377"
-                and tostring(item.Text):upper():find("KILL AURA:",1,true) then
+            if isNativeAuraButton(item) then
                 local screen=item:FindFirstAncestorOfClass("ScreenGui")
                 if screen and screen.Name~="VoidHubV2LoadError" then
                     addToCard(item)
@@ -1250,8 +1268,7 @@ local function startV2MobileAuraV377()
     end)
     local function checkNew(item)
         if not live then return end
-        if item:IsA("TextButton") and item.Name~="VoidHubV2MobileKillAuraV377"
-            and tostring(item.Text):upper():find("KILL AURA:",1,true) then
+        if isNativeAuraButton(item) then
             task.defer(function() addToCard(item) end)
         end
     end
