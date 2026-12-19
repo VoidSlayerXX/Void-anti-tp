@@ -690,13 +690,13 @@ local function startV2MobileAuraV377()
     local connections={}
     local cleanupActions={}
     local installed=setmetatable({}, {__mode="k"})
-    local mobile=UIS.TouchEnabled
+    local mobile=UIS.TouchEnabled and not UIS.KeyboardEnabled
     local function bind(signal,callback)
         local conn=signal:Connect(callback)
         connections[#connections+1]=conn
         return conn
     end
-    -- V386: a faster, capped 100-CPS mobile touch autoclicker (no mouse).
+    -- KA200: aim for 200 input attempts/s with a frame-budgeted scheduler; actual hit rate is server-limited.
     -- Numeric UserInputState values are mandatory for SendTouchEvent.
     local vim
     pcall(function() vim=game:GetService("VirtualInputManager") end)
@@ -770,14 +770,16 @@ local function startV2MobileAuraV377()
             secondDown=true
         end)
         if firstDown or secondDown then
-            -- Release every touch even after a partially failed begin call.
-            task.wait(0.006)
-            if firstDown then
-                pcall(function() vim:SendTouchEvent(firstTouchId,endValue,x,y) end)
-            end
-            if secondDown then
-                pcall(function() vim:SendTouchEvent(secondTouchId,endValue,x,y) end)
-            end
+            -- Each touch is released on a later scheduler tick; no per-tap wait
+            -- blocks the input loop. Two touches stay paired, including on error.
+            task.delay(0.008,function()
+                if firstDown then
+                    pcall(function() vim:SendTouchEvent(firstTouchId,endValue,x,y) end)
+                end
+                if secondDown then
+                    pcall(function() vim:SendTouchEvent(secondTouchId,endValue,x,y) end)
+                end
+            end)
         end
         if ok and firstDown and secondDown then
             return true,"DUAL TOUCH AUTOCLICK"
@@ -790,11 +792,12 @@ local function startV2MobileAuraV377()
             vim:SendTouchEvent(singleId,beginValue,x,y)
         end)
         if not began then return false,"TOUCH BEGIN: "..tostring(reason or err) end
-        task.wait(0.012)
-        local ended,why=pcall(function()
-            vim:SendTouchEvent(singleId,endValue,x,y)
+        task.delay(0.008,function()
+            local ended,why=pcall(function()
+                vim:SendTouchEvent(singleId,endValue,x,y)
+            end)
+            if not ended then warn("[VOID HUB V2 KA200] TOUCH END: "..tostring(why)) end
         end)
-        if not ended then return false,"TOUCH END: "..tostring(why) end
         return true,"SINGLE TOUCH FALLBACK"
     end
     local function autoClickOnce(targetRoot)
@@ -821,6 +824,26 @@ local function startV2MobileAuraV377()
         if ok then return true,"CENTER TOUCH AUTOCLICK" end
         return false,reason
     end
+    local function pcAutoClickOnce(targetRoot)
+        if not targetRoot or not targetRoot.Parent then return false,"NO TARGET" end
+        local camera=workspace.CurrentCamera
+        if not camera then return false,"NO CAMERA" end
+        local projected,visible=camera:WorldToViewportPoint(targetRoot.Position)
+        if not visible then return false,"TARGET OUTSIDE VIEW" end
+        if vim then
+            local ok,reason=pcall(function()
+                vim:SendMouseButtonEvent(math.floor(projected.X),math.floor(projected.Y),0,true,game,0)
+                vim:SendMouseButtonEvent(math.floor(projected.X),math.floor(projected.Y),0,false,game,0)
+            end)
+            if ok then return true,"PC VIRTUAL MOUSE" end
+        end
+        if type(mouse1click)=="function" then
+            local ok,reason=pcall(mouse1click)
+            if ok then return true,"PC MOUSE CLICK" end
+            return false,tostring(reason)
+        end
+        return false,"PC INPUT API UNAVAILABLE"
+    end
     local function addToCard(pcToggle)
         if not live or not pcToggle or not pcToggle.Parent
             or installed[pcToggle] then return end
@@ -846,7 +869,7 @@ local function startV2MobileAuraV377()
         button.AutoButtonColor=true
         button.ZIndex=pcToggle.ZIndex
         if button:IsA("TextButton") then
-            button.Text=mobile and "MOBILE KILL AURA: OFF"
+            button.Text=mobile and "MOBILE KILL AURA: OFF [200]"
                 or "MOBILE KILL AURA: MOBILE ONLY"
         end
         -- Clone only visuals, not original click connections. This new
@@ -882,12 +905,13 @@ local function startV2MobileAuraV377()
             card.Size=UDim2.new(card.Size.X.Scale,card.Size.X.Offset,
                 card.Size.Y.Scale,card.Size.Y.Offset+addedHeight)
         end
-        -- V386: use the existing mobile Aura design: 100 CPS, 15-stud gate,
+        -- KA200: use the existing mobile Aura design: 200 input attempts/s, 15-stud gate,
         -- 25-stud locally expanded HRP, then normal game input (no damage remote).
         local enabled=false
+        local pcEnabled=false
         local active=true
         local last=0
-        local mobileCps=100
+        local mobileCps=200
         local combatTarget=nil
         local clickThread=nil
         local mobileRange=15
@@ -1027,7 +1051,7 @@ local function startV2MobileAuraV377()
         local function render()
             if button:IsA("TextButton") then
                 button.Text=mobile and (enabled
-                    and "MOBILE KILL AURA: ON" or "MOBILE KILL AURA: OFF")
+                    and "MOBILE KILL AURA: ON [200]" or "MOBILE KILL AURA: OFF")
                     or "MOBILE KILL AURA: MOBILE ONLY"
                 button.BackgroundColor3=enabled
                     and Color3.fromRGB(32,114,89)
@@ -1039,6 +1063,7 @@ local function startV2MobileAuraV377()
         -- targets/hitboxes. This thread attempts one touch cycle every 1/100 s.
         local function stopAutoClicker()
             enabled=false
+            pcEnabled=false
             combatTarget=nil
             unbindAttackAnimations()
             restoreAll()
@@ -1047,8 +1072,19 @@ local function startV2MobileAuraV377()
         local function startAutoClicker()
             if clickThread then return end
             clickThread=task.spawn(function()
-                while live and active and enabled and mobile and button.Parent do
-                    local tickAt=os.clock()
+                local inputBudget=0
+                local lastClock=os.clock()
+                local lastMethod=nil
+                while live and active and button.Parent
+                    and ((mobile and enabled) or (not mobile and pcEnabled)) do
+                    local now=os.clock()
+                    -- Accumulate input attempts by elapsed time. At ~60 FPS this
+                    -- typically schedules 3-4 tries per frame (200 target/sec).
+                    -- Maximum burst is bounded to avoid unbounded queue growth.
+                    inputBudget=math.min(8,inputBudget+math.max(0,now-lastClock)*mobileCps)
+                    lastClock=now
+                    local attempts=math.floor(inputBudget)
+                    inputBudget=inputBudget-attempts
                     local char=player.Character
                     local root=char and char:FindFirstChild("HumanoidRootPart")
                     local hum=char and char:FindFirstChildOfClass("Humanoid")
@@ -1062,19 +1098,29 @@ local function startV2MobileAuraV377()
                         and enemyRoot and enemyHum and enemyHum.Health>0
                         and (root.Position-enemyRoot.Position).Magnitude<=mobileRange
                     if valid then
-                        local ok,method=autoClickOnce(enemyRoot)
-                        if not ok then
-                            if os.clock()-(button:GetAttribute("V381LastWarn") or 0)>6 then
-                                button:SetAttribute("V381LastWarn",os.clock())
-                                warn("[VOID HUB V381 MOBILE AUTOCLICKER] "..tostring(method))
+                        for _=1,attempts do
+                            local ok,method
+                            if mobile then
+                                ok,method=autoClickOnce(enemyRoot)
+                            else
+                                ok,method=pcAutoClickOnce(enemyRoot)
                             end
-                        elseif button:GetAttribute("V381Method")~=method then
-                            button:SetAttribute("V381Method",method)
-                            print("[VOID HUB V386] 100 CPS touch autoclicker: "
-                                ..tostring(method).." (damage not confirmed)")
+                            if not ok then
+                                if os.clock()-(button:GetAttribute("KA200LastWarn") or 0)>6 then
+                                    button:SetAttribute("KA200LastWarn",os.clock())
+                                    warn("[VOID HUB V2 KA200] Input unavailable: "..tostring(method))
+                                end
+                                break
+                            elseif method~=lastMethod then
+                                lastMethod=method
+                                print("[VOID HUB V2 KA200] "..tostring(method)
+                                    .." | 200 CPS requested (actual hits unverified)")
+                            end
                         end
+                    else
+                        inputBudget=0
                     end
-                    task.wait(math.max(0.006,1/mobileCps-(os.clock()-tickAt)))
+                    task.wait()
                 end
                 clickThread=nil
             end)
@@ -1092,12 +1138,34 @@ local function startV2MobileAuraV377()
                 print("[VOID HUB V383] Mobile autoclicker ON; No Hit Animations active (movement preserved)")
             end
         end)
+        -- The native PC toggle still owns ON/OFF and its original handler.
+        -- Only mirror that state to a separate 200-CPS input attempt scheduler.
+        if not mobile then
+            local function syncPCAura()
+                if not live or not active or not pcToggle.Parent then return end
+                local label=tostring(pcToggle.Text):upper()
+                if label:find("KILL AURA: ON",1,true) then
+                    if not pcEnabled then
+                        pcEnabled=true
+                        startAutoClicker()
+                        print("[VOID HUB V2 KA200] PC boost ON / 200 CPS target")
+                    end
+                elseif label:find("KILL AURA: OFF",1,true) then
+                    if pcEnabled then
+                        stopAutoClicker()
+                        print("[VOID HUB V2 KA200] PC boost OFF")
+                    end
+                end
+            end
+            bind(pcToggle:GetPropertyChangedSignal("Text"),syncPCAura)
+            task.defer(syncPCAura)
+        end
         bind(RunService.Heartbeat,function()
             if not live or not active or not button.Parent or not card.Parent then
                 stopAutoClicker()
                 return
             end
-            if not enabled or not mobile then return end
+            if not ((mobile and enabled) or (not mobile and pcEnabled)) then return end
             local now=os.clock()
             if now-last<0.05 then return end
             last=now
@@ -1208,6 +1276,7 @@ local function startV2MobileAuraV377()
     end
 end
 task.spawn(function()
+    print("[VOID HUB V2 KA200] 2026-12-19 input scheduler loaded for PC and mobile")
     local ok,err=pcall(startV2MobileAuraV377)
     if not ok then warn("[VOID HUB V377] Mobile aura installer: "..tostring(err)) end
 end)
