@@ -269,7 +269,7 @@ local function startV3MobileAuraV384()
         connections[#connections+1]=conn
         return conn
     end
-    -- V381: a REAL repeating 16-CPS touch autoclicker (no mouse).
+    -- V381: mobile touch autoclicker, configured for a 200 CPS target (no mouse).
     -- Numeric UserInputState values are mandatory for SendTouchEvent.
     local vim
     pcall(function() vim=game:GetService("VirtualInputManager") end)
@@ -471,7 +471,7 @@ local function startV3MobileAuraV384()
         info.TextXAlignment=Enum.TextXAlignment.Left
         info.TextSize=11
         info.TextWrapped=true
-        info.Text=mobile and "Dual-touch auto click • mobile devices only"
+        info.Text=mobile and "Dual-touch auto click • 200 CPS target (device-limited)"
             or "Available on touchscreen devices • PC Aura unchanged"
         info.Parent=mobileCard
 
@@ -519,12 +519,12 @@ local function startV3MobileAuraV384()
         cleanupActions[#cleanupActions+1]=function()
             if mobileCard and mobileCard.Parent then mobileCard:Destroy() end
         end
-        -- V379: use the uploaded PC Aura design: 16 CPS, 15-stud gate,
+        -- V379: use the uploaded PC Aura design: 200 CPS target, 15-stud gate,
         -- 25-stud locally expanded HRP, then normal game input (no damage remote).
         local enabled=false
         local active=true
         local last=0
-        local mobileCps=16
+        local mobileCps=200
         local combatTarget=nil
         local clickThread=nil
         local mobileRange=15
@@ -673,7 +673,7 @@ local function startV3MobileAuraV384()
         end
         render()
         -- Independent mobile autoclicker. The Heartbeat below ONLY tracks
-        -- targets/hitboxes. This thread sends one real touch every 1/16 s.
+        -- targets/hitboxes. This thread aims for 200 taps/s; effective rate depends on engine scheduling.
         local function stopAutoClicker()
             enabled=false
             combatTarget=nil
@@ -707,7 +707,7 @@ local function startV3MobileAuraV384()
                             end
                         elseif button:GetAttribute("V381Method")~=method then
                             button:SetAttribute("V381Method",method)
-                            print("[VOID HUB V3 V384] 16 CPS touch autoclicker: "
+                            print("[VOID HUB V3 V384] 200 CPS target touch autoclicker: "
                                 ..tostring(method).." (damage not confirmed)")
                         end
                     end
