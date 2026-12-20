@@ -1501,7 +1501,7 @@ end)
 -- INSIDE the original V3 Attack tab. Requires owner-installed server code.
 -- Separate async addon: a failure cannot interrupt V3 startup or V3 features.
 task.defer(function()
-    local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_KillBot_R1.lua?rev=V3_KILLBOT_R1_20261220_"
+    local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_KillBot_R1.lua?rev=V3_KILLBOT_R2_AUTO_REPEAT_20261220_"
         ..tostring(os.time()).."_"..tostring(math.random(10000,99999))
     local source
     local candidates={env.request,env.http_request}
