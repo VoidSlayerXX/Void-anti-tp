@@ -1137,10 +1137,10 @@ task.spawn(function()
     if not ok then warn("[VOID HUB V3 I2] Invisible restore installer: "..tostring(err)) end
 end)
 
--- V3 N34: keep the native Movement Notify control as a visual-only ON/OFF switch.
--- No request sending, recipient scans, or background Notify actions.
+-- V3 N35: native Movement Notify control runs a local 10-second notification loop.
+-- Does not send any remote requests or iterate over other players.
 task.spawn(function()
-    print("[VOID HUB V3 NOTIFY N34] Visual-only ON/OFF button.")
+    print("[VOID HUB V3 NOTIFY N35] Local notification loop ON/OFF button.")
     local Players=game:GetService("Players")
     local plr=Players.LocalPlayer
     if not plr then return end
@@ -1215,47 +1215,40 @@ task.spawn(function()
             toggle.TextColor3=armed and nativeOnText or nativeOffText
         end
         if status and status.Parent then
-            status.Text=armed and "ON • VISUAL ONLY" or "OFF • VISUAL ONLY"
+            status.Text=armed and "ON • LOCAL LOOP (10S)" or "OFF • LOCAL LOOP (10S)"
         end
         if gui and gui.Parent then
             gui:SetAttribute("V3NotifyN20Running",armed)
         end
     end
+    -- Re-executing V3 and repeated button taps must never stack loops.
+    local loopGeneration=0
     local function off()
         armed=false
+        loopGeneration+=1
         update()
+        print("[VOID HUB V3 NOTIFY N35] Local notification loop OFF")
     end
-    local function start()  
+    local function start()
         if not alive or armed then return end
-     
-        armed = true
-        update()
-        
-        print("Notify switched ON")
-     end
-       local function off()
-           armed = false
-           update()
-
-            print("Notify switched OFF")
-        end
-        if not alive or armed then return end
-        -- Original Notify loop kept for reference; deliberately Active.
-       if flag6 then
-          task.spawn(function()
-              for _, value27 in ipairs(players:GetPlayers()) do
-                if value27 ~= localPlayer2 then
-                  pcall(function()
-                    replicatedStorage.RequestPrompt:FireServer(70932517024004, value27, 0, 3, 0, 0, 0, 0)
-                  end)
-                end
-              end
-              task.wait(0.1)
-
-          end)
-
         armed=true
+        loopGeneration+=1
+        local thisGeneration=loopGeneration
         update()
+        task.spawn(function()
+            local StarterGui=game:GetService("StarterGui")
+            while alive and armed and loopGeneration==thisGeneration do
+                pcall(function()
+                    StarterGui:SetCore("SendNotification", {
+                        Title="VoidHub V3",
+                        Text="Tester notification",
+                        Duration=3
+                    })
+                end)
+                task.wait(10)
+            end
+        end)
+        print("[VOID HUB V3 NOTIFY N35] Local notification loop ON")
     end
     local function stop()
         if not alive then return end
@@ -1467,7 +1460,7 @@ task.spawn(function()
         end)
         restyle()
         gui:SetAttribute("V3NotifyN20Installed",true)
-        print("[VOID HUB V3 NOTIFY N34] Installed visual-only ON/OFF toggle.")
+        print("[VOID HUB V3 NOTIFY N35] Installed local notification loop toggle.")
     end
     task.spawn(function()
         local lastLayout=0
@@ -1494,7 +1487,7 @@ task.spawn(function()
             task.wait(1)
         end
     end)
-    print("[VOID HUB V3 NOTIFY N34] Visual-only toggle installer ready.")
+    print("[VOID HUB V3 NOTIFY N35] Local notification installer ready.")
 end)
 
 -- V3 KILL BOT R1: add a username field and server-authorized button
