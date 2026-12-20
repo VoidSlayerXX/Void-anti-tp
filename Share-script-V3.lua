@@ -3,7 +3,7 @@
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 local _v3StartupTime=os.clock()
 print("[VOID HUB V3 FH2] Loader started: rigid 4-stud Follow + Head UI ON/OFF")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R10_NATIVE_PC_KA400_20261220_"..tostring(os.time()).."_"..tostring(math.random(100000,999999))
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R11_NATIVE_PC_KA1000_20261220_"..tostring(os.time()).."_"..tostring(math.random(100000,999999))
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
