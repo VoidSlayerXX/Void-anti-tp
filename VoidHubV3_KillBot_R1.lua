@@ -117,7 +117,6 @@ local function makeLabel(parent,name,txt,y,height,color)
 end
 local function getRemote()
     local candidate=RS:FindFirstChild("VoidHubV3KillBotRequest")
-    if not candidate then candidate=RS:FindFirstChild("KillBotRequest") end
     if candidate and candidate:IsA("RemoteEvent") then return candidate end
     return nil
 end
@@ -200,7 +199,7 @@ local function install(gui,page)
         if now-lastSend<2 then status("Wait 2s between requests.",false);return end
         local remote=getRemote()
         if not remote then
-            status("Unavailable: server KillBotRequest is not installed.",false)
+            status("Unavailable: authorized server Kill Bot module not installed.",false)
             return
         end
         lastSend=now
