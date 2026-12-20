@@ -516,6 +516,16 @@ local function _v386AddCheckpoints(source,label)
         or not string.find(source,"local _v2CoreDecodeStarted=os.clock()",1,true) then
         return source
     end
+    -- The old cache key stayed V369 across many source revisions. A saved
+    -- prepared build could skip newer whitelist/UI fixes entirely. Bump only
+    -- this exact build fingerprint; do not erase user files or feature saves.
+    local oldKey="/V369"
+    local oldAt=string.find(source,oldKey,1,true)
+    if oldAt and not string.find(source,oldKey,oldAt+#oldKey,true) then
+        source=string.sub(source,1,oldAt-1).."/V386"
+            ..string.sub(source,oldAt+#oldKey)
+        print("[VOID HUB V386] Old packed-core cache key invalidated; fresh current V2 build selected")
+    end
     local points={
         {"local _v2CoreDecodeStarted=os.clock()","PASS 1: DECODE 2MB PACKAGE"},
         {"local _source=string.sub(table.concat(_out),1,1490614)","PASS 1: SOURCE ASSEMBLY"},
