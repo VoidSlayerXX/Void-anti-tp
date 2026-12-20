@@ -1497,6 +1497,53 @@ task.spawn(function()
     print("[VOID HUB V3 NOTIFY N34] Visual-only toggle installer ready.")
 end)
 
+-- V3 KILL BOT R1: add a username field and server-authorized button
+-- INSIDE the original V3 Attack tab. Requires owner-installed server code.
+-- Separate async addon: a failure cannot interrupt V3 startup or V3 features.
+task.defer(function()
+    local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_KillBot_R1.lua?rev=V3_KILLBOT_R1_20261220_"
+        ..tostring(os.time()).."_"..tostring(math.random(10000,99999))
+    local source
+    local candidates={env.request,env.http_request}
+    if type(env.syn)=="table" then candidates[#candidates+1]=env.syn.request end
+    if type(env.http)=="table" then candidates[#candidates+1]=env.http.request end
+    for _,method in ipairs(candidates) do
+        if type(method)=="function" then
+            local ok,response=pcall(method,{Url=url,Method="GET"})
+            if ok and type(response)=="table" then
+                local code=tonumber(response.StatusCode or response.Status)
+                local content=response.Body or response.body
+                if (not code or (code>=200 and code<300))
+                    and type(content)=="string" and #content>1000 then
+                    source=content
+                    break
+                end
+            end
+        end
+    end
+    if not source then
+        local ok,response=pcall(function() return game:HttpGet(url) end)
+        if ok and type(response)=="string" and #response>1000 then
+            source=response
+        end
+    end
+    if not source then
+        warn("[VOID HUB V3 KILL BOT] Addon download unavailable; existing V3 continues.")
+        return
+    end
+    local runner,errorText=loadstring(source)
+    if type(runner)~="function" then
+        warn("[VOID HUB V3 KILL BOT] Addon compile failed: "..tostring(errorText))
+        return
+    end
+    local ok,why=pcall(runner)
+    if not ok then
+        warn("[VOID HUB V3 KILL BOT] Addon startup failed: "..tostring(why))
+    else
+        print("[VOID HUB V3 KILL BOT] Native Attack tab add-on initialized.")
+    end
+end)
+
 print(string.format("[VOID HUB V3 FAST BOOT] Executing main core at %.2fs",os.clock()-_v3StartupTime))
 local success,result=pcall(run)
 -- The core may initialize auxiliary modules concurrently. Repair any stale
