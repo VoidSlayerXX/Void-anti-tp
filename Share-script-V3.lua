@@ -3,7 +3,7 @@
 -- executor limitations or modify the underlying V3 Freeze/combat modules.
 local _v3StartupTime=os.clock()
 print("[VOID HUB V3 FH2] Loader started: rigid 4-stud Follow + Head UI ON/OFF")
-local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R9_NATIVE_PC_KA200_20261219_"..tostring(os.time()).."_"..tostring(math.random(100000,999999))
+local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/v3/VoidHubV3_Test.lua?rev=V3R10_NATIVE_PC_KA400_20261220_"..tostring(os.time()).."_"..tostring(math.random(100000,999999))
 
 if type(loadstring)~="function" then
     warn("[VOID HUB V3 BOOT] Executor has no loadstring function")
@@ -264,7 +264,7 @@ local function startV3MobileAuraV384()
     local cleanupActions={}
     local installed=setmetatable({}, {__mode="k"})
     local mobile=UIS.TouchEnabled and not UIS.KeyboardEnabled
-    -- Keep the original PC 200-CPS Aura separate. On desktop the
+    -- Keep the original PC 400-CPS Aura separate. On desktop the
     -- mobile-only control is visible but cannot start touch input.
     local function bind(signal,callback)
         local conn=signal:Connect(callback)
@@ -805,7 +805,7 @@ local function startV3MobileAuraV384()
         if inlineMobile then bind(inlineMobile.MouseButton1Click,toggleMobile200) end
         -- The native PC toggle still owns ON/OFF and its original handler.
         -- Only mirror that state to a separate 200-CPS input attempt scheduler.
-        -- PC native Kill Aura keeps its own 200-CPS engine; no duplicate PC input loop.
+        -- PC native Kill Aura keeps its own 400-CPS target; no duplicate PC input loop.
         bind(RunService.Heartbeat,function()
             if not live or not active or not button.Parent or not card.Parent then
                 stopAutoClicker()
@@ -865,7 +865,7 @@ local function startV3MobileAuraV384()
             restoreAll()
         end)
         bind(Players.PlayerRemoving,function(other) restoreOne(other) end)
-        print("[VOID HUB V3 KA200] Mobile touch engine and PC 200-CPS input booster installed; server hits unverified")
+        print("[VOID HUB V3 KA200] Mobile touch module ready; native PC Aura targets 400 CPS (hits unverified)")
     end
     local function isNativeAuraButton(item)
         if not item:IsA("TextButton") then return false end
