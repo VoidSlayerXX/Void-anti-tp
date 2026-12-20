@@ -1,7 +1,7 @@
--- VOID HUB V2 | shared loader | V387 fast start + exact SUNAX111 core authorization (V2 only)
+-- VOID HUB V2 | shared loader | V388 repair V2 compile error; preserve SUNAX111 access (V2 only)
 -- V2 only. V3 is never loaded or modified here.
 local base = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/"
-local mainURL = base .. "main/VoidHubV2_FastStart_V387.lua"
+local mainURL = base .. "main/VoidHubV2_FastStart_V388.lua"
 local fixedURL = base .. "main/VoidHubV2_Test.lua"
 
 -- V376: Main Share-script.lua shows Delta/mobile startup failures in the game.
@@ -1420,6 +1420,13 @@ if not success then
     warn("[VOID HUB V367] "..(usingFallback and "V355 fallback" or "Main V2").." runtime error: "..tostring(result))
     if usingFallback then
         _v376ShowFailure("RUNTIME","V2 fallback failed. See error above.")
+        return
+    end
+    -- V388: An inner V2 package syntax error cannot be cured by loading
+    -- an older obfuscated file. Show the original error immediately rather
+    -- than starting another long fallback and a misleading GUI timeout.
+    if string.find(tostring(result),"V2 package compilation failed",1,true) then
+        _v376ShowFailure("V2 CORE SYNTAX",tostring(result))
         return
     end
     -- One attempt only. Fallback is the older V355 snapshot, so newer
