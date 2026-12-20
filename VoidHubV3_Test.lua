@@ -439,7 +439,7 @@ if type(_env)=="table" then
     -- forcing a full 1.49 MB decode and patch pass on EVERY re-execution.
     -- Command Me has been retired, so old Follow/Aura bridge flags must
     -- no longer invalidate the current core's cache.
-    local currentRevision="V3R12_AUTOBLOCK_REFRESH025_20261220"
+    local currentRevision="V3R13_ANTIRAGDOLL_FAST8_20261220"
     if priorRevision~=currentRevision then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
@@ -1616,13 +1616,26 @@ do
             "local HIT_THRESHOLD = 8",1)
         local revised2,n2=string.gsub(revised,"local%s+HIT_CHAIN_TIMEOUT%s*=%s*[%d%.]+",
             "local HIT_CHAIN_TIMEOUT = 14.0",1)
-        if n==1 and n2==1
-            and string.find(revised2,'requestClassroomRecovery(c,h,r,mine,"eight hits")',1,true) then
-            local candidate=string.sub(_body,1,a-1)..revised2..string.sub(_body,b)
+        -- V3 R13: count every observed health-loss event, including fast combos.
+        -- Keep the existing exact 8-hit trigger and self-only classroom return.
+        local revised3,n3=string.gsub(revised2,
+            "local%s+HIT_EVENT_DEBOUNCE%s*=%s*[%d%.]+",
+            "local HIT_EVENT_DEBOUNCE = 0.0",1)
+        -- Allow a fresh eight-hit chain immediately after a completed trip.
+        -- An active classroom trip is still serialized by the native worker.
+        local revised4,n4=string.gsub(revised3,
+            "local%s+EIGHT_HIT_RECOVERY_SECONDS%s*=%s*[%d%.]+",
+            "local EIGHT_HIT_RECOVERY_SECONDS = 0.08",1)
+        if n4~=1 then
+            warn("[VOID HUB V3 R13] Eight-hit rearm constant not found; keeping original interval")
+        end
+        if n==1 and n2==1 and n3==1
+            and string.find(revised4,'requestClassroomRecovery(c,h,r,mine,"eight hits")',1,true) then
+            local candidate=string.sub(_body,1,a-1)..revised4..string.sub(_body,b)
             local fn,why=loadstring(candidate)
             if type(fn)=="function" then
                 _body=candidate
-                print("[VOID HUB V310] Anti Ragdoll 8-hit count preserved, chain rearmed")
+                print("[VOID HUB V3 R13] Anti Ragdoll counts rapid hits; eight-hit recovery rearmed")
             else warn("[VOID HUB V310] Ragdoll compile rejected: "..tostring(why)) end
         else warn("[VOID HUB V310] Ragdoll signature changed, original retained") end
     else warn("[VOID HUB V310] Ragdoll boundary unavailable") end
