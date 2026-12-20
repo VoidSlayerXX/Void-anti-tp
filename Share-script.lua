@@ -1,4 +1,4 @@
--- VOID HUB V2 | shared loader | V365 native Settings Head UI switch
+-- VOID HUB V2 | shared loader | V385 reliable GUI detection and startup diagnostics
 -- V2 only. V3 is never loaded or modified here.
 local base = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/"
 local mainURL = base .. "main/VoidHubV2_Test.lua"
@@ -124,7 +124,13 @@ local function _v376GuiExists()
                     local main=node.Parent
                     local settings=main and main:FindFirstChild("V188ThemeSettings")
                     local screen=node:FindFirstAncestorOfClass("ScreenGui")
-                    if screen and settings and settings:IsA("GuiButton") then
+                    -- V385: Settings may appear after the rest of the main UI.
+                    -- Treat a real V2 feature panel as a valid GUI too;
+                    -- do not count the intro or loader's error popup.
+                    if screen and main and main:IsA("GuiObject") and
+                        ((settings and settings:IsA("GuiButton"))
+                        or screen:FindFirstChild("AttackKillAuraTest",true)
+                        or screen:FindFirstChild("V1QuickNavigation_Movement",true)) then
                         return true
                     end
                 end
@@ -1303,19 +1309,49 @@ end)
 startNativeHeadSwitch()
 restoreOriginalV2GuiSize()
 
--- A silent whitelist kick or empty GUI leaves no visible explanation on mobile.
-task.delay(24,function()
-    local ok,gui=pcall(_v376GuiExists)
-    if ok and not gui then
-        local player=game:GetService("Players").LocalPlayer
-        local username=player and player.Name or "unknown"
-        _v376ShowFailure("GUI NOT DETECTED",
-            "No V2 GUI was found. Roblox username: @"..tostring(username)
-            ..". Check your executor console or screenshot this message.")
+-- V385: The 2 MB V2 core can exceed the old 24-second GUI timeout on
+-- mobile executors. Watch for the real V2 UI without reporting a false
+-- failure during a slow launch, and clear a stale warning if UI arrives late.
+-- This does not bypass the V2 whitelist or alter V3.
+local _v385CoreState="WAITING FOR MAIN CORE"
+task.spawn(function()
+    local reported=false
+    for check=1,90 do
+        task.wait(2)
+        local ok,gui=pcall(_v376GuiExists)
+        if ok and gui then
+            local player=game:GetService("Players").LocalPlayer
+            local pg=player and player:FindFirstChildOfClass("PlayerGui")
+            local old=pg and pg:FindFirstChild("VoidHubV2LoadError")
+            if old then old:Destroy() end
+            if reported then
+                print("[VOID HUB V385] V2 GUI appeared; obsolete load warning cleared.")
+            end
+            return
+        end
+        local elapsed=check*2
+        local coreFinished=string.find(_v385CoreState,"RETURNED",1,true)
+            or string.find(_v385CoreState,"FAILED",1,true)
+        if not reported and (elapsed>=60 or (coreFinished and elapsed>=12)) then
+            local player=game:GetService("Players").LocalPlayer
+            local pg=player and player:FindFirstChildOfClass("PlayerGui")
+            -- Keep any more specific download/runtime error already visible.
+            if not (pg and pg:FindFirstChild("VoidHubV2LoadError")) then
+                local username=player and player.Name or "unknown"
+                _v376ShowFailure("GUI NOT DETECTED",
+                    "No V2 GUI after "..tostring(elapsed).."s. Roblox @"
+                    ..tostring(username).."\nMain V2 state: "
+                    ..tostring(_v385CoreState)
+                    .."\nCheck the first red executor-console error and send it to the owner.")
+                reported=true
+            end
+        end
     end
 end)
 print(string.format("[VOID HUB V2 FAST BOOT] Executing main core at %.2fs",os.clock()-_v2BootAt))
+_v385CoreState="RUNNING MAIN V2"
 local success,result=pcall(run)
+_v385CoreState=success and "MAIN RETURNED" or ("MAIN FAILED: "..tostring(result))
 if not success then
     _v376Record("RUNTIME "..(usingFallback and "fallback" or "main"),result)
     warn("[VOID HUB V367] "..(usingFallback and "V355 fallback" or "Main V2").." runtime error: "..tostring(result))
@@ -1331,7 +1367,10 @@ if not success then
         _v376ShowFailure("RUNTIME FALLBACK","Fallback could not compile.")
         return
     end
+    _v385CoreState="RUNNING RUNTIME FALLBACK"
     local fallbackOK,fallbackResult=pcall(fallback)
+    _v385CoreState=fallbackOK and "FALLBACK RETURNED"
+        or ("FALLBACK FAILED: "..tostring(fallbackResult))
     if not fallbackOK then
         _v376ShowFailure("RUNTIME FALLBACK",fallbackResult)
         return
