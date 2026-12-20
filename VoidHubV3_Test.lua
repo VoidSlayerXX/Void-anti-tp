@@ -3976,6 +3976,79 @@ end
     end
 end
 
+-- V3 AV132: stronger native Anti Void (rescue early, checkpoint, bounded retry).
+do
+    local outerMarker="local _fn,_err\nif type(_cacheEntry)==\"table\""
+    local outerAt=string.find(_source,outerMarker,1,true)
+    if outerAt and not string.find(_source,outerMarker,outerAt+#outerMarker,true) then
+        local patch=[========[
+-- V3 AV132: upgrade only native Anti Void. Other Defense tools are untouched.
+do
+    local beginMark="-- Anti Void supplied by the user, integrated as a private module with panel lifecycle cleanup."
+    local endMark="-- SHARED CLASSROOM LOOP CIRCUIT BREAKER"
+    local a=string.find(_body,beginMark,1,true)
+    local b=a and string.find(_body,endMark,a+#beginMark,true)
+    if not a or not b then
+        warn("[VOID HUB V3 AV132] Native Anti Void section missing; prior logic retained")
+    else
+        local region=string.sub(_body,a,b-1)
+        local edits={
+            {"local SAMPLE_INTERVAL = 0.08", "local SAMPLE_INTERVAL = 0.05"},
+            {"local CHECK_INTERVAL = 0.025", "local CHECK_INTERVAL = 0.016"},
+            {"local PREDICTION_SECONDS = 0.62", "local PREDICTION_SECONDS = 0.68"},
+            {"local FAST_FALL_DURATION = 0.28", "local FAST_FALL_DURATION = 0.18"},
+            {"local FAST_FALL_DISTANCE = 30", "local FAST_FALL_DISTANCE = 24"},
+            {"local FAST_FALL_SPEED = -43", "local FAST_FALL_SPEED = -38"},
+            {"local RESCUE_COOLDOWN = 0.18", "local RESCUE_COOLDOWN = 0.12"},
+            {"local RESCUE_MAX_CORRECTIONS = 4", "local RESCUE_MAX_CORRECTIONS = 7"},
+            {"rescueWindowUntil=now+1.60", "rescueWindowUntil=now+2.40"},
+            {"and prevPosition.Y-y>=42", "and prevPosition.Y-y>=32"},
+            {"and y<lastGroundedRootPosition.Y-32", "and y<lastGroundedRootPosition.Y-25"},
+            {"pos+Vector3.new(0,1,0),60)==nil", "pos+Vector3.new(0,1,0),85)==nil"},
+            {"V131 STRONG: fast 0.025s checks, predictive fall rescue, safe ground checkpoints and bounded retry against late drops.",
+             "V3 AV132 STRONG: frame-speed checks, earlier deep-fall recovery, safe checkpoints and 7 bounded self-return attempts. Server authority still applies."}
+        }
+        local revised=region
+        local valid=true
+        for i,edit in ipairs(edits) do
+            local old,new=edit[1],edit[2]
+            local first,last=string.find(revised,old,1,true)
+            if not first or string.find(revised,old,last+1,true) then
+                warn("[VOID HUB V3 AV132] Anti Void signature "..i.." missing or ambiguous; keeping original")
+                valid=false
+                break
+            end
+            revised=string.sub(revised,1,first-1)..new..string.sub(revised,last+1)
+        end
+        if valid then
+            local candidate=string.sub(_body,1,a-1)..revised..string.sub(_body,b)
+            local compiled,reason=loadstring(candidate)
+            if type(compiled)=="function" then
+                _body=candidate
+                print("[VOID HUB V3 AV132] Faster native Anti Void installed")
+            else
+                warn("[VOID HUB V3 AV132] Compile failed; original Anti Void retained: "..tostring(reason))
+            end
+        end
+    end
+end
+]========]
+        local installer=
+            "do\n"
+            .."    local marker=\"local _compiled, _compileErr = loadstring(_body)\"\n"
+            .."    local pos=string.find(_source,marker,1,true)\n"
+            .."    if pos and not string.find(_source,marker,pos+#marker,true) then\n"
+            .."        _source=string.sub(_source,1,pos-1).."
+            ..string.format("%q",patch).."..string.sub(_source,pos)\n"
+            .."    else warn('[VOID HUB V3 AV132] Inner compiler boundary missing') end\n"
+            .."end\n"
+        _source=string.sub(_source,1,outerAt-1)..installer..string.sub(_source,outerAt)
+        print("[VOID HUB V3 AV132] Anti Void core patch staged")
+    else
+        warn("[VOID HUB V3 AV132] Outer compiler boundary missing; previous build kept")
+    end
+end
+
 -- V3 R4: recover from malformed generated installer strings on executors.
 -- Use the latest intact source stage; never execute a failed compilation.
 local _fn,_err=loadstring(_source)
