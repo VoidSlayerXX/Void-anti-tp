@@ -1332,7 +1332,7 @@ task.spawn(function()
         local elapsed=check*2
         local coreFinished=string.find(_v385CoreState,"RETURNED",1,true)
             or string.find(_v385CoreState,"FAILED",1,true)
-        if not reported and (elapsed>=60 or (coreFinished and elapsed>=12)) then
+        if not reported and (elapsed>=75 or (coreFinished and elapsed>=45)) then
             local player=game:GetService("Players").LocalPlayer
             local pg=player and player:FindFirstChildOfClass("PlayerGui")
             -- Keep any more specific download/runtime error already visible.
@@ -1351,7 +1351,8 @@ end)
 print(string.format("[VOID HUB V2 FAST BOOT] Executing main core at %.2fs",os.clock()-_v2BootAt))
 _v385CoreState="RUNNING MAIN V2"
 local success,result=pcall(run)
-_v385CoreState=success and "MAIN RETURNED" or ("MAIN FAILED: "..tostring(result))
+_v385CoreState=success and (usingFallback and "FALLBACK RETURNED" or "MAIN RETURNED")
+    or ((usingFallback and "FALLBACK FAILED: " or "MAIN FAILED: ")..tostring(result))
 if not success then
     _v376Record("RUNTIME "..(usingFallback and "fallback" or "main"),result)
     warn("[VOID HUB V367] "..(usingFallback and "V355 fallback" or "Main V2").." runtime error: "..tostring(result))
