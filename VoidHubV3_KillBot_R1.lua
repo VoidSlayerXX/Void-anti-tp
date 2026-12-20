@@ -1,4 +1,4 @@
--- VOID HUB V3 / KILL BOT R1
+-- VOID HUB V3 / KILL BOT R2 AUTO REPEAT (same V3 addon path)
 -- Native Attack-tab UI. Requires the matching server component in an
 -- experience you own. No client-side forced teleport or damage exploit.
 local Players=game:GetService("Players")
@@ -24,6 +24,21 @@ local usernameBox=nil
 local resultLabel=nil
 local remoteConnection=nil
 local clickConnection=nil
+local repeatConnection=nil
+local repeatButton=nil
+local repeatEnabled=false
+local repeatTarget=nil
+local repeatPending=false
+
+local function renderRepeat()
+    if not repeatButton or not repeatButton.Parent then return end
+    repeatButton.Text=repeatPending and "AUTO REPEAT: UPDATING..."
+        or (repeatEnabled and "AUTO REPEAT: ON  (TAP TO STOP)"
+            or "AUTO REPEAT: OFF  (TAP TO ENABLE)")
+    repeatButton.BackgroundColor3=repeatEnabled
+        and Color3.fromRGB(35,127,93) or Color3.fromRGB(42,61,80)
+    repeatButton.Active=not repeatPending
+end
 
 local function status(message,good)
     if resultLabel and resultLabel.Parent then
@@ -97,6 +112,7 @@ end
 
 local function disconnect()
     if clickConnection then clickConnection:Disconnect(); clickConnection=nil end
+    if repeatConnection then repeatConnection:Disconnect(); repeatConnection=nil end
     if remoteConnection then remoteConnection:Disconnect(); remoteConnection=nil end
 end
 local function makeLabel(parent,name,txt,y,height,color)
@@ -130,7 +146,7 @@ local function install(gui,page)
 
     card=Instance.new("Frame")
     card.Name="VoidHubV3KillBotR1"
-    card.Size=UDim2.new(1,-18,0,164)
+    card.Size=UDim2.new(1,-18,0,207)
     card.Position=UDim2.fromOffset(9,0)
     card.LayoutOrder=1000000
     card.BackgroundColor3=Color3.fromRGB(19,28,42)
@@ -180,42 +196,116 @@ local function install(gui,page)
     buttonCorner.CornerRadius=UDim.new(0,6)
     buttonCorner.Parent=button
 
+    repeatButton=Instance.new("TextButton")
+    repeatButton.Name="KillBotAutoRepeat"
+    repeatButton.Position=UDim2.fromOffset(14,119)
+    repeatButton.Size=UDim2.new(1,-28,0,33)
+    repeatButton.TextColor3=Color3.fromRGB(255,255,255)
+    repeatButton.Font=Enum.Font.GothamBold
+    repeatButton.TextSize=11
+    repeatButton.AutoButtonColor=true
+    repeatButton.Parent=card
+    local toggleCorner=Instance.new("UICorner")
+    toggleCorner.CornerRadius=UDim.new(0,6)
+    toggleCorner.Parent=repeatButton
+
     resultLabel=makeLabel(card,"KillBotStatus",
-        "Requires the owner-authorized KillBot server script in your game.",
-        120,32,Color3.fromRGB(188,200,220))
+        "Server mode required. Auto repeat only for opted-in PvP targets.",
+        160,41,Color3.fromRGB(188,200,220))
+    renderRepeat()
     local lastSend=-math.huge
-    clickConnection=button.Activated:Connect(function()
+    local function validName()
         local name=string.match(usernameBox.Text,"^%s*(.-)%s*$")
         if not name or #name<3 or #name>20
             or not string.match(name,"^[%w_]+$") then
             status("Enter an exact Roblox username.",false)
-            return
+            return nil
         end
         if string.lower(name)==string.lower(me.Name) then
             status("Choose another player.",false)
-            return
+            return nil
         end
-        local now=os.clock()
-        if now-lastSend<2 then status("Wait 2s between requests.",false);return end
+        return name
+    end
+    local function send(mode,name)
         local remote=getRemote()
         if not remote then
-            status("Unavailable: authorized server Kill Bot module not installed.",false)
-            return
+            repeatPending=false
+            renderRepeat()
+            status("Server Kill Bot module is missing. Install it in your own game.",false)
+            return false
         end
-        lastSend=now
         if remoteConnection then remoteConnection:Disconnect(); remoteConnection=nil end
-        remoteConnection=remote.OnClientEvent:Connect(function(success,message)
+        remoteConnection=remote.OnClientEvent:Connect(function(success,message,action)
             if not alive or not card or not card.Parent then return end
-            status(tostring(message or (success and "Server confirmed" or "Server denied")),
+            if action=="repeat_on" then
+                repeatPending=false
+                if success then
+                    repeatEnabled=true
+                    repeatTarget=name
+                end
+                renderRepeat()
+            elseif action=="repeat_off" then
+                repeatPending=false
+                if success then
+                    repeatEnabled=false
+                    repeatTarget=nil
+                end
+                renderRepeat()
+            elseif action=="repeat_stopped" then
+                repeatPending=false
+                repeatEnabled=false
+                repeatTarget=nil
+                renderRepeat()
+            end
+            status(message or (success and "Server confirmed." or "Server denied."),
                 success==true)
         end)
-        local ok,err=pcall(function() remote:FireServer(name) end)
-        if ok then
-            status("Request sent for @"..name.."; awaiting server confirmation.",false)
-        else
+        local ok,err=pcall(function()
+            if mode=="once" then
+                remote:FireServer(name)
+            else
+                remote:FireServer(mode,name)
+            end
+        end)
+        if not ok then
+            repeatPending=false
+            renderRepeat()
             status("Request failed: "..tostring(err),false)
+            return false
+        end
+        return true
+    end
+    clickConnection=button.Activated:Connect(function()
+        local name=validName()
+        if not name then return end
+        local now=os.clock()
+        if now-lastSend<2 then
+            status("Wait 2 seconds between manual requests.",false)
+            return
+        end
+        if send("once",name) then
+            lastSend=now
+            status("One-shot request sent for @"..name,false)
         end
     end)
+    repeatConnection=repeatButton.Activated:Connect(function()
+        if repeatPending then return end
+        if repeatEnabled then
+            repeatPending=true
+            renderRepeat()
+            if send("repeat_off") then status("Stopping auto repeat...",false) end
+            return
+        end
+        local name=validName()
+        if not name then return end
+        repeatPending=true
+        renderRepeat()
+        if send("repeat_on",name) then
+            status("Starting auto repeat for @"..name.."; waiting for server approval.",false)
+        end
+    end)
+    renderRepeat()
     layoutCard()
     status("Kill Bot ready; server authorization required.",false)
     print("[VOID HUB V3 KILL BOT] Installed inside V3 Attack page")
@@ -223,6 +313,10 @@ end
 
 local function stop()
     alive=false
+    if repeatEnabled then
+        local remote=getRemote()
+        if remote then pcall(function() remote:FireServer("repeat_off") end) end
+    end
     disconnect()
     if card and card.Parent then card:Destroy() end
     card=nil
