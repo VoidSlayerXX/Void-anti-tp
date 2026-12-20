@@ -1,7 +1,7 @@
--- VOID HUB V2 | shared loader | V388 repair V2 compile error; preserve SUNAX111 access (V2 only)
+-- VOID HUB V2 | shared loader | V389 checkpointed recovery for V2 compile failures (V2 only)
 -- V2 only. V3 is never loaded or modified here.
 local base = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/"
-local mainURL = base .. "main/VoidHubV2_FastStart_V388.lua"
+local mainURL = base .. "main/VoidHubV2_FastStart_V389.lua"
 local fixedURL = base .. "main/VoidHubV2_Test.lua"
 
 -- V376: Main Share-script.lua shows Delta/mobile startup failures in the game.
