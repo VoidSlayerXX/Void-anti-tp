@@ -13185,12 +13185,30 @@ task.defer(_v265InstallHeadE)
 return _v261Result
 
 ]=====================],1,1490614)
-print("[VOID HUB V388] First V2 packing layer predecoded; original V2 patch chain intact")
-pcall(function() local e=type(getgenv)=="function" and getgenv() or _G; e.__VOIDHUB_V386_STAGE="V388: RUNNING ORIGINAL PATCH CHAIN" end)
+print("[VOID HUB V389] First V2 packing layer predecoded; original V2 patch chain intact")
+pcall(function() local e=type(getgenv)=="function" and getgenv() or _G; e.__VOIDHUB_V386_STAGE="V389: CHECKPOINTED V2 CORE" end)
 
 if #_source~=1490614 then error("V2 package integrity check failed") end
 print(string.format("[VOID HUB %s FAST BOOT] Payload decoded in %.2fs",
     "V2", os.clock()-_v2CoreDecodeStarted))
+
+-- V389: Retain a last-resort original V2 build with the owner's
+-- additional whitelist. Checkpoints are compiled only on recovery.
+local _v389Sources={}
+local function _v389Checkpoint(label)
+    _v389Sources[#_v389Sources+1]={label=label,source=_source}
+end
+do
+    local old="local SCRIPT_ACCESS_WHITELIST = {]======])"
+    local newer="local SCRIPT_ACCESS_WHITELIST = {\\n    [\\\"jemyynew0\\\"] = true,\\n    [\\\"sunax111\\\"] = true,\\n    [\\\"cloudctut\\\"] = true,\\n    [\\\"rip_xettri\\\"] = true,\\n    [\\\"suley596\\\"] = true,\\n    [\\\"whost4y\\\"] = true,\\n    [\\\"keylessdenim777\\\"] = true,\\n]======])"
+    local a,b=string.find(_source,old,1,true)
+    if a and not string.find(_source,old,b+1,true) then
+        _v389Sources[#_v389Sources+1]={
+            label="ORIGINAL V2 WITH SUNAX111 AND SULEY596 ACCESS",
+            source=string.sub(_source,1,a-1)..newer..string.sub(_source,b+1)
+        }
+    end
+end
 
 -- V296 G-action animation fix. This patches the decoded in-memory build,
 -- preserving the existing protected repository payload and original loader.
@@ -14701,13 +14719,6 @@ do
     print("[VOID HUB V341] Anti Farm INSTA Y = -10000000; Gymban 400 unchanged")
 end
 
-
--- V389: Capture a few independent compilable V2 build checkpoints.
--- These snapshots are considered ONLY if the most recent package fails.
-local _v389Sources={}
-local function _v389Checkpoint(label)
-    _v389Sources[#_v389Sources+1]={label=label,source=_source}
-end
 
 _v389Checkpoint("BEFORE V344")
 -- V344: stabilize Anti Farm return and reject ambiguous whitelist attribution.
