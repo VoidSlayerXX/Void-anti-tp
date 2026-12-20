@@ -1137,10 +1137,10 @@ task.spawn(function()
     if not ok then warn("[VOID HUB V3 I2] Invisible restore installer: "..tostring(err)) end
 end)
 
--- V3 N35: native Movement Notify control runs a local 10-second notification loop.
--- Does not send any remote requests or iterate over other players.
+-- V3 N36: native Movement Notify control requests notifications for testers
+-- who have explicitly enabled the in-game receiver GUI. Server verifies consent.
 task.spawn(function()
-    print("[VOID HUB V3 NOTIFY N35] Local notification loop ON/OFF button.")
+    print("[VOID HUB V3 NOTIFY N36] GUI-consent tester loop ON/OFF button.")
     local Players=game:GetService("Players")
     local plr=Players.LocalPlayer
     if not plr then return end
@@ -1215,40 +1215,50 @@ task.spawn(function()
             toggle.TextColor3=armed and nativeOnText or nativeOffText
         end
         if status and status.Parent then
-            status.Text=armed and "ON • LOCAL LOOP (10S)" or "OFF • LOCAL LOOP (10S)"
+            status.Text=armed and "ON • TESTERS (60S)" or "OFF • TESTER REQUESTS"
         end
         if gui and gui.Parent then
             gui:SetAttribute("V3NotifyN20Running",armed)
         end
     end
     -- Re-executing V3 and repeated button taps must never stack loops.
+    -- Requests only go through the owner's server-side opt-in gate.
     local loopGeneration=0
     local function off()
         armed=false
         loopGeneration+=1
         update()
-        print("[VOID HUB V3 NOTIFY N35] Local notification loop OFF")
+        print("[VOID HUB V3 NOTIFY N36] Tester requests OFF")
     end
     local function start()
         if not alive or armed then return end
+        local remote=game:GetService("ReplicatedStorage"):FindFirstChild("VoidHubV3Notify")
+        if not remote or not remote:IsA("RemoteEvent") then
+            warn("[VOID HUB V3 NOTIFY N36] No owner-installed VoidHubV3Notify server companion; no requests sent")
+            if status and status.Parent then
+                status.Text="SERVER COMPANION NOT INSTALLED"
+            end
+            return
+        end
         armed=true
         loopGeneration+=1
-        local thisGeneration=loopGeneration
+        local generation=loopGeneration
         update()
         task.spawn(function()
-            local StarterGui=game:GetService("StarterGui")
-            while alive and armed and loopGeneration==thisGeneration do
-                pcall(function()
-                    StarterGui:SetCore("SendNotification", {
-                        Title="VoidHub V3",
-                        Text="Tester notification",
-                        Duration=3
-                    })
-                end)
-                task.wait(0.01)
+            while alive and armed and loopGeneration==generation do
+                if remote.Parent then
+                    local ok,err=pcall(function()
+                        remote:FireServer("NotifyTesters")
+                    end)
+                    if not ok then warn("[VOID HUB V3 NOTIFY N36] Request failed: "..tostring(err)) end
+                else
+                    off()
+                    break
+                end
+                task.wait(60)
             end
         end)
-        print("[VOID HUB V3 NOTIFY N35] Local notification loop ON")
+        print("[VOID HUB V3 NOTIFY N36] Tester notification loop ON (server checks consent and rate limits)")
     end
     local function stop()
         if not alive then return end
@@ -1460,7 +1470,7 @@ task.spawn(function()
         end)
         restyle()
         gui:SetAttribute("V3NotifyN20Installed",true)
-        print("[VOID HUB V3 NOTIFY N35] Installed local notification loop toggle.")
+        print("[VOID HUB V3 NOTIFY N36] Installed opted-in tester loop toggle.")
     end
     task.spawn(function()
         local lastLayout=0
@@ -1487,7 +1497,7 @@ task.spawn(function()
             task.wait(1)
         end
     end)
-    print("[VOID HUB V3 NOTIFY N35] Local notification installer ready.")
+    print("[VOID HUB V3 NOTIFY N36] Server-validated tester loop installer ready.")
 end)
 
 -- V3 KILL BOT R1: add a username field and server-authorized button
