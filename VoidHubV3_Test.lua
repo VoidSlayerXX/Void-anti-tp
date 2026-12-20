@@ -439,7 +439,7 @@ if type(_env)=="table" then
     -- forcing a full 1.49 MB decode and patch pass on EVERY re-execution.
     -- Command Me has been retired, so old Follow/Aura bridge flags must
     -- no longer invalidate the current core's cache.
-    local currentRevision="V3R11_NATIVE_PC_KA1000_20261220"
+    local currentRevision="V3R12_AUTOBLOCK_REFRESH025_20261220"
     if priorRevision~=currentRevision then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
@@ -2295,7 +2295,7 @@ do
             status.Text = "Block request failed. Check F9: " .. tostring(err)
         elseif ok then
             status.Text = enabled
-                and "V26 remote block active; refreshing once per second."
+                and "V26 remote block active; refreshing every 0.25 seconds."
                 or "V26 remote block OFF. Manual F and G remain unchanged."
         end
         return ok
@@ -2312,7 +2312,7 @@ do
             task.spawn(function()
                 fireBlock(true)
                 while alive and enabled and myToken == loopToken do
-                    task.wait(1)
+                    task.wait(0.25)
                     if not alive or not enabled or myToken ~= loopToken then break end
                     fireBlock(true)
                 end
@@ -3988,7 +3988,7 @@ if type(_fn)~="function" then
 end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R11_NATIVE_PC_KA1000_20261220"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R12_AUTOBLOCK_REFRESH025_20261220"
     _env.__VOIDHUB_V3_LAST_RECOVERY_STAGE=_v3RecoveredFrom
     print("[VOID HUB V3 R5] Core compiled; GUI installer starting"..(_v3RecoveredFrom and " (recovered)" or ""))
 end
