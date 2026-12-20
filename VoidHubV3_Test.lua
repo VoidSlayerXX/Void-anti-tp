@@ -4035,7 +4035,7 @@ end
 ]========]
         local installer=
             "do\n"
-            .."    local marker=\"local _compiled, _compileErr = loadstring(_body)\"\n"
+            .."    local marker=\"local _compiled, _compileErr\\nif type(_v2CoreCache)==\\\"table\\\"\"\n"
             .."    local pos=string.find(_source,marker,1,true)\n"
             .."    if pos and not string.find(_source,marker,pos+#marker,true) then\n"
             .."        _source=string.sub(_source,1,pos-1).."
