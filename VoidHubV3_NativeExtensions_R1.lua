@@ -337,21 +337,26 @@ local function positionBlocked(char,from,dest)
     local obstruction=workspace:Raycast(from+Vector3.new(0,1.2,0),travel,ray)
     return obstruction and obstruction.Instance and obstruction.Instance.CanCollide or false
 end
+-- V3 R13: immediate state recovery, with no five-frame interpolation.
+-- Core eight-hit classroom TP owns its own two-leg trip; yield to it.
 local function nativeRecoveryTry(kind)
-    if not alive or not nativeDefenseStates[kind] or nativeRecoveryBusy
-        or os.clock()-nativeRecoveryLast<1.45
-        or os.clock()<nativePriorityHold
-        or nativeTeleportBusy(currentGui) then return end
+    if not alive or not nativeDefenseStates[kind] or nativeRecoveryBusy then return end
+    local now=os.clock()
+    local rearm=(kind=="ragdoll") and 0.025 or 1.45
+    if now-nativeRecoveryLast<rearm
+        or now<nativePriorityHold then return end
+    if currentGui
+        and currentGui:GetAttribute("AntiRagdollClassroomTripActive")==true then
+        return
+    end
+    if nativeTeleportBusy(currentGui) then return end
     local char=me.Character
     local hum=char and char:FindFirstChildOfClass("Humanoid")
     local root=char and char:FindFirstChild("HumanoidRootPart")
     local safe=lastGrounded
     if not char or not root or not hum or hum.Health<=0 or root.Anchored
-        or hum.Sit or not safe or os.clock()-lastGroundedAt>1.5 then return end
-    local distance=(root.Position-safe.Position).Magnitude
-    if distance>25 then
-        return -- deliberately do not drag a player from an intentional teleport
-    end
+        or hum.Sit or not safe or now-lastGroundedAt>1.5 then return end
+    if (root.Position-safe.Position).Magnitude>25 then return end
     local dir=hum.MoveDirection
     local walk=Vector3.new(dir.X,0,dir.Z)
     local stepOffset=Vector3.zero
@@ -360,29 +365,26 @@ local function nativeRecoveryTry(kind)
     end
     local goal=safe.Position+stepOffset
     if positionBlocked(char,root.Position,goal) then return end
+
     nativeRecoveryBusy=true
-    nativeRecoveryLast=os.clock()
-    hitGeneration+=1 -- stop an outstanding Hit TP return while recovering
-    if currentGui then currentGui:SetAttribute("V35NativeDefenseRecovering",true) end
-    local initial=root.CFrame
-    local target=CFrame.new(goal)*initial.Rotation
-    task.spawn(function()
-        for i=1,5 do
-            if not alive or me.Character~=char or not root.Parent or not nativeDefenseStates[kind]
-                or root.Anchored or hum.Sit or hum.Health<=0 then break end
-            if currentGui and (currentGui:GetAttribute("VoidGodModeTeleportActive")==true
-                or currentGui:GetAttribute("AntiGrabRecovering")==true) then break end
-            pcall(function() root.CFrame=initial:Lerp(target,i/5) end)
-            task.wait(0.027)
-        end
-        if alive and me.Character==char and hum.Parent then
-            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-        end
-        nativeRecoveryBusy=false
-        nativeRecoveryHits+=1
-        if currentGui then currentGui:SetAttribute("V35NativeDefenseRecovering",false) end
-        reportNativeDefense()
+    nativeRecoveryLast=now
+    hitGeneration+=1 -- cancel only an outstanding optional Hit TP return
+    if currentGui then
+        currentGui:SetAttribute("V35NativeDefenseRecovering",true)
+    end
+    local target=CFrame.new(goal)*root.CFrame.Rotation
+    local moved,err=pcall(function()
+        -- An instant, self-only saved-position snap. No task.wait or lerp.
+        char:PivotTo(target)
+        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
     end)
+    nativeRecoveryBusy=false
+    if moved then nativeRecoveryHits+=1
+    else warn("[VOID HUB V3 R13] Instant ragdoll recovery: "..tostring(err)) end
+    if currentGui then
+        currentGui:SetAttribute("V35NativeDefenseRecovering",false)
+    end
+    reportNativeDefense()
 end
 local function onCharacter(char)
     disconnect(characterLinks)
