@@ -1,8 +1,8 @@
--- VOID HUB V2 | shared loader | V386 packed-core stage diagnostics (V2 only)
+-- VOID HUB V2 | shared loader | V387 fast start + exact SUNAX111 core authorization (V2 only)
 -- V2 only. V3 is never loaded or modified here.
 local base = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/"
-local mainURL = base .. "main/VoidHubV2_Test.lua"
-local fixedURL = base .. "ced6e44b47e47dc294c9fe2ad3495e314a8a74a5/VoidHubV2_Test.lua"
+local mainURL = base .. "main/VoidHubV2_FastStart_V387.lua"
+local fixedURL = base .. "main/VoidHubV2_Test.lua"
 
 -- V376: Main Share-script.lua shows Delta/mobile startup failures in the game.
 -- No extra loader, no second V2 launch, and no changes to V3 or whitelist.
