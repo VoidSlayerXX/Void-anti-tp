@@ -13200,7 +13200,7 @@ local function _v389Checkpoint(label)
 end
 do
     local old="local SCRIPT_ACCESS_WHITELIST = {]======])"
-    local newer="local SCRIPT_ACCESS_WHITELIST = {\\n    [\\\"jemyynew0\\\"] = true,\\n    [\\\"sunax111\\\"] = true,\\n    [\\\"cloudctut\\\"] = true,\\n    [\\\"rip_xettri\\\"] = true,\\n    [\\\"suley596\\\"] = true,\\n    [\\\"whost4y\\\"] = true,\\n    [\\\"keylessdenim777\\\"] = true,\\n]======])"
+    local newer="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n    [\"rip_xettri\"] = true,\n    [\"suley596\"] = true,\n    [\"whost4y\"] = true,\n    [\"keylessdenim777\"] = true,\n]======])"
     local a,b=string.find(_source,old,1,true)
     if a and not string.find(_source,old,b+1,true) then
         _v389Sources[#_v389Sources+1]={
