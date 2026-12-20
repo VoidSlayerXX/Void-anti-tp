@@ -1,4 +1,4 @@
--- VOID HUB V2 | shared loader | V385 reliable GUI detection and startup diagnostics
+-- VOID HUB V2 | shared loader | V386 packed-core stage diagnostics (V2 only)
 -- V2 only. V3 is never loaded or modified here.
 local base = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/"
 local mainURL = base .. "main/VoidHubV2_Test.lua"
@@ -508,6 +508,43 @@ end
 
 -- V367: Delta/mobile-friendly loader diagnostics and fallback.
 -- Keep all V2 GUI features and original V2 source unchanged.
+-- V386: Non-invasive checkpoints around the packed V2 core.  This
+-- changes only progress reporting and never changes access or feature logic.
+-- The inner file is almost 2 MB and its cold start has several decode passes.
+local function _v386AddCheckpoints(source,label)
+    if type(source)~="string" or #source<1500000
+        or not string.find(source,"local _v2CoreDecodeStarted=os.clock()",1,true) then
+        return source
+    end
+    local points={
+        {"local _v2CoreDecodeStarted=os.clock()","PASS 1: DECODE 2MB PACKAGE"},
+        {"local _source=string.sub(table.concat(_out),1,1490614)","PASS 1: SOURCE ASSEMBLY"},
+        {"local _v309Result=_fn()","PASS 2/3: RUNNING INNER CORE"}
+    }
+    local installed=0
+    for _,entry in ipairs(points) do
+        local anchor,stage=entry[1],entry[2]
+        local first=string.find(source,anchor,1,true)
+        if first and not string.find(source,anchor,first+#anchor,true) then
+            local marker="pcall(function() local e=type(getgenv)=='function' "
+                .."and getgenv() or _G; e.__VOIDHUB_V386_STAGE="
+                ..string.format("%q",stage)
+                .." end)\nprint("
+                ..string.format("%q","[VOID HUB V386] "..stage)
+                ..")\n"
+            source=string.sub(source,1,first-1)..marker
+                ..string.sub(source,first)
+            installed=installed+1
+        end
+    end
+    if installed>0 then
+        print("[VOID HUB V386] "..label.." instrumented at "..installed.." startup checkpoints")
+    else
+        warn("[VOID HUB V386] Main code changed; no checkpoints installed")
+    end
+    return source
+end
+
 local function fetchCompiled(url,label)
     local fetched,source=pcall(function()
         return game:HttpGet(url)
@@ -543,6 +580,7 @@ local function fetchCompiled(url,label)
         end
     end
 
+    source=_v386AddCheckpoints(source,label)
     local bytes=#source
     if bytes>1500000 then
         print("[VOID HUB V367] "..label.." large V2 package: "..tostring(bytes).." bytes")
@@ -1338,11 +1376,25 @@ task.spawn(function()
             -- Keep any more specific download/runtime error already visible.
             if not (pg and pg:FindFirstChild("VoidHubV2LoadError")) then
                 local username=player and player.Name or "unknown"
+                local phase="NO CHECKPOINT REACHED"
+                pcall(function()
+                    local env=type(getgenv)=="function" and getgenv() or _G
+                    phase=tostring(env.__VOIDHUB_V386_STAGE or phase)
+                end)
+                local blocker=""
+                pcall(function()
+                    if pg and pg:FindFirstChild("VoidHubAccessDenied") then
+                        blocker="\nV2 reports access denied; check its own access screen."
+                    elseif pg and pg:FindFirstChild("VoidHubStartupError") then
+                        blocker="\nV2 has an internal startup error GUI; open that window."
+                    end
+                end)
                 _v376ShowFailure("GUI NOT DETECTED",
                     "No V2 GUI after "..tostring(elapsed).."s. Roblox @"
                     ..tostring(username).."\nMain V2 state: "
                     ..tostring(_v385CoreState)
-                    .."\nCheck the first red executor-console error and send it to the owner.")
+                    .."\nLast core stage: "..phase..blocker
+                    .."\nSend the first red executor-console error to the V2 owner.")
                 reported=true
             end
         end
