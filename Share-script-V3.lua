@@ -1245,7 +1245,7 @@ task.spawn(function()
                         Duration=3
                     })
                 end)
-                task.wait(0.1)
+                task.wait(0.01)
             end
         end)
         print("[VOID HUB V3 NOTIFY N35] Local notification loop ON")
