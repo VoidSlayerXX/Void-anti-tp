@@ -12901,7 +12901,7 @@ do
     end
     replaceOnce(
         "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V295\"",
-        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V369\"",
+        "local _cacheKey = table.concat(_cacheIdentity, \"/\")..\"/V387\"",
         "fresh V296 cache")
     replaceOnce(
         "        local lastPunchAt=-math.huge\n        local lastScan=-math.huge",
@@ -15135,7 +15135,7 @@ local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V378_MOBILE_KA_RESTORE"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V387_ACCESS_FAST"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
