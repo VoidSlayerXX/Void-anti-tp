@@ -2269,6 +2269,10 @@ do
     local alive = true
     local loopToken = 0
     local reportedAt = -math.huge
+    local requestInFlight = false -- never pile up unanswered ON RemoteFunction calls
+    local successfulRefreshes = 0
+    local REFRESH_SECONDS = 0.10 -- V3 AB R2: previously 0.25
+    print("[VOID HUB V3 AUTO BLOCK R2] New 0.10s remote refresh engine installed")
 
     local toggle = Instance.new("TextButton")
     toggle.Name = "AutoBlockToggle"
@@ -2293,23 +2297,48 @@ do
     status.TextWrapped = true
     status.TextXAlignment = Enum.TextXAlignment.Left
     status.TextYAlignment = Enum.TextYAlignment.Center
-    status.Text = "V26 CombatService RF.y block. No simulated F or animation suppression."
+    status.Text = "AUTO BLOCK R2 ready: 0.10s refresh, respawn recovery; no fake F inputs."
     status.Parent = card
 
+    -- V3 AB R2: refresh a real server-requested block, without unbounded
+    -- parallel InvokeServer calls. A completed call only proves the remote
+    -- returned; the game server still decides whether attacks are blocked.
+    local function getBlockRemote()
+        local packages = RS:FindFirstChild("Packages")
+        local knit = packages and packages:FindFirstChild("Knit")
+        local services = knit and knit:FindFirstChild("Services")
+        local combat = services and services:FindFirstChild("CombatService")
+        local rf = combat and combat:FindFirstChild("RF")
+        local remote = rf and rf:FindFirstChild("y")
+        if remote and remote:IsA("RemoteFunction") then return remote end
+        return nil
+    end
+
     local function fireBlock(on)
-        local ok, err = pcall(function()
-            -- Exact remote and argument from the uploaded V26 Auto Block.
-            local remote = RS.Packages.Knit.Services.CombatService.RF.y
-            remote:InvokeServer(on and true or false)
+        if on and requestInFlight then return false end
+        if on then requestInFlight = true end
+        local ok, result = pcall(function()
+            local remote = getBlockRemote()
+            assert(remote, "CombatService.RF.y is not available")
+            return remote:InvokeServer(on == true)
         end)
-        if not ok and os.clock() - reportedAt > 3 then
-            reportedAt = os.clock()
-            warn("[VOID HUB V341 Auto Block] Remote call failed: " .. tostring(err))
-            status.Text = "Block request failed. Check F9: " .. tostring(err)
-        elseif ok then
-            status.Text = enabled
-                and "V26 remote block active; refreshing every 0.25 seconds."
-                or "V26 remote block OFF. Manual F and G remain unchanged."
+        if on then requestInFlight = false end
+        if not alive then return ok end
+        if not ok then
+            if os.clock() - reportedAt > 3 then
+                reportedAt = os.clock()
+                warn("[VOID HUB V3 AUTO BLOCK R2] Remote error: " .. tostring(result))
+                status.Text = "AUTO BLOCK R2: remote unavailable / rejected. Check F9."
+            end
+        elseif enabled == on then
+            if on then
+                successfulRefreshes += 1
+                status.Text = result == false
+                    and "AUTO BLOCK R2: server returned false; guard not confirmed."
+                    or ("AUTO BLOCK R2: 0.10s refresh; completed calls " .. tostring(successfulRefreshes) .. ".")
+            else
+                status.Text = "AUTO BLOCK R2 OFF. Manual F / G unchanged."
+            end
         end
         return ok
     end
@@ -2317,32 +2346,35 @@ do
     local function setEnabled(on)
         if not alive then return end
         enabled = on == true
-        toggle.Text = enabled and "AUTO BLOCK: ON" or "AUTO BLOCK: OFF"
+        toggle.Text = enabled and "AUTO BLOCK: ON [R2]" or "AUTO BLOCK: OFF [R2]"
         animateToggle(toggle, enabled)
         loopToken += 1
         local myToken = loopToken
         if enabled then
+            successfulRefreshes = 0
+            -- Start immediately; subsequent requests are serialized and
+            -- retry on missing remotes (e.g. the character is loading).
             task.spawn(function()
-                fireBlock(true)
                 while alive and enabled and myToken == loopToken do
-                    task.wait(0.25)
-                    if not alive or not enabled or myToken ~= loopToken then break end
                     fireBlock(true)
+                    task.wait(REFRESH_SECONDS)
                 end
             end)
         else
+            -- Release immediately, even if the previous ON call is delayed.
             task.spawn(function() fireBlock(false) end)
         end
     end
 
-    -- V3F9: re-arm real block after respawn without changing the remote cadence.
+    -- Reapply guard during the first frames after a new character spawns.
+    -- The worker keeps retrying, so a missing remote is not a permanent failure.
     local respawnBlockConnection = game:GetService("Players").LocalPlayer.CharacterAdded:Connect(function()
         if not alive or not enabled then return end
         local generation = loopToken
-        for _, delaySeconds in ipairs({0.25, 0.9}) do
+        for _, delaySeconds in ipairs({0.05, 0.30, 0.90, 1.50}) do
             task.delay(delaySeconds, function()
                 if alive and enabled and generation == loopToken then
-                    fireBlock(true)
+                    task.spawn(function() fireBlock(true) end)
                 end
             end)
         end
@@ -4074,7 +4106,7 @@ if type(_fn)~="function" then
 end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R12_AUTOBLOCK_REFRESH025_20261220"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R13_AUTOBLOCK_R2_REFRESH010_20261221"
     _env.__VOIDHUB_V3_LAST_RECOVERY_STAGE=_v3RecoveredFrom
     print("[VOID HUB V3 R5] Core compiled; GUI installer starting"..(_v3RecoveredFrom and " (recovered)" or ""))
 end
