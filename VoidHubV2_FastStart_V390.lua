@@ -3,6 +3,10 @@
 -- VoidHubV2 V363: robust floating Head UI toggle aligned with V2 Settings; preserve all other features.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
+local _v391MobileDevice=(function()
+    local input=game:GetService("UserInputService")
+    return input.TouchEnabled and not input.KeyboardEnabled
+end)()
 print("[VOID HUB V362] FRESH SOURCE LOADED / VoidHubV2_Test.lua")
 local _alphabet=[=[!"#$%&'()*+,-./0123456789:;<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxy]=]
 local _map={}
@@ -113,7 +117,7 @@ local function _v358InstallHeadUISettings()
             if not alive then return end
             gui,panel=locateSettings()
             if panel then break end
-            task.wait(0.35)
+            task.wait(_v391MobileDevice and 0.8 or 0.35)
         until os.clock()>deadline
         if not panel then
             warn("[VOID HUB V358] V2 Settings not found; Head UI toggle unavailable")
@@ -283,12 +287,12 @@ if type(_env)=="table" then
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
     local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
-    if priorRevision~="V390_AUTHORIZED_RECOVERY" then
+    if priorRevision~="V391_MOBILE_PERFORMANCE" then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V390_AUTHORIZED_RECOVERY"
+    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V391_MOBILE_PERFORMANCE"
         and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
@@ -15412,6 +15416,64 @@ end
 -- the original multi-stage source patch chain. The existing V353 access
 -- update (including SUNAX111) remains in place, unchanged.
 
+-- V391: Mobile-only V2 CPU budget for non-critical UI/pose scans.
+-- No extra Heartbeat/RenderStepped listeners, remotes or background loops.
+do
+    local needle="local _compiled, _compileErr\nif type(_v2CoreCache)==\"table\"\n    and type(_v2CoreCache.compiledCore)==\"function\""
+    local at=string.find(_source,needle,1,true)
+    if at and not string.find(_source,needle,at+#needle,true) then
+        local patch=[========[
+-- V391 Mobile performance adjustments to V2 generated core.
+do
+    local input=game:GetService("UserInputService")
+    if input.TouchEnabled and not input.KeyboardEnabled
+        and type(_body)=="string" then
+        local candidate=_body
+        local edits=0
+        local function change(label,old,new)
+            local a,b=string.find(candidate,old,1,true)
+            if a and not string.find(candidate,old,b+1,true) then
+                candidate=string.sub(candidate,1,a-1)
+                    ..new..string.sub(candidate,b+1)
+                edits+=1
+            else
+                warn("[VOID HUB V391] Mobile perf anchor skipped: "..label)
+            end
+        end
+        -- Only lower-frequency cosmetic work. Real hit/grab/TP listeners,
+        -- freeze, aura, auto-block key-up and all remotes are unchanged.
+        change("automatic F-threat scan",
+            "local AUTO_LOGIC_CHECK_INTERVAL = 0.025",
+            "local AUTO_LOGIC_CHECK_INTERVAL = 0.05")
+        change("initial block animation discovery",
+            "local INITIAL_POSE_SCAN_INTERVAL = 0.04",
+            "local INITIAL_POSE_SCAN_INTERVAL = 0.07")
+        change("steady block animation observer",
+            "local AUTO_BLOCK_POSE_CHECK_INTERVAL = 0.09",
+            "local AUTO_BLOCK_POSE_CHECK_INTERVAL = 0.16")
+        change("floating player profile refresh",
+            "if dockClock < 0.45 then return end",
+            "if dockClock < 0.75 then return end")
+        if edits>0 then
+            local valid,why=loadstring(candidate)
+            if type(valid)=="function" then
+                _body=candidate
+                print("[VOID HUB V391] Mobile low-overhead core enabled ("
+                    ..tostring(edits).." passive scan changes)")
+            else
+                warn("[VOID HUB V391] Mobile core validation failed, using original: "
+                    ..tostring(why))
+            end
+        end
+    end
+end
+]========]
+        _source=string.sub(_source,1,at-1)..patch.."\n"..string.sub(_source,at)
+    else
+        warn("[VOID HUB V391] Mobile compiler anchor unavailable; unmodified core")
+    end
+end
+
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then
     local firstFailure=tostring(_err)
@@ -15456,7 +15518,7 @@ if type(_fn)~="function" then
 end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V390_AUTHORIZED_RECOVERY"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V391_MOBILE_PERFORMANCE"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -15758,7 +15820,7 @@ local function _v314AntiFarmLockEmote()
         repeat
             gui,main,content,movement=locate()
             if movement then break end
-            task.wait(0.35)
+            task.wait(_v391MobileDevice and 0.8 or 0.35)
         until os.clock()>deadline
         if not movement then
             warn("[VOID HUB V322] Movement not found in PlayerGui, CoreGui or gethui; check F9 for core GUI errors")
@@ -16505,7 +16567,7 @@ local function _v314AntiFarmLockEmote()
         task.spawn(function()
             local nextSearch=0
             while alive do
-                task.wait(0.25)
+                task.wait(_v391MobileDevice and 0.65 or 0.25)
                 if enabled and lockedTrack then
                     restoreEmote(lockedTrack)
                     favorEmote()
@@ -16641,7 +16703,7 @@ local function _v314AntiFarmLockEmote()
         -- V337: also repair if an older V331 GUI overrides this section later.
         task.spawn(function()
             while alive do
-                task.wait(0.75)
+                task.wait(_v391MobileDevice and 1.5 or 0.75)
                 if not alive then break end
                 if not gui.Parent or not movement.Parent
                     or card.Parent~=movement
