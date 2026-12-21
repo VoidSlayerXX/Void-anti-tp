@@ -5456,6 +5456,7 @@ task.defer(function()
           end)
         end
     end
+    end -- FIX: close f37 before connecting its button
     textButton8.MouseButton1Click:Connect(function() f37("SpamNotify") end)
     instance8.Destroying:Connect(function()
       flag6 = false
