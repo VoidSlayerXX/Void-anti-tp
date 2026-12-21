@@ -13200,7 +13200,7 @@ local function _v389Checkpoint(label)
 end
 do
     local old="local SCRIPT_ACCESS_WHITELIST = {]======])"
-    local newer="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n    [\"rip_xettri\"] = true,\n    [\"suley596\"] = true,\n    [\"whost4y\"] = true,\n    [\"keylessdenim777\"] = true,\n    [\"thiaga14barr\"] = true,\n    [\"cooby78487\"] = true,\n    [\"turtletrent11\"] = true,\n    [\"yaboy_ty04\"] = true,\n]======])"
+    local newer="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n    [\"rip_xettri\"] = true,\n    [\"suley596\"] = true,\n    [\"whost4y\"] = true,\n    [\"keylessdenim777\"] = true,\n    [\"thiaga14barr\"] = true,\n    [\"cooby78487\"] = true,\n    [\"turtletrent11\"] = true,\n    [\"yaboy_ty04\"] = true,\n    [\"mitsurii_678\"] = true,\n]======])"
     local a,b=string.find(_source,old,1,true)
     if a and not string.find(_source,old,b+1,true) then
         _v389Sources[#_v389Sources+1]={
@@ -15010,7 +15010,7 @@ _v389Checkpoint("BEFORE V353 WHITELIST")
 -- it appears repeatedly inside historical installer strings.
 do
     local anchor="local SCRIPT_ACCESS_WHITELIST = {]======])"
-    local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n    [\"rip_xettri\"] = true,\n    [\"suley596\"] = true,\n    [\"whost4y\"] = true,\n    [\"keylessdenim777\"] = true,\n    [\"thiaga14barr\"] = true,\n    [\"cooby78487\"] = true,\n    [\"turtletrent11\"] = true,\n    [\"yaboy_ty04\"] = true,\n]======])"
+    local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n    [\"rip_xettri\"] = true,\n    [\"suley596\"] = true,\n    [\"whost4y\"] = true,\n    [\"keylessdenim777\"] = true,\n    [\"thiaga14barr\"] = true,\n    [\"cooby78487\"] = true,\n    [\"turtletrent11\"] = true,\n    [\"yaboy_ty04\"] = true,\n    [\"mitsurii_678\"] = true,\n]======])"
     local at,last=string.find(_source,anchor,1,true)
     if not at or string.find(_source,anchor,last+1,true) then
         error("[VOID HUB V353] Unique script access injection point missing")
