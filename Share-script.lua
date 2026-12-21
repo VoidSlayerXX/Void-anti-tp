@@ -1,4 +1,4 @@
--- VOID HUB V2 | shared loader | V390 global recovery + old/new authorized users (V2 only)
+-- VOID HUB V2 | shared loader | V391 runtime syntax fallback + authorized users (V2 only)
 -- V2 only. V3 is never loaded or modified here.
 local base = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/"
 local mainURL = base .. "main/VoidHubV2_FastStart_V390.lua"
@@ -1422,19 +1422,20 @@ if not success then
         _v376ShowFailure("RUNTIME","V2 fallback failed. See error above.")
         return
     end
-    -- V388: An inner V2 package syntax error cannot be cured by loading
-    -- an older obfuscated file. Show the original error immediately rather
-    -- than starting another long fallback and a misleading GUI timeout.
+    -- V391: A broken inner V2 compiler can be specific to the newest
+    -- package. Do not stop before trying the separate V355 V2-only fallback.
+    -- The original error is kept in the console and shown if recovery fails.
     if string.find(tostring(result),"V2 package compilation failed",1,true) then
-        _v376ShowFailure("V2 CORE SYNTAX",tostring(result))
-        return
+        warn("[VOID HUB V391] Latest V2 core has an inner syntax error; attempting the V2 fallback.")
     end
     -- One attempt only. Fallback is the older V355 snapshot, so newer
     -- whitelist changes/features may be missing from this backup.
     warn("[VOID HUB V367] Trying older V355 runtime fallback; it may not contain the newest V2 whitelist.")
     local fallback=fetchCompiled(fallbackRequest,"V355 runtime fallback")
     if not fallback then
-        _v376ShowFailure("RUNTIME FALLBACK","Fallback could not compile.")
+        _v376ShowFailure("RUNTIME FALLBACK",
+            "Main V2 failed: "..string.sub(tostring(result),1,320)
+            .."\nV355 fallback could not download or compile.")
         return
     end
     _v385CoreState="RUNNING RUNTIME FALLBACK"
@@ -1442,7 +1443,9 @@ if not success then
     _v385CoreState=fallbackOK and "FALLBACK RETURNED"
         or ("FALLBACK FAILED: "..tostring(fallbackResult))
     if not fallbackOK then
-        _v376ShowFailure("RUNTIME FALLBACK",fallbackResult)
+        _v376ShowFailure("RUNTIME FALLBACK",
+            "Main V2 failed: "..string.sub(tostring(result),1,190)
+            .."\nFallback error: "..string.sub(tostring(fallbackResult),1,250))
         return
     end
     return fallbackResult
