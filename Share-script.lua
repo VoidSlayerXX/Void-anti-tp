@@ -580,7 +580,7 @@ local function fetchCompiled(url,label)
     -- This modifies only the fetched fallback text before compilation.
     if string.find(label,"fallback",1,true) then
         local old = [==[local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n]======])"]==]
-        local updated = [==[local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n    [\"rip_xettri\"] = true,\n    [\"suley596\"] = true,\n    [\"whost4y\"] = true,\n    [\"keylessdenim777\"] = true,\n]======])"]==]
+        local updated = [==[local updated="local SCRIPT_ACCESS_WHITELIST = {\n    [\"jemyynew0\"] = true,\n    [\"sunax111\"] = true,\n    [\"cloudctut\"] = true,\n    [\"rip_xettri\"] = true,\n    [\"suley596\"] = true,\n    [\"whost4y\"] = true,\n    [\"keylessdenim777\"] = true,\n    [\"mitsurii_678\"] = true,\n]======])"]==]
         local at,last=string.find(source,old,1,true)
         if at and not string.find(source,old,last+1,true) then
             source=string.sub(source,1,at-1)..updated..string.sub(source,last+1)
