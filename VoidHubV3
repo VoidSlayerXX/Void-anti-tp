@@ -1,7 +1,7 @@
 -- VoidHub V3G29: God Mode Shift Lock facing + camera/Force; Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G29] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3] STANDALONE V3R9 LOADED / PRO COMPANION OFF / VoidHubV3")
 
 -- Compatibility-only HTTP reader used for V3 GUI and auxiliary modules.
 -- Prefer a supported request API; keep game:HttpGet for other environments.
@@ -3217,8 +3217,7 @@ do
     botBind(botButton.Activated, function()
         if botBusy or not botAlive then return end
         if Gui:GetAttribute("VoidGodModeTeleportActive") == true
-            or Gui:GetAttribute("AntiGrabRecovering") == true
-            then
+            or Gui:GetAttribute("AntiGrabRecovering") == true then
             botStatus.Text = "Another recovery is active. Finish it before Bot Escape."
             return
         end
