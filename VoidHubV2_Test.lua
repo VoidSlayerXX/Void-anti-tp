@@ -463,19 +463,19 @@ if type(_env)=="table" then
     -- Reuse only this release. Start UI hooks before the core's entry point.
     -- Only V337 compiled code may be reused. Previous releases incorrectly
     -- accepted the V324 token and returned before the new GUI was installed.
-    local priorRevision=_env.__VOIDHUB_V2_COMPILER_REVISION
+    local priorRevision=_env.__VOIDHUB_V2_ONLY_V2_COMPILER_REVISION
     if priorRevision~="V378_MOBILE_KA_RESTORE" then
-        _env.__VOIDHUB_V2_V314_COMPILED=nil
-        _env.__VOIDHUB_V2_BUILD_CACHE=nil
+        _env.__VOIDHUB_V2_ONLY_V2_V314_COMPILED=nil
+        _env.__VOIDHUB_V2_ONLY_V2_BUILD_CACHE=nil
         print("[VOID HUB V337] STALE CACHE CLEARED: "..tostring(priorRevision))
     end
-    if _env.__VOIDHUB_V2_COMPILER_REVISION=="V378_MOBILE_KA_RESTORE"
-        and type(_env.__VOIDHUB_V2_V314_COMPILED)=="function" then
+    if _env.__VOIDHUB_V2_ONLY_V2_COMPILER_REVISION=="V378_MOBILE_KA_RESTORE"
+        and type(_env.__VOIDHUB_V2_ONLY_V2_V314_COMPILED)=="function" then
         print("[VOID HUB V337] REUSING V337 CORE; refreshing GUI")
         for _,key in ipairs({
-            "__VOIDHUB_V314_UI_BOOT",
-            "__VOIDHUB_V308_ANIMATION_BOOT",
-            "__VOIDHUB_V309_THEME_BOOT"
+            "__VOIDHUB_V2_ONLY_V314_UI_BOOT",
+            "__VOIDHUB_V2_ONLY_V308_ANIMATION_BOOT",
+            "__VOIDHUB_V2_ONLY_V309_THEME_BOOT"
         }) do
             local startup=_env[key]
             if type(startup)=="function" then task.defer(startup) end
@@ -490,7 +490,7 @@ if type(_env)=="table" then
             end)
             if not ok then warn("[VOID HUB V361] Cached Auto Decline+ error: "..tostring(why)) end
         end)
-        return _env.__VOIDHUB_V2_V314_COMPILED()
+        return _env.__VOIDHUB_V2_ONLY_V2_V314_COMPILED()
     end
 end
 local _v2CoreDecodeStarted=os.clock()
@@ -2717,8 +2717,8 @@ end
 local _fn,_err=loadstring(_source)
 if type(_fn)~="function" then error("V2 package compilation failed: "..tostring(_err)) end
 if type(_env)=="table" then
-    _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V378_MOBILE_KA_RESTORE"
+    _env.__VOIDHUB_V2_ONLY_V2_V314_COMPILED=_fn
+    _env.__VOIDHUB_V2_ONLY_V2_COMPILER_REVISION="V378_MOBILE_KA_RESTORE"
     print("[VOID HUB V341] CORE COMPILED; V341 GUI installer starting")
 end
 
@@ -3970,9 +3970,9 @@ end
 -- Start the observer BEFORE the core entry point. Some core builds wait
 -- inside their UI loop, so code placed only after _fn() never gets reached.
 if type(_env)=="table" then
-    _env.__VOIDHUB_V314_UI_BOOT=_v314AntiFarmLockEmote
-    _env.__VOIDHUB_V308_ANIMATION_BOOT=_v308AnimationRecovery
-    _env.__VOIDHUB_V309_THEME_BOOT=_v309ThemeHeadTags
+    _env.__VOIDHUB_V2_ONLY_V314_UI_BOOT=_v314AntiFarmLockEmote
+    _env.__VOIDHUB_V2_ONLY_V308_ANIMATION_BOOT=_v308AnimationRecovery
+    _env.__VOIDHUB_V2_ONLY_V309_THEME_BOOT=_v309ThemeHeadTags
 end
 print("[VOID HUB V353] LAUNCHING GUI OBSERVER")
 task.defer(_v314AntiFarmLockEmote)
