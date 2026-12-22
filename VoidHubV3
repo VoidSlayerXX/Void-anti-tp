@@ -1,7 +1,7 @@
 -- VoidHub V3G29: God Mode Shift Lock facing + camera/Force; Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3] STANDALONE V3R9 LOADED / PRO COMPANION OFF / VoidHubV3")
+print("[VOID HUB V3G29] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 
 -- Compatibility-only HTTP reader used for V3 GUI and auxiliary modules.
 -- Prefer a supported request API; keep game:HttpGet for other environments.
@@ -439,7 +439,7 @@ if type(_env)=="table" then
     -- forcing a full 1.49 MB decode and patch pass on EVERY re-execution.
     -- Command Me has been retired, so old Follow/Aura bridge flags must
     -- no longer invalidate the current core's cache.
-    local currentRevision="V3R9_STANDALONE_CORE_20261222"
+    local currentRevision="V3R8_PRO_STABILITY_20261222"
     if priorRevision~=currentRevision then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
@@ -2398,13 +2398,14 @@ do
         return ok
     end
 
-    -- One response-paced worker; state changes are idempotent.
+    -- V3 PRO R1: only one response-paced worker; state changes are idempotent.
     local lastBlockAt = -math.huge
     local function setEnabled(on)
         if not alive then return end
         on = on == true
         if enabled == on then return end
         enabled = on
+        Gui:SetAttribute("VoidProAutoBlockEnabled", enabled)
         toggle.Text = enabled and "AUTO BLOCK: ON" or "AUTO BLOCK: OFF"
         animateToggle(toggle, enabled)
         loopToken += 1
@@ -3213,11 +3214,12 @@ do
         if botAlive then gmReflow(); botReflow() end
     end)
 
-    -- Bounded emergency escape; never changes FallenPartsDestroyHeight.
+    -- V3 PRO R1: safe, bounded escape; never changes FallenPartsDestroyHeight.
     botBind(botButton.Activated, function()
         if botBusy or not botAlive then return end
         if Gui:GetAttribute("VoidGodModeTeleportActive") == true
-            or Gui:GetAttribute("AntiGrabRecovering") == true then
+            or Gui:GetAttribute("AntiGrabRecovering") == true
+            or Gui:GetAttribute("VoidProTeleportOwner") ~= nil then
             botStatus.Text = "Another recovery is active. Finish it before Bot Escape."
             return
         end
@@ -3230,6 +3232,11 @@ do
             return
         end
         local original = root.CFrame
+        local saved = Gui:GetAttribute("VoidProLastSafeCFrame")
+        if typeof(saved) == "CFrame"
+            and (saved.Position - original.Position).Magnitude <= 50 then
+            original = saved
+        end
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
         params.FilterDescendantsInstances = {character}
@@ -3244,6 +3251,7 @@ do
         botButton.Text = "ESCAPING..."
         botTheme()
         Gui:SetAttribute("VoidBotKillerActive", true) -- legacy compatibility
+        Gui:SetAttribute("VoidProTeleportOwner", "BotEscape")
         local ended = false
         local function restore(message)
             if ended then return end
@@ -3258,6 +3266,9 @@ do
                 end)
             end
             if Gui.Parent then
+                if Gui:GetAttribute("VoidProTeleportOwner") == "BotEscape" then
+                    Gui:SetAttribute("VoidProTeleportOwner", nil)
+                end
                 Gui:SetAttribute("VoidBotKillerActive", false)
             end
             botBusy = false
@@ -4223,7 +4234,7 @@ if type(_fn)~="function" then
 end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R9_STANDALONE_CORE_20261222"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R8_PRO_STABILITY_20261222"
     _env.__VOIDHUB_V3_LAST_RECOVERY_STAGE=_v3RecoveredFrom
     print("[VOID HUB V3 R5] Core compiled; GUI installer starting"..(_v3RecoveredFrom and " (recovered)" or ""))
 end
@@ -5669,5 +5680,16 @@ end)
 
 -- V3 Nightfall: Command Me removed; no remote chat control worker starts.
 local _v309Result=_fn()
--- Standalone V3: no optional Pro Stability companion module is loaded.
+-- V3 PRO R1 additive companion: existing main loader and GUI stay unchanged.
+-- The module is plain, auditable Lua in this same repository; no admin/chat controls.
+task.defer(function()
+    local ok, reason = pcall(function()
+        local source = _v3Fetch("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV3_ProStability.lua")
+        if type(source) ~= "string" or #source < 6000 then error("Pro module missing") end
+        local fn, why = loadstring(source)
+        if type(fn) ~= "function" then error("Pro module compiler: " .. tostring(why)) end
+        fn()
+    end)
+    if not ok then warn("[VOID HUB V3 PRO] Companion unavailable: " .. tostring(reason)) end
+end)
 return _v309Result
