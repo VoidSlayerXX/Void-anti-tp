@@ -1,7 +1,7 @@
--- VoidHub V3G28: God Mode Shift Lock facing + camera/Force; Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
+-- VoidHub V3G29: God Mode Shift Lock facing + camera/Force; Command Me .kill requests 10000 CPS with native engine limits; G23 Follow/Aura bridges retained.
 -- Official loader URL and all V2 functions are preserved.
 -- This is client-side obfuscation, not irreversible encryption.
-print("[VOID HUB V3G28] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
+print("[VOID HUB V3G29] FRESH SOURCE LOADED / VoidHubV3_Test.lua")
 
 -- Compatibility-only HTTP reader used for V3 GUI and auxiliary modules.
 -- Prefer a supported request API; keep game:HttpGet for other environments.
@@ -2485,7 +2485,7 @@ do
         if layout then
             local maxOrder = 0
             for _, child in ipairs(DefensePage:GetChildren()) do
-                if child ~= gmCard and child:IsA("GuiObject") then
+                if child ~= gmCard and child.Name ~= "DefenseBotKiller" and child:IsA("GuiObject") then
                     maxOrder = math.max(maxOrder, child.LayoutOrder)
                 end
             end
@@ -2501,7 +2501,7 @@ do
             local scrollY = DefensePage:IsA("ScrollingFrame")
                 and DefensePage.CanvasPosition.Y or 0
             for _, child in ipairs(DefensePage:GetChildren()) do
-                if child ~= gmCard and child:IsA("GuiObject")
+                if child ~= gmCard and child.Name ~= "DefenseBotKiller" and child:IsA("GuiObject")
                     and child.Size.Y.Offset >= 40
                     and child.Size.Y.Offset <= 350 then
                     local explicitY = child.Position.Y.Offset
@@ -3090,6 +3090,208 @@ do
         if gmThemeConnection then gmThemeConnection:Disconnect() end
         if gmEdgeConnection then gmEdgeConnection:Disconnect() end
         if gmBackgroundConnection then gmBackgroundConnection:Disconnect() end
+    end)
+
+    -- V3G29: Bot Killer, styled as a compact native Defense card.
+    -- This is a manual displacement attempt, not a server-side bot kill.
+    local botCard = makeFeatureCard(DefensePage, "Bot Killer", 615)
+    botCard.Name = "DefenseBotKiller"
+    botCard.Size = UDim2.fromOffset(880, 104)
+
+    local botButton = Instance.new("TextButton")
+    botButton.Name = "BotKillerRun"
+    botButton.Position = UDim2.fromOffset(16, 44)
+    botButton.Size = UDim2.fromOffset(216, 34)
+    botButton.Font = Enum.Font.GothamBold
+    botButton.TextSize = 12
+    botButton.Text = "RUN BOT KILLER"
+    botButton.AutoButtonColor = false
+    botButton.BorderSizePixel = 0
+    corner(botButton, 8)
+    botButton.Parent = botCard
+
+    local botStatus = Instance.new("TextLabel")
+    botStatus.Name = "BotKillerStatus"
+    botStatus.BackgroundTransparency = 1
+    botStatus.Position = UDim2.fromOffset(246, 37)
+    botStatus.Size = UDim2.fromOffset(610, 52)
+    botStatus.Font = Enum.Font.Gotham
+    botStatus.TextSize = 12
+    botStatus.TextXAlignment = Enum.TextXAlignment.Left
+    botStatus.TextYAlignment = Enum.TextYAlignment.Center
+    botStatus.TextWrapped = true
+    botStatus.Text = "Ready. Four underground hops, then return. Bot removal is not guaranteed."
+    botStatus.Parent = botCard
+
+    local botBusy = false
+    local botAlive = true
+    local function botReflow()
+        if not botAlive or not botCard.Parent or not gmCard.Parent then return end
+        local layout = DefensePage:FindFirstChildOfClass("UIListLayout")
+        if layout then
+            botCard.LayoutOrder = gmCard.LayoutOrder + 1
+            if DefensePage:IsA("ScrollingFrame") then
+                local needed = layout.AbsoluteContentSize.Y + 24
+                if DefensePage.CanvasSize.Y.Offset < needed then
+                    DefensePage.CanvasSize = UDim2.fromOffset(0, needed)
+                end
+            end
+        else
+            local y = gmCard.Position.Y.Offset + gmCard.Size.Y.Offset + 8
+            if botCard.Position.Y.Offset ~= y then
+                botCard.Position = UDim2.fromOffset(0, y)
+            end
+            if DefensePage:IsA("ScrollingFrame") then
+                local needed = y + botCard.Size.Y.Offset + 24
+                if DefensePage.CanvasSize.Y.Offset < needed then
+                    DefensePage.CanvasSize = UDim2.fromOffset(0, needed)
+                end
+            end
+        end
+    end
+    local function botTheme()
+        if not botAlive or not botCard.Parent then return end
+        local main = Gui:FindFirstChild("Main", true)
+        local bg = main and main:IsA("GuiObject")
+            and main.BackgroundColor3 or Color3.fromRGB(22, 23, 27)
+        local light = (bg.R * 0.22 + bg.G * 0.70 + bg.B * 0.08) > 0.48
+        local fg = light and Color3.fromRGB(28, 29, 32)
+            or Color3.fromRGB(243, 244, 247)
+        local accent = Gui:GetAttribute("V188ThemeAccent")
+        if typeof(accent) ~= "Color3" then accent = fg end
+        local edge = Gui:GetAttribute("V188ThemeEdge")
+        if typeof(edge) ~= "Color3" then edge = accent end
+        local bright = accent.R * 0.2126 + accent.G * 0.7152
+            + accent.B * 0.0722 > 0.54
+        local onAccent = bright and Color3.fromRGB(18, 19, 21)
+            or Color3.fromRGB(250, 250, 251)
+        botCard.BackgroundColor3 = bg:Lerp(accent, light and 0.055 or 0.085)
+        local stroke = botCard:FindFirstChildOfClass("UIStroke")
+        if stroke then stroke.Color = edge end
+        local chrome = botCard:FindFirstChild("ChromeAccentLine")
+        if chrome and chrome:IsA("GuiObject") then
+            chrome.BackgroundColor3 = accent
+        end
+        for _, item in ipairs(botCard:GetChildren()) do
+            if item:IsA("TextLabel") and item ~= botStatus then
+                item.TextColor3 = fg
+            end
+        end
+        botStatus.TextColor3 = light and Color3.fromRGB(72, 74, 79)
+            or Color3.fromRGB(176, 178, 185)
+        botButton.BackgroundColor3 = botBusy and accent
+            or bg:Lerp(fg, light and 0.12 or 0.19)
+        botButton.TextColor3 = botBusy and onAccent or fg
+    end
+
+    local botConnections = {}
+    local function botBind(signal, callback)
+        botConnections[#botConnections + 1] = signal:Connect(callback)
+    end
+    botBind(gmCard:GetPropertyChangedSignal("Position"), botReflow)
+    botBind(gmCard:GetPropertyChangedSignal("LayoutOrder"), botReflow)
+    botBind(DefensePage.ChildAdded, function(child)
+        if child ~= botCard then task.defer(botReflow) end
+    end)
+    local botLayout = DefensePage:FindFirstChildOfClass("UIListLayout")
+    if botLayout then
+        botBind(botLayout:GetPropertyChangedSignal("AbsoluteContentSize"), botReflow)
+    end
+    botBind(Gui:GetAttributeChangedSignal("V188ThemeAccent"), botTheme)
+    botBind(Gui:GetAttributeChangedSignal("V188ThemeEdge"), botTheme)
+    local botMain = Gui:FindFirstChild("Main", true)
+    if botMain and botMain:IsA("GuiObject") then
+        botBind(botMain:GetPropertyChangedSignal("BackgroundColor3"), botTheme)
+    end
+    botTheme()
+    task.defer(function()
+        if botAlive then gmReflow(); botReflow(); botTheme() end
+    end)
+    task.delay(0.35, function()
+        if botAlive then gmReflow(); botReflow() end
+    end)
+
+    botBind(botButton.Activated, function()
+        if botBusy or not botAlive then return end
+        if Gui:GetAttribute("VoidGodModeTeleportActive") == true then
+            botStatus.Text = "Switch off active God Mode Force before running Bot Killer."
+            return
+        end
+        local player = game:GetService("Players").LocalPlayer
+        local character = player and player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not character or not humanoid or humanoid.Health <= 0 or not root then
+            botStatus.Text = "Your character must be alive before using Bot Killer."
+            return
+        end
+        local original = root.CFrame
+        local oldPlane = workspace.FallenPartsDestroyHeight
+        local targetPlane = math.min(oldPlane, -50000)
+        local planeOK = pcall(function()
+            workspace.FallenPartsDestroyHeight = targetPlane
+        end)
+        if not planeOK or workspace.FallenPartsDestroyHeight > original.Position.Y - 40000 then
+            botStatus.Text = "Cancelled: unable to protect against the local void deletion height."
+            return
+        end
+        local function currentRoot()
+            if player.Character ~= character or humanoid.Health <= 0 then return nil end
+            return character:FindFirstChild("HumanoidRootPart")
+        end
+        botBusy = true
+        botButton.Text = "RUNNING..."
+        botTheme()
+        Gui:SetAttribute("VoidBotKillerActive", true)
+        task.spawn(function()
+            local completed, reason = pcall(function()
+                for i, depth in ipairs({-10000, -20000, -30000, -40000}) do
+                    if not botAlive then error("GUI unloaded") end
+                    local activeRoot = currentRoot()
+                    if not activeRoot then error("Character changed or died") end
+                    local target = original.Position + Vector3.new(0, depth, 0)
+                    botStatus.Text = "Underground hop " .. tostring(i) .. "/4..."
+                    activeRoot.CFrame = CFrame.new(target) * original.Rotation
+                    task.wait(i < 4 and 0.75 or 0.5)
+                end
+            end)
+            local activeRoot = currentRoot()
+            if activeRoot then
+                -- Use two short restoration writes to reduce a one-frame drift.
+                for _ = 1, 2 do
+                    activeRoot.CFrame = original
+                    activeRoot.AssemblyLinearVelocity = Vector3.zero
+                    activeRoot.AssemblyAngularVelocity = Vector3.zero
+                    task.wait(0.08)
+                end
+            end
+            pcall(function()
+                if targetPlane ~= oldPlane
+                    and workspace.FallenPartsDestroyHeight == targetPlane then
+                    workspace.FallenPartsDestroyHeight = oldPlane
+                end
+            end)
+            Gui:SetAttribute("VoidBotKillerActive", false)
+            botBusy = false
+            botButton.Text = "RUN BOT KILLER"
+            if botAlive then
+                if activeRoot and completed then
+                    botStatus.Text = "Returned to saved position. Bot result depends on the game."
+                elseif activeRoot then
+                    botStatus.Text = "Stopped and returned: " .. tostring(reason)
+                else
+                    botStatus.Text = "Stopped: character died or respawned; return unavailable."
+                end
+                botTheme()
+            end
+        end)
+    end)
+
+    botBind(Gui.Destroying, function()
+        botAlive = false
+        for _, con in ipairs(botConnections) do
+            pcall(function() con:Disconnect() end)
+        end
     end)
 end
 ]=====]
