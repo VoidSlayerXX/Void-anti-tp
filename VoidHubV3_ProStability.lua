@@ -355,30 +355,7 @@ bind(gui.Destroying, cleanup)
 saveSettings()
 print("[VOID HUB V3 PRO] Native GUI guard installed; no new panel or admin commands")
 
--- V3 SELECTED R2: compact native-GUI upgrades loaded after the stable core.
--- Preserves original GUI / loader; cannot run without the normal V3 GUI.
-task.defer(function()
-    local ok, why = pcall(function()
-        local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV3_SelectedUpgrades.lua?v=20261222-r2"
-        local source
-        local good, value = pcall(function() return game:HttpGet(url) end)
-        if good and type(value) == "string" and #value > 10000 then
-            source = value
-        else
-            local fetch = env.request or env.http_request
-            if type(fetch) ~= "function" and type(env.syn) == "table" then fetch = env.syn.request end
-            if type(fetch) ~= "function" and type(env.http) == "table" then fetch = env.http.request end
-            if type(fetch) ~= "function" then error("No supported HTTP method for selected upgrades") end
-            local response = fetch({Url = url, Method = "GET"})
-            if type(response) ~= "table" then error("Selected upgrades HTTP request failed") end
-            local code = tonumber(response.StatusCode or response.Status)
-            if code and (code < 200 or code >= 300) then error("HTTP " .. tostring(code)) end
-            source = response.Body or response.body
-        end
-        if type(source) ~= "string" or #source < 10000 then error("Selected upgrades source incomplete") end
-        local fn, compileError = loadstring(source)
-        if type(fn) ~= "function" then error("Selected upgrades compile: " .. tostring(compileError)) end
-        fn()
-    end)
-    if not ok then warn("[VOID HUB V3 SELECTED] " .. tostring(why)) end
-end)
+-- COMPATIBILITY ROLLBACK (2026-12-22)
+-- Optional R2 GUI upgrades are preserved in VoidHubV3_SelectedUpgrades.lua,
+-- but are not automatically started while diagnosing an experience-issued kick.
+-- Main VoidHubV3 loader, original GUI and Pro Stability core remain unchanged.
