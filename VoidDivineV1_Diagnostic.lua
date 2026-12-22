@@ -24,6 +24,7 @@ local MAX_LOGS, TEST_LENGTH = 220, 45
 local char, hum, root
 local prevPosition, prevSnapshot, lastMotionLog = nil, nil, 0
 local seenAnimations, recentlyLogged = {}, {}
+local lastExternalScan = -math.huge
 local ui, statusLabel, eventsLabel, countLabel
 
 local function hook(signal, fn, list)
@@ -117,8 +118,28 @@ local function objectInfo(obj)
     end
     return result
 end
+local watchedValueObjects = {}
+local function watchRelevantValue(obj)
+    if not obj or watchedValueObjects[obj] then return end
+    if not (obj:IsA("BoolValue") or obj:IsA("ObjectValue")
+        or obj:IsA("StringValue") or obj:IsA("IntValue")
+        or obj:IsA("NumberValue")) then return end
+    local n = obj.Name:lower()
+    local relevant = false
+    for _, key in ipairs({"grab","carry","hold","block","guard","stun","combat","restrain"}) do
+        if n:find(key,1,true) then relevant = true; break end
+    end
+    if not relevant then return end
+    watchedValueObjects[obj] = true
+    log("VALUE SNAPSHOT", obj:GetFullName() .. " = " .. stringify(obj.Value))
+    hook(obj.Changed, function(value)
+        logThrottled("value:"..tostring(obj),0.08,"VALUE",
+            obj:GetFullName() .. " -> " .. stringify(value))
+    end,characterConnections)
+end
 local function recordCharacter(character)
     disconnectAll(characterConnections)
+    watchedValueObjects = {}
     char = character
     hum = character:FindFirstChildOfClass("Humanoid")
     root = character:FindFirstChild("HumanoidRootPart")
@@ -139,7 +160,9 @@ local function recordCharacter(character)
     end
     if root then watchAttrs("RootPart", root, characterConnections) end
     -- Dynamic objects/welds are useful for identifying a carry attachment.
+    for _, obj in ipairs(character:GetDescendants()) do watchRelevantValue(obj) end
     hook(character.DescendantAdded, function(obj)
+        watchRelevantValue(obj)
         if isInterestingObject(obj) then
             logThrottled("object+" .. tostring(obj), 0.2,
                 "ADDED", objectInfo(obj))
@@ -292,6 +315,7 @@ end)
 
 local function beginTest(name)
     mode, endsAt = name, os.clock() + TEST_LENGTH
+    lastExternalScan = -math.huge
     logs, recentlyLogged, prevSnapshot, prevPosition = {}, {}, nil, nil
     countLabel.Text = "EVENTS: 0"
     eventsLabel.Text = "Capturing passive game state..."
@@ -322,10 +346,15 @@ hook(player.CharacterAdded, function(character)
     if mode ~= "IDLE" then recordCharacter(character) end
 end)
 hook(UIS.InputBegan,function(input,processed)
-    if mode ~= "BLOCK" or processed then return end
+    if mode ~= "BLOCK" then return end
     if input.UserInputType == Enum.UserInputType.Keyboard then
         logThrottled("key:"..input.KeyCode.Name,0.2,"MANUAL INPUT",
-            "Key pressed " .. input.KeyCode.Name)
+            "Key pressed " .. input.KeyCode.Name
+            .. " | processed=" .. tostring(processed))
+    elseif input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        logThrottled("screeninput",0.4,"MANUAL INPUT",
+            tostring(input.UserInputType.Name) .. " | processed=" .. tostring(processed))
     end
 end)
 
@@ -381,12 +410,38 @@ task.spawn(function()
             end
         end
         if mode == "GRAB" then
-            -- One-time scan of relevant attachments that existed before capture.
-            -- Every new attachment is captured through DescendantAdded.
+            -- Relevant attachments on OUR character.
             for _, obj in ipairs(char:GetDescendants()) do
                 if isInterestingObject(obj) then
                     logThrottled("present:" .. tostring(obj), 200, "ATTACHMENT",
                         objectInfo(obj))
+                end
+            end
+            -- Carry welds can instead belong to the carrier. Passively
+            -- inspect nearby characters for joints connected to OUR parts.
+            if os.clock() - lastExternalScan >= 0.65 then
+                lastExternalScan = os.clock()
+                local scanned = 0
+                for _, other in ipairs(Players:GetPlayers()) do
+                    if other ~= player and other.Character then
+                        local theirChar = other.Character
+                        local theirRoot = theirChar:FindFirstChild("HumanoidRootPart")
+                        if theirRoot and (theirRoot.Position - root.Position).Magnitude <= 32 then
+                            for _, obj in ipairs(theirChar:GetDescendants()) do
+                                if obj:IsA("Weld") or obj:IsA("WeldConstraint")
+                                    or obj:IsA("Motor6D") then
+                                    local a,b = obj.Part0,obj.Part1
+                                    if (a and a:IsDescendantOf(char))
+                                        or (b and b:IsDescendantOf(char)) then
+                                        logThrottled("external:"..tostring(obj),200,
+                                            "EXTERNAL JOINT",objectInfo(obj))
+                                    end
+                                end
+                            end
+                            scanned += 1
+                            if scanned >= 8 then break end
+                        end
+                    end
                 end
             end
         end
