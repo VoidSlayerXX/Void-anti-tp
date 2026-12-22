@@ -355,11 +355,11 @@ bind(gui.Destroying, cleanup)
 saveSettings()
 print("[VOID HUB V3 PRO] Native GUI guard installed; no new panel or admin commands")
 
--- V3 SELECTED R1: additive module loaded after the stable core.
+-- V3 SELECTED R2: compact native-GUI upgrades loaded after the stable core.
 -- Preserves original GUI / loader; cannot run without the normal V3 GUI.
 task.defer(function()
     local ok, why = pcall(function()
-        local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV3_SelectedUpgrades.lua?v=20261222-r1"
+        local url = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV3_SelectedUpgrades.lua?v=20261222-r2"
         local source
         local good, value = pcall(function() return game:HttpGet(url) end)
         if good and type(value) == "string" and #value > 10000 then
