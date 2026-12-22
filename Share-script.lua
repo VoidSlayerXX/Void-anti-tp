@@ -1,4 +1,4 @@
--- VOID HUB V2 | shared loader | V391 runtime syntax fallback + authorized users (V2 only)
+-- VOID HUB V2 | shared loader | V392 SUNAX111 strict compiler recovery (V2 only)
 -- V2 only. V3 is never loaded or modified here.
 local base = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/"
 local mainURL = base .. "main/VoidHubV2_FastStart_V390.lua"
@@ -1410,6 +1410,28 @@ task.spawn(function()
         end
     end
 end)
+-- V392: SUNAX111's reported "Incomplete statement" happens in the
+-- generated inner V2 source, not the top-level loader. Run the existing
+-- source-patch preflight in strict validation mode for this account.
+-- This rejects invalid candidate edits instead of accepting the optimized
+-- no-op preflight. V2-only; other players and V3 remain unchanged.
+local function _v392ValidateSunaxV2()
+    local player=game:GetService("Players").LocalPlayer
+    if not player or string.lower(tostring(player.Name))~="sunax111" then return end
+    local env=_G
+    pcall(function()
+        if type(getgenv)=="function" and type(getgenv())=="table" then
+            env=getgenv()
+        end
+    end)
+    env.__VOIDHUB_V2_SAFE_PREFLIGHT=true
+    -- Discard stale prepared/compiled builds without touching user settings.
+    env.__VOIDHUB_V2_V314_COMPILED=nil
+    env.__VOIDHUB_V2_BUILD_CACHE=nil
+    env.__VOIDHUB_V2_COMPILER_REVISION=nil
+    warn("[VOID HUB V392] SUNAX111: strict V2 source validation enabled; older build cache cleared")
+end
+_v392ValidateSunaxV2()
 print(string.format("[VOID HUB V2 FAST BOOT] Executing main core at %.2fs",os.clock()-_v2BootAt))
 _v385CoreState="RUNNING MAIN V2"
 local success,result=pcall(run)
