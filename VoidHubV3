@@ -5680,16 +5680,4 @@ end)
 
 -- V3 Nightfall: Command Me removed; no remote chat control worker starts.
 local _v309Result=_fn()
--- V3 PRO R1 additive companion: existing main loader and GUI stay unchanged.
--- The module is plain, auditable Lua in this same repository; no admin/chat controls.
-task.defer(function()
-    local ok, reason = pcall(function()
-        local source = _v3Fetch("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV3_ProStability.lua")
-        if type(source) ~= "string" or #source < 6000 then error("Pro module missing") end
-        local fn, why = loadstring(source)
-        if type(fn) ~= "function" then error("Pro module compiler: " .. tostring(why)) end
-        fn()
-    end)
-    if not ok then warn("[VOID HUB V3 PRO] Companion unavailable: " .. tostring(reason)) end
-end)
 return _v309Result
