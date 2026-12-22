@@ -1,6 +1,6 @@
 -- VOID HUB FRIEND COMBINED | Mini60 + Friend Defense + V3-style defense updates
 -- Single mini black/white panel: Auto Block, Anti Grab, Anti Ragdoll,
--- Auto Decline and Anti Void. Five switches default ON; no whitelist kick.
+-- Auto Decline, Anti Void and No Slow. Six switches default ON; no whitelist kick.
 -- Preserves the practical recovery approach from the separate Friend scripts,
 -- plus the eight-hit round trip and event-triggered defensive requests.
 -- A standalone adapted client implementation, not a byte-for-byte copy
@@ -34,6 +34,7 @@ local Settings = {
     AntiRagdoll = true,
     AutoDecline = true,
     AntiVoid = true,
+    NoSlow = true,
 }
 
 local BLOCK_SECONDS = 0.75
@@ -75,7 +76,7 @@ local lastPromptResponse = -math.huge
 local successfulDeclineRequests = 0
 local successfulBlockRequests = 0
 local lastWarnings = {}
-local lastLogText = "Ready | 5 defenses ON"
+local lastLogText = "Ready | 6 defenses ON"
 local logLabel
 local recentlyIncomingUntil = 0
 local wasHeld = false
@@ -90,6 +91,21 @@ local ragdollTripActive = false
 local lastRagdollTripAt = -math.huge
 local classroomCFrame = env.__VOID_DEFENSE_MINI_CLASSROOM_CFRAME
 local ragdollTripRevision = 0
+
+-- No Slow stores normal movement values per character, restoring only if
+-- they drop while the character is free and alive. No speed boosts or remote calls.
+local noSlowWalk, noSlowJump, noSlowUseJumpPower = nil, nil, nil
+local noSlowSpawnAt, lastNoSlowAttempt = os.clock(), -math.huge
+local noSlowStepElapsed, noSlowRecoveries = 0, 0
+local NO_SLOW_POLL = 0.16
+local NO_SLOW_COOLDOWN = 0.35
+
+local function resetNoSlow()
+    noSlowWalk, noSlowJump, noSlowUseJumpPower = nil, nil, nil
+    noSlowSpawnAt = os.clock()
+    lastNoSlowAttempt = -math.huge
+    noSlowStepElapsed = 0
+end
 
 local function info(message)
     lastLogText = tostring(message)
@@ -802,10 +818,69 @@ end
 
 connection(globalConnections, RunService.Heartbeat, checkAllDefenses)
 
+-- No Slow is deliberately separate from Anti Grab/Ragdoll recovery. It does
+-- not alter WalkSpeed while sitting, immobilized or in an active grab return.
+-- Learn the ordinary movement settings on each respawn, then restore those
+-- settings if a later temporary slowdown appears.
+local function checkNoSlow(dt)
+    if not active or not Settings.NoSlow then return end
+    noSlowStepElapsed = noSlowStepElapsed + math.clamp(dt or 0, 0, 0.2)
+    if noSlowStepElapsed < NO_SLOW_POLL then return end
+    noSlowStepElapsed = 0
+    if not ready() or humanoid.Sit or humanoid.PlatformStand
+        or root.Anchored or hasGrabAttribute()
+        or grabReturnCFrame or ragdollTripActive then return end
+    local state = humanoid:GetState()
+    if state == Enum.HumanoidStateType.Ragdoll
+        or state == Enum.HumanoidStateType.Physics
+        or state == Enum.HumanoidStateType.FallingDown
+        or state == Enum.HumanoidStateType.Dead then return end
+
+    local currentWalk = humanoid.WalkSpeed
+    -- Wait until the character is fully initialized before recording baseline.
+    if not noSlowWalk then
+        if os.clock() - noSlowSpawnAt >= 0.55
+            and currentWalk >= 8 and currentWalk <= 64 then
+            noSlowWalk = currentWalk
+            noSlowUseJumpPower = humanoid.UseJumpPower
+            local jump = noSlowUseJumpPower and humanoid.JumpPower or humanoid.JumpHeight
+            if jump > 0 then noSlowJump = jump end
+        end
+        return
+    end
+    if os.clock() - lastNoSlowAttempt < NO_SLOW_COOLDOWN then return end
+
+    local restored = false
+    local ok = pcall(function()
+        if currentWalk < noSlowWalk - 1.5 then
+            humanoid.WalkSpeed = noSlowWalk
+            restored = true
+        end
+        if noSlowJump and humanoid.UseJumpPower == noSlowUseJumpPower then
+            if noSlowUseJumpPower and humanoid.JumpPower < noSlowJump * 0.8 then
+                humanoid.JumpPower = noSlowJump
+                restored = true
+            elseif not noSlowUseJumpPower and humanoid.JumpHeight < noSlowJump * 0.8 then
+                humanoid.JumpHeight = noSlowJump
+                restored = true
+            end
+        end
+    end)
+    if ok and restored then
+        lastNoSlowAttempt = os.clock()
+        noSlowRecoveries = noSlowRecoveries + 1
+        if noSlowRecoveries == 1 or noSlowRecoveries % 12 == 0 then
+            info("No Slow: normal movement restored (" .. noSlowRecoveries .. ")")
+        end
+    end
+end
+connection(globalConnections, RunService.Heartbeat, checkNoSlow)
+
 local function bindCharacter(newCharacter)
     disconnectAll(characterConnections)
     character, humanoid, root = newCharacter, nil, nil
     safeCFrame = nil
+    resetNoSlow()
     clearGrabReturn()
     wasHeld = false
     recentlyIncomingUntil = 0
@@ -866,7 +941,7 @@ local function bindCharacter(newCharacter)
                 handleRagdoll()
             end
         end)
-        info("Respawn: five defense toggles restored")
+        info("Respawn: six defense toggles restored")
     end)
 end
 
@@ -890,7 +965,7 @@ local function new(className, properties, parent)
 end
 
 local outer = new("Frame", {
-    Name = "MiniWindow", Size = UDim2.fromOffset(292, 360),
+    Name = "MiniWindow", Size = UDim2.fromOffset(292, 405),
     Position = UDim2.new(0.5, -146, 0.28, 0),
     BackgroundColor3 = Color3.fromRGB(15, 15, 16),
     BorderSizePixel = 0, Active = true,
@@ -937,6 +1012,7 @@ local rows = {
     {"AntiRagdoll", "ANTI RAGDOLL", "8 hits -> classroom -> back"},
     {"AutoDecline", "AUTO DECLINE", "V3-style decline"},
     {"AntiVoid", "ANTI VOID", "Safe return"},
+    {"NoSlow", "NO SLOW", "Restore normal movement"},
 }
 
 local redraw = {}
@@ -997,6 +1073,10 @@ for index, item in ipairs(rows) do
             recentlyIncomingUntil = 0
             clearGrabReturn()
         end
+        if key == "NoSlow" and Settings.NoSlow then
+            -- Preserve a known baseline; learn it on this character if missing.
+            if not noSlowWalk then noSlowSpawnAt = os.clock() end
+        end
         if key == "AntiRagdoll" and not Settings.AntiRagdoll then
             hitCount = 0
             table.clear(hitTimestamps)
@@ -1008,7 +1088,7 @@ for index, item in ipairs(rows) do
 end
 
 local setClassroom = new("TextButton", {
-    Name = "SetClassroom", Position = UDim2.fromOffset(3, 228),
+    Name = "SetClassroom", Position = UDim2.fromOffset(3, 273),
     Size = UDim2.fromOffset(269, 25),
     BackgroundColor3 = Color3.fromRGB(68, 68, 71),
     TextColor3 = Color3.fromRGB(255, 255, 255),
@@ -1028,7 +1108,7 @@ connection(globalConnections, setClassroom.Activated, function()
 end)
 
 logLabel = new("TextLabel", {
-    Name = "Status", Position = UDim2.fromOffset(3, 258),
+    Name = "Status", Position = UDim2.fromOffset(3, 303),
     Size = UDim2.new(1, -6, 0, 31), BackgroundTransparency = 1,
     Text = lastLogText, TextWrapped = true,
     TextColor3 = Color3.fromRGB(185, 185, 185),
@@ -1041,7 +1121,7 @@ local minimized = false
 connection(globalConnections, minimize.Activated, function()
     minimized = not minimized
     content.Visible = not minimized
-    outer.Size = minimized and UDim2.fromOffset(292, 39) or UDim2.fromOffset(292, 360)
+    outer.Size = minimized and UDim2.fromOffset(292, 39) or UDim2.fromOffset(292, 405)
     minimize.Text = minimized and "+" or "_"
 end)
 
@@ -1093,4 +1173,4 @@ end
 env.__VOIDHUB_FRIEND_COMBINED_STOP = stop
 connection(globalConnections, close.Activated, stop)
 
-info("Combined Friend Hub ready | 5 defenses ON | set classroom if needed")
+info("Combined Friend Hub ready | 6 defenses ON | set classroom if needed")
