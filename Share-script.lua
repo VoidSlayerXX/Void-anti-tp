@@ -1,8 +1,32 @@
--- VOID HUB V2 | shared loader | V392 SUNAX111 strict compiler recovery (V2 only)
+-- VOID HUB V2 | shared loader | V393 isolated V2 runtime, correct GUI detection
 -- V2 only. V3 is never loaded or modified here.
 local base = "https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/"
 local mainURL = base .. "main/VoidHubV2_FastStart_V390.lua"
 local fixedURL = base .. "main/VoidHubV2_Test.lua"
+
+-- V393: Record UI that already existed before V2 launched.
+-- V3 uses several of the same legacy GUI names; an old V3 screen alone
+-- must never be counted as evidence that this V2 loader succeeded.
+local _v393ExistingScreens=setmetatable({}, {__mode="k"})
+do
+    local function snapshot(root)
+        if not root then return end
+        pcall(function()
+            for _,item in ipairs(root:GetDescendants()) do
+                if item:IsA("ScreenGui") then
+                    _v393ExistingScreens[item]=true
+                end
+            end
+        end)
+    end
+    local player=game:GetService("Players").LocalPlayer
+    snapshot(player and player:FindFirstChildOfClass("PlayerGui"))
+    pcall(function() snapshot(game:GetService("CoreGui")) end)
+    pcall(function()
+        if type(gethui)=="function" then snapshot(gethui()) end
+    end)
+end
+
 
 -- V376: Main Share-script.lua shows Delta/mobile startup failures in the game.
 -- No extra loader, no second V2 launch, and no changes to V3 or whitelist.
@@ -112,10 +136,16 @@ local function _v376GuiExists()
     local function find(root)
         if not root then return false end
         local ok,found=pcall(function()
-            -- Preserve recognition of original GUI names.
-            if root:FindFirstChild("VoidHubV2",true)~=nil
-                or root:FindFirstChild("VoidHubV1",true)~=nil then
-                return true
+            -- A V3 GUI may have the same legacy name as V2. Count only
+            -- screens created by this loader, not pre-existing V3 screens.
+            for _,node in ipairs(root:GetDescendants()) do
+                if node.Name=="VoidHubV2" or node.Name=="VoidHubV1" then
+                    local screen=node:IsA("ScreenGui") and node
+                        or node:FindFirstAncestorOfClass("ScreenGui")
+                    if screen and not _v393ExistingScreens[screen] then
+                        return true
+                    end
+                end
             end
             -- V2's own Settings installer identifies its active GUI
             -- using V188ThemePanel and sibling V188ThemeSettings.
@@ -127,7 +157,8 @@ local function _v376GuiExists()
                     -- V385: Settings may appear after the rest of the main UI.
                     -- Treat a real V2 feature panel as a valid GUI too;
                     -- do not count the intro or loader's error popup.
-                    if screen and main and main:IsA("GuiObject") and
+                    if screen and not _v393ExistingScreens[screen]
+                        and main and main:IsA("GuiObject") and
                         ((settings and settings:IsA("GuiButton"))
                         or screen:FindFirstChild("AttackKillAuraTest",true)
                         or screen:FindFirstChild("V1QuickNavigation_Movement",true)) then
@@ -574,6 +605,18 @@ local function fetchCompiled(url,label)
         return nil
     end
 
+
+    -- V393: Do not compile an unexpected V3 payload at the V2 URL.
+    -- Both allowed V2 files have an explicit V2 source header.
+    local header=string.sub(source,1,420)
+    if not (string.find(header,"VOID HUB V2 FAST START",1,true)
+        or string.find(header,"VoidHubV2 V363",1,true))
+        or string.find(header,"V3G29",1,true) then
+        _v376ShowFailure("WRONG VERSION",
+            "V2 loader received a file without a recognized V2 header: "..label)
+        warn("[VOID HUB V393] Refusing non-V2 source for "..label)
+        return nil
+    end
 
     -- V374: The older V355 fallback predates several V2 script-access grants.
     -- Bring that fallback's authorization list in line with the live V2 build.
@@ -1426,9 +1469,9 @@ local function _v392ValidateSunaxV2()
     end)
     env.__VOIDHUB_V2_SAFE_PREFLIGHT=true
     -- Discard stale prepared/compiled builds without touching user settings.
-    env.__VOIDHUB_V2_V314_COMPILED=nil
-    env.__VOIDHUB_V2_BUILD_CACHE=nil
-    env.__VOIDHUB_V2_COMPILER_REVISION=nil
+    env.__VOIDHUB_V2_ONLY_V314_COMPILED=nil
+    env.__VOIDHUB_V2_ONLY_BUILD_CACHE=nil
+    env.__VOIDHUB_V2_ONLY_COMPILER_REVISION=nil
     warn("[VOID HUB V392] SUNAX111: strict V2 source validation enabled; older build cache cleared")
 end
 _v392ValidateSunaxV2()
