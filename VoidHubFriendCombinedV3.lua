@@ -59,7 +59,10 @@ local hitTimestamps = {}
 local pendingEightHitUntil = -math.huge
 local lastBlock, lastDecline, lastRecovery = -math.huge, -math.huge, -math.huge
 local lastSafeUpdate, lastScan, lastGrabTeleport = -math.huge, -math.huge, -math.huge
-local lastTeleportEvent = -math.huge
+-- Outgoing-carry grace prevents a just-released player from making
+-- our own Anti Grab mistake the action for an incoming grab.
+local outgoingCarryUntil = -math.huge
+local OUTGOING_CARRY_GRACE = 1.8
 
 -- Anti Grab V2: keep the position from BEFORE the grab. A brief correction
 -- window handles delayed teleports without fighting the player's movement.
@@ -311,16 +314,11 @@ local function hasOutgoingCarryState()
     return false
 end
 
-local function isOwnOutgoingGrab(linkedPlayer)
-    if not ready() then return false end
-    -- An explicit incoming victim flag takes precedence.
-    if hasGrabAttribute() then return false end
-    if hasOutgoingCarryState() then return true end
-    if not linkedPlayer or isLocallyHeld() then return false end
-    local otherCharacter = linkedPlayer.Character
+local function isOtherPlayerHeld(otherPlayer)
+    local otherCharacter = otherPlayer and otherPlayer.Character
     local otherHumanoid = otherCharacter
         and otherCharacter:FindFirstChildOfClass("Humanoid")
-    if not otherHumanoid then return false end
+    if not otherHumanoid or otherHumanoid.Health <= 0 then return false end
     local state = otherHumanoid:GetState()
     if otherHumanoid.PlatformStand
         or (otherHumanoid.Sit and not otherHumanoid.SeatPart)
@@ -335,6 +333,48 @@ local function isOwnOutgoingGrab(linkedPlayer)
         end
     end
     return false
+end
+
+local function isOwnOutgoingGrab(linkedPlayer)
+    if not ready() then return false end
+    -- Prefer positive evidence that WE carry someone, even if a generic
+    -- "Held" attribute is also set on our character during the animation.
+    return hasOutgoingCarryState()
+        or (linkedPlayer ~= nil and isOtherPlayerHeld(linkedPlayer))
+end
+
+local function incomingCarrierUserId()
+    if not ready() then return nil end
+    for _, owner in ipairs({character, humanoid}) do
+        for _, key in ipairs({
+            "GrabbedByUserId", "CarriedByUserId", "HeldByUserId",
+            "CarrierUserId", "GrabbedBy"
+        }) do
+            local value = tonumber(owner:GetAttribute(key))
+            if value and value > 0 and value ~= LocalPlayer.UserId then
+                return value
+            end
+        end
+    end
+    return nil
+end
+
+local function confirmedIncomingGrab(linkedPlayer, now)
+    if not ready() or hasOutgoingCarryState()
+        or now < outgoingCarryUntil then return false end
+    local byUserId = incomingCarrierUserId()
+    if byUserId then
+        -- An explicit victim/carrier ID is the strongest direction signal.
+        return true
+    end
+    if not linkedPlayer or not isLocallyHeld() then return false end
+    -- A connected character can be either the carrier or the victim.
+    -- If the other player is restrained, do not treat them as the carrier.
+    if isOtherPlayerHeld(linkedPlayer) then return false end
+    return hasGrabAttribute()
+        or humanoid.PlatformStand
+        or (humanoid.Sit and not humanoid.SeatPart)
+        or root.Anchored
 end
 
 -- One coordinated recovery method for all defenses; avoids competing TPs.
@@ -510,10 +550,18 @@ local function bindRemoteSignal(candidate)
     if candidate.Name == "SendRequestGui" then
         registeredRemotes[candidate] = true
         connection(remoteConnections, candidate.OnClientEvent, function(...)
+            -- A request prompt is not proof someone grabbed us. Also avoid
+            -- stopping our own active carry when the UI updates on release.
+            local other = ready() and actualCarrier() or nil
+            if ready() and isOwnOutgoingGrab(other) then
+                outgoingCarryUntil = os.clock() + OUTGOING_CARRY_GRACE
+                return
+            end
+            if os.clock() < outgoingCarryUntil then return end
             noteIncoming()
             if Settings.AutoDecline then
                 declineAndRelease()
-                info("Auto Decline: incoming request detected")
+                info("Auto Decline: request rejected")
             end
         end)
     elseif candidate.Name == "CarryStarted" then
@@ -521,9 +569,13 @@ local function bindRemoteSignal(candidate)
         connection(remoteConnections, candidate.OnClientEvent, function(...)
             -- CarryStarted can fire while WE carry someone. Never interpret
             -- "another player in the arguments" as evidence we were grabbed.
+            local now = os.clock()
             local other = ready() and actualCarrier() or nil
-            local incomingVictim = ready() and isLocallyHeld()
-                and not isOwnOutgoingGrab(other)
+            if ready() and isOwnOutgoingGrab(other) then
+                outgoingCarryUntil = now + OUTGOING_CARRY_GRACE
+                return
+            end
+            local incomingVictim = confirmedIncomingGrab(other, now)
             if incomingVictim then
                 noteIncoming()
                 if Settings.AntiGrab or Settings.AutoDecline then
@@ -629,31 +681,10 @@ local function hasSafeGround()
     return hit ~= nil and hit.Instance.CanCollide
 end
 
--- Friend Defense source used EventInviteSystem.EventTeleportEvent on grabs.
--- We request it only after confirmed incoming carry evidence; at most once
--- every 1.6 seconds. This does not bypass server-side validation.
-local function tryLegacyGrabRecovery()
-    if not ready() or os.clock() - lastTeleportEvent < 1.6 then
-        return false
-    end
-    if not safeCFrame or os.clock() - lastSafeUpdate > 3 then
-        return false
-    end
-    local folder = ReplicatedStorage:FindFirstChild("EventInviteSystem")
-    local evt = folder and folder:FindFirstChild("EventTeleportEvent")
-    if not evt or not evt:IsA("RemoteEvent") then
-        return false
-    end
-    lastTeleportEvent = os.clock()
-    local ok, err = pcall(function()
-        evt:FireServer()
-    end)
-    if not ok then
-        warnSlow("legacy-grab-event", "Anti Grab teleport event failed: " ..
-            tostring(err), 8)
-    end
-    return ok
-end
+-- The old EventTeleportEvent anti-grab recovery was intentionally removed.
+-- In this experience that remote can teleport the local player to a classroom
+-- even when releasing somebody WE carried. Only the local safe-position
+-- recovery remains in Anti Grab; server-controlled positions may override it.
 
 local function updateSafePosition(now, grabbed)
     -- Do not overwrite the pre-grab checkpoint while returning from a grab.
@@ -741,23 +772,21 @@ local function checkAllDefenses()
     end
     if ragdollTripActive then return end
 
-    local attrGrabbed = hasGrabAttribute()
     local linkedCarrier = actualCarrier()
-    local locallyHeld = isLocallyHeld()
     local outgoingGrab = isOwnOutgoingGrab(linkedCarrier)
-    -- A weld/character connection by itself is NOT incoming evidence.
-    -- Only return to the old position if WE are restrained/held.
-    local recentEventHold = now < recentlyIncomingUntil and locallyHeld
-    local grabbed = not outgoingGrab and (
-        attrGrabbed or (linkedCarrier ~= nil and locallyHeld)
-        or recentEventHold
-    )
     if outgoingGrab then
-        -- An intentional carry or teleport must never re-trigger old
-        -- Anti Grab return corrections from the previous interaction.
+        outgoingCarryUntil = now + OUTGOING_CARRY_GRACE
+        -- A release/throw can keep physics states for several frames.
+        -- Never launch Anti Grab from these outgoing-carry transitions.
         if grabReturnCFrame then clearGrabReturn() end
         recentlyIncomingUntil = 0
     end
+    -- An incoming grab requires explicit carrier ID, or both a physical
+    -- connection AND our own restrained state with an unrestrained carrier.
+    -- Generic ragdoll/PlatformStand/remote prompts alone are insufficient.
+    local grabbed = confirmedIncomingGrab(linkedCarrier, now)
+    local attrGrabbed = grabbed and hasGrabAttribute()
+    local recentEventHold = grabbed and now < recentlyIncomingUntil
 
     -- Anti Void has first priority when the character is about to be lost.
     if Settings.AntiVoid and safeCFrame and now - lastSafeUpdate <= 30 then
@@ -778,15 +807,9 @@ local function checkAllDefenses()
             -- Lock the most recent grounded position BEFORE trying to escape.
             beginGrabReturn(now)
             lastGrabTeleport = now
-            -- Request the counter BEFORE attempting local release: the server
-            -- must still be able to verify the real incoming character link.
-            if linkedCarrier then
-                requestClassroomCounter(linkedCarrier)
-            end
+            -- Return only our character to its previous checkpoint.
+            -- Never use EventTeleportEvent or classroom counter remotes.
             declineAndRelease()
-            if attrGrabbed or linkedCarrier ~= nil or recentEventHold then
-                tryLegacyGrabRecovery()
-            end
             -- Recover to the pre-grab spot, even if the carrier moved us.
             if grabReturnCFrame then
                 recover("Anti Grab", true)
@@ -884,6 +907,7 @@ local function bindCharacter(newCharacter)
     clearGrabReturn()
     wasHeld = false
     recentlyIncomingUntil = 0
+    outgoingCarryUntil = -math.huge
     pendingEightHit = false
     ragdollTripActive = false
     ragdollTripRevision = ragdollTripRevision + 1
@@ -1071,6 +1095,7 @@ for index, item in ipairs(rows) do
         if key == "AntiGrab" and not Settings.AntiGrab then
             wasHeld = false
             recentlyIncomingUntil = 0
+            outgoingCarryUntil = -math.huge
             clearGrabReturn()
         end
         if key == "NoSlow" and Settings.NoSlow then
