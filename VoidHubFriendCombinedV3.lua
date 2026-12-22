@@ -1,6 +1,6 @@
 -- VOID HUB FRIEND COMBINED | Mini60 + Friend Defense + V3-style defense updates
 -- Single mini black/white panel: Auto Block, Anti Grab, Anti Ragdoll,
--- Auto Decline, Anti Void and No Slow. Six switches default ON; no whitelist kick.
+-- Auto Decline, Anti Void, No Slow, Walk Speed. Seven switches default ON; no whitelist kick.
 -- Preserves the practical recovery approach from the separate Friend scripts,
 -- plus the eight-hit round trip and event-triggered defensive requests.
 -- A standalone adapted client implementation, not a byte-for-byte copy
@@ -35,6 +35,7 @@ local Settings = {
     AutoDecline = true,
     AntiVoid = true,
     NoSlow = true,
+    WalkSpeed = true,
 }
 
 local BLOCK_SECONDS = 0.75
@@ -45,6 +46,8 @@ local HIT_CHAIN_SECONDS = 14
 local HIT_THRESHOLD = 8
 local VOID_BELOW_SAFE = 90
 local VOID_FALL_SPEED = -65
+-- Requested Walk Speed maximum. The script never deliberately exceeds 20.
+local WALK_SPEED_MAX = 20
 
 local active = true
 local gui
@@ -79,7 +82,7 @@ local lastPromptResponse = -math.huge
 local successfulDeclineRequests = 0
 local successfulBlockRequests = 0
 local lastWarnings = {}
-local lastLogText = "Ready | 6 defenses ON"
+local lastLogText = "Ready | 7 features ON"
 local logLabel
 local recentlyIncomingUntil = 0
 local wasHeld = false
@@ -95,8 +98,9 @@ local lastRagdollTripAt = -math.huge
 local classroomCFrame = env.__VOID_DEFENSE_MINI_CLASSROOM_CFRAME
 local ragdollTripRevision = 0
 
--- No Slow stores normal movement values per character, restoring only if
--- they drop while the character is free and alive. No speed boosts or remote calls.
+-- No Slow records normal movement values per character. The optional
+-- Walk Speed control raises movement up to 20 at most, without a remote call.
+-- Both controls share a single updater so they cannot fight each other.
 local noSlowWalk, noSlowJump, noSlowUseJumpPower = nil, nil, nil
 local noSlowSpawnAt, lastNoSlowAttempt = os.clock(), -math.huge
 local noSlowStepElapsed, noSlowRecoveries = 0, 0
@@ -841,17 +845,17 @@ end
 
 connection(globalConnections, RunService.Heartbeat, checkAllDefenses)
 
--- No Slow is deliberately separate from Anti Grab/Ragdoll recovery. It does
--- not alter WalkSpeed while sitting, immobilized or in an active grab return.
--- Learn the ordinary movement settings on each respawn, then restore those
--- settings if a later temporary slowdown appears.
+-- No Slow and Walk Speed share one updater. The 20-speed option never
+-- lowers a faster natural game speed, and leaves immobilization alone.
+-- Capture the original walking speed BEFORE enabling the optional boost.
 local function checkNoSlow(dt)
-    if not active or not Settings.NoSlow then return end
+    if not active then return end
     noSlowStepElapsed = noSlowStepElapsed + math.clamp(dt or 0, 0, 0.2)
     if noSlowStepElapsed < NO_SLOW_POLL then return end
     noSlowStepElapsed = 0
     if not ready() or humanoid.Sit or humanoid.PlatformStand
-        or root.Anchored or hasGrabAttribute()
+        or root.Anchored or hasGrabAttribute() or hasOutgoingCarryState()
+        or os.clock() < outgoingCarryUntil
         or grabReturnCFrame or ragdollTripActive then return end
     local state = humanoid:GetState()
     if state == Enum.HumanoidStateType.Ragdoll
@@ -871,15 +875,24 @@ local function checkNoSlow(dt)
         end
         return
     end
+    if not Settings.NoSlow and not Settings.WalkSpeed then return end
     if os.clock() - lastNoSlowAttempt < NO_SLOW_COOLDOWN then return end
 
     local restored = false
     local ok = pcall(function()
-        if currentWalk < noSlowWalk - 1.5 then
+        -- Walk Speed: up to 20, never over the requested maximum.
+        -- A game's legitimate natural speed above 20 is left untouched.
+        if Settings.WalkSpeed and noSlowWalk < WALK_SPEED_MAX then
+            if currentWalk < WALK_SPEED_MAX - 0.5 then
+                humanoid.WalkSpeed = WALK_SPEED_MAX
+                restored = true
+            end
+        elseif Settings.NoSlow and currentWalk < noSlowWalk - 1.5 then
             humanoid.WalkSpeed = noSlowWalk
             restored = true
         end
-        if noSlowJump and humanoid.UseJumpPower == noSlowUseJumpPower then
+        if Settings.NoSlow and noSlowJump
+            and humanoid.UseJumpPower == noSlowUseJumpPower then
             if noSlowUseJumpPower and humanoid.JumpPower < noSlowJump * 0.8 then
                 humanoid.JumpPower = noSlowJump
                 restored = true
@@ -893,7 +906,7 @@ local function checkNoSlow(dt)
         lastNoSlowAttempt = os.clock()
         noSlowRecoveries = noSlowRecoveries + 1
         if noSlowRecoveries == 1 or noSlowRecoveries % 12 == 0 then
-            info("No Slow: normal movement restored (" .. noSlowRecoveries .. ")")
+            info("Movement: speed checked / restored (" .. noSlowRecoveries .. ")")
         end
     end
 end
@@ -965,7 +978,7 @@ local function bindCharacter(newCharacter)
                 handleRagdoll()
             end
         end)
-        info("Respawn: six defense toggles restored")
+        info("Respawn: seven feature toggles restored")
     end)
 end
 
@@ -989,7 +1002,7 @@ local function new(className, properties, parent)
 end
 
 local outer = new("Frame", {
-    Name = "MiniWindow", Size = UDim2.fromOffset(292, 405),
+    Name = "MiniWindow", Size = UDim2.fromOffset(292, 450),
     Position = UDim2.new(0.5, -146, 0.28, 0),
     BackgroundColor3 = Color3.fromRGB(15, 15, 16),
     BorderSizePixel = 0, Active = true,
@@ -1037,6 +1050,7 @@ local rows = {
     {"AutoDecline", "AUTO DECLINE", "V3-style decline"},
     {"AntiVoid", "ANTI VOID", "Safe return"},
     {"NoSlow", "NO SLOW", "Restore normal movement"},
+    {"WalkSpeed", "WALK SPEED", "Max 20 studs/sec"},
 }
 
 local redraw = {}
@@ -1102,6 +1116,22 @@ for index, item in ipairs(rows) do
             -- Preserve a known baseline; learn it on this character if missing.
             if not noSlowWalk then noSlowSpawnAt = os.clock() end
         end
+        if key == "WalkSpeed" then
+            lastNoSlowAttempt = -math.huge
+            if Settings.WalkSpeed then
+                if not noSlowWalk then noSlowSpawnAt = os.clock() end
+            elseif ready() and noSlowWalk then
+                -- Switching this feature OFF restores the saved default;
+                -- do not interfere with a faster buff or ongoing grab.
+                local current = humanoid.WalkSpeed
+                if not humanoid.Sit and not humanoid.PlatformStand
+                    and not grabReturnCFrame
+                    and current > noSlowWalk + 0.5
+                    and current <= WALK_SPEED_MAX + 0.5 then
+                    pcall(function() humanoid.WalkSpeed = noSlowWalk end)
+                end
+            end
+        end
         if key == "AntiRagdoll" and not Settings.AntiRagdoll then
             hitCount = 0
             table.clear(hitTimestamps)
@@ -1113,7 +1143,7 @@ for index, item in ipairs(rows) do
 end
 
 local setClassroom = new("TextButton", {
-    Name = "SetClassroom", Position = UDim2.fromOffset(3, 273),
+    Name = "SetClassroom", Position = UDim2.fromOffset(3, 318),
     Size = UDim2.fromOffset(269, 25),
     BackgroundColor3 = Color3.fromRGB(68, 68, 71),
     TextColor3 = Color3.fromRGB(255, 255, 255),
@@ -1133,7 +1163,7 @@ connection(globalConnections, setClassroom.Activated, function()
 end)
 
 logLabel = new("TextLabel", {
-    Name = "Status", Position = UDim2.fromOffset(3, 303),
+    Name = "Status", Position = UDim2.fromOffset(3, 348),
     Size = UDim2.new(1, -6, 0, 31), BackgroundTransparency = 1,
     Text = lastLogText, TextWrapped = true,
     TextColor3 = Color3.fromRGB(185, 185, 185),
@@ -1146,7 +1176,7 @@ local minimized = false
 connection(globalConnections, minimize.Activated, function()
     minimized = not minimized
     content.Visible = not minimized
-    outer.Size = minimized and UDim2.fromOffset(292, 39) or UDim2.fromOffset(292, 405)
+    outer.Size = minimized and UDim2.fromOffset(292, 39) or UDim2.fromOffset(292, 450)
     minimize.Text = minimized and "+" or "_"
 end)
 
@@ -1198,4 +1228,4 @@ end
 env.__VOIDHUB_FRIEND_COMBINED_STOP = stop
 connection(globalConnections, close.Activated, stop)
 
-info("Combined Friend Hub ready | 6 defenses ON | set classroom if needed")
+info("Combined Friend Hub ready | 7 features ON | Walk Speed maximum 20")
