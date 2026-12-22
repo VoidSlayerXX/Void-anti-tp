@@ -359,3 +359,25 @@ print("[VOID HUB V3 PRO] Native GUI guard installed; no new panel or admin comma
 -- Optional R2 GUI upgrades are preserved in VoidHubV3_SelectedUpgrades.lua,
 -- but are not automatically started while diagnosing an experience-issued kick.
 -- Main VoidHubV3 loader, original GUI and Pro Stability core remain unchanged.
+
+
+-- V3 three-feature visual test only. Reversible: remove this task.defer block.
+-- Search, manual friend/target tags and healthbars; no R2 settings/auto-click.
+-- Game-issued anti-cheat kicks cannot be detected or reverted through GitHub here.
+task.defer(function()
+    local ok,reason=pcall(function()
+        local url="https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV3_ThreeVisuals_Test.lua?v=20261222-r1"
+        local source=game:HttpGet(url)
+        if type(source)~="string" or #source<10000 then
+            error("Three-visuals module download incomplete")
+        end
+        local init,why=loadstring(source)
+        if type(init)~="function" then
+            error("Three-visuals compile: "..tostring(why))
+        end
+        init()
+    end)
+    if not ok then
+        warn("[VOID V3 THREE VISUALS] Startup skipped: "..tostring(reason))
+    end
+end)
