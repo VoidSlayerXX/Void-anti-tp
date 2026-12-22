@@ -2398,21 +2398,31 @@ do
         return ok
     end
 
+    -- V3 PRO R1: only one response-paced worker; state changes are idempotent.
+    local lastBlockAt = -math.huge
     local function setEnabled(on)
         if not alive then return end
-        enabled = on == true
+        on = on == true
+        if enabled == on then return end
+        enabled = on
+        Gui:SetAttribute("VoidProAutoBlockEnabled", enabled)
         toggle.Text = enabled and "AUTO BLOCK: ON" or "AUTO BLOCK: OFF"
         animateToggle(toggle, enabled)
         loopToken += 1
-        local myToken = loopToken
+        local generation = loopToken
         if enabled then
+            lastBlockAt = -math.huge
             task.spawn(function()
-                -- New Tester method: no explicit 1-second refresh cooldown.
-                -- InvokeServer itself yields until the server responds; the
-                -- frame wait keeps the loop cooperative on mobile/Delta.
-                while alive and enabled and myToken == loopToken do
-                    fireBlock(true)
-                    task.wait()
+                while alive and enabled and generation == loopToken do
+                    local now = os.clock()
+                    local ch = game:GetService("Players").LocalPlayer.Character
+                    local h = ch and ch:FindFirstChildOfClass("Humanoid")
+                    -- No requests while dead; one worker, at most one in-flight call.
+                    if h and h.Health > 0 and now - lastBlockAt >= 0.75 then
+                        lastBlockAt = now
+                        fireBlock(true)
+                    end
+                    task.wait(0.12)
                 end
             end)
         else
@@ -2422,20 +2432,13 @@ do
         end
     end
 
-    -- V3F9: re-arm real block after respawn; fast worker continues between spawns.
     local respawnBlockConnection = game:GetService("Players").LocalPlayer.CharacterAdded:Connect(function()
         if not alive or not enabled then return end
-        local generation = loopToken
-        for _, delaySeconds in ipairs({0.25, 0.9}) do
-            task.delay(delaySeconds, function()
-                if alive and enabled and generation == loopToken then
-                    fireBlock(true)
-                end
-            end)
-        end
+        -- Same worker handles respawns; do not spawn additional refresh threads.
+        lastBlockAt = -math.huge
     end)
 
-    toggle.Activated:Connect(function()
+        toggle.Activated:Connect(function()
         setEnabled(not enabled)
         V3Preferences.autoBlock = enabled
         saveV3Preferences()
@@ -3094,7 +3097,7 @@ do
 
     -- V3G29: Bot Killer, styled as a compact native Defense card.
     -- This is a manual displacement attempt, not a server-side bot kill.
-    local botCard = makeFeatureCard(DefensePage, "Bot Killer", 615)
+    local botCard = makeFeatureCard(DefensePage, "Bot Escape", 615)
     botCard.Name = "DefenseBotKiller"
     botCard.Size = UDim2.fromOffset(880, 104)
 
@@ -3104,7 +3107,7 @@ do
     botButton.Size = UDim2.fromOffset(216, 34)
     botButton.Font = Enum.Font.GothamBold
     botButton.TextSize = 12
-    botButton.Text = "RUN BOT KILLER"
+    botButton.Text = "BOT ESCAPE"
     botButton.AutoButtonColor = false
     botButton.BorderSizePixel = 0
     corner(botButton, 8)
@@ -3120,7 +3123,7 @@ do
     botStatus.TextXAlignment = Enum.TextXAlignment.Left
     botStatus.TextYAlignment = Enum.TextYAlignment.Center
     botStatus.TextWrapped = true
-    botStatus.Text = "Ready. Four underground hops, then return. Bot removal is not guaranteed."
+    botStatus.Text = "Emergency escape: short clear-space hop, then safe return. No bot damage."
     botStatus.Parent = botCard
 
     local botBusy = false
@@ -3211,10 +3214,13 @@ do
         if botAlive then gmReflow(); botReflow() end
     end)
 
+    -- V3 PRO R1: safe, bounded escape; never changes FallenPartsDestroyHeight.
     botBind(botButton.Activated, function()
         if botBusy or not botAlive then return end
-        if Gui:GetAttribute("VoidGodModeTeleportActive") == true then
-            botStatus.Text = "Switch off active God Mode Force before running Bot Killer."
+        if Gui:GetAttribute("VoidGodModeTeleportActive") == true
+            or Gui:GetAttribute("AntiGrabRecovering") == true
+            or Gui:GetAttribute("VoidProTeleportOwner") ~= nil then
+            botStatus.Text = "Another recovery is active. Finish it before Bot Escape."
             return
         end
         local player = game:GetService("Players").LocalPlayer
@@ -3222,72 +3228,71 @@ do
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
         local root = character and character:FindFirstChild("HumanoidRootPart")
         if not character or not humanoid or humanoid.Health <= 0 or not root then
-            botStatus.Text = "Your character must be alive before using Bot Killer."
+            botStatus.Text = "Character must be alive and ready."
             return
         end
         local original = root.CFrame
-        local oldPlane = workspace.FallenPartsDestroyHeight
-        local targetPlane = math.min(oldPlane, -50000)
-        local planeOK = pcall(function()
-            workspace.FallenPartsDestroyHeight = targetPlane
-        end)
-        if not planeOK or workspace.FallenPartsDestroyHeight > original.Position.Y - 40000 then
-            botStatus.Text = "Cancelled: unable to protect against the local void deletion height."
+        local saved = Gui:GetAttribute("VoidProLastSafeCFrame")
+        if typeof(saved) == "CFrame"
+            and (saved.Position - original.Position).Magnitude <= 50 then
+            original = saved
+        end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = {character}
+        local travel = Vector3.new(0, 12, 0)
+        local obstruction = workspace:Raycast(root.Position, travel, params)
+        if obstruction then
+            botStatus.Text = "Cancelled: the escape path is obstructed."
             return
         end
-        local function currentRoot()
-            if player.Character ~= character or humanoid.Health <= 0 then return nil end
-            return character:FindFirstChild("HumanoidRootPart")
-        end
+        local destination = root.CFrame + travel
         botBusy = true
-        botButton.Text = "RUNNING..."
+        botButton.Text = "ESCAPING..."
         botTheme()
-        Gui:SetAttribute("VoidBotKillerActive", true)
-        task.spawn(function()
-            local completed, reason = pcall(function()
-                for i, depth in ipairs({-10000, -20000, -30000, -40000}) do
-                    if not botAlive then error("GUI unloaded") end
-                    local activeRoot = currentRoot()
-                    if not activeRoot then error("Character changed or died") end
-                    local target = original.Position + Vector3.new(0, depth, 0)
-                    botStatus.Text = "Underground hop " .. tostring(i) .. "/4..."
-                    activeRoot.CFrame = CFrame.new(target) * original.Rotation
-                    task.wait(i < 4 and 0.75 or 0.5)
-                end
-            end)
-            local activeRoot = currentRoot()
-            if activeRoot then
-                -- Use two short restoration writes to reduce a one-frame drift.
-                for _ = 1, 2 do
-                    activeRoot.CFrame = original
-                    activeRoot.AssemblyLinearVelocity = Vector3.zero
-                    activeRoot.AssemblyAngularVelocity = Vector3.zero
-                    task.wait(0.08)
-                end
+        Gui:SetAttribute("VoidBotKillerActive", true) -- legacy compatibility
+        Gui:SetAttribute("VoidProTeleportOwner", "BotEscape")
+        local ended = false
+        local function restore(message)
+            if ended then return end
+            ended = true
+            local current = player.Character == character and humanoid.Health > 0
+                and character:FindFirstChild("HumanoidRootPart")
+            if current then
+                pcall(function()
+                    current.CFrame = original
+                    current.AssemblyLinearVelocity = Vector3.zero
+                    current.AssemblyAngularVelocity = Vector3.zero
+                end)
             end
-            pcall(function()
-                if targetPlane ~= oldPlane
-                    and workspace.FallenPartsDestroyHeight == targetPlane then
-                    workspace.FallenPartsDestroyHeight = oldPlane
+            if Gui.Parent then
+                if Gui:GetAttribute("VoidProTeleportOwner") == "BotEscape" then
+                    Gui:SetAttribute("VoidProTeleportOwner", nil)
                 end
-            end)
-            Gui:SetAttribute("VoidBotKillerActive", false)
+                Gui:SetAttribute("VoidBotKillerActive", false)
+            end
             botBusy = false
-            botButton.Text = "RUN BOT KILLER"
+            botButton.Text = "BOT ESCAPE"
             if botAlive then
-                if activeRoot and completed then
-                    botStatus.Text = "Returned to saved position. Bot result depends on the game."
-                elseif activeRoot then
-                    botStatus.Text = "Stopped and returned: " .. tostring(reason)
-                else
-                    botStatus.Text = "Stopped: character died or respawned; return unavailable."
-                end
+                botStatus.Text = current and message
+                    or "Escape ended; character changed before return."
                 botTheme()
             end
+        end
+        task.delay(0.85, function() restore("Returned safely (timeout protection).") end)
+        task.spawn(function()
+            local ok, reason = pcall(function()
+                if player.Character ~= character then error("Character changed") end
+                root.CFrame = destination
+                root.AssemblyLinearVelocity = Vector3.zero
+                task.wait(0.18)
+            end)
+            restore(ok and "Returned to saved position. Escape complete."
+                or ("Escape stopped: " .. tostring(reason)))
         end)
     end)
 
-    botBind(Gui.Destroying, function()
+        botBind(Gui.Destroying, function()
         botAlive = false
         for _, con in ipairs(botConnections) do
             pcall(function() con:Disconnect() end)
@@ -5675,4 +5680,16 @@ end)
 
 -- V3 Nightfall: Command Me removed; no remote chat control worker starts.
 local _v309Result=_fn()
+-- V3 PRO R1 additive companion: existing main loader and GUI stay unchanged.
+-- The module is plain, auditable Lua in this same repository; no admin/chat controls.
+task.defer(function()
+    local ok, reason = pcall(function()
+        local source = _v3Fetch("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidHubV3_ProStability.lua")
+        if type(source) ~= "string" or #source < 6000 then error("Pro module missing") end
+        local fn, why = loadstring(source)
+        if type(fn) ~= "function" then error("Pro module compiler: " .. tostring(why)) end
+        fn()
+    end)
+    if not ok then warn("[VOID HUB V3 PRO] Companion unavailable: " .. tostring(reason)) end
+end)
 return _v309Result
