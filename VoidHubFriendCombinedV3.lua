@@ -59,6 +59,18 @@ local pendingEightHitUntil = -math.huge
 local lastBlock, lastDecline, lastRecovery = -math.huge, -math.huge, -math.huge
 local lastSafeUpdate, lastScan, lastGrabTeleport = -math.huge, -math.huge, -math.huge
 local lastTeleportEvent = -math.huge
+
+-- Anti Grab V2: keep the position from BEFORE the grab. A brief correction
+-- window handles delayed teleports without fighting the player's movement.
+local grabReturnCFrame = nil
+local grabReturnCharacter = nil
+local grabReturnUntil = -math.huge
+local grabReturnCorrections = 0
+local lastGrabCorrection = -math.huge
+local GRAB_RETURN_WINDOW = 1.4
+local GRAB_RETURN_GAP = 0.16
+local GRAB_MAX_CORRECTIONS = 3
+local GRAB_RETURN_MIN_DISTANCE = 8
 local lastPromptResponse = -math.huge
 local successfulDeclineRequests = 0
 local successfulBlockRequests = 0
@@ -259,14 +271,20 @@ local function recover(kind, teleportToCheckpoint)
     if now - lastRecovery < RECOVER_SECONDS then return false end
     lastRecovery = now
     local oldCharacter, oldHumanoid, oldRoot = character, humanoid, root
-    local oldSafe = safeCFrame
+    local oldSafe = (kind == "Anti Grab" and grabReturnCFrame) or safeCFrame
     local ok, err = pcall(function()
         oldHumanoid.PlatformStand = false
         oldHumanoid.Sit = false
         oldHumanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
         if teleportToCheckpoint and oldSafe then
             oldRoot.Anchored = false
-            oldCharacter:PivotTo(oldSafe * CFrame.new(0, 3, 0))
+            -- Anti Grab returns to the PRE-GRAB checkpoint, not to a later
+            -- location where the carrier may have moved the character.
+            local offset = (kind == "Anti Grab") and 1.5 or 3
+            local destination = oldSafe * CFrame.new(0, offset, 0)
+            if (oldRoot.Position - destination.Position).Magnitude > 4 then
+                oldCharacter:PivotTo(destination)
+            end
             -- Keep horizontal movement and clear only dangerous downward velocity.
             local velocity = oldRoot.AssemblyLinearVelocity
             oldRoot.AssemblyLinearVelocity = Vector3.new(velocity.X, math.max(0, velocity.Y), velocity.Z)
@@ -562,10 +580,72 @@ local function tryLegacyGrabRecovery()
 end
 
 local function updateSafePosition(now, grabbed)
+    -- Do not overwrite the pre-grab checkpoint while returning from a grab.
+    if grabReturnCFrame and now < grabReturnUntil then return end
     if grabbed or stateIsRagdoll() or not hasSafeGround() then return end
     if now - lastSafeUpdate < 0.12 then return end
     safeCFrame = character:GetPivot()
     lastSafeUpdate = now
+end
+
+local function clearGrabReturn()
+    grabReturnCFrame = nil
+    grabReturnCharacter = nil
+    grabReturnUntil = -math.huge
+    grabReturnCorrections = 0
+    lastGrabCorrection = -math.huge
+end
+
+local function beginGrabReturn(now)
+    if not ready() or grabReturnCFrame or not safeCFrame
+        or now - lastSafeUpdate > 3.0 then return false end
+    grabReturnCFrame = safeCFrame
+    grabReturnCharacter = character
+    grabReturnUntil = now + GRAB_RETURN_WINDOW
+    grabReturnCorrections = 0
+    lastGrabCorrection = -math.huge
+    return true
+end
+
+local function correctDelayedGrabTeleport(now, stillHeld)
+    if not grabReturnCFrame then return end
+    if not Settings.AntiGrab or not ready()
+        or character ~= grabReturnCharacter or ragdollTripActive
+        or now >= grabReturnUntil then
+        clearGrabReturn()
+        return
+    end
+    local distance = (root.Position - grabReturnCFrame.Position).Magnitude
+    -- Stop controlling the character as soon as recovery succeeds. Respect
+    -- voluntary walking and avoid any ongoing rubber-band teleporting.
+    if not stillHeld then
+        if distance <= GRAB_RETURN_MIN_DISTANCE
+            or (humanoid.MoveDirection.Magnitude > 0.05
+                and not humanoid.PlatformStand and not humanoid.Sit) then
+            clearGrabReturn()
+            return
+        end
+    end
+    if distance <= GRAB_RETURN_MIN_DISTANCE then return end
+    if grabReturnCorrections >= GRAB_MAX_CORRECTIONS
+        or now - lastGrabCorrection < GRAB_RETURN_GAP then return end
+    grabReturnCorrections = grabReturnCorrections + 1
+    lastGrabCorrection = now
+    local oldC, oldH, oldR, destination = character, humanoid, root, grabReturnCFrame
+    local ok, err = pcall(function()
+        oldH.PlatformStand = false
+        oldH.Sit = false
+        oldR.Anchored = false
+        oldH:ChangeState(Enum.HumanoidStateType.GettingUp)
+        oldC:PivotTo(destination * CFrame.new(0, 1.5, 0))
+        local velocity = oldR.AssemblyLinearVelocity
+        oldR.AssemblyLinearVelocity = Vector3.new(velocity.X, math.max(0, velocity.Y), velocity.Z)
+    end)
+    if not ok then
+        warnSlow("grab-return-failed",
+            "Anti Grab delayed return failed: " .. tostring(err), 4)
+        clearGrabReturn()
+    end
 end
 
 local function checkAllDefenses()
@@ -607,6 +687,8 @@ local function checkAllDefenses()
 
     if Settings.AntiGrab and grabbed then
         if not wasHeld or now - lastGrabTeleport >= 1.6 then
+            -- Lock the most recent grounded position BEFORE trying to escape.
+            beginGrabReturn(now)
             lastGrabTeleport = now
             -- Request the counter BEFORE attempting local release: the server
             -- must still be able to verify the real incoming character link.
@@ -617,10 +699,19 @@ local function checkAllDefenses()
             if attrGrabbed or linkedCarrier ~= nil or recentEventHold then
                 tryLegacyGrabRecovery()
             end
-            -- Return to checkpoint on confirmed physical grab evidence.
-            recover("Anti Grab", attrGrabbed or linkedCarrier ~= nil)
+            -- Recover to the pre-grab spot, even if the carrier moved us.
+            if grabReturnCFrame then
+                recover("Anti Grab", true)
+                info("Anti Grab: returning to your last safe place")
+            else
+                recover("Anti Grab", false)
+                warnSlow("grab-no-checkpoint",
+                    "Anti Grab released movement; no recent safe location saved", 4)
+            end
         end
     end
+    -- Correct a delayed server teleport only briefly, and stop on movement.
+    correctDelayedGrabTeleport(now, grabbed)
     -- Eventless holds: Auto Decline can recover a verified carry even if
     -- Anti Grab is toggled OFF. The shared 0.20s request throttle applies.
     if Settings.AutoDecline and grabbed and not Settings.AntiGrab then
@@ -643,6 +734,7 @@ local function bindCharacter(newCharacter)
     disconnectAll(characterConnections)
     character, humanoid, root = newCharacter, nil, nil
     safeCFrame = nil
+    clearGrabReturn()
     wasHeld = false
     recentlyIncomingUntil = 0
     pendingEightHit = false
@@ -830,6 +922,7 @@ for index, item in ipairs(rows) do
         end
         if key == "AntiGrab" and not Settings.AntiGrab then
             wasHeld = false
+            clearGrabReturn()
         end
         if key == "AntiRagdoll" and not Settings.AntiRagdoll then
             hitCount = 0
