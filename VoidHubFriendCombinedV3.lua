@@ -264,6 +264,63 @@ local function actualCarrier()
     return nil
 end
 
+-- V3 INCOMING-ONLY GUARD:
+-- Physical attachment alone does not mean the OTHER player grabbed us.
+-- During an outgoing grab, the same connection may exist while we are free.
+local function isLocallyHeld()
+    if not ready() then return false end
+    local state = humanoid:GetState()
+    return hasGrabAttribute()
+        or humanoid.PlatformStand
+        or (humanoid.Sit and not humanoid.SeatPart)
+        or root.Anchored
+        or state == Enum.HumanoidStateType.Physics
+        or state == Enum.HumanoidStateType.Ragdoll
+end
+
+local function hasOutgoingCarryState()
+    if not ready() then return false end
+    for _, owner in ipairs({character, humanoid}) do
+        for _, key in ipairs({
+            "Carrying", "IsCarrying", "HoldingPlayer",
+            "CarryingTarget", "GrabTarget", "CarriedPlayerUserId"
+        }) do
+            local value = owner:GetAttribute(key)
+            if value ~= nil and value ~= false and value ~= 0
+                and value ~= "" then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function isOwnOutgoingGrab(linkedPlayer)
+    if not ready() then return false end
+    -- An explicit incoming victim flag takes precedence.
+    if hasGrabAttribute() then return false end
+    if hasOutgoingCarryState() then return true end
+    if not linkedPlayer or isLocallyHeld() then return false end
+    local otherCharacter = linkedPlayer.Character
+    local otherHumanoid = otherCharacter
+        and otherCharacter:FindFirstChildOfClass("Humanoid")
+    if not otherHumanoid then return false end
+    local state = otherHumanoid:GetState()
+    if otherHumanoid.PlatformStand
+        or (otherHumanoid.Sit and not otherHumanoid.SeatPart)
+        or state == Enum.HumanoidStateType.Physics
+        or state == Enum.HumanoidStateType.Ragdoll then
+        return true
+    end
+    for _, key in ipairs({"Grabbed", "IsGrabbed", "BeingCarried", "Held"}) do
+        if otherCharacter:GetAttribute(key) == true
+            or otherHumanoid:GetAttribute(key) == true then
+            return true
+        end
+    end
+    return false
+end
+
 -- One coordinated recovery method for all defenses; avoids competing TPs.
 local function recover(kind, teleportToCheckpoint)
     if not ready() then return false end
@@ -446,9 +503,12 @@ local function bindRemoteSignal(candidate)
     elseif candidate.Name == "CarryStarted" then
         registeredRemotes[candidate] = true
         connection(remoteConnections, candidate.OnClientEvent, function(...)
-            -- Avoid treating your own outgoing carry as incoming when possible.
-            local other = hasOtherPlayerArgument(...)
-            if other or (ready() and (humanoid.PlatformStand or hasGrabAttribute())) then
+            -- CarryStarted can fire while WE carry someone. Never interpret
+            -- "another player in the arguments" as evidence we were grabbed.
+            local other = ready() and actualCarrier() or nil
+            local incomingVictim = ready() and isLocallyHeld()
+                and not isOwnOutgoingGrab(other)
+            if incomingVictim then
                 noteIncoming()
                 if Settings.AntiGrab or Settings.AutoDecline then
                     declineAndRelease()
@@ -666,10 +726,22 @@ local function checkAllDefenses()
     if ragdollTripActive then return end
 
     local attrGrabbed = hasGrabAttribute()
-    local linkedCarrier = Settings.AntiGrab and actualCarrier() or nil
-    local recentEventHold = now < recentlyIncomingUntil
-        and (humanoid.PlatformStand or humanoid.Sit or stateIsRagdoll())
-    local grabbed = attrGrabbed or linkedCarrier ~= nil or recentEventHold
+    local linkedCarrier = actualCarrier()
+    local locallyHeld = isLocallyHeld()
+    local outgoingGrab = isOwnOutgoingGrab(linkedCarrier)
+    -- A weld/character connection by itself is NOT incoming evidence.
+    -- Only return to the old position if WE are restrained/held.
+    local recentEventHold = now < recentlyIncomingUntil and locallyHeld
+    local grabbed = not outgoingGrab and (
+        attrGrabbed or (linkedCarrier ~= nil and locallyHeld)
+        or recentEventHold
+    )
+    if outgoingGrab then
+        -- An intentional carry or teleport must never re-trigger old
+        -- Anti Grab return corrections from the previous interaction.
+        if grabReturnCFrame then clearGrabReturn() end
+        recentlyIncomingUntil = 0
+    end
 
     -- Anti Void has first priority when the character is about to be lost.
     if Settings.AntiVoid and safeCFrame and now - lastSafeUpdate <= 30 then
@@ -922,6 +994,7 @@ for index, item in ipairs(rows) do
         end
         if key == "AntiGrab" and not Settings.AntiGrab then
             wasHeld = false
+            recentlyIncomingUntil = 0
             clearGrabReturn()
         end
         if key == "AntiRagdoll" and not Settings.AntiRagdoll then
