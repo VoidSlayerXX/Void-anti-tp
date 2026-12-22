@@ -372,7 +372,16 @@ task.spawn(function()
         end
         statusLabel.Text = mode .. " TEST | " .. math.ceil(endsAt-os.clock())
             .. "s left | perform the normal action"
-        if player.Character ~= char then recordCharacter(player.Character) end
+        if player.Character ~= char then
+            if player.Character then
+                recordCharacter(player.Character)
+            else
+                disconnectAll(characterConnections)
+                char,hum,root=nil,nil,nil
+                prevPosition=nil
+                prevSnapshot=nil
+            end
+        end
         if not char then continue end
         hum = char:FindFirstChildOfClass("Humanoid")
         root = char:FindFirstChild("HumanoidRootPart")
