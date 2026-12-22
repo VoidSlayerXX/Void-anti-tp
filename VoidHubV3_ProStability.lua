@@ -1,4 +1,4 @@
--- Void Hub V3 Pro Stability R1 (2026-12-22)
+-- Void Hub V3 Pro Stability R2 (2026-12-22)
 -- Non-invasive guard: uses existing VoidHubV1 GUI, never adds admin/chat commands.
 -- Runs only while the corresponding existing GUI feature is enabled.
 local Players = game:GetService("Players")
@@ -80,6 +80,8 @@ local lastMotionAt, lastRefreshAt = 0, 0
 local baseWalkSpeed = 16
 local baseJumpPower = 50
 local appliedWalk, appliedJump = false, false
+-- Reduce repeated joint-tree scans on mobile while preserving fast state checks.
+local lastJointCheckAt, lastJointResult = -math.huge, false
 local function busyWithOriginal()
     return gui:GetAttribute("VoidGodModeTeleportActive") == true
         or gui:GetAttribute("VoidBotKillerActive") == true
@@ -99,6 +101,8 @@ end
 local function recover(reason)
     if not healthy() or not lastSafe or busyWithOriginal() then return false end
     local now = os.clock()
+    -- Do not recover from an old or invalid position or interrupt seated/anchored states.
+    if now - lastSafeAt > 8 or root.Anchored or humanoid.SeatPart then return false end
     if teleportOwner or now - lastRecoveryAt < 0.55 then return false end
     if (root.Position - lastSafe.Position).Magnitude > 175 then return false end
     local destination = lastSafe
@@ -124,6 +128,8 @@ local function recover(reason)
 end
 local function jointRagdoll()
     if not character then return false end
+    local now = os.clock()
+    if now - lastJointCheckAt < 0.25 then return lastJointResult end
     local total, disabled = 0, 0
     for _, obj in ipairs(character:GetDescendants()) do
         if obj:IsA("Motor6D") then
@@ -131,7 +137,9 @@ local function jointRagdoll()
             if not obj.Enabled then disabled += 1 end
         end
     end
-    return total >= 8 and disabled >= math.max(4, math.ceil(total * 0.55))
+    lastJointCheckAt = now
+    lastJointResult = total >= 8 and disabled >= math.max(4, math.ceil(total * 0.55))
+    return lastJointResult
 end
 local function isRagdoll()
     if not healthy() then return false end
@@ -146,6 +154,7 @@ local function attach(newCharacter)
     clear(characterConnections)
     character, humanoid, root = newCharacter, nil, nil
     lastSafe, lastSafeAt = nil, -math.huge
+    lastJointCheckAt, lastJointResult = -math.huge, false
     recentHits, lastHealth = {}, nil
     appliedWalk, appliedJump = false, false
     local h = newCharacter:FindFirstChildOfClass("Humanoid")
@@ -169,6 +178,12 @@ local function attach(newCharacter)
     end
     bind(player:GetAttributeChangedSignal("Grabbed"), checkGrab, characterConnections)
     bind(h:GetPropertyChangedSignal("PlatformStand"), checkGrab, characterConnections)
+    bind(h.Died, function()
+        -- Prevent respawn from inheriting stale recovery destinations.
+        lastSafe, lastSafeAt = nil, -math.huge
+        table.clear(recentHits)
+        releaseOwner(teleportOwner)
+    end, characterConnections)
     bind(h.HealthChanged, function(value)
         if not alive or player.Character ~= newCharacter then return end
         local now = os.clock()
@@ -282,7 +297,7 @@ bind(RunService.Heartbeat, function()
         and not humanoid.Sit and not humanoid.PlatformStand
         and not rag and player:GetAttribute("Grabbed") ~= true
         and root.AssemblyLinearVelocity.Magnitude < 65
-    if grounded then
+    if grounded and now - lastRecoveryAt >= 0.65 then
         lastSafe, lastSafeAt = root.CFrame, now
         gui:SetAttribute("VoidProLastSafeCFrame", lastSafe)
     end
