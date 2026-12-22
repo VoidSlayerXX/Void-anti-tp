@@ -439,7 +439,7 @@ if type(_env)=="table" then
     -- forcing a full 1.49 MB decode and patch pass on EVERY re-execution.
     -- Command Me has been retired, so old Follow/Aura bridge flags must
     -- no longer invalidate the current core's cache.
-    local currentRevision="V3R6_N25_LAYOUT_20261215"
+    local currentRevision="V3R7_NEW_TESTER_AUTOBLOCK_20261222"
     if priorRevision~=currentRevision then
         _env.__VOIDHUB_V2_V314_COMPILED=nil
         _env.__VOIDHUB_V2_BUILD_CACHE=nil
@@ -2351,6 +2351,7 @@ do
     local alive = true
     local loopToken = 0
     local reportedAt = -math.huge
+    local lastStatusAt = -math.huge -- keep rapid requests from constantly repainting UI
 
     local toggle = Instance.new("TextButton")
     toggle.Name = "AutoBlockToggle"
@@ -2375,7 +2376,7 @@ do
     status.TextWrapped = true
     status.TextXAlignment = Enum.TextXAlignment.Left
     status.TextYAlignment = Enum.TextYAlignment.Center
-    status.Text = "V26 CombatService RF.y block. No simulated F or animation suppression."
+    status.Text = "New Tester style: repeated RF.y blocking, limited by server responses."
     status.Parent = card
 
     local function fireBlock(on)
@@ -2388,10 +2389,11 @@ do
             reportedAt = os.clock()
             warn("[VOID HUB V341 Auto Block] Remote call failed: " .. tostring(err))
             status.Text = "Block request failed. Check F9: " .. tostring(err)
-        elseif ok then
+        elseif ok and os.clock() - lastStatusAt >= 0.75 then
+            lastStatusAt = os.clock()
             status.Text = enabled
-                and "V26 remote block active; refreshing once per second."
-                or "V26 remote block OFF. Manual F and G remain unchanged."
+                and "New Tester Auto Block ON (server response / frame paced)."
+                or "Auto Block OFF. Manual F and G remain unchanged."
         end
         return ok
     end
@@ -2405,19 +2407,22 @@ do
         local myToken = loopToken
         if enabled then
             task.spawn(function()
-                fireBlock(true)
+                -- New Tester method: no explicit 1-second refresh cooldown.
+                -- InvokeServer itself yields until the server responds; the
+                -- frame wait keeps the loop cooperative on mobile/Delta.
                 while alive and enabled and myToken == loopToken do
-                    task.wait(1)
-                    if not alive or not enabled or myToken ~= loopToken then break end
                     fireBlock(true)
+                    task.wait()
                 end
             end)
         else
-            task.spawn(function() fireBlock(false) end)
+            task.spawn(function()
+                if alive and not enabled then fireBlock(false) end
+            end)
         end
     end
 
-    -- V3F9: re-arm real block after respawn without changing the remote cadence.
+    -- V3F9: re-arm real block after respawn; fast worker continues between spawns.
     local respawnBlockConnection = game:GetService("Players").LocalPlayer.CharacterAdded:Connect(function()
         if not alive or not enabled then return end
         local generation = loopToken
@@ -4022,7 +4027,7 @@ if type(_fn)~="function" then
 end
 if type(_env)=="table" then
     _env.__VOIDHUB_V2_V314_COMPILED=_fn
-    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R6_N25_LAYOUT_20261215"
+    _env.__VOIDHUB_V2_COMPILER_REVISION="V3R7_NEW_TESTER_AUTOBLOCK_20261222"
     _env.__VOIDHUB_V3_LAST_RECOVERY_STAGE=_v3RecoveredFrom
     print("[VOID HUB V3 R5] Core compiled; GUI installer starting"..(_v3RecoveredFrom and " (recovered)" or ""))
 end
