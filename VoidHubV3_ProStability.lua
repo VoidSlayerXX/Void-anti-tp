@@ -79,6 +79,7 @@ local recentHits, lastHealth = {}, nil
 local lastMotionAt, lastRefreshAt = 0, 0
 local baseWalkSpeed = 16
 local baseJumpPower = 50
+local appliedWalk, appliedJump = false, false
 local function busyWithOriginal()
     return gui:GetAttribute("VoidGodModeTeleportActive") == true
         or gui:GetAttribute("VoidBotKillerActive") == true
@@ -146,6 +147,7 @@ local function attach(newCharacter)
     character, humanoid, root = newCharacter, nil, nil
     lastSafe, lastSafeAt = nil, -math.huge
     recentHits, lastHealth = {}, nil
+    appliedWalk, appliedJump = false, false
     local h = newCharacter:FindFirstChildOfClass("Humanoid")
         or newCharacter:WaitForChild("Humanoid", 8)
     local r = newCharacter:FindFirstChild("HumanoidRootPart")
@@ -202,6 +204,7 @@ local function classify(button)
 end
 local function updateToggle(button, key)
     if not alive then return end
+    local previous = state[key]
     local text = button.Text:lower()
     local on = text:match("%f[%a]on%f[%A]") or text:match("%f[%a]enabled%f[%A]")
     local off = text:match("%f[%a]off%f[%A]") or text:match("%f[%a]disabled%f[%A]")
@@ -209,6 +212,17 @@ local function updateToggle(button, key)
     elseif off then state[key] = false
     elseif typeof(button:GetAttribute("Enabled")) == "boolean" then
         state[key] = button:GetAttribute("Enabled")
+    end
+    -- Only undo values the guard set itself. Leave other movement systems alone.
+    if key == "slow" and previous and not state.slow and healthy() then
+        if appliedWalk and humanoid.WalkSpeed == settings.walkSpeed then
+            humanoid.WalkSpeed = baseWalkSpeed
+        end
+        if appliedJump and humanoid.UseJumpPower
+            and humanoid.JumpPower == settings.jumpPower then
+            humanoid.JumpPower = baseJumpPower
+        end
+        appliedWalk, appliedJump = false, false
     end
 end
 local function trackButton(button)
@@ -256,9 +270,11 @@ bind(RunService.Heartbeat, function()
         if not humanoid.Sit and not humanoid.PlatformStand then
             if humanoid.WalkSpeed < settings.walkSpeed then
                 humanoid.WalkSpeed = settings.walkSpeed
+                appliedWalk = true
             end
             if humanoid.UseJumpPower and humanoid.JumpPower < settings.jumpPower then
                 humanoid.JumpPower = settings.jumpPower
+                appliedJump = true
             end
         end
     end
@@ -282,6 +298,15 @@ bind(UserInputService.InputBegan, function(input, processed)
 end)
 local function cleanup()
     if not alive then return end
+    if healthy() then
+        if appliedWalk and humanoid.WalkSpeed == settings.walkSpeed then
+            humanoid.WalkSpeed = baseWalkSpeed
+        end
+        if appliedJump and humanoid.UseJumpPower
+            and humanoid.JumpPower == settings.jumpPower then
+            humanoid.JumpPower = baseJumpPower
+        end
+    end
     alive = false
     state = {rag = false, grab = false, void = false, slow = false}
     clear(characterConnections)
