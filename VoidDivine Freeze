@@ -1,0 +1,590 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Remotes = ReplicatedStorage.Remotes
+local onEnterCombat = Remotes.onEnterCombat
+local ReplicateParticle = Remotes.ReplicateParticle
+local DeclineRequest = ReplicatedStorage.DeclineRequest
+local CarryStarted = ReplicatedStorage.CarryStarted
+local SendRequestGui = ReplicatedStorage.SendRequestGui
+local StopCarry = ReplicatedStorage.StopCarry
+local TogglePrompts = ReplicatedStorage.TogglePrompts
+local CarryRequest = ReplicatedStorage.CarryRequest
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+
+local SAVE = {}
+local function Get(k, d) return SAVE[k] ~= nil and SAVE[k] or d end
+local function Set(k, v) SAVE[k] = v end
+
+local function parseList(str)
+    local t = {}
+    if str == "" then return t end
+    for w in str:gmatch("%S+") do table.insert(t, w:lower()) end
+    return t
+end
+
+local function isTarget(n, targetList)
+    if #targetList == 0 then return true end
+    local ln = n:lower()
+    for _, v in ipairs(targetList) do
+        if ln:find(v, 1, true) then return true end
+    end
+    return false
+end
+
+local function isSafe(n, safeList)
+    local ln = n:lower()
+    for _, v in ipairs(safeList) do
+        if ln:find(v, 1, true) then return true end
+    end
+    return false
+end
+
+-- ============================================
+-- AUTO DECLINE CODE
+-- ============================================
+local autoDeclineConnections = {}
+local declineStats = {
+    requests = 0,
+    carries = 0,
+    guis = 0,
+    prompts = 0
+}
+
+local function GetDeclineStats()
+    return declineStats
+end
+
+local function ResetDeclineStats()
+    declineStats = {requests = 0, carries = 0, guis = 0, prompts = 0}
+end
+
+local function StartAutoDecline()
+    if autoDeclineConnections.declineRequest then
+        autoDeclineConnections.declineRequest:Disconnect()
+    end
+    
+    if autoDeclineConnections.carryStarted then
+        autoDeclineConnections.carryStarted:Disconnect()
+    end
+    
+    if autoDeclineConnections.sendRequestGui then
+        autoDeclineConnections.sendRequestGui:Disconnect()
+    end
+    
+    if autoDeclineConnections.togglePrompts then
+        autoDeclineConnections.togglePrompts:Disconnect()
+    end
+    
+    if autoDeclineConnections.spamLoop then
+        autoDeclineConnections.spamLoop:Disconnect()
+    end
+    
+    ResetDeclineStats()
+    
+    autoDeclineConnections.declineRequest = player.ChildAdded:Connect(function(child)
+        if child:IsA("RemoteEvent") or child:IsA("RemoteFunction") then
+            local childName = string.lower(child.Name)
+            if childName:find("request") or childName:find("invite") or childName:find("accept") then
+                for i = 0, 2 do
+                    pcall(function()
+                        DeclineRequest:FireServer()
+                    end)
+                end
+                declineStats.requests = declineStats.requests + 1
+            end
+        end
+    end)
+    
+    autoDeclineConnections.carryStarted = CarryStarted.OnClientEvent:Connect(function(requester)
+        local whiteListStr = Get("DeclineWhitelist", "")
+        local whiteList = parseList(whiteListStr)
+        
+        local shouldDecline = true
+        if #whiteList > 0 and requester then
+            if isTarget(requester.Name, whiteList) or isTarget(requester.DisplayName, whiteList) then
+                shouldDecline = false
+            end
+        end
+        
+        if shouldDecline then
+            for i = 0, 1 do
+                pcall(function()
+                    StopCarry:FireServer()
+                    DeclineRequest:FireServer()
+                end)
+            end
+            declineStats.carries = declineStats.carries + 1
+        end
+    end)
+    
+    autoDeclineConnections.sendRequestGui = SendRequestGui.OnClientEvent:Connect(function(requester)
+        local whiteListStr = Get("DeclineWhitelist", "")
+        local whiteList = parseList(whiteListStr)
+        
+        local shouldDecline = true
+        if #whiteList > 0 and requester then
+            if isTarget(requester.Name, whiteList) or isTarget(requester.DisplayName, whiteList) then
+                shouldDecline = false
+            end
+        end
+        
+        if shouldDecline then
+            for i = 1, 4 do
+                pcall(function()
+                    DeclineRequest:FireServer()
+                    StopCarry:FireServer()
+                end)
+            end
+            declineStats.guis = declineStats.guis + 1
+        end
+    end)
+    
+    autoDeclineConnections.togglePrompts = TogglePrompts.OnClientEvent:Connect(function(...)
+        for i = 0, 1 do
+            pcall(function()
+                TogglePrompts:FireServer(false)
+            end)
+        end
+        declineStats.prompts = declineStats.prompts + 1
+    end)
+    
+    autoDeclineConnections.spamLoop = RunService.Heartbeat:Connect(function()
+        if Get("AutoDecline", false) then
+            for i = 0, 1 do
+                pcall(function()
+                    DeclineRequest:FireServer()
+                    StopCarry:FireServer()
+                    TogglePrompts:FireServer(false)
+                end)
+            end
+        end
+    end)
+end
+
+local function StopAutoDecline()
+    for k, v in pairs(autoDeclineConnections) do
+        if v then v:Disconnect() end
+    end
+    autoDeclineConnections = {}
+    ResetDeclineStats()
+end
+
+-- ============================================
+-- AUTO SEND & ACCEPT CARRY REQUESTS CODE
+-- ============================================
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+
+local Remotes = ReplicatedStorage.Remotes
+local CarryRequest = ReplicatedStorage.CarryRequest
+local SendRequestGui = ReplicatedStorage.SendRequestGui
+
+local autoSendAcceptConnections = {}
+
+local function StartAutoSendAccept()
+    if autoSendAcceptConnections.megaSpamLoop then
+        autoSendAcceptConnections.megaSpamLoop:Disconnect()
+    end
+    
+    if autoSendAcceptConnections.acceptIncoming then
+        autoSendAcceptConnections.acceptIncoming:Disconnect()
+    end
+    
+    autoSendAcceptConnections.acceptIncoming = SendRequestGui.OnClientEvent:Connect(function(requester)
+        if requester and requester ~= player then
+            for i = 0, 1 do
+                pcall(function()
+                    CarryRequest:FireServer(requester, 1, 0, 1, 0, 180, 0)
+                end)
+            end
+        end
+    end)
+    
+    autoSendAcceptConnections.megaSpamLoop = RunService.Heartbeat:Connect(function()
+        for _, p in Players:GetPlayers() do
+            if p ~= player then
+                for i = 0, 1 do
+                    pcall(function()
+                        CarryRequest:FireServer(p, 1, 0, 1, 0, 180, 0)
+                    end)
+                end
+            end
+        end
+    end)
+end
+
+local function StopAutoSendAccept()
+    for k, v in pairs(autoSendAcceptConnections) do
+        if v then v:Disconnect() end
+    end
+    autoSendAcceptConnections = {}
+end
+
+local function StopAutoSendAccept()
+    for k, v in pairs(autoSendAcceptConnections) do
+        if v then v:Disconnect() end
+    end
+    autoSendAcceptConnections = {}
+end
+
+local function StartAutoDeclineRequests()
+    if autoSendAcceptConnections.declineLoop then
+        autoSendAcceptConnections.declineLoop:Disconnect()
+    end
+    
+    autoSendAcceptConnections.declineLoop = RunService.Heartbeat:Connect(function()
+        if Get("AutoDeclineRequests", false) then
+            pcall(function()
+                DeclineRequest:FireServer()
+                StopCarry:FireServer()
+            end)
+        end
+    end)
+end
+
+local function StopAutoDeclineRequests()
+    if autoSendAcceptConnections.declineLoop then
+        autoSendAcceptConnections.declineLoop:Disconnect()
+        autoSendAcceptConnections.declineLoop = nil
+    end
+end
+
+-- ============================================
+-- SPAM CARRY REQUEST CODE
+-- ============================================
+local spamCarryConnections = {}
+
+local function StartSpamCarry()
+    if spamCarryConnections.spamLoop then
+        spamCarryConnections.spamLoop:Disconnect()
+    end
+    
+    spamCarryConnections.spamLoop = RunService.Heartbeat:Connect(function()
+        if Get("SpamCarry", false) then
+            local targetName = Get("SpamCarryTarget", "")
+            if targetName == "" then return end
+            
+            local targetPlayer = Players:FindFirstChild(targetName)
+            if not targetPlayer then return end
+            
+            for i = 0, 1 do
+                pcall(function()
+                    CarryRequest:FireServer(targetPlayer, 1, 0, 1, 0, 180, 0)
+                end)
+            end
+        end
+    end)
+end
+
+local function StopSpamCarry()
+    if spamCarryConnections.spamLoop then
+        spamCarryConnections.spamLoop:Disconnect()
+        spamCarryConnections.spamLoop = nil
+    end
+end
+
+-- ============================================
+-- GUI CODE (COREGUI)
+-- ============================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "VoidDivineV1"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = CoreGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 380, 0, 650)
+mainFrame.Position = UDim2.new(0.5, -190, 0.5, -325)
+mainFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+mainFrame.BackgroundTransparency = 0.05
+mainFrame.BorderSizePixel = 2
+mainFrame.BorderColor3 = Color3.fromRGB(80, 80, 80)
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12)
+
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 45)
+titleBar.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = mainFrame
+Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 12, 0, 0)
+
+local titleText = Instance.new("TextLabel")
+titleText.Size = UDim2.new(1, -50, 1, 0)
+titleText.Position = UDim2.new(0, 10, 0, 0)
+titleText.BackgroundTransparency = 1
+titleText.Text = "⚡ VoidDivine V1"
+titleText.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleText.TextSize = 16
+titleText.Font = Enum.Font.GothamBold
+titleText.TextXAlignment = Enum.TextXAlignment.Left
+titleText.Parent = titleBar
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 40, 0, 40)
+closeBtn.Position = UDim2.new(1, -42, 0.5, -20)
+closeBtn.BackgroundColor3 = Color3.fromRGB(231, 76, 60)
+closeBtn.BorderSizePixel = 0
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.TextSize = 24
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.Text = "×"
+closeBtn.Parent = titleBar
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+closeBtn.MouseButton1Click:Connect(function()
+    screenGui:Destroy()
+end)
+
+local contentFrame = Instance.new("ScrollingFrame")
+contentFrame.Size = UDim2.new(1, -4, 1, -50)
+contentFrame.Position = UDim2.new(0, 2, 0, 45)
+contentFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+contentFrame.BorderSizePixel = 1
+contentFrame.BorderColor3 = Color3.fromRGB(41, 128, 185)
+contentFrame.ScrollBarThickness = 8
+contentFrame.ScrollBarImageColor3 = Color3.fromRGB(52, 152, 219)
+contentFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+contentFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+contentFrame.Parent = mainFrame
+Instance.new("UICorner", contentFrame).CornerRadius = UDim.new(0, 4)
+
+local padding = Instance.new("UIPadding", contentFrame)
+padding.PaddingLeft = UDim.new(0, 10)
+padding.PaddingRight = UDim.new(0, 10)
+padding.PaddingTop = UDim.new(0, 10)
+padding.PaddingBottom = UDim.new(0, 10)
+
+local listLayout = Instance.new("UIListLayout", contentFrame)
+listLayout.Padding = UDim.new(0, 8)
+
+local function createSection(parent, title)
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 0, 26)
+    f.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    f.BackgroundTransparency = 0.6
+    f.BorderSizePixel = 1
+    f.BorderColor3 = Color3.fromRGB(52, 152, 219)
+    f.Parent = parent
+    Instance.new("UICorner", f).CornerRadius = UDim.new(0, 6)
+    
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1, -8, 1, 0)
+    l.Position = UDim2.new(0, 8, 0, 0)
+    l.BackgroundTransparency = 1
+    l.Text = "▶ " .. title:upper()
+    l.TextColor3 = Color3.fromRGB(255, 255, 255)
+    l.TextSize = 12
+    l.Font = Enum.Font.GothamBold
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Parent = f
+    return f
+end
+
+local function createToggle(parent, label, key, default, callback)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 32)
+    frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    frame.BorderSizePixel = 1
+    frame.BorderColor3 = Color3.fromRGB(52, 152, 219)
+    frame.Parent = parent
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
+    
+    local state = Get(key, default)
+    
+    local lb = Instance.new("TextLabel")
+    lb.Size = UDim2.new(0.6, 0, 1, 0)
+    lb.Position = UDim2.new(0, 10, 0, 0)
+    lb.BackgroundTransparency = 1
+    lb.Text = label
+    lb.TextColor3 = Color3.fromRGB(230, 230, 230)
+    lb.TextSize = 12
+    lb.Font = Enum.Font.Gotham
+    lb.TextXAlignment = Enum.TextXAlignment.Left
+    lb.TextYAlignment = Enum.TextYAlignment.Center
+    lb.Parent = frame
+    
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 56, 0, 24)
+    btn.Position = UDim2.new(1, -62, 0.5, -12)
+    btn.BackgroundColor3 = state and Color3.fromRGB(46, 204, 113) or Color3.fromRGB(100, 100, 120)
+    btn.Text = state and "ON" or "OFF"
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 11
+    btn.Font = Enum.Font.GothamBold
+    btn.BorderSizePixel = 1
+    btn.BorderColor3 = Color3.fromRGB(0, 0, 0)
+    btn.Parent = frame
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+    
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        Set(key, state)
+        btn.BackgroundColor3 = state and Color3.fromRGB(46, 204, 113) or Color3.fromRGB(100, 100, 120)
+        btn.Text = state and "ON" or "OFF"
+        if callback then callback(state) end
+    end)
+    
+    return frame, btn
+end
+
+local function createTextBox(parent, label, key, placeholder)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 50)
+    frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    frame.BorderSizePixel = 1
+    frame.BorderColor3 = Color3.fromRGB(52, 152, 219)
+    frame.Parent = parent
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
+    
+    local lb = Instance.new("TextLabel")
+    lb.Size = UDim2.new(1, -12, 0, 18)
+    lb.Position = UDim2.new(0, 8, 0, 4)
+    lb.BackgroundTransparency = 1
+    lb.Text = label
+    lb.TextColor3 = Color3.fromRGB(150, 170, 190)
+    lb.TextSize = 10
+    lb.Font = Enum.Font.Gotham
+    lb.TextXAlignment = Enum.TextXAlignment.Left
+    lb.Parent = frame
+    
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, -12, 0, 22)
+    box.Position = UDim2.new(0, 6, 0, 24)
+    box.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    box.Text = Get(key, "")
+    box.PlaceholderText = placeholder
+    box.PlaceholderColor3 = Color3.fromRGB(100, 110, 130)
+    box.TextColor3 = Color3.fromRGB(200, 220, 240)
+    box.TextSize = 11
+    box.Font = Enum.Font.Gotham
+    box.ClearTextOnFocus = false
+    box.BorderSizePixel = 1
+    box.BorderColor3 = Color3.fromRGB(52, 152, 219)
+    box.Parent = frame
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
+    
+    box.FocusLost:Connect(function()
+        Set(key, box.Text)
+    end)
+    
+    return frame
+end
+
+local function createLabel(parent, text, color)
+    local lb = Instance.new("TextLabel")
+    lb.Size = UDim2.new(1, 0, 0, 18)
+    lb.BackgroundTransparency = 1
+    lb.Text = text
+    lb.TextColor3 = color or Color3.fromRGB(150, 170, 190)
+    lb.TextSize = 10
+    lb.Font = Enum.Font.Gotham
+    lb.BorderSizePixel = 0
+    lb.Parent = parent
+    lb.TextXAlignment = Enum.TextXAlignment.Left
+    return lb
+end
+
+local function createStatsDisplay(parent)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 110)
+    frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    frame.BackgroundTransparency = 0.7
+    frame.BorderSizePixel = 1
+    frame.BorderColor3 = Color3.fromRGB(52, 152, 219)
+    frame.Parent = parent
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
+    
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, 0, 0, 22)
+    title.BackgroundTransparency = 1
+    title.Text = "📊 DECLINE STATS"
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.TextSize = 12
+    title.Font = Enum.Font.GothamBold
+    title.Parent = frame
+    
+    local statsLabel = Instance.new("TextLabel")
+    statsLabel.Name = "StatsLabel"
+    statsLabel.Size = UDim2.new(1, -12, 1, -26)
+    statsLabel.Position = UDim2.new(0, 6, 0, 22)
+    statsLabel.BackgroundTransparency = 1
+    statsLabel.Text = "📨 Requests: 0\n🚗 Carries: 0\n🖥️ GUIs: 0\n⚙️ Prompts: 0"
+    statsLabel.TextColor3 = Color3.fromRGB(200, 220, 240)
+    statsLabel.TextSize = 11
+    statsLabel.Font = Enum.Font.Gotham
+    statsLabel.TextXAlignment = Enum.TextXAlignment.Left
+    statsLabel.TextYAlignment = Enum.TextYAlignment.Top
+    statsLabel.Parent = frame
+    
+    return statsLabel
+end
+
+-- Build GUI
+createSection(contentFrame, "AUTO DECLINE")
+createToggle(contentFrame, "Enable Auto Decline", "AutoDecline", false, function(state)
+    if state then StartAutoDecline() else StopAutoDecline() end
+end)
+createTextBox(contentFrame, "Decline Whitelist (Optional)", "DeclineWhitelist", "player1 player2 player3")
+createLabel(contentFrame, "💡 Leave empty to decline ALL", Color3.fromRGB(46, 204, 113))
+createLabel(contentFrame, "💡 List names to EXCLUDE them", Color3.fromRGB(46, 204, 113))
+
+createSection(contentFrame, "FREEZE")
+createToggle(contentFrame, "Enable Freeze", "AutoAcceptRequests", false, function(state)
+    if state then StartAutoSendAccept() else StopAutoSendAccept() end
+end)
+createTextBox(contentFrame, "Accept/Send Whitelist (Optional)", "AutoAcceptWhitelist", "player1 player2 player3")
+createLabel(contentFrame, "💡 Leave empty to accept from ALL", Color3.fromRGB(46, 204, 113))
+createLabel(contentFrame, "💡 List names to accept ONLY them", Color3.fromRGB(46, 204, 113))
+createTextBox(contentFrame, "Blacklist (Optional)", "AutoAcceptBlacklist", "player_to_reject player2")
+createLabel(contentFrame, "🚫 Players in this list will be REJECTED", Color3.fromRGB(231, 76, 60))
+createLabel(contentFrame, "🔥 Spams x5 per frame!", Color3.fromRGB(231, 76, 60))
+
+createSection(contentFrame, "AUTO DECLINE REQUESTS")
+createToggle(contentFrame, "Enable Auto Decline", "AutoDeclineRequests", false, function(state)
+    if state then StartAutoDeclineRequests() else StopAutoDeclineRequests() end
+end)
+createLabel(contentFrame, "⚡ Continuously declines incoming requests", Color3.fromRGB(241, 196, 15))
+
+createSection(contentFrame, "SPAM CARRY")
+createToggle(contentFrame, "Enable Spam Carry", "SpamCarry", false, function(state)
+    if state then StartSpamCarry() else StopSpamCarry() end
+end)
+createTextBox(contentFrame, "Target Player Username", "SpamCarryTarget", "exact username here")
+createLabel(contentFrame, "⚠️ Spams x5 per frame", Color3.fromRGB(231, 76, 60))
+createLabel(contentFrame, "⚠️ Must type EXACT username", Color3.fromRGB(231, 76, 60))
+
+createSection(contentFrame, "STATS")
+local statsLabel = createStatsDisplay(contentFrame)
+
+-- Update stats display every frame
+RunService.Heartbeat:Connect(function()
+    local stats = GetDeclineStats()
+    statsLabel.Text = string.format(
+        "📨 Requests: %d\n🚗 Carries: %d\n🖥️ GUIs: %d\n⚙️ Prompts: %d",
+        stats.requests,
+        stats.carries,
+        stats.guis,
+        stats.prompts
+    )
+end)
+
+-- Toggle visibility with L
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.L then
+        mainFrame.Visible = not mainFrame.Visible
+    end
+end)
+
+print("✅ VoidDivine V1 Loaded!")
+print("🔑 L = Toggle GUI Visibility")
+print("🛡️ Auto Decline, Accept, and Spam all in one!")
