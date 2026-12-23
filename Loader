@@ -1,1 +1,1 @@
-Loadstring(game:HttpGet("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidDivine%20Freeze
+loadstring('print("Loader working")')()
