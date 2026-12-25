@@ -1,1 +1,1 @@
-loadstring(game:HttpGet("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/main/VoidDivine%20Freeze"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/refs/heads/main/VoidDivine%20Freeze"))()
