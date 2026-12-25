@@ -1,1 +1,1 @@
-https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/refs/heads/main/message%20(6).txt
+loadstring(game:HttpGet("https://raw.githubusercontent.com/VoidSlayerXX/Void-anti-tp/refs/heads/main/message%20(6).txt"))()
