@@ -19,6 +19,7 @@ local player = Players.LocalPlayer
 local AllowedUsers = {
     ["kaximbojorge"] = true,
     ["CloudcTuT"] = true,
+    ["TMKMakerloui"] = true,
     ["Jemyynew0"] = true,
 }
 
