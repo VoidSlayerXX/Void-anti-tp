@@ -17,6 +17,7 @@ local player = Players.LocalPlayer
 
 -- USERNAME WHITELIST
 local AllowedUsers = {
+    ["kaximbojorge"] = true,
     ["CloudcTuT"] = true,
     ["Jemyynew0"] = true,
 }
