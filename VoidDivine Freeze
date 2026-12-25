@@ -15,6 +15,18 @@ local Players = game:GetService("Players")
 
 local player = Players.LocalPlayer
 
+-- USERNAME WHITELIST
+local AllowedUsers = {
+    ["kaximbojorge"] = true,
+    ["CloudcTuT"] = true,
+    ["Jemyynew0"] = true,
+}
+
+if not AllowedUsers[string.lower(player.Name)] then
+    warn("You are not whitelisted!")
+    return
+end
+
 local SAVE = {}
 local function Get(k, d) return SAVE[k] ~= nil and SAVE[k] or d end
 local function Set(k, v) SAVE[k] = v end
