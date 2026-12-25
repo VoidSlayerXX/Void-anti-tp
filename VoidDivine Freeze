@@ -21,6 +21,7 @@ local AllowedUsers = {
     ["CloudcTuT"] = true,
     ["TMKMakerloui"] = true,
     ["Jemyynew0"] = true,
+    ["freepalistine7845"] = true,
 }
 
 if not AllowedUsers[string.lower(player.Name)] then
